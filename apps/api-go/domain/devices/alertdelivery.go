@@ -15,6 +15,7 @@ import (
 	"go.laravel.com/queue"
 
 	"app/domain/branding"
+	"app/support/outbox"
 	"app/support/php"
 	"app/support/rules"
 	"app/support/settings"
@@ -33,9 +34,8 @@ const (
 )
 
 // notifyRecipients is the end of AlertProjector::project: the deliveries, the bell's
-// copies and the queued emails and pushes of one transition, in its transaction. The
-// jobs are queued once the transaction commits, so a transition rolled back sends
-// nothing (the PHP application queues them inside it).
+// copies and the queued emails and pushes of one transition. The jobs are queued in its
+// transaction, so none is lost and a transition rolled back sends nothing.
 func notifyRecipients(ctx context.Context, target *automationTarget, alert workflowAlert, transition map[string]any, settingsOf php.Value) error {
 	listed, _ := keyOf(settingsOf, "recipient_ids")
 	var recipients []int64
@@ -90,7 +90,7 @@ func notifyRecipients(ctx context.Context, target *automationTarget, alert workf
 		if len(created) == 0 {
 			continue
 		}
-		if _, err := queue.Dispatch(ctx, DeliverAlertEmail{Delivery: created[0].UUID}); err != nil {
+		if err := outbox.Dispatch(ctx, DeliverAlertEmail{Delivery: created[0].UUID}); err != nil {
 			return err
 		}
 		// The bell's copy, whatever the person's email preferences; one each, as each
@@ -114,7 +114,7 @@ func notifyRecipients(ctx context.Context, target *automationTarget, alert workf
 			return err
 		}
 		if len(pushed) > 0 {
-			if _, err := queue.Dispatch(ctx, DeliverAlertPush{Delivery: pushed[0].UUID}); err != nil {
+			if err := outbox.Dispatch(ctx, DeliverAlertPush{Delivery: pushed[0].UUID}); err != nil {
 				return err
 			}
 		}

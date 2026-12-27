@@ -68,8 +68,9 @@ func newAlerting(t *testing.T, answer int, more ...string) *alerting {
 	return a
 }
 
-// transition is a condition of the execution turning on or off, as its action does it.
-func (a *alerting) transition(deployment, kind string, episode int) {
+// intend is the runtime's intent to alert that a condition of the execution turned on or
+// off, waiting for the automation worker.
+func (a *alerting) intend(deployment, kind string, episode int) string {
 	a.t.Helper()
 	id := fmt.Sprintf("%064s", fmt.Sprintf("%s%s%d", deployment[len(deployment)-4:], kind[:2], episode))
 	exec(a.t, a.client, `insert into public.automation_actions (id, organization_id, automation_deployment_id, node_id, kind, status, intent, expires_at, created_at, updated_at)
@@ -77,6 +78,14 @@ func (a *alerting) transition(deployment, kind string, episode int) {
 				(a.intent::jsonb || jsonb_build_object('id', ?::text, 'transition', ?::text, 'episode', ?::int, 'workflow_uuid', w.uuid))::json, a.expires_at, now(), now()
 			from public.automation_actions a, public.automation_deployments d join public.automation_workflows w on w.id = d.automation_workflow_id
 			where a.id = rpad('a1', 64, '0') and d.uuid::text = ?`, id, id, kind, episode, deployment)
+
+	return id
+}
+
+// transition is a condition of the execution turning on or off, as its action does it.
+func (a *alerting) transition(deployment, kind string, episode int) {
+	a.t.Helper()
+	id := a.intend(deployment, kind, episode)
 	if err := devices.TickAction(a.client.Context(), id); err != nil {
 		a.t.Fatal(err)
 	}

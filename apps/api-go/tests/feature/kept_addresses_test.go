@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/queuetest"
 	"golang.org/x/net/dns/dnsmessage"
@@ -328,6 +329,54 @@ func Test_branding_check_addresses_AFailedNoticeReleasesNothing(t *testing.T) {
 	addressState(t, client, "monitor.example.test", "released")
 	if n, _ := told(t, client, jobs, "address_released", "monitor.example.test"); n != 1 {
 		t.Errorf("the owner was told %d times", n)
+	}
+}
+
+// One domain a run cannot check, or one address it cannot give up, does not keep the others
+// from it: the run fails, and the next one does what was left and tells nobody twice.
+func Test_branding_check_addresses_GoesOnPastAnAddressThatFails(t *testing.T) {
+	failure := &interruption{}
+	client := addressClient(t, map[string]string{"PORTAL_ADDRESSES_DNS_CHECK": "off"}, failure)
+	jobs := queuetest.New(client)
+	exec(t, client, `insert into public.billing_account_owners (billing_account_id, user_id) select `+beaconAccount+`, id from public.users where email = 'admin@example.test' on conflict do nothing`)
+	exec(t, client, `delete from public.billing_allowance_overrides where billing_account_id = `+beaconAccount)
+	exec(t, client, `insert into public.billing_allowance_overrides (billing_account_id, kind, value, note) values (`+beaconAccount+`, 'branding', 1, 'Tested.'), (`+beaconAccount+`, 'custom_domain', 1, 'Tested.')`)
+	exec(t, client, `delete from public.portal_addresses where billing_account_id = `+beaconAccount)
+	exec(t, client, `insert into public.portal_addresses (id, uuid, billing_account_id, kind, host, state, claimed_at, created_at, updated_at)
+		values (9701, gen_random_uuid(), `+beaconAccount+`, 'domain', 'second.example.test', 'waiting_dns', now(), now(), now())`)
+	// broken fails the first address that comes to the statement, and only that one.
+	broken := func(statement string) {
+		failure.within(statement, func(ctx context.Context) { _, _ = db.Exec(ctx, `select 1 / 0`) })
+	}
+	run := func(fails bool, checked, changed, released int) {
+		t.Helper()
+		gotChecked, gotChanged, gotReleased, err := brands.CheckDue(client.Context())
+		if (err != nil) != fails || gotChecked != checked || gotChanged != changed || gotReleased != released {
+			t.Errorf("the run checked %d, changed %d and released %d, not %d, %d and %d: %v", gotChecked, gotChanged, gotReleased, checked, changed, released, err)
+		}
+	}
+
+	client.Travel(16 * time.Minute)
+	broken("update public.portal_addresses set last_checked_at")
+	run(true, 1, 1, 0)
+	addressState(t, client, "second.example.test", "active")
+	// What failed is still due, and the other is not.
+	run(false, 1, 0, 0)
+
+	exec(t, client, `update public.billing_allowance_overrides set value = 0 where kind = 'custom_domain'`)
+	run(false, 0, 0, 0)
+	client.Travel(31 * 24 * time.Hour)
+	broken("insert into public.billing_notices")
+	run(true, 2, 0, 1)
+	addressState(t, client, "monitor.example.test", "active")
+	addressState(t, client, "second.example.test", "released")
+	run(false, 0, 0, 1)
+	run(false, 0, 0, 0)
+	for _, host := range []string{"monitor.example.test", "second.example.test"} {
+		addressState(t, client, host, "released")
+		if n, _ := told(t, client, jobs, "address_released", host); n != 1 {
+			t.Errorf("the owner was told %d times of %s", n, host)
+		}
 	}
 }
 

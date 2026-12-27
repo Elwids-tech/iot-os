@@ -16,6 +16,7 @@ import (
 
 	"app/support/api"
 	"app/support/input"
+	"app/support/outbox"
 	"app/support/php"
 	"app/support/rules"
 	"app/support/settings"
@@ -277,9 +278,8 @@ func recordAndEmail(ctx context.Context, n notice, email bool) error {
 	if err != nil {
 		return err
 	}
-	_, err = queue.Dispatch(ctx, DeliverNotificationEmail{Delivery: ids[0]})
 
-	return err
+	return outbox.Dispatch(ctx, DeliverNotificationEmail{Delivery: ids[0]})
 }
 
 // DeliverNotificationEmail is the PHP job of that name on the alerts queue: one event

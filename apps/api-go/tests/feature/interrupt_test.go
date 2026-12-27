@@ -14,19 +14,25 @@ import (
 // arrives between two steps of the code under test.
 type interruption struct {
 	after string
-	do    func()
+	do    func(context.Context)
 }
 
 // Install is a laraveltest.Option: the interruption listens to the application's queries.
 func (i *interruption) Install(_ testing.TB, options *laravel.Options) {
-	options.QueryListener = func(_ context.Context, query db.ExecutedQuery) {
+	options.QueryListener = func(ctx context.Context, query db.ExecutedQuery) {
 		if i.do != nil && strings.Contains(query.SQL, i.after) {
 			do := i.do
 			i.do = nil
-			do()
+			do(ctx)
 		}
 	}
 }
 
 // next arms the interruption.
-func (i *interruption) next(after string, do func()) { i.after, i.do = after, do }
+func (i *interruption) next(after string, do func()) {
+	i.within(after, func(context.Context) { do() })
+}
+
+// within arms it for a query inside a transaction: what it does runs in that one, with
+// the context it is given.
+func (i *interruption) within(after string, do func(context.Context)) { i.after, i.do = after, do }

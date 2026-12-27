@@ -283,7 +283,7 @@ func replyAs(ctx context.Context, author *authentication.User, t *ticket, values
 	}
 	var written []string
 	err = db.Transaction(ctx, func(ctx context.Context) error {
-		locked, err := find(ctx, t.ID, true)
+		locked, err := current(ctx, t, true)
 		if err != nil {
 			return err
 		}
@@ -377,7 +377,7 @@ func sentBefore(ctx context.Context, author int64, t *ticket, clientID, body str
 func rename(ctx context.Context, actor *authentication.User, t *ticket, title *string, status *string) (*ticket, error) {
 	var changed *ticket
 	err := db.Transaction(ctx, func(ctx context.Context) error {
-		locked, err := find(ctx, t.ID, true)
+		locked, err := current(ctx, t, true)
 		if err != nil {
 			return err
 		}
@@ -432,7 +432,7 @@ type teamChanges struct {
 func update(ctx context.Context, actor *authentication.User, t *ticket, changes teamChanges, revision int64) (*ticket, error) {
 	var changed *ticket
 	err := db.Transaction(ctx, func(ctx context.Context) error {
-		locked, err := find(ctx, t.ID, true)
+		locked, err := current(ctx, t, true)
 		if err != nil {
 			return err
 		}
@@ -509,7 +509,7 @@ func sameID(a, b *int64) bool { return (a == nil && b == nil) || (a != nil && b 
 // good, with an audit entry.
 func remove(ctx context.Context, actor *authentication.User, t *ticket) error {
 	err := db.Transaction(ctx, func(ctx context.Context) error {
-		locked, err := find(ctx, t.ID, true)
+		locked, err := current(ctx, t, true)
 		if err != nil {
 			return err
 		}
@@ -532,7 +532,7 @@ func remove(ctx context.Context, actor *authentication.User, t *ticket) error {
 func tag(ctx context.Context, actor *authentication.User, t *ticket, user int64) (*ticket, error) {
 	var changed *ticket
 	err := db.Transaction(ctx, func(ctx context.Context) error {
-		locked, err := find(ctx, t.ID, true)
+		locked, err := current(ctx, t, true)
 		if err != nil {
 			return err
 		}
@@ -585,7 +585,7 @@ func tag(ctx context.Context, actor *authentication.User, t *ticket, user int64)
 // untag is Tickets::removeParticipant: someone removed, or leaving themself.
 func untag(ctx context.Context, actor *authentication.User, t *ticket, user int64) error {
 	return db.Transaction(ctx, func(ctx context.Context) error {
-		locked, err := find(ctx, t.ID, true)
+		locked, err := current(ctx, t, true)
 		if err != nil {
 			return err
 		}
@@ -621,7 +621,7 @@ func untag(ctx context.Context, actor *authentication.User, t *ticket, user int6
 // markRead is Tickets::markRead for a person: the public activity up to the sequence
 // their page showed, when one is given, so what arrived after it loaded stays unread.
 func markRead(ctx context.Context, user int64, t *ticket, shown *int64) error {
-	fresh, err := find(ctx, t.ID, false)
+	fresh, err := current(ctx, t, false)
 	if err != nil {
 		return err
 	}
@@ -643,18 +643,36 @@ func markRead(ctx context.Context, user int64, t *ticket, shown *int64) error {
 		}
 		sequence = rows[0].Sequence
 	}
-	_, err = db.Exec(ctx, `insert into public.support_ticket_reads (ticket_id, user_id, sequence, public_sequence, read_at) values (?, ?, ?, ?, ?)
-		on conflict (ticket_id, user_id) do update set sequence = excluded.sequence, public_sequence = excluded.public_sequence, read_at = excluded.read_at`,
-		fresh.ID, user, sequence, upTo, now(ctx))
 
-	return err
+	return readUpTo(ctx, fresh.ID, user, sequence, upTo)
 }
 
 // uniqueViolation is whether the database refused a row it already has.
-func uniqueViolation(err error) bool {
-	var coded interface{ SQLState() string }
+func uniqueViolation(err error) bool { return sqlState(err) == "23505" }
 
-	return errors.As(err, &coded) && coded.SQLState() == "23505"
+// orphaned is whether the database refused a row of a ticket that is gone.
+func orphaned(err error) bool { return sqlState(err) == "23503" }
+
+func sqlState(err error) string {
+	var coded interface{ SQLState() string }
+	if !errors.As(err, &coded) {
+		return ""
+	}
+
+	return coded.SQLState()
+}
+
+// readUpTo keeps how far the person has read the ticket. It may have been deleted since the
+// request read it: it is then refused as not found.
+func readUpTo(ctx context.Context, ticket, user, sequence, public int64) error {
+	_, err := db.Exec(ctx, `insert into public.support_ticket_reads (ticket_id, user_id, sequence, public_sequence, read_at) values (?, ?, ?, ?, ?)
+		on conflict (ticket_id, user_id) do update set sequence = excluded.sequence, public_sequence = excluded.public_sequence, read_at = excluded.read_at`,
+		ticket, user, sequence, public, now(ctx))
+	if orphaned(err) {
+		return notFound()
+	}
+
+	return err
 }
 
 // encodedContext is the browser's context as the PHP application stores it.
@@ -670,7 +688,7 @@ func encodedContext(value php.Value) *string {
 // markReadAsTeam is Tickets::markRead for the team: all activity up to the sequence
 // the page showed, and every public action.
 func markReadAsTeam(ctx context.Context, user int64, t *ticket, shown *int64) error {
-	fresh, err := find(ctx, t.ID, false)
+	fresh, err := current(ctx, t, false)
 	if err != nil {
 		return err
 	}
@@ -692,9 +710,6 @@ func markReadAsTeam(ctx context.Context, user int64, t *ticket, shown *int64) er
 		}
 		public = max(public, rows[0].PublicSequence)
 	}
-	_, err = db.Exec(ctx, `insert into public.support_ticket_reads (ticket_id, user_id, sequence, public_sequence, read_at) values (?, ?, ?, ?, ?)
-		on conflict (ticket_id, user_id) do update set sequence = excluded.sequence, public_sequence = excluded.public_sequence, read_at = excluded.read_at`,
-		fresh.ID, user, upTo, public, now(ctx))
 
-	return err
+	return readUpTo(ctx, fresh.ID, user, upTo, public)
 }

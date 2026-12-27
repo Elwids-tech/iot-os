@@ -17,6 +17,7 @@ import (
 	"go.laravel.com/httpclient"
 	"go.laravel.com/queue"
 
+	"app/support/outbox"
 	"app/support/php"
 	"app/support/rules"
 	"app/support/settings"
@@ -477,7 +478,7 @@ func summarise(ctx context.Context, delivery alertDelivery, organization int64) 
 		if err != nil {
 			return false, err
 		}
-		if _, err := queue.Delay(pushWindow).Dispatch(ctx, DeliverPushSummary{Summary: created[0].UUID}); err != nil {
+		if err := outbox.Delay(pushWindow).Dispatch(ctx, DeliverPushSummary{Summary: created[0].UUID}); err != nil {
 			return false, err
 		}
 		open = []struct{ ID int64 }{{created[0].ID}}

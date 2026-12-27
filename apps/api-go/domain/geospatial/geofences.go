@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -470,7 +471,9 @@ func SaveAndActivate(ctx context.Context, organization Organization, fence *Fenc
 
 	var fenceID, batchID int64
 	created := false
-	err := db.Transaction(ctx, func(ctx context.Context) error {
+	// Tried again after a deadlock: the runtime's report of a device holds its workflow and
+	// assignment while its audit waits for the organization, which is locked first here.
+	err := db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
 		if _, err := db.SelectOne[int64](ctx, `select id from public.organizations where id = ? for update`, organization.ID); err != nil {
 			return err
 		}
@@ -535,7 +538,7 @@ func SaveAndActivate(ctx context.Context, organization Organization, fence *Fenc
 			Workflow  int64   `db:"automation_workflow_id"`
 			Diagnosis *string `db:"diagnostic"`
 		}](ctx, `select id, uuid::text as uuid, device_location_binding_id, status, desired_geofence_revision, automation_workflow_id, diagnostic
-			from public.geofence_assignments where geofence_id = ? and device_location_binding_id not in (`+marks(len(selected))+`) order by id`,
+			from public.geofence_assignments where geofence_id = ? and device_location_binding_id not in (`+marks(len(selected))+`) order by id for update`,
 			append([]any{saved.ID}, selected...)...)
 		if err != nil {
 			return err
@@ -844,14 +847,17 @@ func dispatch(ctx context.Context, batchID, only int64) error {
 			return err
 		}
 		if assignment != nil {
-			if _, err := db.Exec(ctx, `update public.geofence_assignments set status = 'failed', diagnostic = ?, updated_at = ?
-				where id = ? and (status <> 'failed' or diagnostic is distinct from ?)`, diagnostic, at, *assignment, diagnostic); err != nil {
+			// A retried item of an older activation says nothing of a newer one's.
+			if _, err := db.Exec(ctx, `update public.geofence_assignments a set status = 'failed', diagnostic = ?, updated_at = ?
+				where a.id = ? and (a.status <> 'failed' or a.diagnostic is distinct from ?)
+					and not exists (select 1 from public.geofence_activation_items later where later.geofence_assignment_id = a.id and later.id > ?)`,
+				diagnostic, at, *assignment, diagnostic, item.ID); err != nil {
 				return err
 			}
 		}
 	}
 
-	return nil
+	return devices.RollUpGeofenceActivation(ctx, batchID)
 }
 
 // gone is why an item failed when a row it needs is not there.
@@ -911,6 +917,15 @@ func (b *Batch) Retry(ctx context.Context, item int64) (*php.Object, error) {
 	if found[0].Status != "failed" {
 		return nil, refuse(api.Message(http.StatusConflict, "Only a failed activation can be retried."))
 	}
+	// Asked again, an old removal would turn off a device added back since.
+	overtaken, err := db.SelectOne[bool](ctx, `select exists (select 1 from public.geofence_activation_items
+		where geofence_assignment_id = ? and id > ? and target <> ?)`, found[0].AssignmentID, item, found[0].Target)
+	if err != nil {
+		return nil, err
+	}
+	if overtaken {
+		return nil, refuse(api.Message(http.StatusConflict, "A later activation has changed this device. Save the geofence again."))
+	}
 	if _, err := db.Exec(ctx, `update public.geofence_activation_items set operation_uuid = ?, status = 'pending', diagnostic = null, updated_at = ? where id = ?`,
 		str.UUID(), now(ctx), item); err != nil {
 		return nil, err
@@ -926,81 +941,49 @@ func (b *Batch) Retry(ctx context.Context, item int64) (*php.Object, error) {
 	return (&Batch{fresh}).View(ctx)
 }
 
-// View is GeofenceService::batch: the activation and its items, each item's status
-// the deployment's once there is one, and what the runtime confirmed kept: an
-// assignment turned on, one turned off gone, a failure noted.
+// View is GeofenceService::batch: the activation and its items. The runtime's answers
+// are settled as they arrive (devices.SettleGeofenceActivation), so this only reads;
+// answers that came before that was so are settled by whoever reads them first.
 func (b *Batch) View(ctx context.Context) (*php.Object, error) {
+	unsettled, err := devices.UnsettledGeofenceOperations(ctx, b.row.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, operation := range unsettled {
+		if err := devices.SettleGeofenceActivation(ctx, operation); err != nil {
+			return nil, err
+		}
+	}
+	// The activation before its items: one still pending is read again, and one that is
+	// over shows no item as pending.
+	row, err := batchWhere(ctx, `id = ?`, b.row.ID)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := db.Select[itemRow](ctx, `select `+itemColumns+` from public.geofence_activation_items where geofence_activation_batch_id = ? order by id`, b.row.ID)
 	if err != nil {
 		return nil, err
 	}
-	items := php.List{}
-	var statuses []string
-	for _, item := range rows {
-		deployments, err := db.Select[struct {
-			Status     string  `db:"status"`
-			Diagnostic *string `db:"diagnostic"`
-		}](ctx, `select status, diagnostic from public.automation_deployments where uuid = ? limit 1`, item.OperationUUID)
-		if err != nil {
+	// A device move whose requests were all refused left its activation pending.
+	if row.Status == "pending" && !slices.ContainsFunc(rows, func(item itemRow) bool { return item.Status == "pending" }) {
+		if err := devices.RollUpGeofenceActivation(ctx, row.ID); err != nil {
 			return nil, err
 		}
-		status, diagnostic := item.Status, item.Diagnostic
-		if len(deployments) > 0 {
-			status = deployments[0].Status
-			if deployments[0].Diagnostic != nil {
-				diagnostic = deployments[0].Diagnostic
-			}
+		if row, err = batchWhere(ctx, `id = ?`, row.ID); err != nil {
+			return nil, err
 		}
-		at := now(ctx)
-		if item.Status != status || !sameText(item.Diagnostic, diagnostic) {
-			if _, err := db.Exec(ctx, `update public.geofence_activation_items set status = ?, diagnostic = ?, updated_at = ? where id = ?`,
-				status, diagnostic, at, item.ID); err != nil {
-				return nil, err
-			}
-		}
-		if item.AssignmentID != nil {
-			switch {
-			case status == "succeeded" && item.Target == "inactive":
-				if _, err := db.Exec(ctx, `delete from public.geofence_assignments where id = ?`, *item.AssignmentID); err != nil {
-					return nil, err
-				}
-			case status == "succeeded":
-				if _, err := db.Exec(ctx, `update public.geofence_assignments set status = 'active', applied_geofence_revision = desired_geofence_revision,
-					diagnostic = null, updated_at = ? where id = ? and (status <> 'active' or applied_geofence_revision is distinct from desired_geofence_revision
-					or diagnostic is not null)`, at, *item.AssignmentID); err != nil {
-					return nil, err
-				}
-			case status == "failed":
-				if _, err := db.Exec(ctx, `update public.geofence_assignments set status = 'failed', diagnostic = ?, updated_at = ?
-					where id = ? and (status <> 'failed' or diagnostic is distinct from ?)`, diagnostic, at, *item.AssignmentID, diagnostic); err != nil {
-					return nil, err
-				}
-			}
-		}
-		statuses = append(statuses, status)
+	}
+	items := php.List{}
+	for _, item := range rows {
 		view := php.NewObject()
 		view.Set("id", php.Int(item.ID))
 		view.Set("assignment_uuid", item.AssignmentUUID)
 		view.Set("device_uuid", item.DeviceUUID)
 		view.Set("operation_uuid", item.OperationUUID)
 		view.Set("target", item.Target)
-		view.Set("status", status)
-		view.Set("diagnostic", textOrNull(diagnostic))
+		view.Set("status", item.Status)
+		view.Set("diagnostic", textOrNull(item.Diagnostic))
 		items = append(items, view)
-	}
-	status := "succeeded"
-	if contains(statuses, "pending") {
-		status = "pending"
-	} else if contains(statuses, "failed") {
-		status = "partial_failure"
-	}
-	row := *b.row
-	if row.Status != status {
-		at := now(ctx)
-		if _, err := db.Exec(ctx, `update public.geofence_activation_batches set status = ?, updated_at = ? where id = ?`, status, at, row.ID); err != nil {
-			return nil, err
-		}
-		row.Status, row.UpdatedAt = status, &at
 	}
 	view := php.NewObject()
 	view.Set("uuid", row.UUID)

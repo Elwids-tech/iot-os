@@ -1,16 +1,22 @@
 package feature_test
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/webtest"
 
+	"app/domain/devices"
+	"app/support/php"
 	"app/tests"
 )
 
@@ -22,6 +28,7 @@ const (
 	keptPlain, keptPlainConfiguration         = "00000000-0000-4000-8000-0000000c0d01", "00000000-0000-4000-8000-0000000c0c01"
 	keptCollected, keptCollectedConfiguration = "00000000-0000-4000-8000-0000000c0d03", "00000000-0000-4000-8000-0000000c0c03"
 	keptSetpoint, keptMode                    = "00000000-0000-4000-8000-0000000c0a01", "00000000-0000-4000-8000-0000000c0b01"
+	keptModeState                             = "00000000-0000-4000-8000-0000000c0b02"
 )
 
 type keptCommands struct {
@@ -31,9 +38,9 @@ type keptCommands struct {
 	events int
 }
 
-func keepCommands(t *testing.T) *keptCommands {
+func keepCommands(t *testing.T, with ...laraveltest.Option) *keptCommands {
 	t.Helper()
-	client := tests.NewWithEnv(t, map[string]string{"DEVICE_RUNTIME_URL": agreeingRuntime(t), "DEVICE_RUNTIME_TOKEN": tests.RuntimeToken, "IOT_BUILDING_WRITES_ENABLED": "true"})
+	client := tests.NewWithEnv(t, map[string]string{"DEVICE_RUNTIME_URL": agreeingRuntime(t), "DEVICE_RUNTIME_TOKEN": tests.RuntimeToken, "IOT_BUILDING_WRITES_ENABLED": "true"}, with...)
 	exec(t, client, recordedSQL(t, "commands.setup"))
 
 	return &keptCommands{t: t, client: client, acme: value[string](t, client, `select uuid::text from public.organizations where slug = 'acme-manufacturing'`)}
@@ -229,13 +236,185 @@ func Test_device_override_release_without_an_outcome_is_told_once(t *testing.T) 
 		k.client.Command("overrides:release").AssertSuccessful()
 		k.is(want, state)
 	}
-	run(59*time.Minute, "0 f t 0 f")
-	run(61*time.Minute, "1 pending f t 0 f")
-	run(61*time.Minute+10*time.Second, "1 pending f t 0 f")
+	// Sent at the second it is due, and not one sooner.
+	run(60*time.Minute-time.Second, "0 f t 0 f")
+	run(60*time.Minute, "1 pending f t 0 f")
+	run(60*time.Minute+10*time.Second, "1 pending f t 0 f")
 	run(65*time.Minute, "1 uncertain t t 1 t")
 	told := value[int64](t, k.client, `select count(*) from public.notifications`)
 	run(90*time.Minute, "1 uncertain t t 1 t")
 	if again := value[int64](t, k.client, `select count(*) from public.notifications`); again != told {
 		t.Errorf("%d notifications became %d", told, again)
 	}
+}
+
+// Times are kept in whole seconds: one asked for between two is not released before it.
+func Test_device_override_is_never_released_before_the_time_asked_for(t *testing.T) {
+	k := keepCommands(t)
+	asha := k.signIn("admin@example.test")
+	asked := k.client.Now().UTC().Truncate(time.Second).Add(2*time.Hour + 400*time.Millisecond)
+	k.send(asha, http.StatusCreated, keptCollected, keptCollectedConfiguration, keptMode, keptKey(41), 1,
+		map[string]any{"release_at": asked.Format("2006-01-02T15:04:05.000Z")})
+	k.is(asked.Truncate(time.Second).Add(time.Second).Format("2006-01-02 15:04:05"),
+		`select to_char(override_release_at at time zone 'utc', 'YYYY-MM-DD HH24:MI:SS') from public.device_commands order by id desc limit 1`)
+}
+
+// A point that reads off automatic with no override of the platform's is overridden at the
+// building, as long as its server vouched for the value, however long ago.
+func Test_device_override_at_the_building_needs_a_value_its_server_vouched_for(t *testing.T) {
+	reading := ""
+	runtime := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/internal/measurements/latest-batch" {
+			fmt.Fprintf(w, `{"data":{"%s":{"data":[{"parameter_uuid":"%s","value":2,"observed_at":"2026-01-01T05:00:00Z","received_at":"2026-01-01T05:00:00Z",%s}],"presence":"offline"}}}`,
+				keptCollected, keptModeState, reading)
+
+			return
+		}
+		w.Write([]byte(`{"data":[]}`))
+	}))
+	t.Cleanup(runtime.Close)
+	client := tests.NewWithEnv(t, map[string]string{"DEVICE_RUNTIME_URL": runtime.URL, "DEVICE_RUNTIME_TOKEN": tests.RuntimeToken, "IOT_BUILDING_WRITES_ENABLED": "true"})
+	exec(t, client, recordedSQL(t, "commands.setup"))
+	k := &keptCommands{t: t, client: client, acme: value[string](t, client, `select uuid::text from public.organizations where slug = 'acme-manufacturing'`)}
+	asha := k.signIn("admin@example.test")
+	for _, c := range []struct {
+		reading string
+		listed  bool
+	}{
+		{`"quality":"good"`, true},
+		{`"quality":"stale"`, true},
+		{`"quality":"uncertain","uncertain":true`, false},
+		{`"quality":"stale","uncertain":true`, false},
+	} {
+		reading = c.reading
+		res := k.ask(asha, http.StatusOK, http.MethodGet, "/api/v1/organizations/"+k.acme+"/overrides", nil)
+		if listed := strings.Contains(res.Body, `"made":"building"`); listed != c.listed {
+			t.Errorf("%s: listed %t, want %t: %s", c.reading, listed, c.listed, res.Body)
+		}
+	}
+}
+
+// Reading a device's commands settles those whose time ran out, but not one whose outcome
+// arrives, or that is confirmed, at that moment: what happened stands.
+func Test_device_command_keeps_an_outcome_that_arrives_while_it_is_read(t *testing.T) {
+	between := &interruption{}
+	k := keepCommands(t, between)
+	asha := k.signIn("admin@example.test")
+	list := func() string {
+		return k.ask(asha, http.StatusOK, http.MethodGet, "/api/v1/organizations/"+k.acme+"/devices/"+keptPlain+"/commands", nil).Body
+	}
+	apply := func(uuid string) string {
+		view, err := devices.CommandForApplication(k.client.Context(), value[int64](t, k.client, `select id from public.device_commands where uuid = ?`, uuid))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return string(php.Encode(view))
+	}
+	// meanwhile happens between finding the overdue commands and settling them.
+	meanwhile := func(change, uuid string) {
+		between.within("c.outstanding_key is not null", func(ctx context.Context) {
+			if _, err := db.Exec(ctx, change, uuid); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	const state = `select concat_ws(' ', status, outstanding_key is null, diagnostic) from public.device_commands where uuid = ?`
+	for i, read := range []func(string) string{func(string) string { return list() }, apply} {
+		overdue := k.send(asha, http.StatusCreated, keptPlain, keptPlainConfiguration, keptSetpoint, keptKey(51+i), 10+i, nil)
+		k.client.Travel(time.Minute)
+		meanwhile(`update public.device_commands set status = 'observed', outstanding_key = null, completed_at = now() where uuid = ?`, overdue)
+		if body := read(overdue); !strings.Contains(body, `"status":"observed"`) {
+			t.Errorf("the outcome is read as %s", body)
+		}
+		k.is("observed t", state, overdue)
+		k.is("0", `select count(*)::text from public.integration_events where type = 'command.status.v1' and snapshot->>'command_uuid' = ? and snapshot->>'status' = 'uncertain'`, overdue)
+
+		// One nobody reported on is uncertain, as before.
+		silent := k.send(asha, http.StatusCreated, keptPlain, keptPlainConfiguration, keptSetpoint, keptKey(61+i), 20+i, nil)
+		k.client.Travel(time.Minute)
+		if body := read(silent); !strings.Contains(body, `"status":"uncertain"`) {
+			t.Errorf("a command without an outcome is read as %s", body)
+		}
+	}
+
+	// One confirmed at its last moment was sent: it is not cancelled.
+	exec(t, k.client, `update public.device_commands set status = 'prepared', outstanding_key = 'last-moment', expires_at = now() - interval '1 year' where idempotency_key = ?`, keptKey(61))
+	last := value[string](t, k.client, `select uuid::text from public.device_commands where idempotency_key = ?`, keptKey(61))
+	meanwhile(`update public.device_commands set status = 'pending', expires_at = now() + interval '1 year', diagnostic = null where uuid = ?`, last)
+	list()
+	k.is("pending f", state, last)
+}
+
+// Whatever settles a device's commands and overrides takes the device first, so that a
+// release falling due while an overdue command of its point is settled waits, and is sent,
+// and so that reading the commands waits as well.
+func Test_device_override_is_released_while_an_overdue_command_of_its_point_is_settled(t *testing.T) {
+	client, owner := tests.NewCommitted(t, map[string]string{"DEVICE_RUNTIME_URL": agreeingRuntime(t), "DEVICE_RUNTIME_TOKEN": tests.RuntimeToken, "IOT_BUILDING_WRITES_ENABLED": "true"})
+	exec(t, client, recordedSQL(t, "commands.setup"))
+	k := &keptCommands{t: t, client: client, acme: value[string](t, client, `select uuid::text from public.organizations where slug = 'acme-manufacturing'`)}
+	asha := k.signIn("admin@example.test")
+	hour := map[string]any{"duration": "one_hour"}
+	k.outcome(keptCollected, k.send(asha, http.StatusCreated, keptCollected, keptCollectedConfiguration, keptMode, keptKey(71), 1, hour), "observed")
+	client.Travel(59 * time.Minute)
+	k.send(asha, http.StatusCreated, keptCollected, keptCollectedConfiguration, keptMode, keptKey(72), 2, hour)
+	client.Travel(2 * time.Minute)
+
+	ctx := context.Background()
+	connect := func() *pgx.Conn {
+		conn, err := pgx.Connect(ctx, owner)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = conn.Close(ctx) })
+
+		return conn
+	}
+	holder, watcher := connect(), connect()
+	// meanwhile runs act while a settlement holds the device, and lets the settlement take
+	// the override once act waits.
+	meanwhile := func(act func() error) {
+		t.Helper()
+		settling, err := holder.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer settling.Rollback(ctx)
+		if _, err := settling.Exec(ctx, `select 1 from public.devices where uuid = $1 for update`, keptCollected); err != nil {
+			t.Fatal(err)
+		}
+		acted := make(chan error, 1)
+		go func() { acted <- act() }()
+		for tries, waiting := 0, 0; waiting == 0; tries++ {
+			if err := watcher.QueryRow(ctx, `select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`).Scan(&waiting); err != nil {
+				t.Fatal(err)
+			}
+			if tries == 300 {
+				t.Fatal("it never waited for the device")
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		if _, err := settling.Exec(ctx, `select 1 from public.overrides where released_at is null for update`); err != nil {
+			t.Fatal(err)
+		}
+		if err := settling.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-acted; err != nil {
+			t.Fatal(err)
+		}
+	}
+	meanwhile(func() error {
+		_, err := devices.CommandForApplication(client.Context(), value[int64](t, client, `select max(id) from public.device_commands`))
+
+		return err
+	})
+	k.is("uncertain", `select status from public.device_commands order by id desc limit 1`)
+	meanwhile(func() error {
+		_, err := devices.ReleaseDueOverrides(client.Context())
+
+		return err
+	})
+	k.is("sent f", `select case when release_command_id is null then 'not sent' else 'sent' end || ' ' || left((release_failed_at is not null)::text, 1) from public.overrides where released_at is null`)
 }

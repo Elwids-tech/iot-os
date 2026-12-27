@@ -206,12 +206,9 @@ func activateSource(ctx context.Context, candidate int64, deviceUUID, name strin
 			return err
 		}
 		if redeploy {
-			deployment, err := operation(ctx, adapter.ID, "deploy", actor, adapter.Applied, "")
-			if err != nil {
-				return err
-			}
+			_, err := operation(ctx, adapter.ID, "deploy", actor, adapter.Applied, "")
 
-			return queueDeployment(ctx, deployment)
+			return err
 		}
 
 		return nil
@@ -595,18 +592,15 @@ func (j ActivateSources) redeploy(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	deployment, err := operation(ctx, adapter.ID, "deploy", j.Actor, adapter.Applied, "")
+	_, err = operation(ctx, adapter.ID, "deploy", j.Actor, adapter.Applied, "")
 	var refused *answer
 	if errors.As(err, &refused) {
 		slog.WarnContext(ctx, "Activated sources wait for the next deployment of their data source.", "adapter_uuid", adapter.UUID, "reason", refused.message)
 
 		return nil
 	}
-	if err != nil {
-		return err
-	}
 
-	return queueDeployment(ctx, deployment)
+	return err
 }
 
 // activationMessage is the message of an activation refused as an HTTP exception is:

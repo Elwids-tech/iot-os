@@ -25,6 +25,7 @@ import (
 	"app/domain/authorization"
 	"app/support/api"
 	"app/support/input"
+	"app/support/outbox"
 	"app/support/php"
 	"app/support/rules"
 	"app/support/settings"
@@ -165,17 +166,12 @@ func StoreBulkOnboarding(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	run, started, err := startBulk(ctx, in, gateway, fields)
+	run, err := startBulk(ctx, in, gateway, fields)
 	if stop := answerOf(err); stop != nil {
 		return stop
 	}
 	if err != nil {
 		return web.Fail(err)
-	}
-	if started {
-		if _, err := queue.OnConnection(settings.From(ctx).DeviceQueueConnection).Dispatch(ctx, OnboardDiscoveredSources{Run: run}); err != nil {
-			return web.Fail(err)
-		}
 	}
 
 	return bulkAnswer(r, run, http.StatusAccepted)
@@ -231,8 +227,9 @@ func orderedInvalid(invalid *api.Invalid, order []string) *api.Invalid {
 	return out
 }
 
-// startBulk is BulkOnboarding::start. It reports whether it made the run.
-func startBulk(ctx context.Context, in *access.Context, gateway *bulkGateway, fields *php.Object) (int64, bool, error) {
+// startBulk is BulkOnboarding::start: the run made, its job queued with it, or the run a
+// repeated request started.
+func startBulk(ctx context.Context, in *access.Context, gateway *bulkGateway, fields *php.Object) (int64, error) {
 	operation := text2(fields, "operation_uuid")
 	artifactUUID := text2(fields, "artifact_uuid")
 	pattern := text2(fields, "name_pattern")
@@ -250,17 +247,17 @@ func startBulk(ctx context.Context, in *access.Context, gateway *bulkGateway, fi
 	hashed := sha256.Sum256([]byte(php.EncodeStored(php.List{gateway.UUID, artifactUUID, pattern, sorted}, false)))
 	hash := hex.EncodeToString(hashed[:])
 	if existing, err := existingBulk(ctx, in, operation, hash); err != nil || existing != nil {
-		return idOf(existing), false, err
+		return idOf(existing), err
 	}
 	if gateway.ConnectionStatus != "ready" {
-		return 0, false, refuse(api.Message(http.StatusUnprocessableEntity, "The gateway’s connection must be provisioned first."))
+		return 0, refuse(api.Message(http.StatusUnprocessableEntity, "The gateway’s connection must be provisioned first."))
 	}
 	adapted, err := db.SelectOne[bool](ctx, `select exists (select 1 from public.device_adapters where sparkplug_gateway_id = ?)`, gateway.ID)
 	if err != nil {
-		return 0, false, err
+		return 0, err
 	}
 	if adapted {
-		return 0, false, refuse(api.Message(http.StatusUnprocessableEntity, "This gateway belongs to a device adapter. Activate its sources from the adapter."))
+		return 0, refuse(api.Message(http.StatusUnprocessableEntity, "This gateway belongs to a device adapter. Activate its sources from the adapter."))
 	}
 	artifacts, err := db.Select[struct {
 		ID            int64
@@ -270,14 +267,14 @@ func startBulk(ctx context.Context, in *access.Context, gateway *bulkGateway, fi
 		join public.device_profiles profile on profile.id = artifact.device_profile_id and profile.deleted_at is null
 		where artifact.uuid::text = ? and profile.organization_id = ? order by artifact.id limit 1`, artifactUUID, in.OrganizationID)
 	if err != nil {
-		return 0, false, err
+		return 0, err
 	}
 	if len(artifacts) == 0 {
-		return 0, false, invalidValue("artifact_uuid", "Choose a published revision of one of this organization’s profiles.")
+		return 0, invalidValue("artifact_uuid", "Choose a published revision of one of this organization’s profiles.")
 	}
 	artifact := artifacts[0]
 	if artifact.ProfileStatus == "archived" {
-		return 0, false, refuse(api.Message(http.StatusUnprocessableEntity, "This profile is archived. Restore it before using it."))
+		return 0, refuse(api.Message(http.StatusUnprocessableEntity, "This profile is archived. Restore it before using it."))
 	}
 	candidates, err := db.Select[struct {
 		ID             int64
@@ -285,7 +282,7 @@ func startBulk(ctx context.Context, in *access.Context, gateway *bulkGateway, fi
 	}](ctx, `select id, source_device_id from public.device_discovery_candidates where sparkplug_gateway_id = ? and source_device_id = any(?) order by id`,
 		gateway.ID, ids)
 	if err != nil {
-		return 0, false, err
+		return 0, err
 	}
 	candidateOf := map[string]int64{}
 	for _, c := range candidates {
@@ -298,11 +295,10 @@ func startBulk(ctx context.Context, in *access.Context, gateway *bulkGateway, fi
 		}
 	}
 	if unknown.Any() {
-		return 0, false, refuse(unknown.Response())
+		return 0, refuse(unknown.Response())
 	}
 
 	var run int64
-	made := false
 	err = db.Transaction(ctx, func(ctx context.Context) error {
 		// Serialize run creation per tenant, so a retried request cannot start two runs.
 		if _, err := db.Exec(ctx, `select id from public.organizations where id = ? for update`, in.OrganizationID); err != nil {
@@ -328,14 +324,16 @@ func startBulk(ctx context.Context, in *access.Context, gateway *bulkGateway, fi
 				return err
 			}
 		}
-		made = true
 		organization := in.OrganizationID
+		if err := audit.Record(ctx, audit.Entry{Action: "device.bulk_onboarding.started", Organization: &organization, Actor: &in.User.ID,
+			Subject: gateway.subject(), Details: map[string]any{"run_uuid": operation, "profile_revision": artifact.Revision, "count": len(ids)}}); err != nil {
+			return err
+		}
 
-		return audit.Record(ctx, audit.Entry{Action: "device.bulk_onboarding.started", Organization: &organization, Actor: &in.User.ID,
-			Subject: gateway.subject(), Details: map[string]any{"run_uuid": operation, "profile_revision": artifact.Revision, "count": len(ids)}})
+		return outbox.OnConnection(settings.From(ctx).DeviceQueueConnection).Dispatch(ctx, OnboardDiscoveredSources{Run: run})
 	})
 
-	return run, made, err
+	return run, err
 }
 
 func idOf(run *bulkRun) int64 {
@@ -434,17 +432,17 @@ func RetryBulkOnboarding(r *web.Request) *web.Response {
 			return err
 		}
 		organization := locked.OrganizationID
+		if err := audit.Record(ctx, audit.Entry{Action: "device.bulk_onboarding.retried", Organization: &organization, Actor: &in.User.ID,
+			Subject: gateway.subject(), Details: map[string]any{"run_uuid": locked.UUID, "count": count}}); err != nil {
+			return err
+		}
 
-		return audit.Record(ctx, audit.Entry{Action: "device.bulk_onboarding.retried", Organization: &organization, Actor: &in.User.ID,
-			Subject: gateway.subject(), Details: map[string]any{"run_uuid": locked.UUID, "count": count}})
+		return outbox.OnConnection(settings.From(ctx).DeviceQueueConnection).Dispatch(ctx, OnboardDiscoveredSources{Run: locked.ID})
 	})
 	if stop := answerOf(err); stop != nil {
 		return stop
 	}
 	if err != nil {
-		return web.Fail(err)
-	}
-	if _, err := queue.OnConnection(settings.From(ctx).DeviceQueueConnection).Dispatch(ctx, OnboardDiscoveredSources{Run: bound.ID}); err != nil {
 		return web.Fail(err)
 	}
 

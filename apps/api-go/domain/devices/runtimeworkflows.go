@@ -435,6 +435,9 @@ func deploymentOutcome(ctx context.Context, target *automationTarget, p payload,
 	if _, err := db.Exec(ctx, `update public.automation_deployments set status = ?, diagnostic = ?, completed_at = ? where id = ?`, status, p["diagnostic"], now, d.ID); err != nil {
 		return nil, err
 	}
+	if err := SettleGeofenceActivation(ctx, d.UUID); err != nil {
+		return nil, err
+	}
 	if w.PendingOperationUUID == nil || *w.PendingOperationUUID != d.UUID || w.DeploymentGeneration != d.Generation {
 		return done(), nil
 	}

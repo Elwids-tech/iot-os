@@ -470,7 +470,7 @@ func Reply(r *web.Request) *web.Response {
 	if err := reply(r.Context(), in.User, t, values, files); err != nil {
 		return answer(r, err)
 	}
-	fresh, err := find(r.Context(), t.ID, false)
+	fresh, err := current(r.Context(), t, false)
 	if err != nil {
 		return answer(r, err)
 	}

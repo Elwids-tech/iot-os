@@ -80,6 +80,8 @@ type pointState struct {
 	Quality       php.Value
 	ObservedAt    php.Value
 	ReadAt        php.Value
+	// Uncertain is a value its source doubted, which a stale one no longer says in Quality.
+	Uncertain bool
 }
 
 func (s pointState) key() string { return strconv.FormatInt(s.DeviceID, 10) + "|" + s.ParameterUUID }
@@ -162,7 +164,7 @@ func listOverrides(ctx context.Context, in *access.Context, device *int64, ended
 	}
 	var atBuilding []pointState
 	for _, state := range states {
-		if !known[state.key()] && state.Value != nil && (state.Quality == "good" || state.Quality == "stale") && !sameSetting(state.Value, state.Automatic) {
+		if !known[state.key()] && state.Value != nil && (state.Quality == "good" || state.Quality == "stale") && !state.Uncertain && !sameSetting(state.Value, state.Automatic) {
 			atBuilding = append(atBuilding, state)
 		}
 	}
@@ -272,6 +274,7 @@ func pointStates(ctx context.Context, organization int64, organizationUUID strin
 					break
 				}
 				found[i].Value, found[i].Quality, found[i].ObservedAt = value, lookupPath(reading, "quality"), lookupPath(reading, "observed_at")
+				found[i].Uncertain = lookupPath(reading, "uncertain") == true
 				found[i].ReadAt = lookupPath(reading, "received_at")
 				if found[i].ReadAt == nil {
 					found[i].ReadAt = found[i].ObservedAt
@@ -635,6 +638,16 @@ func NextDueOverride(ctx context.Context) (*time.Time, error) {
 func releaseOne(ctx context.Context, id int64) (bool, error) {
 	released := false
 	err := db.Transaction(ctx, func(ctx context.Context) error {
+		// The device first, as everything that settles its commands and overrides locks it.
+		// Taken after the override it could deadlock with one of those, and the release that
+		// lost would count as refused.
+		of, err := db.SelectOne[int64](ctx, `select device_id from public.overrides where id = ?`, id)
+		if err != nil {
+			return err
+		}
+		if _, err := lockDevice(ctx, of); err != nil {
+			return err
+		}
 		locked, err := db.Select[openOverride](ctx, `select id, uuid::text as uuid, organization_id, made_by, automatic::text as automatic, parameter_key,
 			release_command_id, release_failed_at, release_at from public.overrides where id = ? and released_at is null for update`, id)
 		if err != nil || len(locked) == 0 {
@@ -642,7 +655,7 @@ func releaseOne(ctx context.Context, id int64) (bool, error) {
 		}
 		open := locked[0]
 		now := commandNow(ctx)
-		if open.ReleaseCommandID != nil || open.ReleaseFailedAt != nil || open.ReleaseAt == nil || !open.ReleaseAt.Before(now) {
+		if open.ReleaseCommandID != nil || open.ReleaseFailedAt != nil || open.ReleaseAt == nil || open.ReleaseAt.After(now) {
 			return nil
 		}
 		device, err := db.SelectOne[struct {

@@ -8,6 +8,7 @@ package tickets
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"slices"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 
 	"app/domain/authentication"
 	"app/support/api"
+	"app/support/input"
 )
 
 // Statuses, in the PHP enum's order. A ticket is open until it is resolved or declined.
@@ -115,6 +117,19 @@ func find(ctx context.Context, id int64, lock bool) (*ticket, error) {
 
 	return &found[0], nil
 }
+
+// current reads a request's ticket again, as find does. The team may have deleted it since
+// the request found it: it is then refused as not found.
+func current(ctx context.Context, t *ticket, lock bool) (*ticket, error) {
+	found, err := find(ctx, t.ID, lock)
+	if err == nil && found == nil {
+		return nil, notFound()
+	}
+
+	return found, err
+}
+
+func notFound() error { return input.Refuse(api.Message(http.StatusNotFound, "Ticket not found.")) }
 
 // isMember is TicketAccess::isMember.
 func isMember(ctx context.Context, user int64, organization *int64) (bool, error) {

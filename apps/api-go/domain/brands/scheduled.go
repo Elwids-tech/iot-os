@@ -2,11 +2,13 @@ package brands
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
 	"go.laravel.com/db"
 
+	"app/domain/billing"
 	"app/domain/branding"
 	"app/support/settings"
 )
@@ -18,8 +20,8 @@ const recheckMinutes = 15
 // CheckDue is `branding:check-addresses`, every two minutes (spec 036): each custom
 // domain still waiting and each serving one not looked at for 15 minutes is checked,
 // then each live address is counted against its account's allowance. It reports how
-// many were checked, how many changed state and how many were given up. Nothing runs
-// while addresses are off.
+// many were checked, how many changed state and how many were given up. One that fails
+// fails the run and leaves the others checked. Nothing runs while addresses are off.
 func CheckDue(ctx context.Context) (checked, changed, released int, err error) {
 	if !settings.From(ctx).AddressesEnabled {
 		return 0, 0, 0, nil
@@ -31,20 +33,24 @@ func CheckDue(ctx context.Context) (checked, changed, released int, err error) {
 	if err != nil {
 		return 0, 0, 0, err
 	}
-	for i := range due {
-		before := due[i].State
-		if err := check(ctx, &due[i]); err != nil {
-			return checked, changed, 0, err
+	failed := billing.ForEach(ctx, due, addressNamed, func(address branding.Address) error {
+		before := address.State
+		if err := check(ctx, &address); err != nil {
+			return err
 		}
 		checked++
-		if due[i].State != before {
+		if address.State != before {
 			changed++
 		}
-	}
+
+		return nil
+	})
 	released, err = sweepAllowances(ctx)
 
-	return checked, changed, released, err
+	return checked, changed, released, errors.Join(failed, err)
 }
+
+func addressNamed(address branding.Address) string { return "portal address " + address.Host }
 
 // sweepAllowances is PortalAddresses::sweepAllowances: it counts how long each live
 // address has been without its account's allowance and gives up one that has been for
@@ -59,18 +65,14 @@ func sweepAllowances(ctx context.Context) (int, error) {
 		return 0, err
 	}
 	released := 0
-	for i := range live {
-		address := &live[i]
+	err = billing.ForEach(ctx, live, addressNamed, func(address branding.Address) error {
 		account, err := db.Select[int](ctx, `select 1 from public.billing_accounts where id = ? and deleted_at is null`, *address.BillingAccountID)
-		if err != nil {
-			return released, err
+		if err != nil || len(account) == 0 {
+			return err
 		}
-		if len(account) == 0 {
-			continue
-		}
-		allowed, err := addressAllowed(ctx, address)
+		allowed, err := addressAllowed(ctx, &address)
 		if err != nil {
-			return released, err
+			return err
 		}
 		switch {
 		case allowed && address.AllowanceOffSince != nil:
@@ -82,7 +84,7 @@ func sweepAllowances(ctx context.Context) (int, error) {
 			// Released and told together: a released address is not looked at again, so an
 			// email that could not be queued would never be sent.
 			err = db.Transaction(ctx, func(ctx context.Context) error {
-				if err := release(ctx, address, nil, "allowance_withdrawn"); err != nil {
+				if err := release(ctx, &address, nil, "allowance_withdrawn"); err != nil {
 					return err
 				}
 				when := at
@@ -90,18 +92,17 @@ func sweepAllowances(ctx context.Context) (int, error) {
 					when = *address.ReleasedAt
 				}
 
-				return tell(ctx, address, "released", when, branding.HoldDays)
+				return tell(ctx, &address, "released", when, branding.HoldDays)
 			})
 			if err == nil {
 				released++
 			}
 		}
-		if err != nil {
-			return released, err
-		}
-	}
 
-	return released, nil
+		return err
+	})
+
+	return released, err
 }
 
 // addressAllowed is PortalAddress::allowed: the account's plan allows branding, and a

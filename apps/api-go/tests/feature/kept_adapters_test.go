@@ -31,11 +31,13 @@ const (
 )
 
 // agreeable answers every request of the API with a yes, and keeps what it was asked.
+// deploying is what happens while it carries a deployment out.
 type agreeable struct {
 	*httptest.Server
-	mu    sync.Mutex
-	asked []string
-	last  map[string]string
+	deploying func()
+	mu        sync.Mutex
+	asked     []string
+	last      map[string]string
 }
 
 func (a *agreeable) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -46,6 +48,9 @@ func (a *agreeable) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	a.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	if r.URL.Path == "/deploy" {
+		if a.deploying != nil {
+			a.deploying()
+		}
 		_, _ = io.WriteString(w, `{"applied": true, "broker_url": "mqtts://adapters.example.test:41901", "ca_certificate": "-----BEGIN CERTIFICATE-----\nMIIBservers\n-----END CERTIFICATE-----\n"}`)
 
 		return

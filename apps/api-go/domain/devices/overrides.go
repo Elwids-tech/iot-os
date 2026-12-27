@@ -376,7 +376,11 @@ func overrideForCommand(ctx context.Context, device commandDevice, parameter com
 	if asked != nil {
 		if at, has := asked.Get("release_at"); has {
 			parsed, _ := rules.ParseTime(rules.String(at))
-			custom, utc := "custom", parsed.UTC()
+			custom, utc := "custom", parsed.UTC().Truncate(time.Second)
+			// Kept in whole seconds, and never released before the time asked for.
+			if utc.Before(parsed) {
+				utc = utc.Add(time.Second)
+			}
 
 			return &custom, &utc, nil
 		}

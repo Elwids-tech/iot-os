@@ -124,8 +124,12 @@ func replayMoveJob(t *testing.T, client *laraveltest.Client, runtime *tests.Runt
 	client.TravelTo(at)
 	runtime.Expect(name, example.Runtimes)
 	move := value[int64](t, client, `select id from public.device_moves where operation_uuid = ?::uuid`, job.Operation)
-	if err := (moves.ContinueDeviceMove{Move: move}).Handle(client.Context()); err != nil {
-		t.Fatal(err)
+	// Delivered again once it is over, the job asks the runtime nothing and changes nothing
+	// the effects are compared by.
+	for range 2 {
+		if err := (moves.ContinueDeviceMove{Move: move}).Handle(client.Context()); err != nil {
+			t.Fatal(err)
+		}
+		runtime.Done()
 	}
-	runtime.Done()
 }

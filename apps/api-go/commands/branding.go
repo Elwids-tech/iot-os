@@ -26,12 +26,12 @@ func (*CheckPortalAddresses) Description() string {
 
 func (*CheckPortalAddresses) Run(ctx context.Context, c *console.Console) error {
 	checked, changed, released, err := brands.CheckDue(ctx)
-	if err != nil || !addressesOn(ctx) {
+	if !addressesOn(ctx) {
 		return err
 	}
 	c.Info(fmt.Sprintf("Checked %d custom domains; %d changed state; %d released without their allowance.", checked, changed, released))
 
-	return nil
+	return err
 }
 
 func checkPortalAddresses(ctx context.Context) error {
