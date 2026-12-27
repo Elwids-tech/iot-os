@@ -204,36 +204,52 @@ func outsideWindow(start, now time.Time) bool {
 	return start.Before(now.AddDate(0, 0, -30).Add(-time.Minute)) || start.After(now.Add(time.Minute))
 }
 
-// eloquentWall is how Eloquent writes a parsed time to a datetime column: its wall
-// clock in its own offset, which is read back as UTC.
-func eloquentWall(at time.Time) string { return at.Format("2006-01-02 15:04:05") }
-
 // iso8601 is Carbon's toIso8601String.
 func iso8601(at time.Time) string { return at.Format("2006-01-02T15:04:05-07:00") }
 
 // firstDeployment is PollingService::firstDeployment: where a polling source's first
-// deployment starts.
-func firstDeployment(ctx context.Context, a *adapterRow, startAt php.Value) *web.Response {
-	if a.sourceType() != "poll" || a.CursorGeneration > 0 {
+// deployment starts, in the transaction that asks for the deployment. While the source has
+// not run, a start given with a later deployment takes the place of the one before, as a
+// generation of its own: the runtime keeps where it is in the generation it has
+// (services/adapters/nodes/adapter.js).
+func firstDeployment(ctx context.Context, adapter int64, startAt php.Value, requestUUID string) error {
+	locked, err := db.Select[adapterRow](ctx, `select `+adapterColumns+` from public.device_adapters where id = ? for update`, adapter)
+	if err != nil || len(locked) == 0 {
+		return err
+	}
+	a := &locked[0]
+	if a.sourceType() != "poll" {
 		return nil
+	}
+	// The same request again is answered with its deployment, and chooses nothing.
+	if existing, err := operationWhere(ctx, `uuid = ?::uuid`, requestUUID); err != nil || existing != nil {
+		return err
+	}
+	given, _ := startAt.(string)
+	if a.CursorGeneration > 0 {
+		applied, err := appliedSourceType(ctx, a)
+		if err != nil || given == "" || applied == "poll" || a.PollState != nil {
+			return err
+		}
 	}
 	now := nowIn(ctx)
 	start := now.Add(-time.Duration(rules.Whole(or(get(a.source(), "initial_lookback_seconds"), php.Int(3600)))) * time.Second)
-	if given, isText := startAt.(string); isText && given != "" {
+	if given != "" {
 		parsed, valid := rules.ParseTime(given)
 		if !valid {
-			return web.Fail(errors.New("Carbon could not parse " + given))
+			return errors.New("Carbon could not parse " + given)
 		}
 		start = parsed
 	}
 	if outsideWindow(start, now) {
-		return unprocessable("Start polling at most 30 days back.")
+		return &answer{status: http.StatusUnprocessableEntity, message: "Start polling at most 30 days back."}
 	}
-	if _, err := db.Exec(ctx, `update public.device_adapters set cursor_generation = 1, cursor_start = ?, updated_at = ? where id = ?`, eloquentWall(start), wall(now), a.ID); err != nil {
-		return web.Fail(err)
+	if a.CursorGeneration > 0 && a.CursorStart != nil && wall(*a.CursorStart) == wall(start) {
+		return nil
 	}
+	_, err = db.Exec(ctx, `update public.device_adapters set cursor_generation = cursor_generation + 1, cursor_start = ?, updated_at = ? where id = ?`, wall(start), wall(now), a.ID)
 
-	return nil
+	return err
 }
 
 // Deploy answers POST .../device-adapters/{adapter}/deploy: the draft deployed, paused
@@ -268,12 +284,18 @@ func Deploy(r *web.Request) *web.Response {
 		return unprocessable("Select a tested revision to roll back.")
 	}
 	ctx := r.Context()
-	if action != "pause" {
-		if refused := firstDeployment(ctx, adapter, get(fields, "cursor_start_at")); refused != nil {
-			return refused
+	requestUUID := text(get(fields, "request_uuid"))
+	var made *operationRow
+	err = db.Transaction(ctx, func(ctx context.Context) error {
+		if action != "pause" {
+			if err := firstDeployment(ctx, adapter.ID, get(fields, "cursor_start_at"), requestUUID); err != nil {
+				return err
+			}
 		}
-	}
-	made, err := operation(ctx, adapter.ID, action, authentication.Current(r).ID, revision, text(get(fields, "request_uuid")))
+		made, err = operation(ctx, adapter.ID, action, authentication.Current(r).ID, revision, requestUUID)
+
+		return err
+	})
 	if err != nil {
 		return operated(err)
 	}
@@ -334,7 +356,7 @@ func ResetCursor(r *web.Request) *web.Response {
 		state.Set("cursor", nil)
 		generation := locked[0].CursorGeneration + 1
 		if _, err := db.Exec(ctx, `update public.device_adapters set cursor_generation = ?, cursor_start = ?, poll_state = ?, updated_at = ? where id = ?`,
-			generation, eloquentWall(start), document(state), wall(nowIn(ctx)), adapter.ID); err != nil {
+			generation, wall(start), document(state), wall(nowIn(ctx)), adapter.ID); err != nil {
 			return err
 		}
 		organization := locked[0].OrganizationID

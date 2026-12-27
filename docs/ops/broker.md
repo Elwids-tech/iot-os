@@ -12,7 +12,9 @@ available.
 - **`mqtt`**: Mosquitto 2.0.22 (digest-pinned), TLS 1.2 on 8883 only
   ([`mosquitto.conf`](../../deploy/release/mosquitto.conf)), anonymous access off,
   certificates from the `mqtt.<DOMAIN>` ACME job (files owned by UID 1883; renewal
-  restarts the broker). Plain MQTT and management ports are not published.
+  restarts the broker, and when that failed the next run of `manage.py certificates` does:
+  it restarts a broker that started before its certificate was written). Plain MQTT and
+  management ports are not published.
 - **`broker-admin`**: a private service built into the runtime image
   ([`cmd/broker-admin`](../../services/runtime/cmd/broker-admin),
   [`internal/brokeradmin`](../../services/runtime/internal/brokeradmin)), listening on

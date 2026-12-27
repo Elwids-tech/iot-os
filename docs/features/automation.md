@@ -432,7 +432,9 @@ A saved geofence is always reported as saved: an item the runtime rejects, or th
 cannot be requested (its device or assignment is gone, or the runtime is
 unreachable), is marked failed with a diagnostic, the other items are still
 requested, and failed items can be retried, unless a later activation asked the
-opposite for that device (409). An item, its device's assignment and the
+opposite for that device (409). The request that saves also asks the runtime; a job queued
+with the save asks a minute later for what an API that stopped in between left unasked
+([`activationjob.go`](../../apps/api-go/domain/geospatial/activationjob.go)). An item, its device's assignment and the
 batch settle when the runtime's answer arrives; reading an activation changes neither,
 and an answer to an older deployment leaves the current assignment as it is. A
 confirmed removal ends the assignment when the last activation also wants the device
@@ -474,7 +476,9 @@ Activated/cleared transitions become alert episodes; all four become integration
 events (`geofence.entered.v1`, `geofence.exited.v1`,
 `geofence.wandering_started.v1`, `geofence.wandering_resolved.v1`)
 ([events](../reference/events.md#integration-events)). Machine clients can manage
-geofences through the integration API ([integrations](integrations.md)).
+geofences through the integration API ([integrations](integrations.md)). The location map
+shows a device's first geofence, or the first with an open alert, so a device wandering
+from any of its geofences shows as wandering; a chosen geofence shows that one only.
 
 ### Geofence rule execution
 

@@ -255,9 +255,10 @@ func commandProblems(reading php.Value, index int, keys []php.Value, point php.V
 	}
 	labels := get(point, "states")
 	if rules.Truthy(states) && labels != nil {
-		count := float64(len(list(labels)))
+		served := list(labels)
 		for _, state := range list(states) {
-			if value, _ := floatOf(state); value >= count {
+			// A number that the server gives no state is null in its list.
+			if value, _ := floatOf(state); value >= float64(len(served)) || served[int(value)] == nil {
 				found = append(found, pointMapProblem{"states_unknown", at + "/states"})
 
 				break
@@ -355,6 +356,32 @@ func PointMapCommandPoints(r *web.Request) *web.Response {
 // then, by reading key, what the server allows of each reading's point on the first
 // equipment (null where it has no such point).
 func commandPointsOf(ctx context.Context, connection *connectionRow, pointMap php.Value) (*php.Object, *web.Response, error) {
+	checked, refused, err := firstEquipment(ctx, connection, pointMap)
+	if refused != nil || err != nil {
+		return nil, refused, err
+	}
+	rows := map[string]php.Value{}
+	for _, row := range checked {
+		rows[text(get(row, "key"))] = row
+	}
+	points := php.NewObject()
+	for _, reading := range list(get(pointMap, "readings")) {
+		key := text(get(reading, "key"))
+		row, found := rows[key]
+		if !found || !rules.Truthy(row) || get(row, "data_type") == nil {
+			points.Set(key, nil)
+
+			continue
+		}
+		points.Set(key, commandPoint(row, text(get(reading, "data_type"))))
+	}
+
+	return points, nil, nil
+}
+
+// firstEquipment is what the server says of each reading's point on the map's first
+// equipment, the map held to its contract and rules first.
+func firstEquipment(ctx context.Context, connection *connectionRow, pointMap php.Value) (php.List, *web.Response, error) {
 	invalid, err := validatePointMap(ctx, pointMap)
 	if err != nil {
 		return nil, nil, err
@@ -379,21 +406,6 @@ func commandPointsOf(ctx context.Context, connection *connectionRow, pointMap ph
 	if refused != nil || err != nil {
 		return nil, refused, err
 	}
-	rows := map[string]php.Value{}
-	for _, row := range list(get(get(get(result, "equipment"), "0"), "readings")) {
-		rows[text(get(row, "key"))] = row
-	}
-	points := php.NewObject()
-	for _, reading := range list(get(pointMap, "readings")) {
-		key := text(get(reading, "key"))
-		row, found := rows[key]
-		if !found || !rules.Truthy(row) || get(row, "data_type") == nil {
-			points.Set(key, nil)
 
-			continue
-		}
-		points.Set(key, commandPoint(row, text(get(reading, "data_type"))))
-	}
-
-	return points, nil, nil
+	return list(get(get(get(result, "equipment"), "0"), "readings")), nil, nil
 }

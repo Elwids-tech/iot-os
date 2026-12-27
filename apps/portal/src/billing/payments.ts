@@ -1,4 +1,4 @@
-import { ApiError, type InvoiceSummary } from "@iot-os/api-client"
+import { ApiError, type InvoiceSummary, type OwnedBillingAccount } from "@iot-os/api-client"
 import { toast } from "sonner"
 import { api } from "../lib/api"
 
@@ -29,10 +29,32 @@ export async function checkoutReturned(accountUuid: string, invoiceUuid: string,
   await api.invoiceCheckoutReturned(accountUuid, invoiceUuid, session).catch(() => undefined)
 }
 
-/** Opens Stripe's page to save a card; it comes back to Billing accounts. False when it could not open. */
-export async function addCard(accountUuid: string): Promise<boolean> {
+const leftWith = (accountUuid: string) => `card-left-with:${accountUuid}`
+const told = (card: OwnedBillingAccount["payment_method"]) => JSON.stringify(card && [card.brand, card.last_four, card.expires])
+
+/**
+ * Whether the account's card is the one just saved on Stripe's page, and not the one it is
+ * replacing: Stripe's event can arrive after the owner. Any card counts when this tab does
+ * not know what card was there.
+ */
+export function cardArrived(account: OwnedBillingAccount): boolean {
+  if (!account.payment_method) return false
   try {
-    const { url } = await api.paymentMethodCheckout(accountUuid)
+    return sessionStorage.getItem(leftWith(account.uuid)) !== told(account.payment_method)
+  } catch {
+    return true // Blocked storage.
+  }
+}
+
+/** Opens Stripe's page to save a card; it comes back to Billing accounts. False when it could not open. */
+export async function addCard(account: OwnedBillingAccount): Promise<boolean> {
+  try {
+    const { url } = await api.paymentMethodCheckout(account.uuid)
+    try {
+      sessionStorage.setItem(leftWith(account.uuid), told(account.payment_method))
+    } catch {
+      // Blocked storage: back from Stripe, any card counts as the new one.
+    }
     window.location.assign(url)
     return true
   } catch {

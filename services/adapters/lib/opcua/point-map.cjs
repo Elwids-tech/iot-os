@@ -24,7 +24,7 @@ function commandProblems(reading, index, keys, point) {
   if (!point) return found;
   if (!point.writable) return [...found, { rule: "not_writable", at }];
   if (limits && point.range && (limits[0] < point.range[0] || limits[1] > point.range[1])) found.push({ rule: "limits_wider", at: `${at}/limits` });
-  if (states && point.states && states.some((state) => state >= point.states.length)) found.push({ rule: "states_unknown", at: `${at}/states` });
+  if (states && point.states && states.some((state) => (point.states[state] ?? null) === null)) found.push({ rule: "states_unknown", at: `${at}/states` });
   return found;
 }
 

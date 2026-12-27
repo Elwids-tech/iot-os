@@ -573,7 +573,10 @@ export type OpcuaPoint = {
   data_type?: string | null;
   unit?: string | null;
   range?: [number, number] | null;
-  states?: Record<string, string> | null;
+  /** The names of its states, each at its number; null where the server gives none. */
+  states?: (string | null)[] | null;
+  /** The names in the order the server lists them, only where that is not by number. */
+  listed_states?: string[];
   status: string;
   quality: "good" | "uncertain" | "bad";
   reason?: string | null;

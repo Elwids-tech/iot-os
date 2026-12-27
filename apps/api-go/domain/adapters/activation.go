@@ -603,9 +603,9 @@ func (j ActivateSources) redeploy(ctx context.Context) error {
 	return err
 }
 
-// activationMessage is the message of an activation refused as an HTTP exception is:
-// a source's own result. A validation error is not one, and fails the batch, as PHP's
-// ValidationException does.
+// activationMessage is the message of an activation refused, a validation error's too (the
+// billing account's device limit is one): it is that source's own result, and the sources
+// after it are still activated.
 func activationMessage(err error) (string, bool) {
 	var refused *answer
 	if errors.As(err, &refused) {
@@ -620,25 +620,42 @@ func activationMessage(err error) (string, bool) {
 	if body == nil {
 		return "", false
 	}
-	if _, invalid := body.Get("errors"); invalid {
-		return "", false
-	}
 
 	return text(get(body, "message")), true
 }
 
+// Failed ends a batch that stopped, for a failure or with its worker. The sources it had
+// activated keep their devices, so the data source is deployed for those too.
 func (j ActivateSources) Failed(ctx context.Context, _ error) error {
 	state, err := keptBatch(ctx, j.Batch)
-	if err != nil {
-		return err
+	if err == nil {
+		if state == nil {
+			state = php.NewObject()
+			state.Set("uuid", j.Batch)
+			state.Set("total", php.Int(int64(len(j.Sources))))
+			state.Set("results", php.List{})
+		}
+		state.Set("status", "failed")
+		err = keepBatch(ctx, j.Batch, state)
 	}
-	if state == nil {
-		state = php.NewObject()
-		state.Set("uuid", j.Batch)
-		state.Set("total", php.Int(int64(len(j.Sources))))
-		state.Set("results", php.List{})
+	waiting, failed := j.undeployed(ctx)
+	if failed == nil && waiting {
+		failed = j.redeploy(ctx)
 	}
-	state.Set("status", "failed")
 
-	return keepBatch(ctx, j.Batch, state)
+	return errors.Join(err, failed)
+}
+
+// undeployed says whether a source of the batch was activated since the data source, which
+// still runs, was last deployed.
+func (j ActivateSources) undeployed(ctx context.Context) (bool, error) {
+	uuids := make([]string, 0, len(j.Sources))
+	for _, source := range j.Sources {
+		uuids = append(uuids, source.UUID)
+	}
+
+	return db.SelectOne[bool](ctx, `select exists (select 1 from public.device_installations i join public.device_adapter_candidates c on c.id = i.device_adapter_candidate_id
+		join public.device_adapters a on a.id = c.device_adapter_id
+		where a.id = ? and a.status = 'running' and c.uuid = any(?::uuid[]) and i.ended_at is null and not exists (select 1 from public.device_adapter_operations o
+			where o.device_adapter_id = a.id and o.status <> 'failed' and o.action <> 'pause' and o.created_at > i.created_at))`, j.Adapter, uuids)
 }

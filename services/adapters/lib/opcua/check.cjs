@@ -71,7 +71,7 @@ async function check(connection, map) {
     values.forEach((value, k) => {
       const { row, expects, reading, source_id } = page[k];
       Object.assign(row, { value: value.value ?? null, data_type: value.data_type ?? null, quality: value.quality ?? null, status: value.status ?? null, reason: value.reason ?? null, source_time: value.source_time ?? null,
-        writable: value.writable ?? null, range: value.range ?? null, states: value.states ?? null });
+        writable: value.writable ?? null, range: value.range ?? null, states: value.states ?? null, ...(value.listed_states ? { listed_states: value.listed_states } : {}) });
       if (!row.problem && !value.storable) row.problem = value.not_storable || "The platform cannot store this point";
       else if (!row.problem && value.data_type && expects && !(COMPATIBLE[expects] || []).includes(value.data_type))
         row.problem = `The point holds ${value.data_type === "text" ? "text" : `a ${value.data_type}`}, not a ${expects}`;

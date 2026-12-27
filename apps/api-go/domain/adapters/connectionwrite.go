@@ -287,11 +287,7 @@ func SetWriteSignIn(r *web.Request) *web.Response {
 	if identity == "certificate" {
 		certificate, _ := secrets.Values["user_certificate"].(string)
 		key, _ := secrets.Values["user_private_key"].(string)
-		// openssl_x509_read warns on text that is not a certificate: a 500 in PHP.
-		if !readableCertificate(certificate) {
-			return web.Fail(errNotCertificate)
-		}
-		if !readableKey(key) {
+		if !readableCertificate(certificate) || !readableKey(key) {
 			return api.Message(http.StatusUnprocessableEntity, "The certificate and key must be PEM.")
 		}
 	}

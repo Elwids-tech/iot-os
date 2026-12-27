@@ -4,6 +4,7 @@ import (
 	"context"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"go.laravel.com/db"
@@ -76,38 +77,6 @@ func pointMapSource(ctx context.Context, organization int64, source php.Value, a
 	return out, connection, nil, nil
 }
 
-// stateLabelOf is StateLabels::for: a parameter's label for a value, or nil.
-func stateLabelOf(display php.Value, value php.Value) *string {
-	if value == nil {
-		return nil
-	}
-	for _, state := range list(get(display, "states")) {
-		if !rules.IsArray(state) {
-			continue
-		}
-		label, isText := get(state, "label").(string)
-		if !isText || strings.TrimSpace(label) == "" {
-			continue
-		}
-		known := get(state, "value")
-		_, knownBool := known.(bool)
-		_, valueBool := value.(bool)
-		same := php.Identical(known, value)
-		if !knownBool && !valueBool {
-			x, xNumeric := rules.Numeric(known)
-			y, yNumeric := rules.Numeric(value)
-			if xNumeric && yNumeric {
-				same = x == y
-			}
-		}
-		if same {
-			return &label
-		}
-	}
-
-	return nil
-}
-
 // arrayIndex is the array key `$names[$value]` reads, as text.
 func arrayIndex(value php.Value) (string, bool) {
 	switch v := value.(type) {
@@ -126,38 +95,97 @@ func arrayIndex(value php.Value) (string, bool) {
 	return "", false
 }
 
+// stateNameOf is a server's name for a state as a label keeps it, or empty.
+func stateNameOf(name php.Value) string {
+	text, _ := name.(string)
+	text = strings.TrimSpace(text)
+	if utf8.RuneCountInString(text) > 64 {
+		text = string([]rune(text)[:64])
+	}
+
+	return text
+}
+
+// serverStates are a server's names for a point's states: by their numbers, and in the
+// order it lists them where that is another.
+type serverStates struct{ names, listed php.Value }
+
+// mislabelled are the states a command sends whose label is what the server calls another
+// state: a control that says Auto must not send the number for off. kept says that all of
+// them stand at their names' places in the server's list, and every label within it, as
+// earlier versions kept them; the save corrects those. States that only exchange their
+// names, as equipment wired the other way round needs, are a person's and right.
+func (s serverStates) mislabelled(sent php.List, labels map[int64]string) (wrong []int64, kept bool) {
+	named := map[string]bool{}
+	for _, name := range append(append(php.List{}, list(s.names)...), list(s.listed)...) {
+		named[stateNameOf(name)] = true
+	}
+	kept = true
+	later := false
+	exchanged := map[string]int{}
+	for _, value := range sent {
+		number, _ := value.(php.Int)
+		state, at := int64(number), strconv.FormatInt(int64(number), 10)
+		label, name := labels[state], stateNameOf(get(s.names, at))
+		if label == "" {
+			continue
+		}
+		later = later || state >= int64(len(list(s.listed)))
+		if label != name && named[label] {
+			wrong = append(wrong, state)
+			kept = kept && label == stateNameOf(get(s.listed, at))
+			exchanged[label]++
+			exchanged[name]--
+		}
+	}
+	if kept && !later {
+		return wrong, true
+	}
+	for _, difference := range exchanged {
+		if difference != 0 {
+			return wrong, false
+		}
+	}
+
+	return nil, false
+}
+
+// labelled are the states a display gives a label, and those labels as text.
+func labelled(states php.Value) (map[int64]php.Value, map[int64]string) {
+	rows, labels := map[int64]php.Value{}, map[int64]string{}
+	for _, state := range list(states) {
+		number, whole := get(state, "value").(php.Int)
+		if label := stateNameOf(get(state, "label")); rules.IsArray(state) && whole && label != "" {
+			rows[int64(number)], labels[int64(number)] = state, label
+		}
+	}
+
+	return rows, labels
+}
+
 // labelsFromServer is StateLabels::fromServer: for each state that may be sent, the
 // label a person gave it, or else the server's name for it.
-func labelsFromServer(values php.List, names php.Value, existing php.Value) php.List {
-	kept := map[int64]php.Value{}
-	for _, state := range list(existing) {
-		number, whole := get(state, "value").(php.Int)
-		label, isText := get(state, "label").(string)
-		if rules.IsArray(state) && whole && isText && strings.TrimSpace(label) != "" {
-			kept[int64(number)] = state
+func labelsFromServer(values php.List, server serverStates, existing php.Value) php.List {
+	rows, labels := labelled(existing)
+	if wrong, kept := server.mislabelled(values, labels); kept {
+		for _, state := range wrong {
+			delete(rows, state)
 		}
 	}
 	out := php.List{}
 	for _, value := range values {
-		var name php.Value
-		if index, keyed := arrayIndex(value); keyed {
-			name = get(names, index)
-		}
 		if number, whole := value.(php.Int); whole {
-			if state, found := kept[int64(number)]; found {
+			if state, found := rows[int64(number)]; found {
 				out = append(out, state)
 
 				continue
 			}
 		}
-		if text, isText := name.(string); isText && strings.TrimSpace(text) != "" {
-			trimmed := strings.TrimSpace(text)
-			if utf8.RuneCountInString(trimmed) > 64 {
-				trimmed = string([]rune(trimmed)[:64])
-			}
+		index, _ := arrayIndex(value)
+		if label := stateNameOf(get(server.names, index)); label != "" {
 			row := php.NewObject()
 			row.Set("value", value)
-			row.Set("label", trimmed)
+			row.Set("label", label)
 			out = append(out, row)
 		}
 	}
@@ -167,7 +195,7 @@ func labelsFromServer(values php.List, names php.Value, existing php.Value) php.
 
 // commandDisplay is the display configuration of PointMaps::commandAttributes: the
 // command's limits and states over what the parameter shows.
-func commandDisplay(reading php.Value, current php.Value, names php.Value) *php.Object {
+func commandDisplay(reading php.Value, current php.Value, server serverStates) *php.Object {
 	command := get(reading, "command")
 	display := spread(current)
 	if limits := get(command, "limits"); limits != nil {
@@ -186,7 +214,7 @@ func commandDisplay(reading php.Value, current php.Value, names php.Value) *php.
 		if current := get(display, "states"); rules.IsArray(current) {
 			existing = current
 		}
-		if labels := labelsFromServer(values, names, existing); len(labels) > 0 {
+		if labels := labelsFromServer(values, server, existing); len(labels) > 0 {
 			display.Set("states", labels)
 		} else {
 			display.Delete("states")
@@ -210,37 +238,84 @@ func commandReadings(pointMap php.Value) *php.Object {
 	return readings
 }
 
+// labelsChecked is how long a save that holds its organization's row waits for the server
+// when every state has a label already: only to correct one, which the review refuses.
+const labelsChecked = 5 * time.Second
+
 // stateNames is PointMaps::stateNames: the server's names for the states of each state
-// command whose parameter does not label every state yet. An answer the server cannot
-// give leaves them unlabelled.
-func stateNames(ctx context.Context, connection *connectionRow, pointMap php.Value, readings *php.Object, parameters php.List) map[string]php.Value {
-	unlabelled := false
+// command, also of one whose states all have a label, which may be another state's. An
+// answer the server cannot give leaves the labels as they are.
+func stateNames(ctx context.Context, connection *connectionRow, pointMap php.Value, readings *php.Object, parameters php.List) map[string]serverStates {
+	named, unlabelled := false, false
 	for _, parameter := range parameters {
-		states := get(get(readings.Values[rules.String(get(parameter, "key"))], "command"), "states")
-		if !rules.IsArray(states) {
-			continue
-		}
-		for _, state := range list(states) {
-			if stateLabelOf(get(parameter, "display"), state) == nil {
-				unlabelled = true
-			}
+		_, labels := labelled(get(get(parameter, "display"), "states"))
+		for _, value := range list(get(get(readings.Values[rules.String(get(parameter, "key"))], "command"), "states")) {
+			number, _ := value.(php.Int)
+			named = true
+			unlabelled = unlabelled || labels[int64(number)] == ""
 		}
 	}
-	names := map[string]php.Value{}
-	if !unlabelled {
-		return names
+	if !named {
+		return nil
 	}
-	points, refused, err := commandPointsOf(ctx, connection, pointMap)
+	if !unlabelled && db.InTransaction(ctx) {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, labelsChecked)
+		defer cancel()
+	}
+	rows, refused, err := firstEquipment(ctx, connection, pointMap)
 	if refused != nil || err != nil {
-		return names
+		return nil
 	}
-	for _, key := range points.Keys {
-		if states := get(points.Values[key], "states"); rules.IsArray(states) && rules.Truthy(states) {
-			names[key] = states
+
+	return statesOf(rows)
+}
+
+// statesOf are the names of the states of each point of a check that has any, by key.
+func statesOf(rows php.List) map[string]serverStates {
+	names := map[string]serverStates{}
+	for _, row := range rows {
+		if states := get(row, "states"); states != nil || get(row, "listed_states") != nil {
+			names[text(get(row, "key"))] = serverStates{names: states, listed: get(row, "listed_states")}
 		}
 	}
 
 	return names
+}
+
+// mislabelledCommands are the problems of a review's commands that the device type labels
+// with another state's name on any of the equipment, one for each reading.
+func mislabelledCommands(definition, pointMap, checked php.Value) php.List {
+	problems := php.List{}
+	readings := commandReadings(pointMap)
+	labels := map[string]map[int64]string{}
+	for _, parameter := range list(get(definition, "parameters")) {
+		if get(parameter, "kind") != "derived" {
+			_, labels[rules.String(get(parameter, "key"))] = labelled(get(get(parameter, "display"), "states"))
+		}
+	}
+	for i, equipment := range list(get(checked, "equipment")) {
+		server := statesOf(list(get(equipment, "readings")))
+		for _, key := range readings.Keys {
+			wrong, kept := server[key].mislabelled(list(get(get(readings.Values[key], "command"), "states")), labels[key])
+			if len(wrong) == 0 {
+				continue
+			}
+			fix := "Correct the label in the device type, or collect this equipment with a device type whose labels fit it."
+			if kept && i == 0 { // the equipment a save asks about
+				fix = "Save this data source again to correct its labels."
+			}
+			row := php.NewObject()
+			row.Set("source_id", get(equipment, "source_id"))
+			row.Set("key", key)
+			row.Set("problem", "The command "+rules.String(get(readings.Values[key], "name"))+" calls state "+strconv.FormatInt(wrong[0], 10)+" "+labels[key][wrong[0]]+
+				", which is another state on the server. "+fix)
+			problems = append(problems, row)
+			delete(labels, key)
+		}
+	}
+
+	return problems
 }
 
 // deviceTypeFor is PointMaps::deviceTypeFor: the device type revision a map with command

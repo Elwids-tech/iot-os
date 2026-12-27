@@ -1,17 +1,20 @@
 import base64
 import contextlib
+from datetime import datetime, timezone
 import fcntl
 import importlib.util
 import io
 import json
 import os
 from pathlib import Path
+import runpy
 import shutil
 import signal
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 import traceback
 import unittest
 from unittest.mock import MagicMock, patch
@@ -369,6 +372,99 @@ class ReleaseTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, 'issuance failed'):
                     deployment.certificates()
             self.assertEqual(run.call_args_list[-1].args[0], ['docker', 'stop', 'b'*64])
+
+    @contextlib.contextmanager
+    def renewing(self, temp):
+        """A host whose Certbot has a certificate, and a broker (`broker['started']`, None
+        while it is down) that `docker compose restart` starts again unless broker['fails']."""
+        deployment = self.deployment(temp)
+        live = Path(temp)/'live/mqtt.staging.example.test'
+        live.mkdir(parents=True)
+        for name in ('fullchain.pem', 'privkey.pem'):
+            (live/name).write_text('first '+name)
+        broker = {'started': None, 'fails': False, 'restarts': 0}
+        def compose(*args, **kwargs):
+            if args[0] == 'ps':
+                return SimpleNamespace(stdout='0123456789ab\n')
+            self.assertEqual(args, ('restart', 'mqtt'))
+            if broker['fails']:
+                raise RuntimeError('docker failed (exit 1)')
+            broker.update(started=time.time(), restarts=broker['restarts']+1)
+        def run(args, **kwargs):
+            if args[:2] == ['docker', 'inspect']:
+                started = datetime.fromtimestamp(broker['started'], timezone.utc)
+                return SimpleNamespace(stdout=started.strftime('%Y-%m-%dT%H:%M:%S.%f')+'789Z\n')
+        def path(value):
+            return Path(temp)/'live' if str(value) == '/etc/letsencrypt/live' else Path(value)
+        with patch.object(deployment, 'running', side_effect=lambda: ['caddy', *(['mqtt'] if broker['started'] else [])]), patch.object(deployment, 'compose', side_effect=compose), patch.object(release, 'run', side_effect=run), patch.object(release, 'Path', side_effect=path), patch.object(release.os, 'chown'):
+            # A first installation has no broker yet; it reads the files when it starts.
+            deployment.certificates()
+            self.assertEqual('first privkey.pem', (deployment.state/'mqtt-certs/privkey.pem').read_text())
+            for name in ('fullchain.pem', 'privkey.pem'):
+                os.utime(deployment.state/'mqtt-certs'/name, (time.time()-120, time.time()-120))
+            broker['started'] = time.time()-60
+            yield deployment, live, broker
+
+    def test_a_renewed_certificate_restarts_the_broker_until_it_has_been_restarted(self):
+        with tempfile.TemporaryDirectory() as temp, self.renewing(temp) as (deployment, live, broker):
+            self.assertEqual(0o640, (deployment.state/'mqtt-certs/privkey.pem').stat().st_mode & 0o777)
+            deployment.certificates()
+            self.assertEqual(0, broker['restarts'])
+            for name in ('fullchain.pem', 'privkey.pem'):
+                (live/name).write_text('renewed '+name)
+            broker['fails'] = True
+            for _ in range(2):
+                with self.assertRaisesRegex(RuntimeError, 'docker failed'):
+                    deployment.certificates()
+            broker['fails'] = False
+            deployment.certificates()
+            self.assertEqual(1, broker['restarts'])
+            deployment.certificates()
+            self.assertEqual(1, broker['restarts'])
+
+    def test_a_renewal_that_was_interrupted_is_finished_by_the_next(self):
+        with tempfile.TemporaryDirectory() as temp, self.renewing(temp) as (deployment, live, broker):
+            for name in ('fullchain.pem', 'privkey.pem'):
+                (live/name).write_text('renewed '+name)
+            # Stopped once both files were in place, before the restart.
+            with patch.object(deployment, 'running', side_effect=[['caddy', 'mqtt'], SystemExit('Stopped')]):
+                with self.assertRaises(SystemExit):
+                    deployment.certificates()
+            self.assertEqual('renewed privkey.pem', (deployment.state/'mqtt-certs/privkey.pem').read_text())
+            # A nightly backup may start the broker before the next run, which then has nothing to do.
+            before = broker['started']
+            broker['started'] = time.time()
+            deployment.certificates()
+            self.assertEqual(0, broker['restarts'])
+            broker['started'] = before
+            deployment.certificates()
+            self.assertEqual(1, broker['restarts'])
+
+    def test_the_image_registry_script_restarts_docker_until_docker_knows_the_registry(self):
+        script = Path(__file__).parent/'pilot/prepare_image_registry.py'
+        with tempfile.TemporaryDirectory() as temp:
+            (Path(temp)/'etc/docker').mkdir(parents=True)
+            (Path(temp)/'etc/hosts').write_text('')
+            docker = {'known': '', 'fails': True, 'restarts': 0}
+            def run(args, **kwargs):
+                if args[:2] == ['docker', 'info']:
+                    return SimpleNamespace(returncode=0, stdout=docker['known'])
+                if args == ['systemctl', 'restart', 'docker']:
+                    if docker['fails']:
+                        raise subprocess.CalledProcessError(1, args)
+                    docker.update(known='{"elwids-registry.local":{"Secure":false}}', restarts=docker['restarts']+1)
+                return SimpleNamespace(returncode=0)
+            def prepare():
+                with patch('pathlib.Path', side_effect=lambda value: Path(temp+value)), patch.object(subprocess, 'run', side_effect=run), contextlib.redirect_stdout(io.StringIO()):
+                    runpy.run_path(str(script))
+            for _ in range(2):
+                with self.assertRaises(subprocess.CalledProcessError):
+                    prepare()
+            docker['fails'] = False
+            prepare()
+            prepare()
+            self.assertEqual(1, docker['restarts'])
+            self.assertEqual({'insecure-registries': ['elwids-registry.local']}, json.loads((Path(temp)/'etc/docker/daemon.json').read_text()))
 
     def test_monitoring_failure_withholds_external_heartbeat(self):
         with tempfile.TemporaryDirectory() as temp:

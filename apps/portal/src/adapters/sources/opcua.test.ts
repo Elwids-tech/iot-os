@@ -54,7 +54,10 @@ describe("the OPC UA connection form", () => {
   it("formats values with their unit and states", () => {
     const point = { node_id: "n", namespace_uri: "u", status: "Good", quality: "good" as const };
     expect(formatValue({ ...point, value: 22.5, unit: "°C" })).toBe("22.5 °C");
-    expect(formatValue({ ...point, value: 1, states: { "1": "Occupied" } })).toBe("Occupied");
+    expect(formatValue({ ...point, value: 1, states: ["Vacant", "Occupied"] })).toBe("Occupied");
+    expect(formatValue({ ...point, value: true, states: ["Stopped", "Running"] })).toBe("Running");
+    // A list that starts at 1 has no name for 0.
+    expect(formatValue({ ...point, value: 0, states: [null, "Auto"] })).toBe("0");
     expect(formatValue({ ...point, value: [1, 2, 3] })).toBe("3 values");
     expect(formatValue({ ...point, value: null })).toBe("—");
     expect(formatValue(undefined)).toBe("");

@@ -27,7 +27,7 @@ import { InvoiceDetail } from "./InvoiceDetail"
 import { AddressesPanel } from "./AddressesPanel"
 import { BrandingPanel } from "./BrandingPanel"
 import { cardName, PaymentMethodPanel } from "./PaymentMethodPanel"
-import { addCard, checkoutReturned, payable, payOnline } from "./payments"
+import { addCard, cardArrived, checkoutReturned, payable, payOnline } from "./payments"
 import {
   allowanceLabels,
   allowanceValue,
@@ -74,7 +74,7 @@ function TrialBanner({ account, plan }: { account: OwnedBillingAccount; plan: No
             disabled={opening}
             onClick={async () => {
               setOpening(true)
-              if (!(await addCard(account.uuid))) setOpening(false)
+              if (!(await addCard(account))) setOpening(false)
             }}
           >
             <CreditCardIcon data-icon="inline-start" />
@@ -113,7 +113,7 @@ export default function BillingAccountsPage() {
     // Every two seconds while a saved card is confirmed, else every minute so usage stays current.
     refetchInterval: (query) => {
       const shown = query.state.data?.find((item) => item.uuid === state.get("account")) ?? query.state.data?.[0]
-      return savingCard && shown && !shown.payment_method && query.state.dataUpdateCount < CONFIRM_ATTEMPTS ? 2000 : 60_000
+      return savingCard && shown && !cardArrived(shown) && query.state.dataUpdateCount < CONFIRM_ATTEMPTS ? 2000 : 60_000
     },
   })
   const [search, setSearch] = useState("")
@@ -135,11 +135,19 @@ export default function BillingAccountsPage() {
   // drops the marker in a transition, and a refetch landing first runs the effect
   // again, so each toast has an id: sonner shows one per id.
   useEffect(() => {
-    if (savingCard && account?.payment_method) {
+    if (savingCard && account?.payment_method && cardArrived(account)) {
       toast.success(`${cardName(account.payment_method)} saved`, { id: `card-saved-${account.uuid}` })
       state.set({ card: null })
     }
-  }, [savingCard, account?.payment_method, state])
+  }, [savingCard, account, state])
+  // The same card saved again reads as the old one, so the wait for a new one ends by itself.
+  const replacing = savingCard && Boolean(account?.payment_method)
+  const setUrl = state.set
+  useEffect(() => {
+    if (!replacing) return
+    const timer = setTimeout(() => setUrl({ card: null }), CONFIRM_ATTEMPTS * 2000)
+    return () => clearTimeout(timer)
+  }, [replacing, setUrl])
   // Stripe's return carries the session: have the API record the payment as Stripe has it.
   const session = paying ? state.get("session") : ""
   useEffect(() => {
@@ -386,7 +394,7 @@ export default function BillingAccountsPage() {
           emptyText="No billing accounts match."
           onChange={(uuid) => {
             setSearch("")
-            state.set({ account: uuid, invoice: null })
+            state.set({ account: uuid, invoice: null, card: null })
           }}
         />
       ) : null}
@@ -443,7 +451,7 @@ export default function BillingAccountsPage() {
           ) : null}
         </PanelContent>
       </Panel>
-      <PaymentMethodPanel account={account} saving={savingCard} />
+      <PaymentMethodPanel account={account} saving={savingCard && !cardArrived(account)} />
       <UsagePanel
         key={account.uuid}
         id="billing-usage"

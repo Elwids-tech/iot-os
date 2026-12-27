@@ -8,6 +8,15 @@ regs = s.setdefault("insecure-registries", [])
 if "elwids-registry.local" not in regs:
     regs.append("elwids-registry.local")
     p.write_text(json.dumps(s, indent=2) + "\n")
+# Docker reads that file only when it starts, so what it runs with says whether a restart
+# is due: also when it was an earlier run that wrote the file and then failed.
+known = subprocess.run(
+    ["docker", "info", "--format", "{{json .RegistryConfig.IndexConfigs}}"],
+    stdout=subprocess.PIPE,
+    stderr=subprocess.DEVNULL,
+    text=True,
+).stdout
+if '"elwids-registry.local"' not in known:
     subprocess.run(["systemctl", "restart", "docker"], check=True)
 h = Path("/etc/hosts")
 line = "172.31.254.2 elwids-registry.local\n"

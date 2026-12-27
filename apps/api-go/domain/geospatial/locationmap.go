@@ -35,10 +35,11 @@ type watching struct {
 }
 
 // Map is the location map (`location-map.v1`): each requested device's location
-// binding with its geofence assignment (of the geofence named, if one is) and the
-// workflow's applied deployment, sent to the runtime, which answers each device's
-// latest fix and trail; each entry is told whether the device's geofence workflow has
-// an alert open. includeTrails goes to the runtime as the request sent it.
+// binding with its geofence assignment and the workflow's applied deployment, sent to
+// the runtime, which answers each device's latest fix and trail; each entry is told
+// whether the device's geofence workflow has an alert open. The assignment is of the
+// geofence named; when none is, the first one with an alert open, or else the first.
+// includeTrails goes to the runtime as the request sent it.
 func Map(ctx context.Context, organization Organization, deviceUUIDs []string, window string, includeTrails php.Value, geofence *string) (*php.Object, *web.Response, error) {
 	marks := make([]any, 0, len(deviceUUIDs))
 	for _, uuid := range deviceUUIDs {
@@ -63,7 +64,8 @@ func Map(ctx context.Context, organization Organization, deviceUUIDs []string, w
 			WorkflowID *int64  `db:"workflow_id"`
 			Deployment *string `db:"deployment_status"`
 			Applied    *string `db:"applied"`
-		}](ctx, query+` order by a.id limit 1`, args...)
+		}](ctx, query+` order by exists (select 1 from public.automation_alerts alert
+			where alert.automation_workflow_id = w.id and alert.cleared_at is null) desc, a.id limit 1`, args...)
 		if err != nil {
 			return nil, nil, err
 		}

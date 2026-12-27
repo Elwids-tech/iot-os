@@ -100,9 +100,10 @@ func maxInt(a, b int64) int64 {
 	return b
 }
 
-// checkPointMap is PointMaps::check: the manager's review of the map, with the limit and
-// the commands a connection without a write sign-in cannot send.
-func checkPointMap(ctx context.Context, organization, adapter int64, source php.Value) (php.Value, *web.Response, error) {
+// checkPointMap is PointMaps::check: the manager's review of the map, with the limit,
+// the commands a connection without a write sign-in cannot send, and those the device type
+// `definition` labels with another state's name.
+func checkPointMap(ctx context.Context, organization, adapter int64, definition, source php.Value) (php.Value, *web.Response, error) {
 	connection, refused, err := pointConnection(ctx, organization, text(get(source, "connection_uuid")))
 	if refused != nil || err != nil {
 		return nil, refused, err
@@ -141,6 +142,9 @@ func checkPointMap(ctx context.Context, organization, adapter int64, source php.
 			added++
 		}
 	}
+	mislabelled := mislabelledCommands(definition, pointMap, result)
+	problems = append(problems, mislabelled...)
+	added += len(mislabelled)
 	out := spread(result)
 	out.Set("problems", problems)
 	out.Set("limit", limit)

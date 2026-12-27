@@ -1,8 +1,9 @@
 // Browsing a server: children a page at a time, what a point is, a name search in a
 // branch, and equipment like a given one (spec 038, contracts/api.md, research R17).
-const { AttributeIds, BrowseDirection, DataType, NodeClass, TimestampsToReturn } = require("node-opcua-client");
+const { AttributeIds, BrowseDirection, DataType, NodeClass, TimestampsToReturn, VariantArrayType } = require("node-opcua-client");
 const { quality } = require("./quality.cjs");
 const { HAS_PROPERTY, HIERARCHICAL, OBJECTS, batches, fromNodeId, kindOf, pathText, toNodeId } = require("./nodes.cjs");
+const { plain } = require("./value.cjs");
 
 const PAGE_SIZE = 200;
 const SCAN_LIMIT = 20_000;
@@ -123,6 +124,26 @@ async function children(connection, parent = null, { cursor = null, pageSize = P
   };
 }
 
+// The names of a point's states by their numbers, as everything that shows or commands a
+// state looks them up. A number no list can hold is left out; null when none is left.
+const MOST_STATES = 64; // as many as a command may name
+function stateNames(enumValues) {
+  const names = [];
+  for (const { value, displayName } of enumValues) {
+    const number = plain({ dataType: DataType.Int64, arrayType: VariantArrayType.Scalar, value });
+    if (number < 0 || number >= Math.max(MOST_STATES, enumValues.length)) continue;
+    names[number] = displayName?.text ?? ""; // a state all the same
+  }
+  return names.length ? Array.from(names, (name) => name ?? null) : null;
+}
+
+// The names in the order the server lists them, where that is not by number.
+// Earlier versions took this order for the numbers, so a label may have been kept from it.
+function listedNames(enumValues, states) {
+  const listed = enumValues.map((e) => e.displayName?.text ?? "");
+  return listed.some((name, i) => name !== (states?.[i] ?? "")) ? listed : null;
+}
+
 function storableType(dataType, valueRank, states) {
   if (valueRank >= 0) return { type: null, why: "Lists of values are not stored as readings" };
   if (states) return { type: "state" };
@@ -133,10 +154,8 @@ function storableType(dataType, valueRank, states) {
   return { type: null, why: "This kind of value is not stored as a reading" };
 }
 
-function plain(value) {
-  if (value === null || value === undefined) return null;
-  if (typeof value === "bigint") return Number(value);
-  if (Array.isArray(value) && value.length === 2 && value.every(Number.isInteger)) return value[0] * 2 ** 32 + value[1]; // Int64 as [high, low]
+function preview(variant) {
+  const value = plain(variant);
   if (value?.text !== undefined) return value.text;
   if (value instanceof Date) return value.toISOString();
   return value;
@@ -180,21 +199,23 @@ async function read(connection, points) {
     const [value, dataType, valueRank, access] = values.slice(k * 4, k * 4 + 4);
     if (!dataType.statusCode.isGood()) return;
     const p = byPoint[k];
-    const enumStrings = p.EnumStrings?.map((t) => t.text) || p.EnumValues?.map((e) => e.displayName?.text);
+    const enumStrings = p.EnumStrings?.map((t) => t.text ?? "") || (p.EnumValues && stateNames(p.EnumValues));
+    const listed = !p.EnumStrings && p.EnumValues && listedNames(p.EnumValues, enumStrings);
     const booleanStates = p.TrueState || p.FalseState ? [p.FalseState?.text || "False", p.TrueState?.text || "True"] : null;
     const id = dataType.value.value;
     const dataTypeId = id?.namespace === 0 ? id.value : null;
-    const { type, why } = storableType(dataTypeId, valueRank.value?.value ?? -1, enumStrings);
+    const { type, why } = storableType(dataTypeId, valueRank.value?.value ?? -1, p.EnumStrings || p.EnumValues);
     const readable = (Number(access.value?.value) & 1) === 1;
     const q = quality(value.statusCode);
     out[i] = {
       node_id: list[i].node_id,
       namespace_uri: list[i].namespace_uri,
-      value: q.quality === "bad" ? null : plain(value.value?.value),
+      value: q.quality === "bad" ? null : preview(value.value),
       data_type: type,
       unit: p.EngineeringUnits?.displayName?.text || null,
       range: p.EURange ? [p.EURange.low, p.EURange.high] : null,
       states: type === "state" ? enumStrings : type === "boolean" ? booleanStates : null,
+      ...(type === "state" && listed ? { listed_states: listed } : {}),
       status: q.code,
       quality: q.quality,
       reason: q.reason,

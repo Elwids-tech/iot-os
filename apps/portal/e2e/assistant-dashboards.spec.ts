@@ -412,6 +412,7 @@ test("Save and leave stays when a panel joined the draft during that save", asyn
     Object.assign(dashboard, body, { revision: revision + 1 })
     return route.fallback()
   }, { times: 2 })
+  await expect(page.getByRole("button", { name: "Add to your draft" })).toHaveCount(1) // the first is settled
   await page.getByRole("button", { name: "Add to your draft" }).click()
   await page.getByRole("navigation", { name: "Workspace" }).getByRole("link", { name: "Devices", exact: true }).click()
   const ask = page.getByRole("alertdialog", { name: "Leave without saving?" })

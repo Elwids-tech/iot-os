@@ -114,6 +114,15 @@ test("a confirmed, writable point is written once with the node's type", async (
   assert.deepEqual(connection.writes, [{ node: "node:setpoint", dataType: DataType.Double, value: 23 }]);
 });
 
+test("a 64-bit integer point is written like any other", async () => {
+  const unsigned = stub({ dataType: DataType.UInt64 });
+  assert.equal((await writePoint(unsigned, map(), "box", "setpoint", 23)).outcome, "accepted");
+  const state = stub({ dataType: DataType.Int64 });
+  assert.equal((await writePoint(state, map(), "box", "mode", 2)).outcome, "accepted");
+  assert.deepEqual([...unsigned.writes, ...state.writes].map((w) => [w.dataType, w.value]), [[DataType.UInt64, [0, 23]], [DataType.Int64, [0, 2]]]);
+  assert.equal((await writePoint(stub({ dataType: DataType.Int64 }), map(), "box", "setpoint", 23.5)).reason, "wrong_type");
+});
+
 test("nothing is written when the node cannot be confirmed, is not writable or takes another type", async () => {
   const lost = stub({ found: (name) => name !== "setpoint" });
   assert.equal((await writePoint(lost, map(), "box", "setpoint", 23)).reason, "not_found");

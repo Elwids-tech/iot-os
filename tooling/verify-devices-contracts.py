@@ -707,7 +707,7 @@ def command_problems(reading, index, keys, point):
     if limits and served and (limits[0] < served[0] or limits[1] > served[1]):
         problems.append({"rule": "limits_wider", "at": f"{at}/limits"})
     labels = point.get("states")
-    if states and labels is not None and any(state >= len(labels) for state in states):
+    if states and labels is not None and any(state >= len(labels) or labels[state] is None for state in states):
         problems.append({"rule": "states_unknown", "at": f"{at}/states"})
     return problems
 

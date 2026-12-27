@@ -10,12 +10,14 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/mailtest"
 	"go.laravel.com/webtest"
 
 	"app/domain/adapters"
 	"app/domain/devices"
+	"app/domain/geospatial"
 	"app/domain/moves"
 	"app/domain/tickets"
 	"app/tests"
@@ -249,6 +251,28 @@ func Test_device_move_job_delivered_twice_at_once_moves_once(t *testing.T) {
 	}
 	m.is("1 1", `select (select count(*) from public.device_links l join public.devices d on d.id = l.predecessor_device_id where d.uuid = '`+movedValve+`') || ' ' ||
 		(select count(*) from public.activity_log where description = 'device_move.completed' and organization_id = (select id from public.organizations where slug = 'harbour-shop'))`)
+}
+
+// What a saved geofence asks of the runtime is queued with the save, for a minute later,
+// and so is what the retry of a failed item and the removal of a moved device ask: each
+// also asks at once, unless the API stops first.
+func Test_geofence_activation_is_queued_with_its_job(t *testing.T) {
+	f := newFencing(t, "QUEUE_CONNECTION", "database")
+	var activation string
+	owedJobs{rows: `select count(*) from public.geofence_activation_batches`, queued: "default 60", change: func() { activation, _ = f.saved(fencedPump) }}.check(t, f.client)
+	f.revision, f.fence = 1, value[string](t, f.client, `select uuid::text from public.geofences where name = 'Yard'`)
+	f.answered(activation, fencedPump, "failed", "definition refused")
+	exec(t, f.client, `delete from api_go.jobs`)
+	path := fmt.Sprintf("/api/v1/organizations/%s/geofences/%s/activations/%s/items/%d/retry", f.acme, f.fence, activation, value[int64](t, f.client, `select i.id `+fenceItem, activation, fencedPump))
+	owedJobs{rows: `select count(*) from public.geofence_activation_items where status = 'pending'`, queued: "default 60",
+		change: func() { f.asha.Send(http.MethodPost, path, nil, nil) }}.check(t, f.client)
+
+	pump := value[int64](t, f.client, `select id from public.devices where uuid = ?`, fencedPump)
+	acme := value[int64](t, f.client, `select id from public.organizations where uuid = ?`, f.acme)
+	exec(t, f.client, `delete from api_go.jobs`)
+	owedJobs{rows: `select count(*) from public.geofence_activation_items where target = 'inactive'`, queued: "default 60", change: func() {
+		_ = db.Transaction(f.client.Context(), func(ctx context.Context) error { return geospatial.RemoveDevice(ctx, acme, pump, fencedPump, nil) })
+	}}.check(t, f.client)
 }
 
 // A data source's deployment is queued with its operation: one left without its job would

@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +17,7 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/webtest"
 
+	"app/domain/geospatial"
 	"app/tests"
 )
 
@@ -36,15 +39,21 @@ type fencing struct {
 	reports  int
 }
 
-func newFencing(t *testing.T) *fencing {
+// newFencing takes more of the environment as names and values.
+func newFencing(t *testing.T, more ...string) *fencing {
 	t.Helper()
 
-	return fencingOn(t, tests.NewWithEnv(t, fencingEnv(t)))
+	return fencingOn(t, tests.NewWithEnv(t, fencingEnv(t, more...)))
 }
 
-func fencingEnv(t *testing.T) map[string]string {
+func fencingEnv(t *testing.T, more ...string) map[string]string {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/internal/locations/map" {
+			mapped(w, r)
+
+			return
+		}
 		var asked struct{ Workflow json.RawMessage }
 		var graph struct {
 			Nodes []struct {
@@ -66,7 +75,33 @@ func fencingEnv(t *testing.T) map[string]string {
 	}))
 	t.Cleanup(server.Close)
 
-	return map[string]string{"DEVICE_RUNTIME_URL": server.URL, "DEVICE_RUNTIME_TOKEN": tests.RuntimeToken}
+	env := map[string]string{"DEVICE_RUNTIME_URL": server.URL, "DEVICE_RUNTIME_TOKEN": tests.RuntimeToken}
+	for i := 0; i < len(more); i += 2 {
+		env[more[i]] = more[i+1]
+	}
+
+	return env
+}
+
+// mapped answers the location map: each device where the deployment asked about has it.
+func mapped(w http.ResponseWriter, r *http.Request) {
+	var asked struct {
+		Items []struct {
+			Binding       struct{ UUID string }
+			OperationUUID *string `json:"operation_uuid"`
+		}
+	}
+	if err := json.NewDecoder(r.Body).Decode(&asked); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+
+		return
+	}
+	devices := []any{}
+	for _, item := range asked.Items {
+		devices = append(devices, map[string]any{"binding_uuid": item.Binding.UUID, "condition": "outside", "operation": item.OperationUUID})
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"devices": devices})
 }
 
 func fencingOn(t *testing.T, client *laraveltest.Client) *fencing {
@@ -540,5 +575,254 @@ func Test_geofence_save_survives_a_deadlock_with_a_report(t *testing.T) {
 	f.is("saved after the deadlock", fencedPump, "pending 1/2")
 	if got := value[string](t, client, `select g.revision || ' ' || count(*) from public.geofences g join public.geofence_activation_batches b on b.geofence_id = g.id where g.name = 'Yard' group by g.revision`); got != "2 2" {
 		t.Errorf("the geofence's revision and activations are %s", got)
+	}
+}
+
+// A device in two geofences wanders when it has left either. The map says so of the one
+// with the alert, whichever the device was put in first, and of the one asked about when
+// the request names it.
+func Test_location_map_shows_wandering_in_any_geofence(t *testing.T) {
+	f := newFencing(t)
+	first := f.save(fencedMeter) // the meter is in the Dock already
+	f.answered(first, fencedMeter, "succeeded", "")
+	dock := value[string](t, f.client, `select uuid::text from public.geofences where name = 'Dock'`)
+	const applied = `select w.applied_deployment_uuid::text from public.automation_workflows w join public.geofence_assignments a on a.automation_workflow_id = w.id
+		join public.geofences g on g.id = a.geofence_id where g.name = 'Yard'`
+	query := func(geofence string) string {
+		t.Helper()
+		body := map[string]any{"device_uuids": []string{fencedMeter}, "trail_window": "1h", "include_trails": false}
+		if geofence != "" {
+			body["geofence_uuid"] = geofence
+		}
+		res := f.asha.Send(http.MethodPost, "/api/v1/organizations/"+f.acme+"/location-map/query", body, nil)
+		answers(t, res, http.StatusOK)
+		var read struct {
+			Data struct {
+				Devices []struct {
+					Wandering        bool
+					ActiveAlert      *struct{ UUID string } `json:"active_alert"`
+					Operation        *string
+					AssignmentStatus string `json:"assignment_status"`
+				}
+			}
+		}
+		if err := json.Unmarshal([]byte(res.Body), &read); err != nil || len(read.Data.Devices) != 1 {
+			t.Fatalf("the map answered %s", res.Body)
+		}
+		one, alert, operation := read.Data.Devices[0], "no alert", "none"
+		if one.ActiveAlert != nil {
+			alert = one.ActiveAlert.UUID
+		}
+		if one.Operation != nil {
+			operation = *one.Operation
+		}
+
+		return fmt.Sprintf("%t %s %s", one.Wandering, alert, operation)
+	}
+	if got := query(""); got != "false no alert none" {
+		t.Errorf("without an alert the map says %s", got)
+	}
+	const alert = "00000000-0000-4000-8000-0000000fca01"
+	exec(t, f.client, `insert into public.automation_alerts (uuid, organization_id, automation_workflow_id, automation_deployment_id, kind, severity, episode, episode_key, activated_at, activation_transition_id, created_at, updated_at)
+		select ?, w.organization_id, w.id, (select id from public.automation_deployments where uuid = w.applied_deployment_uuid), 'workflow', 'warning', 1, 'yard', now(), gen_random_uuid(), now(), now()
+			from public.automation_workflows w join public.geofence_assignments a on a.automation_workflow_id = w.id join public.geofences g on g.id = a.geofence_id where g.name = 'Yard'`, alert)
+	wandering := "true " + alert + " " + value[string](t, f.client, applied)
+	if got := query(""); got != wandering {
+		t.Errorf("with an alert in the second geofence the map says %s, not %s", got, wandering)
+	}
+	if got := query(f.fence); got != wandering {
+		t.Errorf("of the second geofence the map says %s, not %s", got, wandering)
+	}
+	if got := query(dock); got != "false no alert none" {
+		t.Errorf("of the first geofence the map says %s", got)
+	}
+	exec(t, f.client, `update public.automation_alerts set cleared_at = now() where uuid = ?`, alert)
+	if got := query(""); got != "false no alert none" {
+		t.Errorf("once the alert is cleared the map says %s", got)
+	}
+}
+
+// stopped leaves the activation as an API that stops right after the save's commit does:
+// nothing asked of the runtime.
+func (f *fencing) stopped(activation string) {
+	f.t.Helper()
+	const asked = `(select i.operation_uuid from public.geofence_activation_items i join public.geofence_activation_batches b on b.id = i.geofence_activation_batch_id where b.uuid = ?)`
+	exec(f.t, f.client, `delete from public.device_outbox where (payload->>'operation_uuid')::uuid in `+asked, activation)
+	exec(f.t, f.client, `update public.automation_workflows set pending_operation_uuid = null, desired_deployment_uuid = applied_deployment_uuid, deployment_generation = deployment_generation - 1,
+		deployment_status = case when applied_deployment_uuid is null then 'inactive' else 'applied' end where pending_operation_uuid in `+asked, activation)
+	exec(f.t, f.client, `delete from public.automation_deployments where uuid in `+asked, activation)
+}
+
+// ask runs the job queued with the activation, as the worker would a minute later.
+func (f *fencing) ask(activation string) {
+	f.t.Helper()
+	job := geospatial.AskGeofenceActivation{Batch: value[int64](f.t, f.client, `select id from public.geofence_activation_batches where uuid = ?`, activation)}
+	if err := job.Handle(f.client.Context()); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+// deployments is how many times the runtime was asked to turn a rule of the geofence on
+// or off, and the messages that carry it there.
+func (f *fencing) deployments(when string, want int64) {
+	f.t.Helper()
+	asked := value[int64](f.t, f.client, `select count(*) from public.automation_deployments d join public.automation_workflows w on w.id = d.automation_workflow_id where w.name like 'Yard%'`)
+	sent := value[int64](f.t, f.client, `select count(*) from public.device_outbox where type = 'workflow.deploy.v1' and (payload->>'operation_uuid')::uuid in (select uuid from public.automation_deployments)`)
+	if asked != want || sent != want {
+		f.t.Errorf("%s %d deployments were asked for and %d sent, not %d", when, asked, sent, want)
+	}
+}
+
+// A save whose API stopped before it asked the runtime for anything is asked for by the
+// job queued with it, once; a save that asked leaves the job nothing to do.
+func Test_geofence_activation_is_asked_for_after_a_stop(t *testing.T) {
+	f := newFencing(t, "QUEUE_CONNECTION", "database")
+	first := f.save(fencedPump, fencedMeter)
+	f.deployments("once saved", 2)
+	f.ask(first)
+	f.deployments("with everything asked for", 2)
+	f.stopped(first)
+	f.deployments("after the stop", 0)
+	if status := f.read(first); status != "pending" {
+		t.Errorf("after the stop the activation reads %s", status)
+	}
+	// One device can no longer be asked for: it fails, and the other is still asked for.
+	exec(t, f.client, `update public.devices set applied_generation = applied_generation + 1 where uuid = ?`, fencedMeter)
+	f.ask(first)
+	f.ask(first)
+	f.deployments("after the job, delivered twice", 1)
+	f.is("refused", fencedMeter, "failed -/1 Activate against the currently applied device configuration and generation.")
+	f.answered(first, fencedPump, "succeeded", "")
+	f.is("asked for by the job", fencedPump, "active 1/1")
+	f.stored("with both settled", first, "partial_failure")
+
+	// An item retried is asked for in the same way.
+	exec(t, f.client, `update public.devices set applied_generation = applied_generation - 1 where uuid = ?`, fencedMeter)
+	f.retry(first, fencedMeter, http.StatusOK)
+	f.stopped(first)
+	f.ask(first)
+	f.answered(first, fencedMeter, "succeeded", "")
+	f.is("retried", fencedMeter, "active 1/1")
+	f.stored("with the retry settled", first, "succeeded")
+}
+
+// The job of a save the geofence was saved over since asks for nothing the later save
+// decided: it would turn off a device added back, or start its rule again.
+func Test_geofence_job_leaves_a_later_save_as_it_is(t *testing.T) {
+	f := newFencing(t, "QUEUE_CONNECTION", "database")
+	first := f.save(fencedPump, fencedMeter)
+	f.answered(first, fencedPump, "succeeded", "")
+	f.answered(first, fencedMeter, "succeeded", "")
+	removal := f.save(fencedPump)
+	f.stopped(removal)
+	again := f.save(fencedPump, fencedMeter)
+	f.answered(again, fencedPump, "succeeded", "")
+	f.answered(again, fencedMeter, "succeeded", "")
+	f.deployments("saved again", 4)
+	f.ask(removal)
+	f.deployments("after the older job", 4)
+	f.is("on in both", fencedPump, "active 3/3")
+	f.is("added back", fencedMeter, "active 3/3")
+	for _, device := range []string{fencedPump, fencedMeter} {
+		if _, status := f.item(removal, device); status != "failed" {
+			t.Errorf("the older save's item for %s reads %s", device, status)
+		}
+	}
+	f.stored("overtaken", removal, "partial_failure")
+}
+
+// The job beside a save that is still asking, and beside another delivery of itself, asks
+// for nothing a second time and calls nobody's request a failure.
+func Test_geofence_job_waits_for_a_save_still_asking(t *testing.T) {
+	env := fencingEnv(t, "QUEUE_CONNECTION", "database")
+	runtime, err := url.Parse(env["DEVICE_RUNTIME_URL"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The runtime takes its time over each activation, which the request holds the rule for.
+	asking, answer := make(chan struct{}, 4), make(chan struct{})
+	forward := httputil.NewSingleHostReverseProxy(runtime)
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/internal/workflows/compile" {
+			asking <- struct{}{}
+			select {
+			case <-answer:
+			case <-time.After(10 * time.Second): // the test gave up
+			}
+		}
+		forward.ServeHTTP(w, r)
+	}))
+	t.Cleanup(slow.Close)
+	env["DEVICE_RUNTIME_URL"] = slow.URL
+	client, owner := tests.NewCommitted(t, env)
+	client.Command("migrate").AssertSuccessful() // the queue's own tables
+	f := fencingOn(t, client)
+	ctx := context.Background()
+	watcher, err := pgx.Connect(ctx, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = watcher.Close(ctx) })
+	done := make(chan error, 2)
+	// delivered runs the activation's job, and waits until it waits for the rule.
+	delivered := func(activation string) {
+		t.Helper()
+		job := geospatial.AskGeofenceActivation{Batch: value[int64](t, client, `select id from public.geofence_activation_batches where uuid = ?`, activation)}
+		go func() { done <- job.Handle(client.Context()) }()
+		for tries, waiting := 0, 0; waiting == 0; tries++ {
+			if err := watcher.QueryRow(ctx, `select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`).Scan(&waiting); err != nil {
+				t.Fatal(err)
+			}
+			if tries == 500 {
+				t.Fatal("the job never waited")
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	next := func() {
+		t.Helper()
+		select {
+		case <-asking:
+		case <-time.After(10 * time.Second):
+			t.Fatal("the runtime was never asked")
+		}
+	}
+
+	type made struct {
+		activation string
+		res        *webtest.Response
+	}
+	saved := make(chan made, 1)
+	go func() {
+		activation, res := f.saved(fencedPump)
+		saved <- made{activation, res}
+	}()
+	next() // to save the rule; then, with that committed, to turn it on
+	answer <- struct{}{}
+	next()
+	delivered(value[string](t, client, `select uuid::text from public.geofence_activation_batches`))
+	answer <- struct{}{}
+	first := <-saved
+	answers(t, first.res, http.StatusAccepted, `"status":"pending"`)
+	if err := <-done; err != nil {
+		t.Error(err)
+	}
+	f.deployments("with the job beside the save", 1)
+
+	f.stopped(first.activation)
+	job := geospatial.AskGeofenceActivation{Batch: value[int64](t, client, `select id from public.geofence_activation_batches`)}
+	go func() { done <- job.Handle(client.Context()) }()
+	next()
+	delivered(first.activation)
+	answer <- struct{}{}
+	for range 2 {
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}
+	f.deployments("with the job delivered twice", 1)
+	f.answered(first.activation, fencedPump, "succeeded", "")
+	if got := value[string](t, client, `select a.status from public.geofence_assignments a join public.geofences g on g.id = a.geofence_id where g.name = 'Yard'`); got != "active" {
+		t.Errorf("the device's rule is %s", got)
 	}
 }

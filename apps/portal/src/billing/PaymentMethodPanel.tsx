@@ -38,7 +38,7 @@ export function PaymentMethodPanel({ account, saving }: { account: OwnedBillingA
 
   async function openStripe() {
     setBusy(true)
-    if (!(await addCard(account.uuid))) setBusy(false)
+    if (!(await addCard(account))) setBusy(false)
   }
 
   async function remove() {
@@ -78,10 +78,17 @@ export function PaymentMethodPanel({ account, saving }: { account: OwnedBillingA
       </PanelHeader>
       <PanelContent>
         {card ? (
-          <p className="flex flex-wrap items-baseline gap-x-3">
-            <span className="font-medium tabular-nums">{cardName(card)}</span>
-            {card.expires ? <span className="text-meta text-muted-foreground">Expires {formatMonth(card.expires)}</span> : null}
-          </p>
+          <>
+            <p className="flex flex-wrap items-baseline gap-x-3">
+              <span className="font-medium tabular-nums">{cardName(card)}</span>
+              {card.expires ? <span className="text-meta text-muted-foreground">Expires {formatMonth(card.expires)}</span> : null}
+            </p>
+            {saving ? (
+              <p className="text-muted-foreground" aria-live="polite">
+                Stripe is confirming your new card…
+              </p>
+            ) : null}
+          </>
         ) : saving ? (
           <p className="text-muted-foreground" aria-live="polite">
             Saving your card. Stripe is confirming it…

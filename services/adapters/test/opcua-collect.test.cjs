@@ -5,9 +5,13 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { after, before, describe, test } = require("node:test");
+const { BinaryStream } = require("node-opcua-binary-stream");
+const { DataType, DataValue, StatusCodes, Variant, VariantArrayType } = require("node-opcua-client");
+const { read } = require("../lib/opcua/browse.cjs");
 const { Collector } = require("../lib/opcua/collect.cjs");
 const { resolveMap } = require("../lib/opcua/resolve.cjs");
 const { Keeper, open } = require("../lib/opcua/session.cjs");
+const { shape } = require("../lib/opcua/source.cjs");
 const { live, start } = require("./opcua-simulator.cjs");
 
 const CONTRACT = path.resolve(__dirname, "../../../contracts/pointmaps/v1");
@@ -34,6 +38,70 @@ async function until(check, timeout = 20_000) {
 function metric(result, name) {
   return result.metrics.find((m) => m.name === name);
 }
+
+// A value as it is once node-opcua has read it off the wire.
+function received(dataType, value, arrayType = VariantArrayType.Scalar, dimensions) {
+  const stream = new BinaryStream(1000);
+  new Variant({ dataType, arrayType, value, dimensions }).encode(stream);
+  stream.rewind();
+  const variant = new Variant();
+  variant.decode(stream);
+  return new DataValue({ value: variant, statusCode: StatusCodes.Good, serverTimestamp: new Date() });
+}
+
+// What collecting reports of one point, and what browsing shows of the same one.
+async function reported(dataValue, reading = {}) {
+  const point = { key: "energy", data_type: "number", ...reading };
+  const connection = {
+    namespaces: ["http://opcfoundation.org/UA/", "urn:example:bms"],
+    limits: {},
+    session: {
+      browse: async (nodes) => nodes.map(() => ({ statusCode: StatusCodes.Good, references: [] })),
+      read: async (nodes) => nodes.map((_, i) => (i === 0 ? dataValue : new DataValue({ value: { dataType: DataType.Int32, value: 1 } }))),
+    },
+  };
+  const collector = new Collector(connection, { readings: [point] }, [{ source_id: "meter", points: { energy: "node:energy" }, problems: [] }]);
+  const results = [];
+  collector.on("result", (result) => results.push(result));
+  await collector.rhythm();
+  const [shown] = await read(connection, [{ node_id: "s=energy", namespace_uri: "urn:example:bms" }]);
+  return { metric: metric(results[0], "energy"), shown: shown.value };
+}
+
+test("a 64-bit integer is collected as the number browsing shows", async () => {
+  for (const [dataType, halves, number] of [
+    [DataType.UInt64, [0, 5], 5],
+    [DataType.UInt64, [0, 0], 0],
+    [DataType.UInt64, [287, 1912276171], 1234567890123],
+    [DataType.UInt64, [0xffffffff, 0xffffffff], 2 ** 64],
+    [DataType.Int64, [0xffffffff, 0xfffffffb], -5],
+    [DataType.Int64, [0x80000000, 0], -(2 ** 63)],
+    // Past 2^53: the nearest number a double holds.
+    [DataType.Int64, [0x200000, 1], 2 ** 53],
+  ]) {
+    const { metric: energy, shown } = await reported(received(dataType, halves));
+    assert.deepEqual([energy.value, energy.quality, shown], [number, "good", number]);
+  }
+  assert.equal((await reported(received(DataType.UInt64, [0, 5000]), { scale: 0.001, offset: 1 })).metric.value, 6);
+  assert.equal((await reported(received(DataType.Int64, [0, 3]), { data_type: "state" })).metric.value, 3);
+  assert.equal((await reported(received(DataType.UInt64, [0, 0]), { data_type: "boolean" })).metric.value, false);
+  assert.equal((await reported(received(DataType.UInt64, [1, 0]), { data_type: "text" })).metric.value, "4294967296");
+});
+
+test("a list of 64-bit integers is a list of numbers, and is not stored as one", async () => {
+  const list = received(DataType.Int64, [[0, 5], [0xffffffff, 0xffffffff]], VariantArrayType.Array);
+  assert.deepEqual(await reported(list), { metric: { name: "energy", value: null, quality: "good", reason: null }, shown: [5, -1] });
+  const matrix = received(DataType.UInt64, [[0, 5], [1, 0]], VariantArrayType.Matrix, [1, 2]);
+  assert.deepEqual((await reported(matrix)).shown, [5, 2 ** 32]);
+});
+
+test("a whole number the platform cannot keep exactly in an integer parameter is unknown, never another number", () => {
+  const profile = { parameters: [{ key: "energy", uuid: "30000000-0000-4000-8000-000000000021", data_type: "integer", unit: "Wh" }] };
+  const shaped = (value) => shape({ sourceDeviceId: "meter", metrics: [{ name: "energy", value, quality: "good", reason: null }] }, profile).metrics[0];
+  assert.deepEqual([shaped(1234567890123).value, shaped(-5).value, shaped(21.6).value], [1234567890123, -5, 22]);
+  for (const value of [2 ** 53, 2 ** 64, -(2 ** 63)])
+    assert.deepEqual([shaped(value).value, shaped(value).quality, shaped(value).reason], [null, "bad", "The value does not fit integer"]);
+});
 
 describe("collecting a point map", live(), () => {
   let sim;

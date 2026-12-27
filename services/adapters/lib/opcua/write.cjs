@@ -11,7 +11,7 @@
 // Nothing here waits or retries: a command over the connection's rate limit, or for a
 // server that cannot be reached, is refused at once, and a command id answered before is
 // answered again from the record instead of being written twice.
-const { AttributeIds, DataType, DataValue, Variant } = require("node-opcua-client");
+const { AttributeIds, DataType, DataValue, Variant, VariantArrayType } = require("node-opcua-client");
 const { resolveMap } = require("./resolve.cjs");
 const { ConnectionFailed, open } = require("./session.cjs");
 
@@ -124,7 +124,7 @@ async function writePoint(connection, map, sourceId, key, value) {
   const code = await connection.session.write({
     nodeId: node,
     attributeId: AttributeIds.Value,
-    value: new DataValue({ value: new Variant({ dataType, value: coerced }) }),
+    value: new DataValue({ value: new Variant({ dataType, arrayType: VariantArrayType.Scalar, value: coerced }) }),
   });
   if (code.isGood()) return { outcome: "accepted", status: statusOf(code) };
   return refused(reasonOf(code.name), statusOf(code));

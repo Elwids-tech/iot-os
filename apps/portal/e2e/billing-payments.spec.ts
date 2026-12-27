@@ -47,6 +47,7 @@ async function setup(page: Page, options: Options = {}) {
   page.on("pageerror", (error) => errors.push(error.message))
   const state = {
     card: options.card ?? false,
+    lastFour: "4242",
     // Stripe's event lands after the owner is back, on the second look.
     cardLooks: 0,
     paidLooks: 0,
@@ -95,7 +96,7 @@ async function setup(page: Page, options: Options = {}) {
             prices: null,
             latest_invoice: null,
             payments_enabled: options.enabled ?? true,
-            payment_method: state.card ? { brand: "visa", last_four: "4242", expires: "2030-12" } : null,
+            payment_method: state.card ? { brand: "visa", last_four: state.lastFour, expires: "2030-12" } : null,
             past_due_since: options.pastDue ? ago(86_400) : null,
           },
         ],
@@ -162,6 +163,42 @@ test("an owner adds a card on Stripe's page and sees it once Stripe confirms it"
   await expect(page.getByText("Visa •••• 4242 saved")).toBeVisible()
   await expect(card).toContainText("Visa •••• 4242")
   await expect(card).toContainText("Expires December 2030")
+  await expect(page).not.toHaveURL(/card=saved/)
+  expect(errors).toEqual([])
+})
+
+test("a replaced card is only called saved once Stripe has confirmed the new one", async ({ page }) => {
+  const { errors, state } = await setup(page, { card: true })
+  await page.goto("/billing")
+  const card = page.getByRole("region", { name: "Card" })
+  await card.getByRole("button", { name: "Replace card" }).click()
+  await expect(page).toHaveURL(`${stripe}/c/setup`)
+
+  // Back before Stripe's event: the account still has the old card.
+  await page.goto(`/billing?account=${accountUuid}&card=saved`)
+  await expect(card).toContainText("Visa •••• 4242")
+  await expect(card).toContainText("Stripe is confirming your new card")
+  await expect(page.getByText(/ saved$/)).toHaveCount(0)
+
+  state.lastFour = "1881"
+  await expect(page.getByText("Visa •••• 1881 saved")).toBeVisible()
+  await expect(card).not.toContainText("Stripe is confirming")
+  await expect(page).not.toHaveURL(/card=saved/)
+  expect(errors).toEqual([])
+})
+
+test("the wait for a new card ends by itself when the same card was saved again", async ({ page }) => {
+  await page.clock.install()
+  const { errors } = await setup(page, { card: true })
+  await page.goto("/billing")
+  const card = page.getByRole("region", { name: "Card" })
+  await card.getByRole("button", { name: "Replace card" }).click()
+  await expect(page).toHaveURL(`${stripe}/c/setup`)
+  await page.goto(`/billing?account=${accountUuid}&card=saved`)
+  await expect(card).toContainText("Stripe is confirming your new card")
+  await page.clock.runFor(41_000)
+  await expect(card).not.toContainText("Stripe is confirming")
+  await expect(card).toContainText("Visa •••• 4242")
   await expect(page).not.toHaveURL(/card=saved/)
   expect(errors).toEqual([])
 })
