@@ -9,7 +9,7 @@
 const crypto = require("node:crypto");
 const { Collector } = require("./collect.cjs");
 const { resolveMap } = require("./resolve.cjs");
-const { Keeper, REASONS } = require("./session.cjs");
+const { Keeper, REASONS, pause } = require("./session.cjs");
 const { certificateInfo, settingsOf, writeSettingsOf } = require("./routes.cjs");
 const { Bucket, Writer } = require("./write.cjs");
 
@@ -93,7 +93,15 @@ class Registration {
       this.handlers.result(decoded);
     });
     collector.on("error", () => {});
-    await collector.start();
+    try {
+      await collector.start();
+    } catch (error) {
+      // What it had subscribed to goes too: a stop meanwhile came before those existed,
+      // and the session, shared with other sources, would keep them.
+      if (this.collector === collector) this.collector = null;
+      await collector.stop();
+      throw error;
+    }
     if (generation !== this.generation) return collector.stop();
     this.handlers.event({ kind: "refused_points", points: rows(collector.refused, this.map), polled: rows(collector.polled, this.map) });
     // The first values with the server's time, so activated devices report at once.
@@ -207,10 +215,20 @@ class Shared {
     await this.keeper.stop();
   }
 
-  _start(registration) {
-    registration.start(this.connection).catch((error) => {
+  // A busy server can refuse a collection and keep the session, and nothing else would
+  // start it again before the session is replaced. It is tried again with a session's
+  // pauses, until it starts or the registration is stopped or started anew.
+  async _start(registration, attempt = 1) {
+    const started = registration.start(this.connection);
+    const { generation } = registration;
+    try {
+      await started;
+    } catch (error) {
       registration.handlers.event({ kind: "diagnostic", message: `The point map could not be collected: ${String(error?.message || error).slice(0, 200)}` });
-    });
+      if (generation !== registration.generation) return;
+      const again = () => generation === registration.generation && this._start(registration, attempt + 1);
+      setTimeout(again, pause(attempt)).unref();
+    }
   }
 
   _state(state, reason) {

@@ -2,6 +2,7 @@
 // and similar equipment (spec 038 PR 2).
 const assert = require("node:assert/strict");
 const { after, before, describe, test } = require("node:test");
+const { NodeClass, StatusCodes, resolveNodeId } = require("node-opcua-client");
 const { children, read, search, similar } = require("../lib/opcua/browse.cjs");
 const { open } = require("../lib/opcua/session.cjs");
 const { NAMESPACE, live, start } = require("./opcua-simulator.cjs");
@@ -9,6 +10,49 @@ const { NAMESPACE, live, start } = require("./opcua-simulator.cjs");
 const network = { allowPrivate: true };
 const at = (...names) => names.map((name) => ({ namespace_uri: NAMESPACE, name }));
 const point = (key) => ({ node_id: `s=${key}`, namespace_uri: NAMESPACE });
+
+// A server that keeps to the page size and answers an object's properties before what is
+// under it, as servers may: the order of references is theirs.
+function listed(tree) {
+  const reference = ([id, nodeClass, type]) => ({
+    nodeId: resolveNodeId(`ns=1;s=${id}`), browseName: { name: id }, displayName: { text: id }, nodeClass,
+    referenceTypeId: resolveNodeId(type), typeDefinition: resolveNodeId("i=58"),
+  });
+  const session = {
+    released: 0,
+    held: 0,
+    async browse(requests) {
+      return requests.map(({ nodeId }) => {
+        const all = (tree[nodeId.toString().replace("ns=1;s=", "")] || []).map(reference);
+        const cut = all.length > this.requestedMaxReferencesPerNode;
+        if (cut) this.held++;
+        return { statusCode: StatusCodes.Good, references: all.slice(0, this.requestedMaxReferencesPerNode), continuationPoint: cut ? Buffer.from("more") : null };
+      });
+    },
+    async browseNext(points, release) {
+      if (release) this.released += points.length;
+      return points.map(() => ({ statusCode: StatusCodes.Good, references: [] }));
+    },
+    read: async (list) => list.map(() => ({ statusCode: StatusCodes.Good, value: { value: { text: "Type" } } })),
+  };
+  return { session, namespaces: ["http://opcfoundation.org/UA/", NAMESPACE], limits: {} };
+}
+
+test("an object whose properties come first still shows what is under it", async () => {
+  const property = (id) => [id, NodeClass.Variable, "HasProperty"];
+  const many = Array.from({ length: 60 }, (_, i) => property(`serial-${i}`));
+  const connection = listed({
+    "ns=0;i=85": [["pump", NodeClass.Object, "Organizes"], ["plate", NodeClass.Object, "Organizes"], ["panel", NodeClass.Object, "Organizes"], ["bare", NodeClass.Object, "Organizes"]],
+    pump: [property("serial"), property("maker"), ["speed", NodeClass.Variable, "HasComponent"]],
+    plate: [property("text"), property("colour")],
+    panel: [...many, ["breaker", NodeClass.Variable, "HasComponent"]],
+  });
+  const { items } = await children(connection);
+  // An object of nothing but properties has nothing to open.
+  assert.deepEqual(items.map((item) => [item.name, item.has_children]), [["pump", true], ["plate", false], ["panel", true], ["bare", false]]);
+  assert.equal(connection.session.released, connection.session.held, "the server's cursors are released");
+  assert.deepEqual((await search(connection, null, "speed")).matches.map((m) => m.source_id), ["pump/speed"]);
+});
 
 describe("browsing a structured server", live(), () => {
   let sim;

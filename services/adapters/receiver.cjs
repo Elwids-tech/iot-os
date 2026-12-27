@@ -20,6 +20,7 @@ const MAX_BODY = 1024 * 1024;
 const SAMPLE_BYTES = 64 * 1024;
 // The API takes at most 8 MiB and 1,000 entries in one report.
 const REPORT_BYTES = 4 * 1024 * 1024;
+const HANDOFF_BOUNDS = [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5];
 const env = (name, fallback) => process.env[name] ?? fallback;
 const number = (name, fallback) => {
   const value = Number(process.env[name]);
@@ -57,7 +58,7 @@ function createReceiver(options = {}) {
   const adapterLimits = new Buckets(config.adapterRate, config.adapterBurst, config.now);
   const organizationLimits = new Buckets(config.organizationRate, config.organizationRate * 2, config.now);
   const failures = new FailureLimiter(config.authFailures, 5 * 60 * 1000, config.now);
-  const metrics = { deliveries: {}, handoff: [], unknown: 0 };
+  const metrics = { deliveries: {}, handoff: { buckets: HANDOFF_BOUNDS.map(() => 0), count: 0, sum: 0 }, unknown: 0 };
   let pending = new Map();
   let inflight = null;
 
@@ -92,6 +93,15 @@ function createReceiver(options = {}) {
     if (!route) return;
     const entry = report(route.adapter_uuid);
     entry.outcomes[outcome] = (entry.outcomes[outcome] || 0) + 1;
+  }
+
+  // Counted as they happen: a histogram's counters may never fall.
+  function handedOff(seconds) {
+    HANDOFF_BOUNDS.forEach((bound, i) => {
+      if (seconds <= bound) metrics.handoff.buckets[i]++;
+    });
+    metrics.handoff.count++;
+    metrics.handoff.sum += seconds;
   }
 
   function reject(route, outcome, details) {
@@ -315,8 +325,7 @@ function createReceiver(options = {}) {
       headers: JSON.stringify(headers),
     });
     if (result === "accepted") {
-      metrics.handoff.push(Number(process.hrtime.bigint() - started) / 1e9);
-      if (metrics.handoff.length > 10000) metrics.handoff.splice(0, 5000);
+      handedOff(Number(process.hrtime.bigint() - started) / 1e9);
       count(route, "accepted");
       return answer(res, 202, { delivery_id: deliveryId });
     }
@@ -374,15 +383,11 @@ function createReceiver(options = {}) {
     for (const [outcome, n] of Object.entries(metrics.deliveries)) lines.push(`iot_webhook_deliveries_total{outcome="${outcome}"} ${n}`);
     lines.push(`iot_webhook_deliveries_total{outcome="unknown_url"} ${metrics.unknown}`);
     lines.push("# TYPE iot_webhook_handoff_seconds histogram");
-    let cumulative = 0;
-    const sorted = [...metrics.handoff].sort((a, b) => a - b);
-    for (const bound of [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5]) {
-      while (cumulative < sorted.length && sorted[cumulative] <= bound) cumulative++;
-      lines.push(`iot_webhook_handoff_seconds_bucket{le="${bound}"} ${cumulative}`);
-    }
-    lines.push(`iot_webhook_handoff_seconds_bucket{le="+Inf"} ${sorted.length}`);
-    lines.push(`iot_webhook_handoff_seconds_count ${sorted.length}`);
-    lines.push(`iot_webhook_handoff_seconds_sum ${sorted.reduce((a, b) => a + b, 0)}`);
+    const { buckets, count: handoffs, sum } = metrics.handoff;
+    HANDOFF_BOUNDS.forEach((bound, i) => lines.push(`iot_webhook_handoff_seconds_bucket{le="${bound}"} ${buckets[i]}`));
+    lines.push(`iot_webhook_handoff_seconds_bucket{le="+Inf"} ${handoffs}`);
+    lines.push(`iot_webhook_handoff_seconds_count ${handoffs}`);
+    lines.push(`iot_webhook_handoff_seconds_sum ${sum}`);
     lines.push("# TYPE iot_webhook_routes gauge", `iot_webhook_routes ${Object.keys(routes).length}`);
     return lines.join("\n") + "\n";
   }

@@ -6,6 +6,7 @@ const { HAS_PROPERTY, HIERARCHICAL, OBJECTS, batches, fromNodeId, kindOf, pathTe
 
 const PAGE_SIZE = 200;
 const SCAN_LIMIT = 20_000;
+const PEEK_SIZE = 50;
 const NUMBERS = new Set([
   DataType.SByte, DataType.Byte, DataType.Int16, DataType.UInt16, DataType.Int32, DataType.UInt32,
   DataType.Int64, DataType.UInt64, DataType.Float, DataType.Double,
@@ -94,13 +95,21 @@ async function children(connection, parent = null, { cursor = null, pageSize = P
     next = hold(session, rest);
   }
   const type = await typeName(connection, references);
-  const containers = references.filter((r) => r.nodeClass === NodeClass.Object);
-  const childCounts = new Map();
-  if (containers.length) {
-    const peeks = await browsePage(session, containers.map((r) => browseRequest(r.nodeId)), 1);
-    containers.forEach((r, i) => childCounts.set(r.nodeId.toString(), (peeks[i].references || []).some((x) => !isProperty(x))));
+  // One reference says whether most objects have children. A server may answer an object's
+  // properties first, so one with more after a property is asked again for a longer page.
+  const parents = new Set();
+  let undecided = references.filter((r) => r.nodeClass === NodeClass.Object);
+  for (const peekSize of [1, PEEK_SIZE]) {
+    if (!undecided.length) break;
+    const peeks = await browsePage(session, undecided.map((r) => browseRequest(r.nodeId)), peekSize);
     await Promise.all(peeks.filter((p) => p.continuationPoint).map((p) => session.browseNext([p.continuationPoint], true).catch(() => {})));
+    undecided = undecided.filter((r, i) => {
+      if ((peeks[i].references || []).some((x) => !isProperty(x))) parents.add(r.nodeId.toString());
+      else return Boolean(peeks[i].continuationPoint?.length);
+    });
   }
+  // Still nothing but properties, and more to come: opening it tells.
+  for (const r of undecided) parents.add(r.nodeId.toString());
   return {
     items: references.map((r) => ({
       ...fromNodeId(r.nodeId, namespaces),
@@ -108,7 +117,7 @@ async function children(connection, parent = null, { cursor = null, pageSize = P
       display_name: r.displayName?.text || r.browseName.name,
       kind: kindOf(r),
       type: type(r),
-      has_children: childCounts.get(r.nodeId.toString()) || false,
+      has_children: parents.has(r.nodeId.toString()),
     })),
     cursor: next,
   };

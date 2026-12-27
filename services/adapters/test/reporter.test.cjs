@@ -90,3 +90,25 @@ test("a first preview the platform could not take is sent again with the next ru
     },
   );
 });
+
+// The list holds 100 reports at most, and is cut while one of them is being sent.
+test("a report is not dropped unsent when the list is cut during a send", async () => {
+  let release;
+  const answered = new Promise((resolve) => (release = resolve));
+  const run = (n) => ({ kind: "poll_run", adapter_uuid: ADAPTER, run_id: `run-${n}` });
+  await withReporter(
+    async (payload) => {
+      if (payload.run_id === "run-0") await answered;
+      return { ok: true, status: 204 };
+    },
+    async (feed, posted) => {
+      const fed = [feed(run(0))];
+      await wait(0);
+      for (let n = 1; n <= 101; n++) fed.push(feed(run(n)));
+      release();
+      await Promise.all(fed);
+      // run-0 was already being sent, run-1 was cut as the oldest of 101 waiting.
+      assert.deepEqual(posted.map((p) => p.run_id), ["run-0", ...Array.from({ length: 100 }, (_, i) => `run-${i + 2}`)]);
+    },
+  );
+});
