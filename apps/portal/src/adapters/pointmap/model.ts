@@ -148,7 +148,7 @@ export const pointOf = (reading: PointMapReading): string => JSON.stringify(read
 /** The command a writable point starts from: the server's limits or states, showing its own state. */
 export function defaultCommand(reading: PointMapReading, point: OpcuaCommandPoint): PointMapCommand {
   if (reading.data_type === "number") return { state_key: reading.key, limits: point.limits ?? reading.range ?? [0, 100] };
-  if (reading.data_type === "state") return { state_key: reading.key, states: (point.states ?? []).map((_, value) => value) };
+  if (reading.data_type === "state") return { state_key: reading.key, states: (point.states ?? []).flatMap((name, value) => (name === null ? [] : [value])) };
   return { state_key: reading.key };
 }
 

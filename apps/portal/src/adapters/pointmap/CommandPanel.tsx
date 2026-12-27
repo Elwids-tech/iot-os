@@ -66,7 +66,9 @@ function CommandForm({
   const [shown, setShown] = useState(false);
 
   const labels = point?.states ?? null;
-  const offered = labels ? labels.map((_, value) => value) : [...new Set([...(reading.command?.states ?? []), ...states])].sort((a, b) => a - b);
+  // The states the server names, and those the command already has.
+  const named = labels?.flatMap((name, value) => (name === null ? [] : [value])) ?? [];
+  const offered = [...new Set([...named, ...(reading.command?.states ?? []), ...states])].sort((a, b) => a - b);
   const stateLabel = (value: number) => (labels?.[value] ? `${labels[value]} (${value})` : String(value));
   const command: PointMapCommand = {
     state_key: stateKey,

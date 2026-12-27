@@ -127,7 +127,8 @@ export function formatValue(point: OpcuaPoint | undefined): string {
   const { value, unit, states } = point;
   if (value === null || value === undefined) return "—";
   if (Array.isArray(value)) return `${value.length} values`;
-  if (states && String(value) in states) return states[String(value)];
+  const name = states?.[Number(value)];
+  if (name) return name; // A number the server gives no name shows as itself.
   if (typeof value === "boolean") return value ? "True" : "False";
   if (typeof value === "number") {
     const shown = Number.isInteger(value) ? value.toLocaleString() : value.toLocaleString(undefined, { maximumFractionDigits: 3 });

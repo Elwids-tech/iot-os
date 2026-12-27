@@ -66,6 +66,7 @@ describe("point map editing", () => {
     const server = { writable: true, limits: [18, 28] as [number, number], states: null };
     expect(defaultCommand(setpoint, server)).toEqual({ state_key: "temperature_setpoint", limits: [18, 28] });
     expect(defaultCommand(at("mode", "state"), { writable: true, limits: null, states: ["Auto", "Manual"] })).toEqual({ state_key: "mode", states: [0, 1] });
+    expect(defaultCommand(at("mode", "state"), { writable: true, limits: null, states: [null, "Auto", "Manual"] })).toEqual({ state_key: "mode", states: [1, 2] });
     expect(defaultCommand(at("enable", "boolean"), { writable: true, limits: null, states: null })).toEqual({ state_key: "enable" });
     expect(commandIssues(setpoint, { state_key: "temperature_setpoint", limits: [20, 24] }, server)).toEqual([]);
     expect(commandIssues(setpoint, { state_key: "temperature_setpoint", limits: [10, 40] }, server)).toEqual(["The server allows 18 to 28. Limits can be narrowed, never widened."]);

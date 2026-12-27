@@ -573,7 +573,8 @@ export type OpcuaPoint = {
   data_type?: string | null;
   unit?: string | null;
   range?: [number, number] | null;
-  states?: Record<string, string> | null;
+  /** The names of its states, each at its number; null where the server gives none. */
+  states?: (string | null)[] | null;
   status: string;
   quality: "good" | "uncertain" | "bad";
   reason?: string | null;
