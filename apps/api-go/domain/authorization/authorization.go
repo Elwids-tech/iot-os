@@ -39,6 +39,10 @@ const (
 // that editing a dashboard never changes who is alerted. Reading them needs Device.view.
 const ThresholdManage = "Threshold.manage"
 
+// SignInManage is registering and changing the applications an organization's members sign
+// in to with their account here (spec 052).
+const SignInManage = "SignInApplication.manage"
+
 // What a person may do with an organization's dashboards (the PHP application's
 // DashboardPermission).
 const (

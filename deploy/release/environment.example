@@ -45,6 +45,8 @@ IOT_HELP_AI_ENABLED=false
 # AI agents through MCP (spec 004): off by default; organizations switch it on themselves.
 IOT_AGENTS_ENABLED=false
 IOT_PARTNER_CONNECTIONS_ENABLED=false
+# Other applications signing people in with their account here (spec 052): off by default.
+IOT_SIGN_IN_APPLICATIONS_ENABLED=false
 # Comma-separated return-address domains agents may use, or * for any.
 IOT_AGENTS_REDIRECT_DOMAINS=*
 # Assistant defaults. Super administrators can choose the provider and model, save

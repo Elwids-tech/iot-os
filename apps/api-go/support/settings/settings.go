@@ -30,6 +30,9 @@ type Settings struct {
 	Stateful []string
 	// Features an organization's clients hide when the deployment has them off.
 	Adapters, Agents, Partners bool
+	// SignInApps is the deployment's switch for other applications signing people in with
+	// their account here (spec 052).
+	SignInApps bool
 	// BuildingWrites is the deployment's switch for writing to a building's server
 	// (`adapters.building_writes_enabled`, spec 040).
 	BuildingWrites bool
@@ -356,6 +359,7 @@ func Read(env *config.Env) Settings {
 		OPCUAPoints:            phpInt(env.String("IOT_OPCUA_MAX_POINTS", "10000")),
 		Agents:                 truthy(env.String("IOT_AGENTS_ENABLED", "")),
 		Partners:               truthy(env.String("IOT_PARTNER_CONNECTIONS_ENABLED", "")),
+		SignInApps:             truthy(env.String("IOT_SIGN_IN_APPLICATIONS_ENABLED", "")),
 		BuildingWrites:         truthy(env.String("IOT_BUILDING_WRITES_ENABLED", "")),
 		PlatformRanges:         nonEmpty(strings.Split(env.String("IOT_ADAPTER_PLATFORM_RANGES", ""), ",")),
 		AdapterPortBase:        phpInt(env.String("IOT_ADAPTER_PORT_BASE", "19000")),

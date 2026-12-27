@@ -31,6 +31,8 @@ var All = []db.Migration{
 	{Name: "2026_12_25_000100_threshold_sets", Run: script(thresholdSets)},
 	{Name: "2026_12_25_000200_threshold_permission", Run: script(thresholdPermission)},
 	{Name: "2026_12_25_000300_agent_work", Run: script(agentWork)},
+	{Name: "2026_12_27_000100_sign_in_applications", Run: script(signInApplications)},
+	{Name: "2026_12_27_000200_sign_in_permission", Run: script(signInPermission)},
 }
 
 //go:embed 2026_12_23_000100_assistant_subjects.sql
@@ -59,6 +61,12 @@ var thresholdPermission string
 
 //go:embed 2026_12_25_000300_agent_work.sql
 var agentWork string
+
+//go:embed 2026_12_27_000100_sign_in_applications.sql
+var signInApplications string
+
+//go:embed 2026_12_27_000200_sign_in_permission.sql
+var signInPermission string
 
 // script is a migration written in SQL.
 func script(statements string) func(context.Context) error {

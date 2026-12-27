@@ -8,6 +8,7 @@ type Permission struct{ Name, Group string }
 // migration (database/platform).
 var All = []Permission{
 	{"Organization.view-any", "Organization"}, {"Organization.view", "Organization"}, {"Organization.create", "Organization"}, {"Organization.update", "Organization"}, {"Organization.delete", "Organization"}, {"Organization.restore", "Organization"}, {"Organization.force-delete", "Organization"},
+	{"SignInApplication.manage", "Organization"},
 	{"User.view-any", "User"}, {"User.view", "User"}, {"User.create", "User"}, {"User.update", "User"}, {"User.delete", "User"}, {"User.restore", "User"}, {"User.force-delete", "User"},
 	{"Role.view-any", "Role"}, {"Role.view", "Role"}, {"Role.create", "Role"}, {"Role.update", "Role"}, {"Role.delete", "Role"}, {"Role.restore", "Role"}, {"Role.force-delete", "Role"},
 	{"DeviceProfile.view-any", "DeviceProfile"}, {"DeviceProfile.view", "DeviceProfile"}, {"DeviceProfile.create", "DeviceProfile"}, {"DeviceProfile.update", "DeviceProfile"}, {"DeviceProfile.delete-draft", "DeviceProfile"}, {"DeviceProfile.validate", "DeviceProfile"}, {"DeviceProfile.publish", "DeviceProfile"},

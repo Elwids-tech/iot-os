@@ -14,6 +14,7 @@ import (
 
 	"app/domain/audit"
 	"app/domain/organizations"
+	"app/domain/signin"
 	"app/support/api"
 	"app/support/input"
 	"app/support/php"
@@ -317,6 +318,9 @@ func deleteOrganization(ctx context.Context, organization organizations.Organiza
 			where user_id = ? and client_id = ?`, now, connection.UserID, connection.ClientID); err != nil {
 			return err
 		}
+	}
+	if err := signin.EndOrganization(ctx, organization.ID, now); err != nil {
+		return err
 	}
 	// What the assistant remembers of a conversation is kept by subject (spec 045); a
 	// conversation an older release made may have none yet.

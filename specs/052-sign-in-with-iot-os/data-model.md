@@ -25,6 +25,8 @@ address matches on any port.
 
 Removing an application deletes the row, its approvals, sign-ins and notices, revokes
 its tokens and marks the client revoked. The activity log keeps the name.
+Deleting an organization ends its applications' clients and tokens the same way, before
+the rows go: a client that outlived its application would count as an agent's.
 
 ## `public.sign_in_approvals`
 

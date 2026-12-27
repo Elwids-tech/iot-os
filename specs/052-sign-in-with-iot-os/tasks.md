@@ -15,20 +15,20 @@ follow [the API's rules](../../apps/api-go/AGENTS.md#adding-or-changing-an-opera
 ## Phase 1: Setup (PR 0, documents)
 
 - [x] T001 Write the spec, plan, research, data model, contract, quickstart, tasks and `docs/adr/ADR-079-sign-in-with-iot-os.md`
-- [ ] T002 Run `python3 tooling/docs/check_links.py`; the owner reviews and merges the documents pull request
+- [x] T002 Run `python3 tooling/docs/check_links.py`; the owner reviews and merges the documents pull request
 
 ## Phase 2: Foundational (PR 1, no visible change)
 
 **Blocks every story.** Nothing can create a sign-in application until these guards are merged.
 
-- [ ] T003 Add the migration `apps/api-go/database/platform/<timestamp>_sign_in_applications.sql`, listed in `platform.go`: the four tables, constraints and unique indexes of [data-model.md](data-model.md), including "`trusted` true only when `organization_id` is null" and "one unrevoked approval per person and application", with the role grants the other platform tables have
-- [ ] T004 Add `SignInApplication.manage` (group `Organization`) to `apps/api-go/domain/authorization/permissions.go` and `authorization.go`, and a migration in `database/platform` giving it to every role, direct grant and restricted ceiling that holds `Organization.update`, in the pattern of `2026_12_25_000200_threshold_permission.sql`
-- [ ] T005 Add `SignInApps` to `apps/api-go/support/settings/settings.go`, read from `IOT_SIGN_IN_APPLICATIONS_ENABLED` (default off; a platform setting instead if spec 049 has merged), and pass it in `deploy/compose/compose.app.yml`, `deploy/release/compose.yml` and `deploy/release/environment.example`
-- [ ] T006 Create `apps/api-go/domain/signin/kind.go`: one function answering whether an OAuth client is a sign-in, partner or agent client
-- [ ] T007 Make every agent consent operation in `apps/api-go/domain/agents/consent.go` refuse a sign-in client, so it can never be connected at `read` or `draft`
-- [ ] T008 [P] Exclude clients of `sign_in_applications` from the unused-client delete in `apps/api-go/domain/agents/prune.go`
-- [ ] T009 [P] Make `PersonFor` and `Person` in `apps/api-go/domain/integrations/passport.go` treat a sign-in client's token as no person, without revoking anything
-- [ ] T010 Add tests in `apps/api-go/tests/feature/sign_in_guards_test.go`: the three guards, the migration's permission grant, and that a sign-in client's token is refused by `/mcp` and every partner route
+- [x] T003 Add the migration `apps/api-go/database/platform/<timestamp>_sign_in_applications.sql`, listed in `platform.go`: the four tables, constraints and unique indexes of [data-model.md](data-model.md), including "`trusted` true only when `organization_id` is null" and "one unrevoked approval per person and application", with the role grants the other platform tables have. Deleting an organization revokes its clients and their tokens first (`EndOrganization` in `apps/api-go/domain/signin/applications.go`)
+- [x] T004 Add `SignInApplication.manage` (group `Organization`) to `apps/api-go/domain/authorization/permissions.go` and `authorization.go`, and a migration in `database/platform` giving it to every role, direct grant and restricted ceiling that holds `Organization.update`, in the pattern of `2026_12_25_000200_threshold_permission.sql`
+- [x] T005 Add `SignInApps` to `apps/api-go/support/settings/settings.go`, read from `IOT_SIGN_IN_APPLICATIONS_ENABLED` (default off; a platform setting instead if spec 049 has merged), and pass it in `deploy/compose/compose.app.yml`, `deploy/release/compose.yml` and `deploy/release/environment.example`
+- [x] T006 Create `apps/api-go/domain/signin/kind.go`: one function answering whether an OAuth client is a sign-in, partner or agent client
+- [x] T007 Make every agent consent operation in `apps/api-go/domain/agents/consent.go` refuse a sign-in client, so it can never be connected at `read` or `draft`
+- [x] T008 [P] Exclude clients of `sign_in_applications` from the unused-client delete in `apps/api-go/domain/agents/prune.go`
+- [x] T009 [P] Make `PersonFor` and `Person` in `apps/api-go/domain/integrations/passport.go` treat a sign-in client's token as no person, without revoking anything
+- [x] T010 Add tests in `apps/api-go/tests/feature/sign_in_guards_test.go`: the three guards, the migration's permission grant, and that a sign-in client's token is refused by `/mcp` and every partner route
 
 **Checkpoint**: the agent, partner and OAuth tests pass unchanged.
 
@@ -45,7 +45,7 @@ follow [the API's rules](../../apps/api-go/AGENTS.md#adding-or-changing-an-opera
 - [ ] T013 [P] [US1] Add to `apps/api-go/support/passport/passport.go` the public key set with a `kid` that is the key's thumbprint, and signing of a JWT with that `kid` and no `jti`
 - [ ] T014 [P] [US1] Add discovery and `GET /oauth/jwks` in `apps/api-go/domain/signin/discovery.go`, with every address built from the configured `APP_URL`, never the request's host
 - [ ] T015 [US1] Record the sign-in time as `auth.signed_in_at` in every path of `apps/api-go/domain/authentication` that calls `auth.Login` (password, second step, passkey, invitation; a restored kept sign-in takes that record's creation time)
-- [ ] T016 [US1] Teach `apps/api-go/domain/agents/authorize.go` and `agents.go` the sign-in branch of the contract's authorization table: identity scopes (unknown ones ignored for sign-in clients, refused for agents as today), S256 `code_challenge` required without a secret, `nonce`, `max_age`, `prompt`, silent code when an approval covers the request, portal error pages instead of redirects to unregistered addresses, and routes gated on any of the three switches
+- [ ] T016 [US1] Teach `apps/api-go/domain/agents/authorize.go` and `agents.go` the sign-in branch of the contract's authorization table: identity scopes (unknown ones ignored for sign-in clients, refused for agents as today), S256 `code_challenge` required without a secret, `nonce`, `max_age`, `prompt`, silent code when an approval covers the request, portal error pages instead of redirects to unregistered addresses, and routes gated on any of the three switches. `tooling/release/manage.py` asks for the Passport keys while the switch is on, as it does for agents
 - [ ] T017 [US1] Write `apps/api-go/domain/signin/consent.go`: the pending request for the portal, approve (writes the approval and the `sid`, issues the code) and deny; refuses impersonation and a person who is not a member; add its paths to the set-up exemption in `apps/api-go/routes/api.go` as agent consent has
 - [ ] T018 [US1] In `apps/api-go/domain/agents/token.go`: carry `nonce`, `sid` and `auth_time` in the sealed code and `sid` in the refresh token; add `id_token` with the contract's claims; check admission (data-model "Who may sign in") on exchange and renewal; revoke on a reused code; count sign-in clients per application and address, 300 a minute
 - [ ] T019 [US1] Write `GET` and `POST /oauth/userinfo` in `apps/api-go/domain/signin/userinfo.go`, checking admission on every request
