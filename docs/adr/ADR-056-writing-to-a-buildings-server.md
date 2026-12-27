@@ -1,6 +1,6 @@
 # ADR-056: Writing to a Building's Server
 
-**Status:** Accepted (spec 040, pull requests 1–7)
+**Status:** Accepted (spec 040, pull requests 1–7); amended by [ADR-075](ADR-075-platform-settings-in-the-admin-app.md) (proposed)
 **Date:** 2026-11-28
 **Amends:** [ADR-052](ADR-052-server-connections-and-point-maps.md) ("Read only. Writes and method calls need their own decision.")
 **Relates to:** [ADR-033](ADR-033-partner-applications-act-for-a-person.md), [ADR-028](ADR-028-activity-log.md), spec 038 (research R20), [spec 040](../../specs/040-commands-to-collected-devices/spec.md)

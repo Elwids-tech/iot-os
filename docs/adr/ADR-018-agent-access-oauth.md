@@ -1,6 +1,6 @@
 # ADR-018: AI Agents Sign In Through Passport and Act Through Connections
 
-**Status:** Accepted; amended by [ADR-079](ADR-079-sign-in-with-iot-os.md) (proposed)
+**Status:** Accepted; amended by [ADR-079](ADR-079-sign-in-with-iot-os.md) and [ADR-075](ADR-075-platform-settings-in-the-admin-app.md) (proposed)
 **Date:** 2026-10-12, revised 2026-10-13
 **Amends:** [ADR-008](ADR-008-laravel-sanctum-authentication.md)
 **Relates to:** [ADR-002](ADR-002-laravel-control-plane.md), [ADR-006](ADR-006-deployment-profiles.md), [ADR-013](ADR-013-integer-user-ids.md)
