@@ -96,7 +96,7 @@ test("someone else signing in while an app waits for approval stays on that page
   await other.getByRole("button", { name: "Sign in", exact: true }).click()
 
   // A fresh page for the second person, at the same address.
-  await expect.poll(() => page.evaluate(() => "loadedForFirst" in window)).toBe(false)
+  await page.waitForFunction(() => !("loadedForFirst" in window))
   await expect(page.getByText("No sign-in is waiting")).toBeVisible()
   await expect(page).toHaveURL(/\/authorize\?waiting=1$/)
 })
