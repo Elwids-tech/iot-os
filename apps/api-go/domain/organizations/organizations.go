@@ -159,6 +159,10 @@ type Capabilities struct {
 		AgentAccess        bool `json:"agent_access"`
 		PartnerConnections bool `json:"partner_connections"`
 	} `json:"features"`
+	// SignInApps is there only while the deployment offers signing in to other applications.
+	SignInApps *struct {
+		Manage bool `json:"manage"`
+	} `json:"sign_in_apps,omitempty"`
 	Agents struct {
 		Enabled bool `json:"enabled"`
 		Manage  bool `json:"manage"`
@@ -279,6 +283,12 @@ func capabilities(organization Organization, member Member, deployment *settings
 	c.Features.DeviceAdapters = deployment.Adapters
 	c.Features.AgentAccess = deployment.Agents
 	c.Features.PartnerConnections = deployment.Partners
+
+	if deployment.SignInApps {
+		c.SignInApps = &struct {
+			Manage bool `json:"manage"`
+		}{can(authorization.SignInManage)}
+	}
 
 	c.Agents.Enabled = organization.AgentAccessEnabled
 	c.Agents.Manage = c.ManageAdministration

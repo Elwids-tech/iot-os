@@ -2,18 +2,12 @@ package integrations
 
 import (
 	"context"
-	"crypto"
-	"crypto/rsa"
-	"crypto/sha256"
-	"encoding/base64"
 	"encoding/json"
-	"math"
 	"net/http"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"go.laravel.com/date"
 	"go.laravel.com/db"
@@ -85,7 +79,7 @@ func personFor(ctx context.Context, header string) (*person, error) {
 	if key == nil {
 		return nil, nil
 	}
-	claims, ok := verified(strings.TrimSpace(bearer.ReplaceAllString(header, "")), key, date.Now(ctx))
+	claims, ok := passport.Verify(strings.TrimSpace(bearer.ReplaceAllString(header, "")), key, date.Now(ctx))
 	if !ok {
 		return nil, nil
 	}
@@ -94,7 +88,7 @@ func personFor(ctx context.Context, header string) (*person, error) {
 	if err != nil || len(live) == 0 {
 		return nil, err
 	}
-	client := audience(claims["aud"])
+	client := passport.Audience(claims["aud"])
 	if !wellFormedUUID(client) {
 		return nil, nil
 	}
@@ -129,86 +123,6 @@ func personFor(ctx context.Context, header string) (*person, error) {
 	}
 
 	return &person{user: user, client: client}, nil
-}
-
-// verified parses and checks a JWT as lcobucci/jwt does for league/oauth2-server: three
-// parts, an RS256 signature by the key, issued and usable by now and not yet expired.
-func verified(token string, key *rsa.PublicKey, now time.Time) (map[string]any, bool) {
-	parts := strings.Split(token, ".")
-	if len(parts) != 3 {
-		return nil, false
-	}
-	var header map[string]any
-	if !decodePart(parts[0], &header) || header["enc"] != nil || header["alg"] != "RS256" {
-		return nil, false
-	}
-	var claims map[string]any
-	if !decodePart(parts[1], &claims) {
-		return nil, false
-	}
-	signature, err := base64.RawURLEncoding.DecodeString(parts[2])
-	if err != nil {
-		return nil, false
-	}
-	digest := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
-	if rsa.VerifyPKCS1v15(key, crypto.SHA256, digest[:], signature) != nil {
-		return nil, false
-	}
-	at := func(name string) (time.Time, bool, bool) {
-		value, present := claims[name]
-		if !present {
-			return time.Time{}, false, true
-		}
-		seconds, isNumber := value.(float64)
-		if !isNumber {
-			text, isText := value.(string)
-			parsed, err := strconv.ParseFloat(text, 64)
-			if !isText || err != nil {
-				return time.Time{}, true, false
-			}
-			seconds = parsed
-		}
-		whole, fraction := math.Modf(seconds)
-
-		return time.Unix(int64(whole), int64(math.Round(fraction*1e6))*1e3), true, true
-	}
-	for _, name := range []string{"iat", "nbf"} {
-		moment, present, ok := at(name)
-		if !ok || (present && now.Before(moment)) {
-			return nil, false
-		}
-	}
-	expires, present, ok := at("exp")
-	if !ok || (present && !now.Before(expires)) {
-		return nil, false
-	}
-
-	return claims, true
-}
-
-func decodePart(part string, into *map[string]any) bool {
-	raw, err := base64.RawURLEncoding.DecodeString(part)
-	if err != nil {
-		return false
-	}
-
-	return json.Unmarshal(raw, into) == nil && *into != nil
-}
-
-// audience is the token's first audience, the client it was issued to.
-func audience(value any) string {
-	switch aud := value.(type) {
-	case string:
-		return aud
-	case []any:
-		if len(aud) > 0 {
-			first, _ := aud[0].(string)
-
-			return first
-		}
-	}
-
-	return ""
 }
 
 var uuidShape = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)

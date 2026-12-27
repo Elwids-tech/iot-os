@@ -28,6 +28,7 @@ import (
 	"app/domain/help"
 	"app/domain/integrations"
 	"app/domain/profiles"
+	"app/domain/signin"
 	"app/domain/signup"
 	"app/domain/thresholds"
 	"app/domain/tickets"
@@ -654,6 +655,8 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/applications/{application}/revoke", Handler: integrations.ApplicationRevoke, SignedIn: true, Organization: true, Throttle: &personLimit},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/applications/{application}/partner-client", Handler: integrations.ApplicationPartnerClient, SignedIn: true, Organization: true, Throttle: &personLimit},
 	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/applications/{application}/partner-client", Handler: integrations.ApplicationRemovePartnerClient, SignedIn: true, Organization: true, Throttle: &personLimit},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/sign-in-applications", Handler: signin.Index, SignedIn: true, Organization: true, Throttle: &personLimit},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/sign-in-applications", Handler: signin.Store, SignedIn: true, Organization: true, Throttle: &personLimit},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/dashboards", Handler: dashboards.Index, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/dashboards", Handler: dashboards.Store, SignedIn: true, Organization: true, LargeJSON: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/dashboards/{dashboard}", Handler: dashboards.Show, SignedIn: true, Organization: true},
@@ -704,6 +707,9 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/v1/agent-authorizations/approve", Handler: agents.ConsentApprove, SignedIn: true, Agents: true},
 	{Method: http.MethodPost, Path: "/v1/agent-authorizations/approve-all", Handler: agents.ConsentApproveAll, SignedIn: true, Agents: true},
 	{Method: http.MethodPost, Path: "/v1/agent-authorizations/deny", Handler: agents.ConsentDeny, SignedIn: true, Agents: true},
+	{Method: http.MethodGet, Path: "/v1/sign-in-authorizations/current", Handler: agents.SignInCurrent, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/sign-in-authorizations/approve", Handler: agents.SignInApprove, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/sign-in-authorizations/deny", Handler: agents.SignInDeny, SignedIn: true},
 	// The team's ticket queue (spec 015, spec 041 T081): super administrators only.
 	{Method: http.MethodGet, Path: "/v1/admin/tickets", Handler: tickets.AdminIndex, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/admin/tickets/assignees", Handler: tickets.AdminAssignees, SignedIn: true},
@@ -888,7 +894,8 @@ func personal(path string) bool {
 	switch {
 	case path == "/v1/auth/confirm-password", strings.HasPrefix(path, "/v1/auth/confirm-passkey"),
 		path == "/v1/me/two-step", strings.HasPrefix(path, "/v1/me/two-step/"),
-		strings.HasPrefix(path, "/v1/me/passkeys"), strings.HasPrefix(path, "/v1/agent-authorizations/approve"):
+		strings.HasPrefix(path, "/v1/me/passkeys"), strings.HasPrefix(path, "/v1/agent-authorizations/approve"),
+		strings.HasPrefix(path, "/v1/sign-in-authorizations/"):
 		return true
 	}
 

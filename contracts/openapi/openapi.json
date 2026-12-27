@@ -43112,6 +43112,230 @@
         "x-schema-status": "pending"
       }
     },
+    "/v1/organizations/{organization}/sign-in-applications": {
+      "get": {
+        "operationId": "signInApplication.index",
+        "summary": "The organization's sign-in applications",
+        "description": "By name. Needs `SignInApplication.manage`. 404 while the platform does not offer signing in to other applications.",
+        "tags": [
+          "Sign-in application"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The applications.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SignInApplication"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "data": [
+                    {
+                      "uuid": "5a6b7c8d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
+                      "name": "Shift log",
+                      "issuer": "https://api.example.com",
+                      "client_id": "0f8e7d6c-5b4a-4c3d-9e2f-1a0b9c8d7e6f",
+                      "confidential": true,
+                      "redirect_uris": [
+                        "https://shifts.example.com/oauth/callback"
+                      ],
+                      "enabled": true,
+                      "revision": 1,
+                      "created_at": "2026-12-27T08:00:00.000000Z"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "x-rate-limits": [
+          {
+            "limit": 30,
+            "per": "minute",
+            "key": "user"
+          }
+        ]
+      },
+      "post": {
+        "operationId": "signInApplication.store",
+        "summary": "Registers a sign-in application",
+        "description": "The organization's members can sign in to it from then on. `client_secret` is in this answer only. Needs `SignInApplication.manage`; an organization has at most 50.",
+        "tags": [
+          "Sign-in application"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "confidential",
+                  "redirect_uris"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "confidential": {
+                    "type": "boolean"
+                  },
+                  "redirect_uris": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 5,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "maxLength": 2000,
+                      "description": "`https`, or `http` on the person's own machine (`localhost`, `127.0.0.1`, `[::1]`), with no fragment."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The application, with its secret shown this once.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/SignInApplication"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "client_secret": {
+                              "type": "string",
+                              "description": "Absent when `confidential` is false."
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                "example": {
+                  "data": {
+                    "uuid": "5a6b7c8d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
+                    "name": "Shift log",
+                    "issuer": "https://api.example.com",
+                    "client_id": "0f8e7d6c-5b4a-4c3d-9e2f-1a0b9c8d7e6f",
+                    "confidential": true,
+                    "redirect_uris": [
+                      "https://shifts.example.com/oauth/callback"
+                    ],
+                    "enabled": true,
+                    "revision": 1,
+                    "created_at": "2026-12-27T08:00:00.000000Z",
+                    "client_secret": "example-secret-shown-once"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "x-rate-limits": [
+          {
+            "limit": 30,
+            "per": "minute",
+            "key": "user"
+          }
+        ]
+      }
+    },
     "/v1/organizations/{organization}/sites": {
       "get": {
         "operationId": "site.index",
@@ -49116,6 +49340,276 @@
         "security": [],
         "x-audience": "account",
         "description": "What the portal reads before it starts on a host that is not the platform's own\n(specs/036-white-label-custom-domains/contracts/portal-bootstrap.md): one\nJavaScript statement that sets `window.__IOT_CONFIG__`, with the host's brand and\naddress. A host that is not in use gets `address.state` `not_in_use` and no brand.\nPublic and never cached."
+      }
+    },
+    "/v1/sign-in-authorizations/approve": {
+      "post": {
+        "operationId": "signInAuthorization.approve",
+        "summary": "Agree that the application may know who the person is",
+        "description": "Remembered until the person disconnects it, it asks for more, or 90 days go by unused. 403 when they are not admitted.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "auth_token": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "auth_token"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Where the browser goes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "redirect_to": {
+                          "type": "string",
+                          "description": "The application's return address, to send the browser to."
+                        }
+                      },
+                      "required": [
+                        "redirect_to"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        },
+        "tags": [
+          "Sign-in authorization"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "account"
+      }
+    },
+    "/v1/sign-in-authorizations/current": {
+      "get": {
+        "operationId": "signInAuthorization.current",
+        "summary": "The sign-in waiting for the signed-in person's approval",
+        "description": "What `GET /oauth/authorize` left in this browser. 403 while acting as somebody else.",
+        "responses": {
+          "200": {
+            "description": "The application and what it will learn.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "auth_token",
+                        "application",
+                        "redirect_host",
+                        "scopes",
+                        "refusal",
+                        "again_url"
+                      ],
+                      "properties": {
+                        "auth_token": {
+                          "type": "string"
+                        },
+                        "application": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "organization"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "organization": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "Who registered it; null for the platform."
+                            }
+                          }
+                        },
+                        "redirect_host": {
+                          "type": "string"
+                        },
+                        "scopes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "openid",
+                              "profile",
+                              "email"
+                            ]
+                          },
+                          "description": "What it will learn: `profile` the name, `email` the email address and whether it is confirmed."
+                        },
+                        "refusal": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "not_member",
+                            "application_off",
+                            null
+                          ],
+                          "description": "Why the person is not let in; null when they may approve."
+                        },
+                        "again_url": {
+                          "type": "string",
+                          "description": "Starts the same request again, for someone who signs in with another account."
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "tags": [
+          "Sign-in authorization"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "account"
+      }
+    },
+    "/v1/sign-in-authorizations/deny": {
+      "post": {
+        "operationId": "signInAuthorization.deny",
+        "summary": "Go back to the application without signing in",
+        "description": "The application is told `access_denied`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "auth_token": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "auth_token"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Where the browser goes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "redirect_to": {
+                          "type": "string",
+                          "description": "The application's return address, to send the browser to."
+                        }
+                      },
+                      "required": [
+                        "redirect_to"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        },
+        "tags": [
+          "Sign-in authorization"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "account"
       }
     },
     "/v1/sign-up": {
@@ -61978,6 +62472,61 @@
           "data_point_block_size"
         ],
         "title": "SetPlanPricesRequest"
+      },
+      "SignInApplication": {
+        "type": "object",
+        "description": "An application people sign in to with their account here (ADR-079). It learns who they are and gets no access to anything on the platform.",
+        "required": [
+          "uuid",
+          "name",
+          "issuer",
+          "client_id",
+          "confidential",
+          "redirect_uris",
+          "enabled",
+          "revision",
+          "created_at"
+        ],
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "issuer": {
+            "type": "string",
+            "format": "uri",
+            "description": "The platform's address the application is configured with; everything else is discovered from it."
+          },
+          "client_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "confidential": {
+            "type": "boolean",
+            "description": "Whether it keeps a secret. One that cannot, in a browser or on a device, uses PKCE instead."
+          },
+          "redirect_uris": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Where a person may be sent back to."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "False while nobody can sign in to it."
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
       },
       "SignUpPaused": {
         "type": "object",

@@ -638,9 +638,12 @@ class ReleaseTests(unittest.TestCase):
             # Validation stops at the missing release manifest once every earlier check passes.
             with self.assertRaisesRegex(ValueError, 'release manifest'):
                 deployment.validate()
-            deployment.env['IOT_AGENTS_ENABLED'] = 'true'
-            with self.assertRaisesRegex(ValueError, 'without Passport keys'):
-                deployment.validate()
+            for switch in ('IOT_AGENTS_ENABLED', 'IOT_SIGN_IN_APPLICATIONS_ENABLED'):
+                deployment.env[switch] = 'true'
+                with self.assertRaisesRegex(ValueError, 'without Passport keys'):
+                    deployment.validate()
+                deployment.env[switch] = 'false'
+            deployment.env.update(IOT_AGENTS_ENABLED='true', IOT_SIGN_IN_APPLICATIONS_ENABLED='true')
             deployment.env.update(release.passport_keys())
             with self.assertRaisesRegex(ValueError, 'release manifest'):
                 deployment.validate()

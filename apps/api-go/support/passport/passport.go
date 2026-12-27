@@ -28,6 +28,8 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"math"
+	"math/big"
 	"strconv"
 	"strings"
 	"time"
@@ -252,4 +254,125 @@ func PublicKey(text string) *rsa.PublicKey {
 	}
 
 	return key
+}
+
+// JWK is a public key as an application reads it (RFC 7517).
+type JWK struct {
+	Type      string `json:"kty"`
+	Use       string `json:"use"`
+	Algorithm string `json:"alg"`
+	ID        string `json:"kid"`
+	Modulus   string `json:"n"`
+	Exponent  string `json:"e"`
+}
+
+// PublicJWK is the key named by its thumbprint (RFC 7638), so the same key always has
+// the same name and another one never does.
+func PublicJWK(key *rsa.PublicKey) JWK {
+	n := base64.RawURLEncoding.EncodeToString(key.N.Bytes())
+	e := base64.RawURLEncoding.EncodeToString(big.NewInt(int64(key.E)).Bytes())
+	thumbprint := sha256.Sum256([]byte(`{"e":"` + e + `","kty":"RSA","n":"` + n + `"}`))
+
+	return JWK{Type: "RSA", Use: "sig", Algorithm: "RS256", ID: base64.RawURLEncoding.EncodeToString(thumbprint[:]), Modulus: n, Exponent: e}
+}
+
+// SignClaims signs claims for an application to check against the published key: a JWT of
+// the given `typ` that names the key.
+func SignClaims(kind string, claims []byte, key *rsa.PrivateKey) (string, error) {
+	header, err := json.Marshal(struct {
+		Type      string `json:"typ"`
+		Algorithm string `json:"alg"`
+		Key       string `json:"kid"`
+	}{kind, "RS256", PublicJWK(&key.PublicKey).ID})
+	if err != nil {
+		return "", err
+	}
+	signing := base64.RawURLEncoding.EncodeToString(header) + "." + base64.RawURLEncoding.EncodeToString(claims)
+	digest := sha256.Sum256([]byte(signing))
+	signature, err := rsa.SignPKCS1v15(nil, key, crypto.SHA256, digest[:])
+	if err != nil {
+		return "", err
+	}
+
+	return signing + "." + base64.RawURLEncoding.EncodeToString(signature), nil
+}
+
+// Verify parses and checks a JWT as lcobucci/jwt does for league/oauth2-server: three
+// parts, an RS256 signature by the key, issued and usable by now and not yet expired.
+func Verify(token string, key *rsa.PublicKey, now time.Time) (map[string]any, bool) {
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 {
+		return nil, false
+	}
+	var header map[string]any
+	if !decodePart(parts[0], &header) || header["enc"] != nil || header["alg"] != "RS256" {
+		return nil, false
+	}
+	var claims map[string]any
+	if !decodePart(parts[1], &claims) {
+		return nil, false
+	}
+	signature, err := base64.RawURLEncoding.DecodeString(parts[2])
+	if err != nil {
+		return nil, false
+	}
+	digest := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
+	if rsa.VerifyPKCS1v15(key, crypto.SHA256, digest[:], signature) != nil {
+		return nil, false
+	}
+	at := func(name string) (time.Time, bool, bool) {
+		value, present := claims[name]
+		if !present {
+			return time.Time{}, false, true
+		}
+		seconds, isNumber := value.(float64)
+		if !isNumber {
+			text, isText := value.(string)
+			parsed, err := strconv.ParseFloat(text, 64)
+			if !isText || err != nil {
+				return time.Time{}, true, false
+			}
+			seconds = parsed
+		}
+		whole, fraction := math.Modf(seconds)
+
+		return time.Unix(int64(whole), int64(math.Round(fraction*1e6))*1e3), true, true
+	}
+	for _, name := range []string{"iat", "nbf"} {
+		moment, present, ok := at(name)
+		if !ok || (present && now.Before(moment)) {
+			return nil, false
+		}
+	}
+	expires, present, ok := at("exp")
+	if !ok || (present && !now.Before(expires)) {
+		return nil, false
+	}
+
+	return claims, true
+}
+
+func decodePart(part string, into *map[string]any) bool {
+	raw, err := base64.RawURLEncoding.DecodeString(part)
+	if err != nil {
+		return false
+	}
+
+	return json.Unmarshal(raw, into) == nil && *into != nil
+}
+
+// Audience is the token's first audience, the client it was issued to.
+func Audience(value any) string {
+	switch aud := value.(type) {
+	case string:
+		return aud
+	case []any:
+		if len(aud) > 0 {
+			first, _ := aud[0].(string)
+
+			return first
+		}
+	}
+
+	return ""
 }

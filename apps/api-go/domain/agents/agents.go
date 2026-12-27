@@ -21,16 +21,22 @@ import (
 )
 
 // Deployment is RequireAgentAccess: a route answers 404 while the deployment's switch
-// is off. Any lets the routes partner applications share pass while either switch is on.
-type Deployment struct{ Any bool }
+// is off. Any lets the routes partner applications share pass while either switch is on,
+// and SignIn those that sign-in applications share too (ADR-079); such a route answers
+// for each kind of client by that kind's own switch.
+type Deployment struct{ Any, SignIn bool }
 
 func (d Deployment) Handle(r *web.Request, next web.Next) *web.Response {
 	on := settings.From(r.Context())
-	if !on.Agents && !(d.Any && on.Partners) {
-		return api.Message(http.StatusNotFound, "Agent access is not available on this platform.")
+	if !on.Agents && !(d.Any && on.Partners) && !(d.SignIn && on.SignInApps) {
+		return notAvailable()
 	}
 
 	return next(r)
+}
+
+func notAvailable() *web.Response {
+	return api.Message(http.StatusNotFound, "Agent access is not available on this platform.")
 }
 
 // mcpScope is laravel/mcp's scope (Registrar::OAUTH_SCOPE), the one scope Passport is
