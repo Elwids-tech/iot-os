@@ -141,7 +141,10 @@ func userByID(ctx context.Context, id int64) (*authentication.User, error) {
 func runCutover(ctx context.Context, id int64) error {
 	var stopped []predecessor
 	var source *organizationRow
-	err := db.Transaction(ctx, func(ctx context.Context) error {
+	// Tried again after a deadlock or lock timeout, which would otherwise fail the move
+	// for good.
+	err := db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
+		stopped = nil
 		ends, err := db.SelectOne[struct {
 			SourceOrganizationID int64
 			TargetOrganizationID int64

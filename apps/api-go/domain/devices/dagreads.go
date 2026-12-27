@@ -365,6 +365,8 @@ func summarize(ctx context.Context, organization int64, workflows []workflowRow,
 				issues = append(issues, issue{"deployment", text, deployment.at()})
 			case reason != nil && *reason == "binding_changed":
 				issues = append(issues, issue{"deployment", "Suspended: a bound device configuration changed. Review the bindings and reactivate.", deployment.at()})
+			case reason != nil && *reason == "evaluation_failed":
+				issues = append(issues, issue{"deployment", "Suspended: it could not be evaluated. Review the automation and reactivate.", deployment.at()})
 			case reason != nil && *reason == "device_moved":
 				gone := php.NewObject()
 				for _, key := range moved.Keys {

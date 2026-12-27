@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/mail"
 	"go.laravel.com/queue"
 
+	"app/support/outbox"
 	"app/support/settings"
 )
 
@@ -123,12 +124,12 @@ func deliverNotice(ctx context.Context, account int64, kind, key string, message
 			return err
 		}
 		for _, owner := range owners {
-			if _, err := queue.Dispatch(ctx, DeliverBillingEmail{User: owner.UserID, Account: account, Mail: message}); err != nil {
+			if err := outbox.Dispatch(ctx, DeliverBillingEmail{User: owner.UserID, Account: account, Mail: message}); err != nil {
 				return err
 			}
 		}
 		if address != "" {
-			if _, err := queue.Dispatch(ctx, DeliverBillingEmail{Account: account, Mail: message, Address: address}); err != nil {
+			if err := outbox.Dispatch(ctx, DeliverBillingEmail{Account: account, Mail: message, Address: address}); err != nil {
 				return err
 			}
 		}
