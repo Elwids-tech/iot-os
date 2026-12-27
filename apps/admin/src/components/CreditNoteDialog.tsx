@@ -19,7 +19,7 @@ import { useDiscardGuard } from "../hooks/use-discard-guard"
 import { apiClient } from "../lib/api-client"
 import { errorMessage, fieldMessages, validationErrors } from "../lib/errors"
 import { answerLost, appearedSince, type Entry, type Sent } from "../lib/lost-answer"
-import { AppearedSince } from "./AppearedSince"
+import { AppearedSince, SentBefore } from "./AppearedSince"
 
 /** What can still be credited on an issued invoice: its total less earlier credit notes. */
 export function creditable(invoice: InvoiceDetail): number {
@@ -54,10 +54,12 @@ export function CreditNoteDialog({
   // Set while an answer is lost, with what had appeared on the invoice to show for it.
   const lost = useRef<Sent | null>(null)
   const [appeared, setAppeared] = useState<Entry[]>([])
+  // The credit note sent before the form changed, once it is known to be on the invoice.
+  const [before, setBefore] = useState<Entry | null>(null)
   const dirty = open && (values.amount !== baseline.amount || values.reason !== baseline.reason)
   const { guard, dialog: discardDialog } = useDiscardGuard(dirty, {
     title: "Discard this credit note?",
-    description: lost.current ? "Nothing more is sent." : "Nothing is issued.",
+    description: lost.current || before ? "Nothing more is sent." : "Nothing is issued.",
   })
   const money = (amount: number) => formatMoney(amount, invoice.currency)
 
@@ -73,9 +75,13 @@ export function CreditNoteDialog({
       fresh.credit_notes.map((note) => ({ uuid: note.uuid, name: note.number, amount: note.amount, text: note.reason, at: note.issued_at })),
       sent,
     )
-    // A form changed since is another credit note than the one found.
-    if (mine && form.amount === sent.amount && form.text === sent.text) {
+    if (mine) {
       lost.current = null
+      // A form changed since is another credit note: whether to send it too is their decision.
+      if (form.amount !== sent.amount || form.text !== sent.text) {
+        setBefore(mine)
+        return true
+      }
       toast.success(`Credit note ${mine.name} for ${money(mine.amount)} is on the invoice. Nothing more was sent.`)
       onClose()
       return true
@@ -91,6 +97,7 @@ export function CreditNoteDialog({
     setErrors(null)
     setFormError(null)
     setAppeared([])
+    setBefore(null)
   }, [open])
 
   function cancel() {
@@ -107,6 +114,7 @@ export function CreditNoteDialog({
     setErrors(null)
     setFormError(null)
     setAppeared([])
+    setBefore(null)
     setIsSubmitting(true)
     const form = { amount, text: values.reason.trim() }
     let sent = lost.current
@@ -135,6 +143,9 @@ export function CreditNoteDialog({
   }
 
   const field = (key: string) => fieldMessages(errors, key)?.join(" ")
+  // Read again after a lost answer, the invoice may be credited in full by now: then there is nothing to invite.
+  const settled = most <= 0
+  const nothingLeft = "The invoice is credited in full, so there is no other credit note to issue."
 
   return (
     <>
@@ -168,7 +179,16 @@ export function CreditNoteDialog({
                 error={field("reason")}
                 onChange={(event) => setValues((current) => ({ ...current, reason: event.target.value }))}
               />
-              {appeared.length ? <AppearedSince entries={appeared} currency={invoice.currency} again="issue it again" /> : null}
+              {appeared.length ? (
+                <AppearedSince entries={appeared} currency={invoice.currency}>
+                  {settled ? nothingLeft : "If yours is not there, issue it again. If it is, cancel."}
+                </AppearedSince>
+              ) : null}
+              {before ? (
+                <SentBefore entry={before} currency={invoice.currency}>
+                  {settled ? nothingLeft : "If this is another credit note, issue it too. If it is the same one, cancel."}
+                </SentBefore>
+              ) : null}
               {formError ? (
                 <Alert variant="destructive">
                   <AlertCircleIcon />
@@ -180,7 +200,7 @@ export function CreditNoteDialog({
               <Button type="button" variant="outline" onClick={cancel} disabled={isSubmitting}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={isSubmitting}>
+              <Button type="submit" disabled={isSubmitting || settled}>
                 {isSubmitting ? "Issuing…" : "Issue credit note"}
               </Button>
             </DialogFooter>

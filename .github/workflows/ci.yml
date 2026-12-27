@@ -548,8 +548,11 @@ jobs:
         with:
           python-version: '3.12'
           cache: pip
-          cache-dependency-path: tooling/simulators/requirements.txt
-      - run: python -m pip install -r tooling/simulators/requirements.txt PyYAML==6.0.3
+          cache-dependency-path: |
+            tooling/simulators/requirements.txt
+            tooling/hardware/requirements.txt
+      # It names the simulators' requirements too.
+      - run: python -m pip install -r tooling/hardware/requirements.txt
       - run: python -m unittest discover -s tooling/release -p 'test_*.py'
       # They run when the simulators or the contracts change, one process per test
       # class. tooling/ci/last_pass.py finds this step by its name.
@@ -567,11 +570,33 @@ jobs:
       - run: node apps/atlas/scripts/check-atlas.mjs
       - run: python -m unittest discover -s tooling/docs -p 'test_*.py'
       - run: python -m unittest discover -s tooling/firmware -p 'test_*.py'
+      # They compile the Waveshare board's wire codec (firmware/waveshare-audio) for this
+      # machine and hold it to the platform's protobuf.
+      - run: python -m unittest discover -s tooling/hardware -p 'test_*.py'
       - name: Documentation links resolve
         run: python tooling/docs/check_links.py
-      # The release renders its rules from these (tooling/release/monitoring.py).
-      - name: Alert rules pass their unit tests
-        run: docker run --rm -v "$PWD/deploy/monitoring/local:/rules:ro" -w /rules --entrypoint promtool prom/prometheus:v3.7.3 test rules alerts.test.yml
+      # The local rules, and those a release renders from them.
+      - name: Alert rules are valid and pass their unit tests
+        run: python tooling/release/check_alert_rules.py
+      # The stack alone, then with each overlay that is started on top of it.
+      - name: The development Compose files are valid
+        env:
+          # What the setup commands generate.
+          DEVICE_BROKER_ADMIN_TOKEN: placeholder
+          DEVICE_CERT_DIR: /private/certificates
+          DEVICE_RUNTIME_TOKEN: placeholder
+          IOT_ADAPTER_HOST_STATE_DIR: /private/adapters
+          IOT_ADAPTER_MANAGER_TOKEN: placeholder
+          IOT_GRAFANA_PASSWORD: placeholder
+          IOT_METRICS_TOKEN: placeholder
+          IOT_MONITORING_PRIVATE_DIR: /private/monitoring
+          MOSQUITTO_ADMIN_PASSWORD: placeholder
+        run: |
+          for overlay in devices adapters bms-simulator monitoring webhook-verification; do
+            docker compose --env-file .env.example -f deploy/compose/compose.dev.yml -f deploy/compose/compose.app.yml \
+              -f deploy/compose/compose.devices.yml -f "deploy/compose/compose.$overlay.yml" config --quiet
+          done
+          docker compose --env-file .env.example -f deploy/compose/compose.dev.yml -f deploy/compose/compose.app.yml config --quiet
       - name: Node version matches tooling/versions.env
         run: |
           pinned="$(sed -n 's/^NODE_VERSION=//p' tooling/versions.env)"

@@ -711,7 +711,7 @@ Things that have cost time before. Add to this list when something surprises you
   `disableClient` / `modifyClient` / `enableClient` sequence the manager uses kicks a
   connected client. The webhook receiver's identity was re-provisioned on every
   secret change, so the first delivery after each one was answered `503`.
-  `manager.cjs` now provisions it only when the broker or password changes, and the
+  The manager now provisions it only when the broker or password changes, and the
   receiver waits up to 3 s for a reconnect before refusing (spec 020).
 - **MQTT 5 ends a session at disconnect unless it has an expiry.** With
   `protocolVersion: 5`, `clean: false` alone keeps nothing; the webhook source sets

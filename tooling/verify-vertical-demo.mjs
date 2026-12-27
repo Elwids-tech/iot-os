@@ -21,7 +21,7 @@ const issued=await post('/applications/'+application.uuid+'/token',{revision:app
 const directory=await mkdtemp(join(tmpdir(),'iot-vertical-'));
 await chmod(directory,0o755);
 const name='iot-vertical-verification-'+process.pid;
-const docker=(...args)=>execFileSync('rtk',['proxy','docker',...args],{encoding:'utf8',stdio:['ignore','pipe','pipe']});
+const docker=(...args)=>execFileSync('docker',args,{encoding:'utf8',stdio:['ignore','pipe','pipe']});
 // Test-only loopback relay reaches the local API on the existing private Docker
 // network. The shipped app still requires HTTPS except explicit loopback HTTP.
 await writeFile(join(directory,'relay.mjs'),`import net from 'node:net';

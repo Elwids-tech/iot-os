@@ -43,7 +43,13 @@ type FormErrors = {
 
 type InvitationState = {
   data?: InvitationDetails
-  error: boolean
+  /** The API refused the link, or no answer came that says anything about it. */
+  error?: "unavailable" | "not-loaded"
+}
+
+/** The API knows no such open invitation; any other failure says nothing about the link. */
+function refusedInvitation(error: unknown): boolean {
+  return error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429
 }
 
 function invitationError(error: unknown): FormErrors {
@@ -72,7 +78,8 @@ export function AcceptInvitationPage({
 }) {
   const [searchParams] = useSearchParams()
   const token = searchParams.get("token") ?? ""
-  const [state, setState] = useState<InvitationState>({ error: false })
+  const [state, setState] = useState<InvitationState>({})
+  const [attempt, setAttempt] = useState(0)
   const [name, setName] = useState("")
   const [password, setPassword] = useState("")
   const [passwordConfirmation, setPasswordConfirmation] = useState("")
@@ -88,7 +95,7 @@ export function AcceptInvitationPage({
     let active = true
 
     if (!token) {
-      setState({ error: true })
+      setState({ error: "unavailable" })
       return () => {
         active = false
       }
@@ -97,16 +104,16 @@ export function AcceptInvitationPage({
     apiClient
       .invitation(token)
       .then((data) => {
-        if (active) setState({ data, error: false })
+        if (active) setState({ data })
       })
-      .catch(() => {
-        if (active) setState({ error: true })
+      .catch((error: unknown) => {
+        if (active) setState({ error: refusedInvitation(error) ? "unavailable" : "not-loaded" })
       })
 
     return () => {
       active = false
     }
-  }, [token, apiClient])
+  }, [token, apiClient, attempt])
 
   async function submitRegistration(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -210,6 +217,35 @@ export function AcceptInvitationPage({
               <a href={organizationUrl && organization ? organizationUrl(organization.uuid) : portalUrl}>
                 Open tenant portal
               </a>
+            </Button>
+          </CardFooter>
+        </Card>
+        <SignInFooter />
+      </main>
+    )
+  }
+
+  if (state.error === "not-loaded") {
+    return (
+      <main className="flex min-h-svh flex-col items-center justify-center gap-4 bg-muted/30 px-6 py-12 max-md:px-4">
+        <Card className="w-full max-w-md">
+          <CardHeader>
+            <CardTitle>
+              <h1>Invitation not loaded</h1>
+            </CardTitle>
+            <CardDescription>
+              The server could not be reached or did not answer as expected.
+              Check your connection and try again.
+            </CardDescription>
+          </CardHeader>
+          <CardFooter>
+            <Button
+              onClick={() => {
+                setState({})
+                setAttempt((count) => count + 1)
+              }}
+            >
+              Try again
             </Button>
           </CardFooter>
         </Card>

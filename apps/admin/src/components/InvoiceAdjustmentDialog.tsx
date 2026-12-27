@@ -18,6 +18,7 @@ import { toast } from "sonner"
 import { useDiscardGuard } from "../hooks/use-discard-guard"
 import { apiClient } from "../lib/api-client"
 import { errorMessage, fieldMessages, validationErrors } from "../lib/errors"
+import { answerLost } from "../lib/lost-answer"
 
 const empty = { kind: "credit", description: "", amount: "", note: "" }
 
@@ -40,16 +41,19 @@ export function InvoiceAdjustmentDialog({
   const [errors, setErrors] = useState<Record<string, string[]> | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  // An answer was lost, so the draft may hold the adjustment.
+  const [lost, setLost] = useState(false)
   const dirty = open && (values.kind !== empty.kind || values.description !== "" || values.amount !== "" || values.note !== "")
   const { guard, dialog: discardDialog } = useDiscardGuard(dirty, {
     title: "Discard this adjustment?",
-    description: "The draft is not changed.",
+    description: lost ? "Nothing more is sent." : "The draft is not changed.",
   })
 
   useEffect(() => {
     setValues(empty)
     setErrors(null)
     setFormError(null)
+    setLost(false)
   }, [open])
 
   function cancel() {
@@ -79,7 +83,15 @@ export function InvoiceAdjustmentDialog({
     } catch (error) {
       const fields = validationErrors(error)
       setErrors(fields)
-      if (!fields) setFormError(error instanceof ApiError && error.status === 409 ? errorMessage(error) : "Could not add this adjustment. Try again.")
+      if (fields) return
+      if (answerLost(error)) {
+        // Sending it again would add it twice: the draft behind the dialog shows whether it is there.
+        setLost(true)
+        setFormError("The answer was lost, so the adjustment may or may not have been added. Check the draft's lines before you try again.")
+        await apiClient.adminInvoice(invoice.uuid).then(onSaved, () => undefined)
+        return
+      }
+      setFormError(error instanceof ApiError && error.status === 409 ? errorMessage(error) : "Could not add this adjustment. Try again.")
     } finally {
       setIsSubmitting(false)
     }

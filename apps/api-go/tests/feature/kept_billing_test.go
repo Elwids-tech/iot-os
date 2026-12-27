@@ -2,7 +2,10 @@ package feature_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -303,6 +306,37 @@ func Test_v1_admin_billing_invoices_AFailedNoticeIssuesNothing(t *testing.T) {
 		t.Errorf("a failed request left %d credit notes", notes)
 	}
 	answers(t, mona.Send(http.MethodPost, invoice+"/credit-notes", credit, nil), http.StatusCreated)
+}
+
+// A credit note that leaves nothing owed closes the invoice's open Checkout pages, as a
+// payment does, so nobody pays a page left open; one that leaves some owed closes none.
+func Test_v1_admin_billing_invoices_ACreditNoteForAllThatIsOwedClosesOpenCheckouts(t *testing.T) {
+	const invoice = "00000000-0000-4000-8000-0000000b1c01"
+	expired := []string{}
+	stripeAnswers := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if id, isExpiry := strings.CutSuffix(strings.TrimPrefix(r.URL.Path, "/v1/checkout/sessions/"), "/expire"); isExpiry {
+			expired = append(expired, id)
+		}
+		fmt.Fprint(w, `{"object":"list","data":[{"id":"cs_other","metadata":{"invoice_uuid":"00000000-0000-4000-8000-0000000b1c02"}},{"id":"cs_this","metadata":{"invoice_uuid":"`+invoice+`"}}]}`)
+	}))
+	t.Cleanup(stripeAnswers.Close)
+	client := tests.NewWithEnv(t, map[string]string{"STRIPE_API_URL": stripeAnswers.URL, "STRIPE_SECRET": "sk_test_credit", "STRIPE_WEBHOOK_SECRET": "whsec_credit"})
+	queuetest.New(client)
+	mailtest.New(client)
+	exec(t, client, `update public.billing_accounts set stripe_id = 'cus_credit' where id = `+acmeAccount)
+	exec(t, client, `insert into public.billing_invoices (uuid, billing_account_id, month, status, number, currency, subtotal, total, amount_due, payment_status, drafted_at, issued_at, due_at, created_at, updated_at)
+		values (?, `+acmeAccount+`, '2026-10-01', 'issued', 'INV-2026-9001', 'USD', 1000, 1000, 1000, 'pending', now(), now(), now() + interval '14 days', now(), now())`, invoice)
+	mona := managerIn(t, client)
+	for _, note := range []struct {
+		amount int
+		closes []string
+	}{{400, []string{}}, {600, []string{"cs_this"}}} {
+		answers(t, mona.Send(http.MethodPost, "/api/v1/admin/billing/invoices/"+invoice+"/credit-notes", map[string]any{"amount": note.amount, "reason": "Two days without readings."}, nil), http.StatusCreated)
+		if !slices.Equal(expired, note.closes) {
+			t.Errorf("a credit note of %d closed the pages %v, not %v", note.amount, expired, note.closes)
+		}
+	}
+	client.AssertDatabaseHas("public.billing_invoices", map[string]any{"uuid": invoice, "payment_status": "credited"})
 }
 
 func Test_kept_billing_TrialRemindersGoOutOnceEachSevenDaysAndOneDayBefore(t *testing.T) {

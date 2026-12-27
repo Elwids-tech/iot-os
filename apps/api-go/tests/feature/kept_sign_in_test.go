@@ -11,6 +11,7 @@ import (
 	"go.laravel.com/crypt"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/webtest"
+	"golang.org/x/crypto/bcrypt"
 
 	"app/domain/authentication"
 	"app/tests"
@@ -236,6 +237,49 @@ func Test_v1_auth_reset_password_EndsNobodyElsesSignIns(t *testing.T) {
 		answers(t, browser.Send(http.MethodGet, "/api/v1/me", nil, nil), http.StatusUnauthorized)
 	}
 	answers(t, holding(t, client, others).Send(http.MethodGet, "/api/v1/me", nil, nil), http.StatusOK)
+}
+
+// Asking for a link, and trying one, take as long for an address nobody has: hashing the
+// token takes longer than the least time these answers take.
+func Test_v1_auth_password_recovery_TakesAsLongForAnAddressNobodyHas(t *testing.T) {
+	// So costly that a hash is several times that least time, on any machine.
+	client := tests.NewWithEnv(t, map[string]string{"BCRYPT_ROUNDS": "14"})
+	exec(t, client, `delete from public.password_reset_tokens`)
+	browser := tests.NewBrowser(t, client.Client)
+	browser.Send(http.MethodGet, "/sanctum/csrf-cookie", nil, nil)
+	took := func(path string, body map[string]any, status int) time.Duration {
+		t.Helper()
+		started := time.Now()
+		answers(t, browser.Send(http.MethodPost, "/api/v1/auth/"+path, body, nil), status)
+
+		return time.Since(started)
+	}
+	wrong := func(email string) map[string]any {
+		return map[string]any{"token": strings.Repeat("0", 64), "email": email, "password": "another-long-password", "password_confirmation": "another-long-password"}
+	}
+	const nobody = "no-account-here@example.test"
+	// Only a floor: a busy machine makes a request slower, never quicker than its hash.
+	// The quickest of three is what a hash costs here, and half of it is well over the
+	// time an answer without one takes.
+	hashing := time.Hour
+	for range 3 {
+		started := time.Now()
+		if _, err := bcrypt.GenerateFromPassword([]byte("any"), 14); err != nil {
+			t.Fatal(err)
+		}
+		hashing = min(hashing, time.Since(started))
+	}
+	for asked, spent := range map[string]time.Duration{
+		"a link":                        took("forgot-password", map[string]any{"email": resetEmail}, http.StatusOK),
+		"a link for nobody":             took("forgot-password", map[string]any{"email": nobody}, http.StatusOK),
+		"a second link within a minute": took("forgot-password", map[string]any{"email": resetEmail}, http.StatusOK),
+		"a reset":                       took("reset-password", wrong(resetEmail), http.StatusUnprocessableEntity),
+		"a reset for nobody":            took("reset-password", wrong(nobody), http.StatusUnprocessableEntity),
+	} {
+		if spent < hashing/2 {
+			t.Errorf("%s took %v, less than a hash (%v)", asked, spent, hashing)
+		}
+	}
 }
 
 // A reset link signs its holder in as the person: the queue does not hold it in the clear.

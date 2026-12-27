@@ -17,9 +17,17 @@ def render(root, output, environment, domain, write):
     rules = yaml.safe_load((local/'alerts.yml').read_text())
     names = {r['alert'] for g in rules['groups'] for r in g['rules']}
     release_groups = yaml.safe_load((release/'alerts.yml').read_text())['groups']
-    telemetry = next(r for g in release_groups for r in g['rules'] if r['alert'] == 'TelemetryStalled')
-    for group in release_groups:
-        rules['groups'][0]['rules'] += [r for r in group['rules'] if r['alert'] not in names]
+    release_rules = [r for g in release_groups for r in g['rules']]
+    telemetry = next(r for r in release_rules if r['alert'] == 'TelemetryStalled')
+    release_rules.remove(telemetry)
+    if repeated := sorted(names & {r['alert'] for r in release_rules}):
+        # Only one of the two can be the release's rule, and nothing would say which.
+        raise ValueError('Alert rules in both the local and the release file: '+', '.join(repeated))
+    # Locally they fire within seconds, to be tried out; a release allows for a restart.
+    for rule in (r for g in rules['groups'] for r in g['rules']):
+        if rule.get('for') in ('15s', '30s', '1m'):
+            rule['for'] = '2m'
+    rules['groups'][0]['rules'] += release_rules
     for group in rules['groups']:
         group['name'] = 'platform'
         for rule in group['rules']:
@@ -29,8 +37,6 @@ def render(root, output, environment, domain, write):
                 rule['expr'] = telemetry['expr']
             rule.setdefault('labels', {})['environment'] = environment
             rule.setdefault('annotations', {}).update(dashboard_url=dashboard_url, runbook_url=runbook_url)
-            if rule.get('for') in ('15s', '30s', '1m'):
-                rule['for'] = '2m'
             if rule['alert'] == 'WorkerStalled':
                 rule['expr'] = rule['expr'].replace('45', '180')
     write(output/'alerts.yml', yaml.safe_dump(rules), 0o644)

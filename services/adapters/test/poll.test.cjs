@@ -162,6 +162,40 @@ test("Fetch now results never show credentials", () => {
   assert.equal(result.headers["set-cookie"], undefined);
 });
 
+test("Fetch now shows the records whatever a credential looks like", () => {
+  const shown = (record, secrets) => poll.fetchResult({ status: 200, records: [record] }, secrets).records[0];
+  // A credential of digits, or a word JSON uses, is no reason for the answer to break.
+  assert.deepEqual(shown({ id: 4711, count: 12, open: true, note: "pin 4711", "4711": 1 }, { password: "4711" }), { id: "[redacted]", count: 12, open: true, note: "pin [redacted]", "[redacted]": 1 });
+  assert.deepEqual(shown({ open: true, items: [null, "x"] }, { password: "null", username: "true" }), { open: "[redacted]", items: ["[redacted]", "x"] });
+  // One that JSON writes with an escape is still found, and one repeated as it was sent.
+  const secrets = { username: "plant", password: "p&ss word" };
+  const page = { status: 200, body: Buffer.from(JSON.stringify({ url: "/history?key=p%26ss+word", authorization: "Basic " + Buffer.from("plant:p&ss word").toString("base64") })) };
+  assert.equal(poll.fetchResult(page, secrets).excerpt, '{"url":"/history?key=[redacted]","authorization":"Basic [redacted]"}');
+  assert.deepEqual(shown({ echo: 'is pa"ss\\word' }, { password: 'pa"ss\\word' }), { echo: "is [redacted]" });
+  // An address may write a space as %20, and PHP escapes slashes and accents in JSON.
+  const excerpt = (body, password) => poll.fetchResult({ status: 200, body: Buffer.from(body) }, { password }).excerpt;
+  assert.equal(excerpt("/history?key=p%26ss%20word", "p&ss word"), "/history?key=[redacted]");
+  assert.equal(excerpt('{"key":"ab\\/cd\\/efgh=="}', "ab/cd/efgh=="), '{"key":"[redacted]"}');
+  assert.equal(excerpt('{"key":"caf\\u00e9\\/1"}', "café/1"), '{"key":"[redacted]"}');
+  assert.equal(excerpt("a.c+(x)$ abc", "a.c+(x)$"), "[redacted] abc", "a credential is not read as a pattern");
+});
+
+// The manager answers Fetch now in the one process every tenant shares.
+test("Fetch now works out how a credential may look once, however long the answer", (t) => {
+  const Original = globalThis.URLSearchParams;
+  let made = 0;
+  globalThis.URLSearchParams = class extends Original {
+    constructor(...given) {
+      super(...given);
+      made++;
+    }
+  };
+  t.after(() => (globalThis.URLSearchParams = Original));
+  const record = { values: Array.from({ length: 5000 }, (_, index) => index) };
+  poll.fetchResult({ status: 200, records: [record] }, { api_key: "k-123456", password: "p&ss word" });
+  assert.equal(made, 2);
+});
+
 test("JSON body templates are not mistaken for placeholders", () => {
   const post = { ...base, request: { ...base.request, method: "POST", body: '{"limit": 100, "since": "{cursor}"}' } };
   assert.doesNotThrow(() => poll.validateSettings(post));

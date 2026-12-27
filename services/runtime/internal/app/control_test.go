@@ -17,6 +17,7 @@ import (
 
 	"github.com/Elwids-tech/iot-os/services/runtime/internal/devices"
 	"github.com/Elwids-tech/iot-os/services/runtime/internal/storage"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestStartupDelayBacksOffToTenSeconds(t *testing.T) {
@@ -156,6 +157,37 @@ func TestSyncStateAppliesConnectivitySettingsUnlessOlder(t *testing.T) {
 	sync(equal)
 	if got := tracker.devices[tuned.DeviceUUID].settings.GraceSeconds; got != 90 {
 		t.Fatalf("an equal generation was not applied: grace %d", got)
+	}
+}
+
+// A pending change that storage refuses is tried again by the next snapshot, so only the
+// log can say why a device stays pending.
+func TestSyncStateSaysWhichDeviceItCouldNotChange(t *testing.T) {
+	pool, err := pgxpool.New(context.Background(), "postgres://127.0.0.1:1/none")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool.Close()
+	organization := storage.UUID()
+	added := devices.Definition{DeviceUUID: storage.UUID(), OrganizationUUID: organization}
+	removed := storage.UUID()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(devices.ControlState{Devices: []devices.DeviceState{
+			{UUID: added.DeviceUUID, OrganizationUUID: organization, Generation: 1, DeploymentStatus: "pending", Desired: &added},
+			{UUID: removed, OrganizationUUID: organization, Generation: 2, DeploymentStatus: "pending"},
+		}})
+	}))
+	defer server.Close()
+	var logs bytes.Buffer
+	a := &Application{ctx: context.Background(), Store: &storage.Store{Pool: pool}, Logger: slog.New(slog.NewTextHandler(&logs, nil)), Control: &ControlClient{URL: server.URL, Client: server.Client()}, connectivity: newConnectivityTracker(trackerStart, nil),
+		generations: map[string]int{added.DeviceUUID: 1, removed: 2}, brokers: map[string]*broker{}}
+	if err := a.syncState(); err != nil {
+		t.Fatal(err)
+	}
+	for _, device := range []string{added.DeviceUUID, removed} {
+		if !strings.Contains(logs.String(), "level=WARN msg=\"device change pending\" device="+device) {
+			t.Errorf("nothing said about device %s:\n%s", device, logs.String())
+		}
 	}
 }
 

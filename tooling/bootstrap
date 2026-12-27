@@ -95,7 +95,7 @@ if command -v pnpm >/dev/null 2>&1 && command -v go >/dev/null 2>&1; then
   "$task_binary" --dir "$repository_root" workspace:install
 else
   echo "Local pnpm or Go is unavailable; workspace dependency installation was skipped."
-  echo "Pinned container-based application tooling will be added before M0 completes."
+  echo "The full stack runs in containers without them: ./taskw devices:setup, then ./taskw devices:up."
 fi
 
 echo

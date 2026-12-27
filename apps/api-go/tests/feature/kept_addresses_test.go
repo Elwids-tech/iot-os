@@ -307,6 +307,30 @@ func Test_branding_check_addresses_CountsEachAddressAgainstItsOwnAllowance(t *te
 	}
 }
 
+// An address given up is released and its owner told together: when the email cannot be
+// queued the address stays, and the next check releases it and tells them.
+func Test_branding_check_addresses_AFailedNoticeReleasesNothing(t *testing.T) {
+	failure := &interruption{}
+	client := addressClient(t, map[string]string{"PORTAL_ADDRESSES_DNS_CHECK": "off"}, failure)
+	jobs := queuetest.New(client)
+	exec(t, client, `update public.billing_allowance_overrides set value = 0 where kind = 'custom_domain' and billing_account_id = 1`)
+	checkAddresses(t, client)
+	client.Travel(31 * 24 * time.Hour)
+
+	failure.next("insert into public.billing_notices", func() { panic("the notice fails") })
+	func() {
+		defer func() { _ = recover() }()
+		_, _, _, _ = brands.CheckDue(client.Context())
+	}()
+	addressState(t, client, "monitor.example.test", "active")
+
+	checkAddresses(t, client)
+	addressState(t, client, "monitor.example.test", "released")
+	if n, _ := told(t, client, jobs, "address_released", "monitor.example.test"); n != 1 {
+		t.Errorf("the owner was told %d times", n)
+	}
+}
+
 // A decision made while a check is looking the domain up is not undone by what the check
 // finds.
 func Test_branding_check_addresses_LeavesAnAddressSuspendedOrReleasedMidRun(t *testing.T) {
@@ -470,6 +494,55 @@ func Test_v1_organizations_administration_AMemberOnlyAtAnAddressOfItsAccount(t *
 	answers(t, browser.Send(http.MethodPut, organization("beacon-labs")+"/name", map[string]any{"name": "Renamed"}, onDomain),
 		http.StatusNotFound, `"code":"not_available_here"`)
 	client.AssertDatabaseMissing("public.organizations", map[string]any{"name": "Renamed"})
+}
+
+// Someone who owns two accounts sees at one's address that account alone, and its
+// organizations with it.
+func Test_v1_billing_accounts_AtAnAddressListsItsAccountAlone(t *testing.T) {
+	client := addressClient(t, nil)
+	exec(t, client, `insert into public.billing_account_owners (billing_account_id, user_id, created_at)
+		select `+beaconAccount+`, id, now() from public.users where email = 'admin@example.test'`)
+	listed := func(browser *tests.Browser, headers map[string]string) string {
+		t.Helper()
+		res := browser.Send(http.MethodGet, "/api/v1/billing-accounts", nil, headers)
+		answers(t, res, http.StatusOK)
+		var accounts struct {
+			Data []struct{ Organizations []struct{ Name string } }
+		}
+		if err := json.Unmarshal([]byte(res.Body), &accounts); err != nil {
+			t.Fatal(err)
+		}
+		names := []string{}
+		for _, account := range accounts.Data {
+			for _, organization := range account.Organizations {
+				names = append(names, organization.Name)
+			}
+		}
+
+		return strings.Join(names, ", ")
+	}
+	if got := listed(signedInPerson(t, client, "admin@example.test"), nil); !strings.Contains(got, "Beacon Labs") || !strings.Contains(got, "Acme Manufacturing") {
+		t.Errorf("the platform's address lists %s", got)
+	}
+	browser := tests.NewBrowser(t, client.Client)
+	browser.Send(http.MethodGet, "/sanctum/csrf-cookie", nil, onDomain)
+	answers(t, browser.Send(http.MethodPost, login, map[string]any{"email": "admin@example.test", "password": tests.CastPassword}, onDomain), http.StatusOK)
+	if got := listed(browser, onDomain); strings.Contains(got, "Beacon Labs") || !strings.Contains(got, "Acme Manufacturing") {
+		t.Errorf("Acme's address lists %s", got)
+	}
+	theirs := "/api/v1/billing-accounts/" + value[string](t, client, `select uuid::text from public.billing_accounts where id = `+beaconAccount)
+	for _, path := range []string{"/usage", "/invoices", "/branding"} {
+		answers(t, browser.Send(http.MethodGet, theirs+path, nil, onDomain), http.StatusNotFound)
+		answers(t, browser.Send(http.MethodGet, acmeGroup+path, nil, onDomain), http.StatusOK)
+	}
+	answers(t, browser.Send(http.MethodPost, theirs+"/organizations", map[string]any{"name": "Beacon Two", "slug": "beacon-two"}, onDomain), http.StatusNotFound)
+	client.AssertDatabaseMissing("public.organizations", map[string]any{"slug": "beacon-two"})
+	answers(t, browser.Send(http.MethodPut, theirs+"/brand", map[string]any{"product_name": "Changed here", "short_name": nil, "support_url": nil, "revision": 1}, onDomain), http.StatusNotFound)
+
+	// Owning only the other account, they are not offered billing accounts here.
+	answers(t, browser.Send(http.MethodGet, "/api/v1/me", nil, onDomain), http.StatusOK, `"billing_accounts":true`)
+	exec(t, client, `delete from public.billing_account_owners where user_id = (select id from public.users where email = 'admin@example.test') and billing_account_id <> `+beaconAccount)
+	answers(t, browser.Send(http.MethodGet, "/api/v1/me", nil, onDomain), http.StatusOK, `"billing_accounts":false`)
 }
 
 // The password step answers an outsider with a second step as it does anyone: they are

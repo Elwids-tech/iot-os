@@ -381,6 +381,10 @@ func rename(ctx context.Context, actor *authentication.User, t *ticket, title *s
 		if err != nil {
 			return err
 		}
+		// The team may have closed it since the person's page was read.
+		if status != nil && !isOpen(locked.Status) {
+			return input.Refuse(api.Refused("status", alreadyClosed))
+		}
 		changed = locked
 		at := now(ctx)
 		events := 0

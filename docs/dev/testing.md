@@ -9,7 +9,7 @@ Passing tests and typechecks do not update what Docker serves.
 
 | What | Command | Notes |
 | --- | --- | --- |
-| TypeScript + Go static checks | `./taskw lint` | `pnpm lint` (turbo: `tsc` everywhere, plus the design-system guardrails in portal and admin), `go vet ./...` in the runtime and the API, and `gofmt` in the API |
+| TypeScript + Go static checks | `./taskw lint` | `pnpm lint` (turbo: `tsc`, plus the design-system guardrails in portal and admin; CI also typechecks the SDK example), `go vet ./...` in the runtime and the API, and `gofmt` in the API |
 | TypeScript + Go tests | `./taskw test` | `pnpm test` (turbo: Vitest in portal, ui, charts; admin Playwright with a Vite dev server; integration-sdk and vertical-demo node tests) and `go test ./...` |
 | Runtime only | `./taskw runtime:test` | |
 | API | `./taskw api:test` | `tooling/api-go/prepare-test-db`, then `GOWORK=off go test -count=1 ./...` in `apps/api-go`. Needs `API_GO_TEST_DATABASE_URL`, a superuser on a throwaway PostgreSQL server with TimescaleDB. Not part of `./taskw test` ([below](#the-api)) |
@@ -20,7 +20,9 @@ Passing tests and typechecks do not update what Docker serves.
 | Contracts | `.local/devices/python/bin/python tooling/verify-devices-contracts.py` | Schemas, fixtures, cases and catalogues ([contract checker](#contract-checker)) |
 | Contract checker tests | `python3 -m unittest discover -s tooling/contracts -p 'test_*.py'` | Needs `jsonschema==4.26.0` |
 | Release tooling | `python3 -m unittest discover -s tooling/release -p 'test_*.py'` | Needs PyYAML |
-| Adapters | `npm test --prefix services/adapters` | Decoder sandbox, flow generation, and the OPC UA connector against the simulated building: set `IOT_BMS_SIMULATOR_PYTHON` to a Python with `tooling/simulators/requirements.txt` (the live OPC UA tests skip without one, and fail instead when `IOT_BMS_SIMULATOR_REQUIRED` is set, as in CI) |
+| Alert rules | `python3 tooling/release/check_alert_rules.py` | Valid, and pass their unit tests, as they run locally and as a release renders them; needs Docker and PyYAML |
+| Hardware tooling | `python3 -m unittest discover -s tooling/hardware -p 'test_*.py'` | The Waveshare board's wire codec and bridge; needs a C compiler and `tooling/hardware/requirements.txt` |
+| Adapters | `npm test --prefix services/adapters` | Decoder sandbox, flow generation, the manager, and the OPC UA connector against the simulated building: set `IOT_BMS_SIMULATOR_PYTHON` to a Python with `tooling/simulators/requirements.txt` (the live OPC UA tests skip without one, and fail instead when `IOT_BMS_SIMULATOR_REQUIRED` is set, as in CI) |
 | Documentation links | `python3 tooling/docs/check_links.py` | Relative links and #anchors resolve (GitHub slug rules) and every doc is reachable from `docs/README.md`; tests in `tooling/docs/` |
 
 [CI](../../.github/workflows/ci.yml) runs on every pull request and on pushes to
@@ -31,8 +33,9 @@ and NATS and the Mosquitto acceptance check
 ([`verify_mosquitto.py`](../../tooling/release/verify_mosquitto.py)), the TypeScript
 typechecks (the component gallery and the SDK example included), lint, unit tests and
 builds, the portal and admin specs that mock the API, the adapter sandbox, and the Python
-tooling tests, contract checker, atlas check and documentation link check. The API's
-suite also runs every night.
+tooling tests, contract checker, alert rules, development Compose files, atlas check and
+documentation link check. The API's suite also runs every night, and the NXP and
+Waveshare firmware build in workflows of their own when they change.
 
 The end-to-end specs run as three jobs side by side (the portal's mocked specs in two
 halves, then the installable app with admin). `main`'s ruleset names the checks it
@@ -176,6 +179,17 @@ export API_GO_TEST_DATABASE_URL='postgres://postgres:postgres@127.0.0.1:55432/po
   `/health/build` and requests every operation without credentials: a closed one must
   answer the not-available response, an open one anything else. Writes to an open
   operation are not sent.
+- **Organizations kept apart.**
+  [`organization_isolation_test.go`](../../apps/api-go/tests/feature/organization_isolation_test.go)
+  asks every operation whose path names an organization, from the table the router is
+  built from, for another organization and for its records under one's own: as a person, an
+  application and a partner application. Each must refuse with 403 or 404, show nothing and
+  write nothing, and must answer for one's own records. A read of a whole organization must
+  show one's own records and, on every page, none of the other's. A new operation is asked
+  without being listed; one whose path names a new kind of record, or that shows none, fails
+  until [`organization_records.sql`](../../apps/api-go/tests/feature/testdata/organization_records.sql)
+  makes one and, for a path, the test says where it is named. Exceptions are listed there
+  with a reason.
 - **The leak test.** `node tooling/verify-api-isolation.mjs --requests 10000` signs in
   two seeded people of different organizations, reads each one's devices and
   dashboards, and has each ask for the other's at least that many times, through the

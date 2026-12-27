@@ -98,12 +98,15 @@ audio parameters, publishes a new profile revision, applies the mapping, waits f
 runtime confirmation and creates a "Waveshare RGB and audio alarm" dashboard.
 `--test` drives the real lights and plays each alarm for two seconds at 15% volume.
 
-Checks:
+Checks, which CI's Tooling job runs too. They compile the wire codec with the computer's
+own C compiler, and need `tooling/hardware/requirements.txt`:
 
 ```sh
 rtk proxy .local/devices/python/bin/python -m unittest discover -s tooling/hardware -p 'test_*.py'
-rtk proxy .local/devices/python/bin/python tooling/hardware/test_waveshare_wire.py
 ```
+
+[`firmware-waveshare.yml`](../../.github/workflows/firmware-waveshare.yml) builds the
+firmware, USB only and with Wi-Fi, when it changes.
 
 For direct firmware checks, stop the bridge and run
 `tooling/hardware/verify-waveshare-usb.py --port <port>`. It checks atomic

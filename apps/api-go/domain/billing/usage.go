@@ -13,6 +13,7 @@ import (
 	"app/domain/administration"
 	"app/domain/authentication"
 	"app/domain/authorization"
+	"app/domain/branding"
 	"app/support/api"
 	"app/support/input"
 	"app/support/rules"
@@ -71,7 +72,8 @@ func AccountUsage(r *web.Request) *web.Response {
 	return usageAnswer(r, account.ID, month, true)
 }
 
-// ownedAccountID is the account the path names among those the signed-in person owns.
+// ownedAccountID is the account the path names among those the signed-in person owns and
+// can reach at the request's address.
 func ownedAccountID(ctx context.Context, user int64, uuid string) (*int64, error) {
 	if !api.IsUUID(uuid) {
 		return nil, nil
@@ -79,7 +81,7 @@ func ownedAccountID(ctx context.Context, user int64, uuid string) (*int64, error
 	ids, err := db.Select[int64](ctx, `select account.id from public.billing_accounts account
 		join public.billing_account_owners owner on owner.billing_account_id = account.id
 		where owner.user_id = ? and account.uuid = ?::uuid and account.deleted_at is null`, user, uuid)
-	if err != nil || len(ids) == 0 {
+	if err != nil || len(ids) == 0 || !branding.Reaches(ctx, &ids[0]) {
 		return nil, err
 	}
 

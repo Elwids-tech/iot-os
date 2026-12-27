@@ -17,7 +17,7 @@ the code as evidence.
 | ADR | Decision | Status |
 | --- | --- | --- |
 | [ADR-001](ADR-001-react-experience-layer.md) | React for customer and administration experiences | Accepted |
-| [ADR-002](ADR-002-laravel-control-plane.md) | Laravel for public APIs, domain control and AI | Accepted (ADR-057 proposed); amended by ADR-065 |
+| [ADR-002](ADR-002-laravel-control-plane.md) | Laravel for public APIs, domain control and AI | Accepted; amended by ADR-065 |
 | [ADR-003](ADR-003-go-data-plane.md) | Go for deterministic high-throughput execution | Accepted |
 | [ADR-004](ADR-004-node-red-adapter-runtime.md) | Node-RED as the initial isolated adapter runtime | Superseded by ADR-010 |
 | [ADR-005](ADR-005-sparkplug-b-boundary.md) | Sparkplug B as the external MQTT interoperability contract | Accepted; amended by ADR-009 and ADR-019 |
@@ -31,7 +31,7 @@ the code as evidence.
 | [ADR-013](ADR-013-integer-user-ids.md) | Users are identified by integer id in API contracts | Accepted |
 | [ADR-014](ADR-014-control-plane-data-plane-http-integration.md) | Laravel and Go integrate over internal HTTP with outboxes; JetStream stays inside Go | Accepted; amended by ADR-031 |
 | [ADR-015](ADR-015-internal-contract-validation.md) | Internal messages are read tolerantly and the canonical envelope strictly; live contract checks only log and count | Accepted; amended by ADR-065 |
-| [ADR-016](ADR-016-public-api-contract.md) | The public API contract is generated from Laravel, supplemented by hand and enforced in CI | Accepted (ADR-057 proposed); amended by ADR-065 |
+| [ADR-016](ADR-016-public-api-contract.md) | The public API contract is generated from Laravel, supplemented by hand and enforced in CI | Accepted; amended by ADR-065 |
 | [ADR-018](ADR-018-agent-access-oauth.md) | AI agents sign in through Passport and act through connections; amends ADR-008 | Accepted; amended by ADR-079 |
 | [ADR-019](ADR-019-mosquitto-only-broker.md) | Mosquitto is the only MQTT broker, in releases and development; supersedes ADR-009 | Accepted |
 | [ADR-020](ADR-020-public-website.md) | Public website and developer docs: a static Astro site on Cloudflare, outside the product's deployment profiles | Accepted; amended by ADR-021 |

@@ -27,6 +27,7 @@ import { Alert, AlertDescription } from "@iot-os/ui/components/alert"
 import { MailIcon, MailPlusIcon, TriangleAlertIcon, UsersIcon } from "lucide-react"
 import { api } from "../lib/api"
 import { useDirtyContext, useUnsaved } from "../lib/unsaved"
+import { everyPage } from "../devices/shared"
 import {
   Confirm,
   EditorSheet,
@@ -285,15 +286,15 @@ function Invitations({ org, onInvite }: { org: string; onInvite?: () => void }) 
   const [resendError, setResendError] = useState<unknown>(null)
   const pending = useQuery({
     queryKey: ["invitations", org, "pending"],
-    queryFn: () => api.organizationInvitations(org, { status: "pending" }),
+    queryFn: () => everyPage((page) => api.organizationInvitations(org, { status: "pending", page })),
   })
   const expired = useQuery({
     queryKey: ["invitations", org, "expired"],
-    queryFn: () => api.organizationInvitations(org, { status: "expired" }),
+    queryFn: () => everyPage((page) => api.organizationInvitations(org, { status: "expired", page })),
   })
   const rows = useMemo(
     () =>
-      pending.data && expired.data ? [...pending.data.data, ...expired.data.data] : undefined,
+      pending.data && expired.data ? [...pending.data, ...expired.data] : undefined,
     [pending.data, expired.data],
   )
   const error = pending.error ?? expired.error

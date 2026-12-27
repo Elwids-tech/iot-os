@@ -235,9 +235,10 @@ test("the last organization is remembered while signed in, and signing out forge
   await page.getByRole("button", { name: "Operator" }).click()
   await page.getByRole("menuitem", { name: "Sign out" }).click()
   await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible()
-  // Nothing about the person stays in the browser; display choices do (FR-015).
+  // Nothing about the person stays in the browser; display choices do (FR-015), and when someone
+  // last signed out here, for tabs that hear of it late.
   const kept = await page.evaluate(() => Object.keys(localStorage).sort())
-  expect(kept.filter((key) => key.startsWith("iot-os"))).toEqual([])
+  expect(kept.filter((key) => key.startsWith("iot-os"))).toEqual(["iot-os.signed-out-at"])
   expect(kept).toContain("iot-skin")
   signIn()
   await page.reload()
@@ -477,4 +478,18 @@ test("links to something that is gone keep the top bar and a way back", async ({
   }
   await page.goto(`/organizations/${organization}/settings/nothing-here`)
   await expect(page).toHaveURL(`/organizations/${organization}/settings/general`)
+})
+
+test("Home offers to create a dashboard only to someone who may", async ({ page }) => {
+  const viewer = { ...acme, capabilities: { ...acme.capabilities, dashboards: { view: true, create: false, manage: false } } }
+  const organizations = [viewer]
+  const { errors } = await setup(page, { organizations })
+  await page.goto(homePath)
+  await expect(page.getByText("No dashboards yet.")).toBeVisible()
+  await expect(page.getByRole("link", { name: "Create one" })).toHaveCount(0)
+
+  organizations[0] = { ...acme, capabilities: { ...acme.capabilities, dashboards: { view: true, create: true, manage: false } } } as typeof viewer
+  await page.reload()
+  await expect(page.getByRole("link", { name: "Create one" })).toBeVisible()
+  expect(errors).toEqual([])
 })

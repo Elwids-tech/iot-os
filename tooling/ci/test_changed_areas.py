@@ -75,8 +75,12 @@ class ChangedAreasTest(unittest.TestCase):
     def test_sdk_change(self):
         self.assertEqual(running(["firmware/sdk/src/session.c"]), {"sdk", "api", "starters"})
 
-    def test_other_firmware_runs_the_starters_only(self):
-        self.assertEqual(running(["firmware/waveshare-audio/main/network.c"]), {"starters"})
+    def test_the_starters_firmware_runs_the_starters(self):
+        self.assertEqual(running(["firmware/starters/targets.json"]), {"api", "starters"})
+
+    def test_the_boards_firmware_has_a_workflow_of_its_own(self):
+        # firmware-waveshare.yml builds it; the Tooling job tests its wire codec anyway.
+        self.assertEqual(running(["firmware/waveshare-audio/main/network.c"]), set())
 
     def test_simulators(self):
         self.assertEqual(running(["tooling/simulators/bms.py"]), {"simulators", "adapters", "docs"})

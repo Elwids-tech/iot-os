@@ -5,8 +5,9 @@ import { useQuery } from "@tanstack/react-query"
 import { Link } from "react-router-dom"
 import type { DeviceDetail, DeviceProfileParameter, EffectiveThreshold } from "@iot-os/api-client"
 import { Button } from "@iot-os/ui/components/button"
+import { Skeleton } from "@iot-os/ui/components/skeleton"
 import { api } from "../lib/api"
-import { Confirm, EditorSheet } from "../components/forms"
+import { Confirm, EditorSheet, LoadError } from "../components/forms"
 import { appliedParameters } from "../dashboards/model"
 import { useEffectiveThresholds } from "../dashboards/thresholds"
 import { deviceProfile, profilePath, Section, useDeviceOrganization } from "../devices/shared"
@@ -137,6 +138,8 @@ function DeviceEditor({
   return (
     <EditorSheet title={`${parameter.label} on ${device.name}`} description="These values apply to this device only." dirty={dirty} onClose={onClose}>
       <div className="overflow-y-auto p-6">
+        {sets.isPending && <Skeleton className="h-48 w-full" />}
+        {!sets.data && <LoadError error={sets.error} what="the thresholds" onRetry={() => sets.refetch()} busy={sets.isFetching} />}
         {sets.data && (
           <ThresholdForm
             key={stored?.revision ?? 0}
