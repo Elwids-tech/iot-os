@@ -27,6 +27,7 @@
 #define HOST_ONLINE 2
 #define BORN 4
 #define WIFI_READY 8
+#define ANNOUNCED 16 // A DBIRTH went out on this connection, and no DDEATH since.
 #define READY (CONNECTED | HOST_ONLINE | BORN)
 static const char *TAG="waveshare-wifi";
 static const char *keys[]={"power","color","mode","brightness","alarm_active","alarm_mode","volume","alarm_duration"};
@@ -66,7 +67,7 @@ static void connection_sequence(void) {
 
 static uint64_t wall_ms(void) { struct timeval tv; gettimeofday(&tv,NULL); return (uint64_t)tv.tv_sec*1000+tv.tv_usec/1000; }
 static void forget_connection(void) {
-    xEventGroupClearBits(flags,CONNECTED | HOST_ONLINE | BORN);
+    xEventGroupClearBits(flags,CONNECTED | HOST_ONLINE | BORN | ANNOUNCED);
     xQueueReset(incoming); xQueueReset(commands); last_command_timestamp=0;
 }
 static void wifi_event(void *arg, esp_event_base_t base, int32_t event, void *data) {
@@ -235,13 +236,19 @@ static void network_task(void *arg) {
         EventBits_t current=xEventGroupGetBits(flags);
         if ((current & (CONNECTED | HOST_ONLINE))!=(CONNECTED | HOST_ONLINE)) continue;
         wave_sp_payload_t hardware;
-        if (!hardware_payload(report.json,&hardware)) { xEventGroupClearBits(flags,BORN); continue; }
+        if (!hardware_payload(report.json,&hardware)) {
+            // Without a death the platform keeps showing the last state as current. BORN does
+            // not say whether it needs one: a rebirth request or a failed publish clears it.
+            memset(&hardware,0,sizeof(hardware));
+            if ((current & ANNOUNCED) && publish("DDEATH",&hardware,true)) xEventGroupClearBits(flags,ANNOUNCED);
+            xEventGroupClearBits(flags,BORN); continue;
+        }
         if (!(current & BORN)) {
             sequence=0; wave_sp_payload_t node={.count=2};
             strcpy(node.metrics[0].name,"bdSeq"); node.metrics[0].datatype=4; node.metrics[0].value=bd_seq; node.metrics[0].has_value=true;
             strcpy(node.metrics[1].name,"Node Control/Rebirth"); node.metrics[1].datatype=11; node.metrics[1].has_value=true;
             if (publish("NBIRTH",&node,false) && publish("DBIRTH",&hardware,true)) {
-                xEventGroupSetBits(flags,BORN); ESP_LOGI(TAG,"Physical board online: eight hardware metrics");
+                xEventGroupSetBits(flags,BORN | ANNOUNCED); ESP_LOGI(TAG,"Physical board online: eight hardware metrics");
             }
         } else if (!publish("DDATA",&hardware,true)) xEventGroupClearBits(flags,BORN);
     }

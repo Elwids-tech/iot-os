@@ -56,8 +56,14 @@ class ChangedAreasTest(unittest.TestCase):
     def test_the_starters_generator_reaches_the_starters(self):
         self.assertEqual(running(["apps/api-go/domain/firmware/starter.go"]), {"api", "starters"})
 
-    def test_help_articles_reach_the_docs(self):
-        self.assertEqual(running(["apps/api-go/resources/help/devices.md"]), {"api", "docs"})
+    def test_help_articles_reach_the_docs_and_the_portal(self):
+        # The portal's guide check, unit tests and end-to-end specs read them.
+        self.assertEqual(running(["apps/api-go/resources/help/devices.md"]), {"api", "web", "docs"})
+
+    def test_files_the_api_tests_read_elsewhere_reach_the_api(self):
+        # release_role_test.go runs the script; kept_branding_test.go compares the manifests.
+        self.assertEqual(running(["deploy/release/api-go-role.sql"]), {"api"})
+        self.assertEqual(running(["apps/portal/vite.config.ts"]), {"web", "api"})
 
     def test_runtime_change(self):
         self.assertEqual(running(["services/runtime/internal/rules/eval.go"]), {"runtime"})

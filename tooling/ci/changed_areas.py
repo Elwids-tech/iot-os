@@ -47,9 +47,12 @@ RULES: list[tuple[re.Pattern[str], tuple[str, ...]]] = [
     (re.compile(r"^(apps/api-go/|tooling/(api-go/|api-conformance|contracts/check-openapi)|deploy/docker/api/|\.github/workflows/api-go\.yml$)"), ("api",)),
     # The API builds the firmware starters, with its own PHP-shaped JSON (support/php).
     (re.compile(r"^apps/api-go/(domain/firmware|support/php|commands/firmware)"), ("starters",)),
-    (re.compile(r"^apps/api-go/resources/help/"), ("docs",)),
-    # The API's tests read firmware headers and starter targets, and the runtime's schema.
+    # The portal's guide check, unit tests and end-to-end specs read the help guides.
+    (re.compile(r"^apps/api-go/resources/help/"), ("docs", "web")),
+    # The API's tests read firmware headers and starter targets, and the runtime's schema;
+    # they run the release's role script and compare the portal build's manifest with theirs.
     (re.compile(r"^firmware/(sdk|starters)/"), ("api",)),
+    (re.compile(r"^(deploy/release/api-go-role\.sql|apps/portal/vite\.config\.ts)$"), ("api",)),
     # No starter uses the Waveshare board's own project.
     (re.compile(r"^firmware/(?!waveshare-audio/)"), ("starters",)),
     (re.compile(r"^firmware/sdk/"), ("sdk",)),

@@ -33,7 +33,7 @@ import sys
 import tarfile
 import time
 
-from manage import Deployment, private_write
+from manage import Deployment, keeping_output, private_write
 
 CHECKS = "deploy/release/checks.json"
 LOCK_WAIT = 1800
@@ -472,7 +472,8 @@ def main(argv=None):
     os.umask(0o077)
     # Progress stays in order with errors when the output is not a terminal.
     sys.stdout.reconfigure(line_buffering=True)
-    ship(args)
+    with keeping_output(Deployment(args.env, None).config, "ship"):
+        ship(args)
 
 
 if __name__ == "__main__":

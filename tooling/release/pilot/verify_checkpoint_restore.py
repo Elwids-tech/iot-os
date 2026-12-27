@@ -1,3 +1,5 @@
+import contextlib
+import signal
 import sys
 import json
 import subprocess
@@ -7,7 +9,7 @@ from pathlib import Path
 
 # The release tooling next to this script, so a staged release can check the checkpoint before it is installed.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from manage import Deployment, docker_run_environment, read_env, private_write, restore_roles_sql
+from manage import STOP_SIGNALS, Deployment, docker_run_environment, read_env, private_write, restore_roles_sql, stops_cleanly
 
 d = Deployment(
     "/srv/elwids/private/application.env", "/srv/elwids/private/current-release.json"
@@ -21,26 +23,53 @@ snaps = json.loads(
 assert snaps
 snapshot = max(snaps, key=lambda s: s["time"])
 root = Path("/srv/elwids/private/restore-test")
-assert not root.exists()
-root.mkdir(mode=0o700)
-base = snapshot["paths"][0]
-for name in ["database.dump", "environment", "release.json"]:
-    with (root / name).open("wb") as f:
-        d.restic(be, "dump", snapshot["id"], base + "/" + name, stdout=f)
-images = json.loads((root / "release.json").read_text())["images"]
-image = json.loads(
-    subprocess.check_output(
-        ["docker", "image", "inspect", "timescale/timescaledb:2.29.2-pg17"]
-    )
-)[0]["RepoDigests"][0]
 network = "elwids-restore-test"
 container = "elwids-restore-database"
-subprocess.run(
-    ["docker", "network", "create", "--internal", network],
-    check=True,
-    stdout=subprocess.DEVNULL,
-)
-try:
+
+
+@contextlib.contextmanager
+def disposable():
+    """The drill's directory, container and network. The directory holds the database and
+    every secret, so it goes first, however the drill ends, short of SIGKILL or power loss."""
+    assert not root.exists()
+    with stops_cleanly():
+        root.mkdir(mode=0o700)
+        try:
+            yield
+        finally:
+            # A request to stop that arrives now waits until all of it is gone.
+            signal.pthread_sigmask(signal.SIG_BLOCK, STOP_SIGNALS)
+            # A session of their own: Ctrl-C reaches every process of the terminal's.
+            quiet = {
+                "stdout": subprocess.DEVNULL,
+                "stderr": subprocess.DEVNULL,
+                "start_new_session": True,
+            }
+            try:
+                shutil.rmtree(root)
+                # -v also removes the restored database's anonymous volume (2-3 GB per drill).
+                subprocess.run(["docker", "rm", "-f", "-v", container], **quiet)
+                subprocess.run(["docker", "network", "rm", network], **quiet)
+            finally:
+                signal.pthread_sigmask(signal.SIG_UNBLOCK, STOP_SIGNALS)
+
+
+with disposable():
+    base = snapshot["paths"][0]
+    for name in ["database.dump", "environment", "release.json"]:
+        with (root / name).open("wb") as f:
+            d.restic(be, "dump", snapshot["id"], base + "/" + name, stdout=f)
+    images = json.loads((root / "release.json").read_text())["images"]
+    image = json.loads(
+        subprocess.check_output(
+            ["docker", "image", "inspect", "timescale/timescaledb:2.29.2-pg17"]
+        )
+    )[0]["RepoDigests"][0]
+    subprocess.run(
+        ["docker", "network", "create", "--internal", network],
+        check=True,
+        stdout=subprocess.DEVNULL,
+    )
     subprocess.run(
         [
             "docker",
@@ -188,16 +217,3 @@ try:
         tables,
         "public tables verified.",
     )
-finally:
-    # -v also removes the restored database's anonymous volume (2-3 GB per drill).
-    subprocess.run(
-        ["docker", "rm", "-f", "-v", container],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-    subprocess.run(
-        ["docker", "network", "rm", network],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-    shutil.rmtree(root)
