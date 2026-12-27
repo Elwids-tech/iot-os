@@ -43,8 +43,6 @@ STOP_SIGNALS = (signal.SIGHUP, signal.SIGINT, signal.SIGTERM)
 BROKER = "mqtt"
 # Services compose.adapters.yml adds; the receiver idles until IOT_WEBHOOK_PUBLIC_URL routes traffic to it.
 ADAPTER_SERVICES = ("adapter-manager", "adapter-worker", "webhook-receiver")
-# What a backup stops.
-QUIESCED = ("adapter-manager", "adapter-worker", "caddy", "simulator", "gps-simulator", BROKER, "broker-admin", *WRITERS, "nats")
 BROKER_UID = 1883
 BROKER_KEYS = ("DEVICE_BROKER_ADMIN_TOKEN", "MOSQUITTO_ADMIN_PASSWORD")
 # The password of the API's own database role (api-go-role.sql).
@@ -635,6 +633,9 @@ class Deployment:
         if (self.config / "DEPLOYMENT_INCOMPLETE").exists():
             raise ValueError("An incomplete deployment must be reconciled before creating a recovery checkpoint")
         # Preflight remote access before any downtime; do not initialize repositories implicitly.
+        # A backup stopped during its upload leaves its lock, which refuses the next prune:
+        # this removes only those whose process is gone.
+        self.restic(backup_env, "unlock", stdout=subprocess.DEVNULL)
         self.restic(backup_env, "snapshots", "--json", stdout=subprocess.DEVNULL)
         running = self.running()
         tenants = self.adapter_containers()
@@ -642,15 +643,21 @@ class Deployment:
             checkpoint = Path(tempfile.mkdtemp(prefix="checkpoint-", dir=self.config))
             try:
                 captured = False
+                stopping = []
+                def stop(*names):
+                    stopping.extend(names)
+                    self.compose("stop", *names, stdout=subprocess.DEVNULL)
                 try:
                     if self.adapters_enabled:
-                        self.compose("stop", "adapter-manager", "adapter-worker", stdout=subprocess.DEVNULL)
-                        if tenants: run(["docker", "stop", "--time", "20", *tenants], stdout=subprocess.DEVNULL)
-                    self.compose("stop", "caddy", "simulator", "gps-simulator", BROKER, "broker-admin", stdout=subprocess.DEVNULL)
+                        stop("adapter-manager", "adapter-worker")
+                        if tenants:
+                            stopping.extend(tenants)
+                            run(["docker", "stop", "--time", "20", *tenants], stdout=subprocess.DEVNULL)
+                    stop("caddy", "simulator", "gps-simulator", BROKER, "broker-admin")
                     # Expire command deadlines while the runtime can still reconcile outcomes.
                     time.sleep(45)
-                    self.compose("stop", *WRITERS, stdout=subprocess.DEVNULL)
-                    self.compose("stop", "nats", stdout=subprocess.DEVNULL)
+                    stop(*WRITERS)
+                    stop("nats")
                     with (checkpoint / "database.dump").open("wb") as stream:
                         self.database_command("pg_dump", "-U", "postgres", "-d", "iot", "-Fc", stdout=stream)
                     # Broker and JetStream files are copied only while their owners are stopped.
@@ -662,7 +669,7 @@ class Deployment:
                     if not resume_first:
                         self.upload_checkpoint(backup_env, checkpoint)
                 except SystemExit:
-                    self.finish_stopping(running, tenants)
+                    self.finish_stopping([name for name in running if name in stopping], [name for name in tenants if name in stopping])
                     raise
                 finally:
                     # A request to stop that arrives now waits until the services are back.
@@ -685,14 +692,13 @@ class Deployment:
                 shutil.rmtree(checkpoint)
         self.ping_heartbeat("BACKUP_HEARTBEAT_URL")
 
-    def finish_stopping(self, running, tenants):
+    def finish_stopping(self, services, tenants):
         """Wait out a stop that was cut short. Docker carries it on by itself, and starting a
         container that is still stopping does nothing: it would exit and stay down."""
         # A session of its own: Ctrl-C reaches every process of the terminal's.
         quiet = {"stdout": subprocess.DEVNULL, "start_new_session": True}
-        stopping = [name for name in running if name in QUIESCED]
-        if stopping:
-            self.compose("stop", *stopping, **quiet)
+        if services:
+            self.compose("stop", *services, **quiet)
         if tenants:
             run(["docker", "stop", "--time", "20", *tenants], **quiet)
 

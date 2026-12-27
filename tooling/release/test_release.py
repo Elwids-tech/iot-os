@@ -731,7 +731,8 @@ class ReleaseTests(unittest.TestCase):
         def compose(*args, **kwargs):
             step(' '.join(args) if kwargs.get('start_new_session') and args[0] == 'stop' else ' '.join(args[:2]))
         def restic(_backup_env, command, *args, **kwargs):
-            step('restic '+command)
+            if command not in ('unlock', 'snapshots'):
+                step('restic '+command)
         def run(args, **kwargs):
             if args[0] == 'docker':
                 step('docker '+args[1])
@@ -797,8 +798,14 @@ class ReleaseTests(unittest.TestCase):
 
     def test_a_stop_cut_short_is_waited_for_before_the_restart(self):
         with tempfile.TemporaryDirectory() as temp:
-            events, _, _, _ = self.backup_events(temp, terminate=('stop api',))
-        self.assertEqual(events[events.index('stop api')+1:], ['stop nats api', 'docker stop', 'up -d', 'start api', 'docker start'])
+            events, _, _, _ = self.backup_events(temp, terminate=('stop nats',))
+        self.assertEqual(events[events.index('stop nats')+1:], ['stop nats api', 'docker stop', 'up -d', 'start api', 'docker start'])
+
+    def test_a_backup_stopped_early_leaves_what_it_had_not_stopped_alone(self):
+        with tempfile.TemporaryDirectory() as temp:
+            events, _, _, _ = self.backup_events(temp, terminate=('stop caddy',))
+        # Neither the API nor NATS had been asked to stop, so neither is.
+        self.assertEqual(events[events.index('stop caddy')+1:], ['docker stop', 'up -d', 'start api', 'docker start'])
 
     def test_a_failed_upload_leaves_the_platform_running_and_no_checkpoint(self):
         with tempfile.TemporaryDirectory() as temp:

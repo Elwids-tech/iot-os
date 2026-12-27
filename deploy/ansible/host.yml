@@ -125,6 +125,8 @@
           [Service]
           Type=oneshot
           UMask=0077
+          # manage.py alone hears a stop: it ends what it runs, and what it restarts carries on.
+          KillMode=mixed
           TimeoutStopSec={{ item.stop | default('90s') }}
           ExecStart=/usr/bin/python3 {{ checkout }}/tooling/release/manage.py {{ item.command }} --env {{ private_dir }}/environment --manifest {{ private_dir }}/current-release.json {{ item.extra }}
       loop:

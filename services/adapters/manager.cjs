@@ -454,8 +454,9 @@ async function readRoutes() {
     return JSON.parse(await fs.readFile(routesFile(), "utf8"));
   } catch (error) {
     // Only a file not written yet means no routes. Any other failure must stop the
-    // change: saving over an unread file would drop every other tenant's route.
-    if (error.code !== "ENOENT") throw Object.assign(new Error("The webhook routes cannot be read: " + error.message), { status: 503 });
+    // change: saving over an unread file would drop every other tenant's route. A JSON
+    // error quotes the file, which holds secrets, so only its name is passed on.
+    if (error.code !== "ENOENT") throw Object.assign(new Error("The webhook routes cannot be read: " + (error.code || error.name)), { status: 503 });
     return { schema_version: "webhook-routes.v1", routes: {} };
   }
 }
