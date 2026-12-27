@@ -12,7 +12,7 @@ import (
 	"app/domain/authentication"
 	"app/domain/signin/ending"
 	"app/support/api"
-	"app/support/settings"
+	"app/support/platformsettings"
 )
 
 // approval is an application a person signs in to, as they read it.
@@ -30,7 +30,7 @@ type approval struct {
 // the last used first. One that lapsed is not there: it asks again.
 func Mine(r *web.Request) *web.Response {
 	ctx := r.Context()
-	if !settings.From(ctx).SignInApps {
+	if !platformsettings.Effective(ctx).SignInApps {
 		return NotOffered()
 	}
 	found, err := db.Select[approval](ctx, `select p.uuid::text as uuid, a.name as application, o.name as organization, a.disabled_at is not null as off,
@@ -55,7 +55,7 @@ func Mine(r *web.Request) *web.Response {
 // renew nothing and learns nothing more, and the next sign-in asks again.
 func Disconnect(r *web.Request) *web.Response {
 	ctx := r.Context()
-	if !settings.From(ctx).SignInApps {
+	if !platformsettings.Effective(ctx).SignInApps {
 		return NotOffered()
 	}
 	user := authentication.Current(r)

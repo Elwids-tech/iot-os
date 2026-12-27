@@ -20,6 +20,7 @@ import (
 
 	"app/domain/devices"
 	"app/services"
+	"app/support/platformsettings"
 	"app/support/settings"
 )
 
@@ -117,7 +118,10 @@ func (p *Probe) Run(ctx context.Context, c *console.Console) error {
 		answer.Columns = append(answer.Columns, found)
 	}
 
-	known := probeSettings(settings.From(ctx))
+	known, err := probeSettings(ctx)
+	if err != nil {
+		return err
+	}
 	for _, setting := range asked.Config {
 		key, _ := setting[0].(string)
 		value, ok := known[key]
@@ -206,8 +210,15 @@ func probeText(value any) string {
 	}
 }
 
-// probeSettings are the settings a checks file may name, by the keys they have in it.
-func probeSettings(s *settings.Settings) map[string]string {
+// probeSettings are the settings a checks file may name, by the keys they have in it. The
+// platform's features have the value in effect: what was saved in the admin app, else the
+// environment's (spec 049, FR-020).
+func probeSettings(ctx context.Context) (map[string]string, error) {
+	s, on := settings.From(ctx), platformsettings.Effective(ctx)
+	writes, err := platformsettings.WritesToBuildings(ctx)
+	if err != nil {
+		return nil, err
+	}
 	api := strings.TrimRight(s.AppURL, "/")
 
 	return map[string]string{
@@ -216,8 +227,9 @@ func probeSettings(s *settings.Settings) map[string]string {
 		"app.url":                          s.AppURL,
 		"app.frontend_url":                 s.Portal,
 		"app.admin_url":                    s.Admin,
-		"agents.enabled":                   probeText(s.Agents),
-		"agents.partners_enabled":          probeText(s.Partners),
+		"agents.enabled":                   probeText(on.Agents),
+		"agents.partners_enabled":          probeText(on.Partners),
+		"sign_in_applications.enabled":     probeText(on.SignInApps),
 		"agents.resource":                  api + "/mcp",
 		"agents.partner_resource":          api + "/api/integration/v1",
 		"agents.activity_days":             probeText(s.AgentActivityDays),
@@ -226,20 +238,20 @@ func probeSettings(s *settings.Settings) map[string]string {
 		"branding.domain":                  s.AddressesDomain,
 		"branding.dns_check":               probeText(s.AddressesDNSCheck),
 		"branding.certificate_probe":       s.CertificateProbe,
-		"branding.platform_name":           s.PlatformName,
-		"branding.platform_url":            s.PlatformSite,
-		"assistant.enabled":                probeText(s.Assistant.Enabled),
-		"assistant.help_enabled":           probeText(s.Assistant.HelpEnabled),
+		"branding.platform_name":           on.PlatformName,
+		"branding.platform_url":            on.PlatformSite,
+		"assistant.enabled":                probeText(on.Assistant),
+		"assistant.help_enabled":           probeText(on.AssistantHelp),
 		"assistant.provider":               s.Assistant.Provider,
 		"adapters.enabled":                 probeText(s.Adapters),
-		"adapters.building_writes_enabled": probeText(s.BuildingWrites),
+		"adapters.building_writes_enabled": probeText(writes),
 		"adapters.webhook_public_url":      s.WebhookPublicURL,
 		"billing.currency":                 s.Billing.Currency,
 		"deployment.demo_enabled":          probeText(s.StagingDemo),
 		"deployment.recovery_mode":         probeText(s.RecoveryMode),
 		"deployment.ops_enabled":           probeText(s.OpsEnabled),
 		"deployment.expected_simulators":   probeText(s.ExpectedSimulators),
-	}
+	}, nil
 }
 
 // ReconcileNotifications is `notifications:reconcile {incident-key...}`: it closes the

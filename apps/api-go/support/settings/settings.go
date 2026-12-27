@@ -28,14 +28,11 @@ type Settings struct {
 	// Stateful lists the hosts whose pages are the application's own: a request that
 	// names one in Referer or Origin gets a session (Sanctum's `stateful`).
 	Stateful []string
-	// Features an organization's clients hide when the deployment has them off.
-	Adapters, Agents, Partners bool
-	// SignInApps is the deployment's switch for other applications signing people in with
-	// their account here (spec 052).
-	SignInApps bool
-	// BuildingWrites is the deployment's switch for writing to a building's server
-	// (`adapters.building_writes_enabled`, spec 040).
-	BuildingWrites bool
+	// Server are the values of the platform's features where none was saved in the admin app.
+	Server Server
+	// Adapters is whether the deployment runs device adapters (IOT_ADAPTERS_ENABLED); an
+	// organization's clients hide the feature when it does not.
+	Adapters bool
 	// PlatformRanges are the platform's own networks, which no organization's
 	// connections may reach (IOT_ADAPTER_PLATFORM_RANGES, spec 038).
 	PlatformRanges []string
@@ -91,9 +88,8 @@ type Settings struct {
 	// which the deployment and fixture commands check.
 	AppEnv                    string
 	StagingDemo, RecoveryMode bool
-	// MapStyleURL and Environment are what a portal address's runtime-config.js
-	// carries besides the brand (PUBLIC_MAP_STYLE_URL, DEPLOY_ENVIRONMENT).
-	MapStyleURL string
+	// Environment is what a portal address's runtime-config.js calls the deployment
+	// (DEPLOY_ENVIRONMENT).
 	Environment string
 	// AllowedOrigins and AllowedOriginPatterns are the pages on other origins that may
 	// call the API from a browser, with cookies (CORS_ALLOWED_ORIGINS).
@@ -155,13 +151,6 @@ type Settings struct {
 	// MailFrom is the address every mail is sent from (MAIL_FROM_ADDRESS); a brand
 	// changes only the name beside it.
 	MailFrom string
-	// PlatformName is what the product is called where no brand is in effect
-	// (PLATFORM_NAME, config/branding.php's platform_name).
-	PlatformName string
-	// PlatformSite is the platform's own site, which the Powered by line links to
-	// (PLATFORM_URL, config/branding.php's platform_url): a web address, or empty
-	// where the deployment names none.
-	PlatformSite string
 	// Push is on while the deployment has its VAPID key pair (WEBPUSH_VAPID_PUBLIC_KEY
 	// and WEBPUSH_VAPID_PRIVATE_KEY, the PHP WebPush::enabled).
 	Push bool
@@ -196,20 +185,45 @@ type Settings struct {
 	// AppKey is the application's key as its encrypter holds it, which seals OAuth
 	// codes and refresh tokens (APP_KEY).
 	AppKey []byte
-	// AgentRedirectDomains are the return addresses an agent may register, as URL
-	// prefixes, or `*` for any (IOT_AGENTS_REDIRECT_DOMAINS, `mcp.redirect_domains`).
-	AgentRedirectDomains []string
 	// Billing is config/billing.php and Stripe's keys (config/cashier.php).
 	Billing Billing
 	// Assistant is config/assistant.php and the providers of config/ai.php.
 	Assistant Assistant
 }
 
+// Server is what the server's environment says of the platform's features that a super
+// administrator can set in the admin app (spec 049, ADR-075). Only the package
+// support/platformsettings reads it: everything else asks that package for the value in
+// effect, or what an administrator saved would be ignored.
+type Server struct {
+	// Agents and Partners are the switches for AI agents and for partner applications
+	// (IOT_AGENTS_ENABLED, IOT_PARTNER_CONNECTIONS_ENABLED).
+	Agents, Partners bool
+	// SignInApps is the switch for other applications signing people in with their account
+	// here (IOT_SIGN_IN_APPLICATIONS_ENABLED, spec 052).
+	SignInApps bool
+	// Assistant and AssistantHelp are the switches for the assistant and for its answers
+	// about the portal (IOT_ASSISTANT_ENABLED, IOT_HELP_AI_ENABLED).
+	Assistant, AssistantHelp bool
+	// BuildingWrites is the switch for writing to a building's server
+	// (IOT_BUILDING_WRITES_ENABLED, spec 040).
+	BuildingWrites bool
+	// PlatformName is what the product is called where no brand is in effect
+	// (PLATFORM_NAME).
+	PlatformName string
+	// PlatformSite is the platform's own site, which the Powered by line links to
+	// (PLATFORM_URL): a web address, or empty where the deployment names none.
+	PlatformSite string
+	// AgentRedirectDomains are the return addresses an agent may register, as URL
+	// prefixes, or `*` for any (IOT_AGENTS_REDIRECT_DOMAINS).
+	AgentRedirectDomains []string
+	// MapStyleURL is the map's style, empty for the built-in one (PUBLIC_MAP_STYLE_URL).
+	MapStyleURL string
+}
+
 // Assistant is what the AI assistant reads from the environment (spec 010): the
 // defaults the admin page's saved settings override.
 type Assistant struct {
-	// Enabled and HelpEnabled are IOT_ASSISTANT_ENABLED and IOT_HELP_AI_ENABLED.
-	Enabled, HelpEnabled bool
 	// Provider is IOT_ASSISTANT_PROVIDER; Model is IOT_ASSISTANT_MODEL, empty for the
 	// provider's default.
 	Provider, Model string
@@ -338,10 +352,20 @@ func Read(env *config.Env) Settings {
 		AppName:  env.String("APP_NAME", "Laravel"),
 		AppURL:   env.String("APP_URL", "http://localhost"),
 		MailFrom: env.String("MAIL_FROM_ADDRESS", "hello@example.com"),
-		// `env('PLATFORM_NAME') ?: 'IoT OS'`: an empty or "0" name is no name.
-		PlatformName: orDefault(phpEnv(env.String("PLATFORM_NAME", "")), "IoT OS"),
-		PlatformSite: webAddress(phpEnv(env.String("PLATFORM_URL", ""))),
-		Push:         env.String("WEBPUSH_VAPID_PUBLIC_KEY", "") != "" && env.String("WEBPUSH_VAPID_PRIVATE_KEY", "") != "",
+		Server: Server{
+			Agents:         truthy(env.String("IOT_AGENTS_ENABLED", "")),
+			Partners:       truthy(env.String("IOT_PARTNER_CONNECTIONS_ENABLED", "")),
+			SignInApps:     truthy(env.String("IOT_SIGN_IN_APPLICATIONS_ENABLED", "")),
+			Assistant:      truthy(env.String("IOT_ASSISTANT_ENABLED", "")),
+			AssistantHelp:  truthy(env.String("IOT_HELP_AI_ENABLED", "")),
+			BuildingWrites: truthy(env.String("IOT_BUILDING_WRITES_ENABLED", "")),
+			// `env('PLATFORM_NAME') ?: 'IoT OS'`: an empty or "0" name is no name.
+			PlatformName:         orDefault(phpEnv(env.String("PLATFORM_NAME", "")), "IoT OS"),
+			PlatformSite:         webAddress(phpEnv(env.String("PLATFORM_URL", ""))),
+			AgentRedirectDomains: compact(strings.Split(env.String("IOT_AGENTS_REDIRECT_DOMAINS", "*"), ",")),
+			MapStyleURL:          phpEnv(env.String("PUBLIC_MAP_STYLE_URL", "")),
+		},
+		Push: env.String("WEBPUSH_VAPID_PUBLIC_KEY", "") != "" && env.String("WEBPUSH_VAPID_PRIVATE_KEY", "") != "",
 		VAPID: webpush.VAPID{
 			Public:  env.String("WEBPUSH_VAPID_PUBLIC_KEY", ""),
 			Private: env.String("WEBPUSH_VAPID_PRIVATE_KEY", ""),
@@ -357,10 +381,6 @@ func Read(env *config.Env) Settings {
 		WriteBurst:             phpInt(env.String("IOT_OPCUA_WRITE_BURST", "20")),
 		OPCUAConnections:       phpInt(env.String("IOT_OPCUA_MAX_CONNECTIONS", "10")),
 		OPCUAPoints:            phpInt(env.String("IOT_OPCUA_MAX_POINTS", "10000")),
-		Agents:                 truthy(env.String("IOT_AGENTS_ENABLED", "")),
-		Partners:               truthy(env.String("IOT_PARTNER_CONNECTIONS_ENABLED", "")),
-		SignInApps:             truthy(env.String("IOT_SIGN_IN_APPLICATIONS_ENABLED", "")),
-		BuildingWrites:         truthy(env.String("IOT_BUILDING_WRITES_ENABLED", "")),
 		PlatformRanges:         nonEmpty(strings.Split(env.String("IOT_ADAPTER_PLATFORM_RANGES", ""), ",")),
 		AdapterPortBase:        phpInt(env.String("IOT_ADAPTER_PORT_BASE", "19000")),
 		AdapterPortLimit:       phpInt(env.String("IOT_ADAPTER_PORT_LIMIT", "19999")),
@@ -399,7 +419,6 @@ func Read(env *config.Env) Settings {
 		AppEnv:              env.String("APP_ENV", "production"),
 		StagingDemo:         truthy(env.String("IOT_STAGING_DEMO_ENABLED", "")),
 		RecoveryMode:        truthy(env.String("IOT_RECOVERY_MODE", "")),
-		MapStyleURL:         phpEnv(env.String("PUBLIC_MAP_STYLE_URL", "")),
 		Environment:         phpEnv(env.String("DEPLOY_ENVIRONMENT", "local")),
 		RuntimeURL:          strings.TrimRight(env.String("DEVICE_RUNTIME_URL", "http://runtime:8081"), "/"),
 		RuntimeToken:        runtimeToken(env.String("DEVICE_RUNTIME_TOKEN", "")),
@@ -438,10 +457,9 @@ func Read(env *config.Env) Settings {
 		IngestToken:             env.String("NOTIFICATION_INGEST_TOKEN", ""),
 		OperatorEmail:           env.String("NOTIFICATION_OPERATOR_EMAIL", env.String("ALERT_EMAIL", "")),
 		// Passport reads a key written on one line with `\n` for its line breaks too.
-		PassportPublicKey:    strings.ReplaceAll(env.String("PASSPORT_PUBLIC_KEY", ""), `\n`, "\n"),
-		PassportPrivateKey:   strings.ReplaceAll(env.String("PASSPORT_PRIVATE_KEY", ""), `\n`, "\n"),
-		AppKey:               passport.Key(env.String("APP_KEY", "")),
-		AgentRedirectDomains: compact(strings.Split(env.String("IOT_AGENTS_REDIRECT_DOMAINS", "*"), ",")),
+		PassportPublicKey:  strings.ReplaceAll(env.String("PASSPORT_PUBLIC_KEY", ""), `\n`, "\n"),
+		PassportPrivateKey: strings.ReplaceAll(env.String("PASSPORT_PRIVATE_KEY", ""), `\n`, "\n"),
+		AppKey:             passport.Key(env.String("APP_KEY", "")),
 		Billing: Billing{
 			Currency:               strings.ToUpper(env.String("BILLING_CURRENCY", "USD")),
 			StripeSecret:           env.String("STRIPE_SECRET", ""),
@@ -458,8 +476,6 @@ func Read(env *config.Env) Settings {
 			TwilioFrom:             env.String("TWILIO_FROM", ""),
 		},
 		Assistant: Assistant{
-			Enabled:     truthy(env.String("IOT_ASSISTANT_ENABLED", "")),
-			HelpEnabled: truthy(env.String("IOT_HELP_AI_ENABLED", "")),
 			Provider:    env.String("IOT_ASSISTANT_PROVIDER", "openai"),
 			Model:       phpEnv(env.String("IOT_ASSISTANT_MODEL", "")),
 			DailyBudget: phpFloat(env.String("IOT_ASSISTANT_DAILY_BUDGET_USD", "5")),

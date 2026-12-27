@@ -12,7 +12,7 @@ import (
 	"app/domain/branding"
 	"app/domain/help"
 	"app/support/php"
-	"app/support/settings"
+	"app/support/platformsettings"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 )
@@ -233,5 +233,5 @@ func brandName(ctx context.Context, organization int64) (string, error) {
 		}
 	}
 
-	return settings.From(ctx).PlatformName, nil
+	return platformsettings.Effective(ctx).PlatformName, nil
 }

@@ -6,13 +6,13 @@ import (
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 
-	"app/support/settings"
+	"app/support/platformsettings"
 )
 
 // Connected is whether the person has a live connection with a partner application
 // (ADR-033), which may then also learn who they are: the same rules as acting for them.
 func Connected(ctx context.Context, client string, user int64) (bool, error) {
-	if !settings.From(ctx).SignInApps || !settings.From(ctx).Partners {
+	if on := platformsettings.Effective(ctx); !on.SignInApps || !on.Partners {
 		return false, nil
 	}
 

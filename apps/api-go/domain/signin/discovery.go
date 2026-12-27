@@ -7,6 +7,7 @@ import (
 
 	"app/support/api"
 	"app/support/passport"
+	"app/support/platformsettings"
 	"app/support/settings"
 )
 
@@ -20,7 +21,7 @@ func NotOffered() *web.Response { return api.Message(http.StatusNotFound, notOff
 type Offered struct{}
 
 func (Offered) Handle(r *web.Request, next web.Next) *web.Response {
-	if !settings.From(r.Context()).SignInApps {
+	if !platformsettings.Effective(r.Context()).SignInApps {
 		return NotOffered()
 	}
 

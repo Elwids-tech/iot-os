@@ -18,8 +18,8 @@ import (
 	"app/domain/authorization"
 	"app/support/api"
 	"app/support/php"
+	"app/support/platformsettings"
 	"app/support/rules"
-	"app/support/settings"
 )
 
 // What is out of automatic, by whom and until when (spec 040 FR-018 to FR-021), as the
@@ -139,8 +139,12 @@ func writingRefusal(ctx context.Context, connection int64) (map[string]string, e
 		return nil, refuse(api.Message(http.StatusNotFound, "No query results for model [App\\Domain\\DeviceAdapters\\Models\\AdapterConnection]."))
 	}
 	switches := found[0]
+	platform, err := platformsettings.WritesToBuildings(ctx)
+	if err != nil {
+		return nil, err
+	}
 	switch {
-	case !settings.From(ctx).BuildingWrites:
+	case !platform:
 		return map[string]string{"reason": "deployment_off", "message": "Writing to a building is turned off for this platform. The platform operator turns it on."}, nil
 	case !switches.Organization:
 		return map[string]string{"reason": "organization_off", "message": "Writing to a building is turned off for this organization. Platform staff turn it on."}, nil

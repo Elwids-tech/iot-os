@@ -18,6 +18,7 @@ import (
 	"app/support/api"
 	"app/support/input"
 	"app/support/php"
+	"app/support/platformsettings"
 	"app/support/rules"
 	"app/support/settings"
 )
@@ -79,9 +80,12 @@ func savedKeys(ctx context.Context) (map[string]savedKey, error) {
 // saved settings first and then the environment. Read on every use, so a saved change
 // applies to the next reply.
 type Resolved struct {
-	env     settings.Assistant
-	setting *saved
-	keys    map[string]savedKey
+	// on and help are the platform's switches for the assistant and for its answers about
+	// the portal.
+	on, help bool
+	env      settings.Assistant
+	setting  *saved
+	keys     map[string]savedKey
 }
 
 // Resolve reads the settings in effect.
@@ -95,7 +99,9 @@ func Resolve(ctx context.Context) (*Resolved, error) {
 		return nil, err
 	}
 
-	return &Resolved{env: settings.From(ctx).Assistant, setting: setting, keys: keys}, nil
+	switches := platformsettings.Effective(ctx)
+
+	return &Resolved{on: switches.Assistant, help: switches.AssistantHelp, env: settings.From(ctx).Assistant, setting: setting, keys: keys}, nil
 }
 
 // Provider is the provider in effect.
@@ -163,7 +169,7 @@ func (r *Resolved) Key(provider string) string {
 
 // Configured is whether the assistant is on and its provider has a key.
 func (r *Resolved) Configured() bool {
-	return r.env.Enabled && r.Key(r.Provider()) != ""
+	return r.on && r.Key(r.Provider()) != ""
 }
 
 // Redact takes every saved and environment key out of a provider's message before it
@@ -226,7 +232,6 @@ func inspection(ctx context.Context) (*php.Object, error) {
 	if err != nil {
 		return nil, err
 	}
-	env := resolved.env
 	today, err := db.Select[struct {
 		Spent    float64
 		Reserved float64
@@ -283,8 +288,8 @@ func inspection(ctx context.Context) (*php.Object, error) {
 	}
 
 	return object(
-		"enabled", env.Enabled,
-		"help_enabled", env.HelpEnabled,
+		"enabled", resolved.on,
+		"help_enabled", resolved.help,
 		"configured", resolved.Configured(),
 		"provider", resolved.Provider(),
 		"model", resolved.Model(),

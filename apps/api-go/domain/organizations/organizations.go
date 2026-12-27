@@ -8,6 +8,7 @@ import (
 
 	"app/domain/authorization"
 	"app/domain/branding"
+	"app/support/platformsettings"
 	"app/support/settings"
 )
 
@@ -198,7 +199,7 @@ func Resources(ctx context.Context, root string, list []Organization, member Mem
 		return images[*id]
 	}
 
-	deployment := settings.From(ctx)
+	adapters, on := settings.From(ctx).Adapters, platformsettings.Effective(ctx)
 	resources := make([]Resource, 0, len(list))
 	for _, organization := range list {
 		resource := Resource{
@@ -208,7 +209,7 @@ func Resources(ctx context.Context, root string, list []Organization, member Mem
 			Logo:            image(organization.LogoAssetID),
 			LogoDark:        image(organization.LogoDarkAssetID),
 			TwoStepRequired: organization.TwoStepRequired,
-			Capabilities:    capabilities(organization, member, deployment),
+			Capabilities:    capabilities(organization, member, adapters, on),
 		}
 		var brand *branding.Brand
 		if organization.BillingAccountID != nil {
@@ -231,7 +232,7 @@ func Resources(ctx context.Context, root string, list []Organization, member Mem
 	return resources, nil
 }
 
-func capabilities(organization Organization, member Member, deployment *settings.Settings) Capabilities {
+func capabilities(organization Organization, member Member, adapters bool, on platformsettings.Values) Capabilities {
 	can := func(permission string) bool { return member.can(organization.ID, permission) }
 	held := func(permission string) bool {
 		return member.ManageOrganizations || member.Held.In(organization.ID, permission)
@@ -280,11 +281,11 @@ func capabilities(organization Organization, member Member, deployment *settings
 	c.Administration.RolesUpdate = held("Role.update")
 	c.Administration.RolesDelete = held("Role.delete")
 
-	c.Features.DeviceAdapters = deployment.Adapters
-	c.Features.AgentAccess = deployment.Agents
-	c.Features.PartnerConnections = deployment.Partners
+	c.Features.DeviceAdapters = adapters
+	c.Features.AgentAccess = on.Agents
+	c.Features.PartnerConnections = on.Partners
 
-	if deployment.SignInApps {
+	if on.SignInApps {
 		c.SignInApps = &struct {
 			Manage bool `json:"manage"`
 		}{can(authorization.SignInManage)}

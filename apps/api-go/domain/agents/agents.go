@@ -17,6 +17,7 @@ import (
 	"app/support/api"
 	"app/support/input"
 	"app/support/php"
+	"app/support/platformsettings"
 	"app/support/settings"
 )
 
@@ -27,7 +28,7 @@ import (
 type Deployment struct{ Any, SignIn bool }
 
 func (d Deployment) Handle(r *web.Request, next web.Next) *web.Response {
-	on := settings.From(r.Context())
+	on := platformsettings.Effective(r.Context())
 	if !on.Agents && !(d.Any && on.Partners) && !(d.SignIn && on.SignInApps) {
 		return notAvailable()
 	}

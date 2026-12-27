@@ -10,7 +10,7 @@ import (
 	"app/domain/branding"
 	"app/domain/organizations"
 	"app/support/api"
-	"app/support/settings"
+	"app/support/platformsettings"
 )
 
 // account is the signed-in person as the portal and the admin app read them.
@@ -86,7 +86,7 @@ func accountOf(r *web.Request, user *User, more ...map[string]any) *web.Response
 			ManageAssistant: user.IsSuperAdmin,
 			ManageTickets:   user.IsSuperAdmin,
 			ManageSignUp:    user.IsSuperAdmin,
-			SignInApps:      settings.From(r.Context()).SignInApps && allowed(authorization.PlatformManageOrganizations),
+			SignInApps:      platformsettings.Effective(r.Context()).SignInApps && allowed(authorization.PlatformManageOrganizations),
 		},
 	}
 

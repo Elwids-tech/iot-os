@@ -7,6 +7,7 @@ import (
 	"go.laravel.com/middleware"
 	"go.laravel.com/web"
 
+	"app/support/platformsettings"
 	"app/support/settings"
 )
 
@@ -23,8 +24,9 @@ func (CORS) Handle(r *web.Request, next web.Next) *web.Response {
 	app := settings.From(r)
 
 	// An application that signs people in may run on any page (spec 052). These read no
-	// cookie, so any origin may call them, and none with credentials.
-	if open := []string{".well-known/openid-configuration", "oauth/jwks", "oauth/token", "oauth/userinfo"}; app.SignInApps && r.Is(open...) {
+	// cookie, so any origin may call them, and none with credentials. The path comes first:
+	// any other request, a health check too, is answered without asking the database.
+	if open := []string{".well-known/openid-configuration", "oauth/jwks", "oauth/token", "oauth/userinfo"}; r.Is(open...) && platformsettings.Effective(r).SignInApps {
 		return middleware.HandleCORS{Paths: open, AllowedOrigins: []string{"*"}, ExposedHeaders: []string{"WWW-Authenticate"}}.Handle(r, next)
 	}
 

@@ -20,6 +20,7 @@ import (
 	"app/domain/profiles"
 	"app/support/api"
 	"app/support/php"
+	"app/support/platformsettings"
 	"app/support/rules"
 	"app/support/settings"
 )
@@ -315,7 +316,7 @@ func (a *workspaceReply) converse(ctx context.Context, out *streamed, decided *d
 			return nil, err
 		}
 	}
-	if c.Scope == "help" && x.Evidence == nil && !settings.From(ctx).Assistant.HelpEnabled {
+	if c.Scope == "help" && x.Evidence == nil && !platformsettings.Effective(ctx).AssistantHelp {
 		return nil, errors.New("Ask Help unavailable.")
 	}
 	agent, err := a.agent()

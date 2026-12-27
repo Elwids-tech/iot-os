@@ -20,6 +20,7 @@ import (
 	"app/domain/administration"
 	"app/domain/devices"
 	"app/support/php"
+	"app/support/platformsettings"
 	"app/support/rules"
 	"app/support/settings"
 )
@@ -1030,7 +1031,11 @@ func connectionView(ctx context.Context, c *connectionRow) (*php.Object, error) 
 	view.Set("client_certificate", client)
 	view.Set("server_certificate", certificateView(c.ServerCert))
 	view.Set("pending_server_certificate", certificateView(c.PendingCert))
-	view.Set("write", writeView(ctx, c, writeSecrets))
+	write, err := writeView(ctx, c, writeSecrets)
+	if err != nil {
+		return nil, err
+	}
+	view.Set("write", write)
 	view.Set("state", c.State)
 	if status, isArray := php.ObjectOf(decoded(c.Status)); isArray && len(status.Keys) > 0 {
 		status.Delete("sources")
@@ -1047,8 +1052,11 @@ func connectionView(ctx context.Context, c *connectionRow) (*php.Object, error) 
 }
 
 // writeView is AdapterConnection::writeView: the write sign-in and the three switches.
-func writeView(ctx context.Context, c *connectionRow, secrets *php.Object) *php.Object {
-	deployment := settings.From(ctx).BuildingWrites
+func writeView(ctx context.Context, c *connectionRow, secrets *php.Object) (*php.Object, error) {
+	deployment, err := platformsettings.WritesToBuildings(ctx)
+	if err != nil {
+		return nil, err
+	}
 	signIn := c.WriteIdentity != nil
 	view := php.NewObject()
 	view.Set("identity", textOrNull(c.WriteIdentity))
@@ -1081,7 +1089,7 @@ func writeView(ctx context.Context, c *connectionRow, secrets *php.Object) *php.
 	view.Set("reason", reason)
 	view.Set("message", message)
 
-	return view
+	return view, nil
 }
 
 // opcuaView is the overview of an OPC UA data source's connection: its state and last

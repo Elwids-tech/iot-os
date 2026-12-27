@@ -23,6 +23,7 @@ import (
 	"app/support/api"
 	"app/support/input"
 	"app/support/php"
+	"app/support/platformsettings"
 	"app/support/rules"
 	"app/support/settings"
 )
@@ -295,7 +296,7 @@ func panelOfAll(r *web.Request) *web.Response {
 		return failed(r, err)
 	}
 	in := access.In(r.Context())
-	kinds := object("general", settings.From(r).Assistant.HelpEnabled)
+	kinds := object("general", platformsettings.Effective(r).AssistantHelp)
 	for _, kind := range []string{"onboarding", "profile", "automation"} {
 		_, _, refused, err := opening(r, in, kind, nil)
 		if err != nil {
@@ -441,7 +442,7 @@ func panelOrList(r *web.Request, panel bool) *web.Response {
 	switch {
 	case scope == "help":
 		if panel {
-			return respondData(object("enabled", configured && settings.From(r).Assistant.HelpEnabled, "provider", provider), http.StatusOK)
+			return respondData(object("enabled", configured && platformsettings.Effective(r).AssistantHelp, "provider", provider), http.StatusOK)
 		}
 
 		return listOne(r, in, "help", ``)

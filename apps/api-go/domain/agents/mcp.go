@@ -20,6 +20,7 @@ import (
 	"app/domain/integrations"
 	"app/support/api"
 	"app/support/php"
+	"app/support/platformsettings"
 	"app/support/settings"
 )
 
@@ -423,7 +424,7 @@ func (McpAgent) Handle(r *web.Request, next web.Next) *web.Response {
 		return refuse("This connection is for an application acting for you, not for an AI agent.", -32003)
 	}
 	call := &agentCall{connection: connection.ID, level: connection.AccessLevel, reach: connection.Reach, user: user}
-	if !settings.From(ctx).Agents {
+	if !platformsettings.Effective(ctx).Agents {
 		return refuse("Agent access is not available on this platform.", -32003)
 	}
 	// A connection to one organization is decided here; a wider one on each tool call.

@@ -12,6 +12,7 @@ import (
 	"app/domain/devices"
 	"app/support/input"
 	"app/support/php"
+	"app/support/platformsettings"
 	"app/support/rules"
 	"app/support/settings"
 )
@@ -121,8 +122,11 @@ func opcuaSource(ctx context.Context, a *adapterRow, definition *php.Object, sna
 // write rate, only while the map has a command point and every switch is on.
 func buildingWrite(ctx context.Context, c *connectionRow, pointMap php.Value) (*php.Object, *php.Object, error) {
 	secrets := php.NewObject()
-	if len(mapCommands(pointMap)) == 0 || !settings.From(ctx).BuildingWrites || !c.OrganizationOn || c.WriteIdentity == nil || !c.WriteEnabled {
+	if len(mapCommands(pointMap)) == 0 || !c.OrganizationOn || c.WriteIdentity == nil || !c.WriteEnabled {
 		return nil, secrets, nil
+	}
+	if platform, err := platformsettings.WritesToBuildings(ctx); err != nil || !platform {
+		return nil, secrets, err
 	}
 	stored, err := openArray(ctx, c.WriteSecrets)
 	if err != nil {

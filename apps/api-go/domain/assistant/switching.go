@@ -15,6 +15,7 @@ import (
 	"app/domain/access"
 	"app/support/api"
 	"app/support/php"
+	"app/support/platformsettings"
 	"app/support/rules"
 	"app/support/settings"
 )
@@ -324,7 +325,7 @@ func (a *workspaceReply) switchWork(ctx context.Context, arguments php.Value) (s
 		}
 		named = &given
 	}
-	if kind == "general" && !settings.From(ctx).Assistant.HelpEnabled {
+	if kind == "general" && !platformsettings.Effective(ctx).AssistantHelp {
 		return codedRefusal("permission", "Questions about using the portal are switched off here. The person can still read and search the guides."), nil
 	}
 	var next *conversation

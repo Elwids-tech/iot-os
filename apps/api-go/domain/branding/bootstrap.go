@@ -10,6 +10,7 @@ import (
 
 	"app/support/api"
 	"app/support/php"
+	"app/support/platformsettings"
 	"app/support/settings"
 )
 
@@ -259,7 +260,8 @@ func runtimeConfigOf(r *web.Request) (*php.Object, error) {
 	config.Set("VITE_PORTAL_URL", PortalURL(deployment, address.Host))
 	// The admin app stays on the platform's domain and is never named on an address.
 	config.Set("VITE_ADMIN_URL", "")
-	config.Set("VITE_MAP_STYLE_URL", deployment.MapStyleURL)
+	platform := platformsettings.Effective(r)
+	config.Set("VITE_MAP_STYLE_URL", platform.MapStyleURL)
 	config.Set("environment", deployment.Environment)
 	shown := php.NewObject()
 	shown.Set("kind", address.Kind)
@@ -308,17 +310,17 @@ func runtimeConfigOf(r *web.Request) (*php.Object, error) {
 		case hidden:
 			shownBrand.Set("powered_by", nil)
 			shownBrand.Set("powered_by_url", nil)
-		case deployment.PlatformSite == "":
-			shownBrand.Set("powered_by", deployment.PlatformName)
+		case platform.PlatformSite == "":
+			shownBrand.Set("powered_by", platform.PlatformName)
 			shownBrand.Set("powered_by_url", nil)
 		default:
-			shownBrand.Set("powered_by", deployment.PlatformName)
-			shownBrand.Set("powered_by_url", deployment.PlatformSite)
+			shownBrand.Set("powered_by", platform.PlatformName)
+			shownBrand.Set("powered_by_url", platform.PlatformSite)
 		}
 		config.Set("brand", shownBrand)
 	}
 	// The platform's wordmark stands in for an account with no brand in effect.
-	config.Set("platform_name", deployment.PlatformName)
+	config.Set("platform_name", platform.PlatformName)
 	config.Set("sign_up", false)
 
 	return config, nil

@@ -18,8 +18,8 @@ import (
 	"app/support/api"
 	"app/support/input"
 	"app/support/php"
+	"app/support/platformsettings"
 	"app/support/rules"
-	"app/support/settings"
 )
 
 // applicationLimit is how many sign-in applications one organization may have.
@@ -106,7 +106,7 @@ func (a registered) view(ctx context.Context) view {
 // managing is who may manage the organization's sign-in applications, while the
 // deployment offers them.
 func managing(r *web.Request) *web.Response {
-	if !settings.From(r.Context()).SignInApps {
+	if !platformsettings.Effective(r.Context()).SignInApps {
 		return NotOffered()
 	}
 	if !access.In(r.Context()).Can(authorization.SignInManage) {

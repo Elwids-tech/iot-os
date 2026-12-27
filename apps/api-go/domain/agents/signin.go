@@ -16,8 +16,8 @@ import (
 	"app/support/api"
 	"app/support/input"
 	"app/support/php"
+	"app/support/platformsettings"
 	"app/support/rules"
-	"app/support/settings"
 	"app/support/stateful"
 )
 
@@ -48,7 +48,7 @@ type asked struct {
 // it is another kind of client's.
 func authorizeSignIn(r *web.Request) *web.Response {
 	ctx := r.Context()
-	on := settings.From(ctx)
+	on := platformsettings.Effective(ctx)
 	query := inputOf(r).query
 	client, _ := query.Values["client_id"].(string)
 	var app *signin.App
@@ -339,7 +339,7 @@ func signInTo(r *web.Request, app *signin.App, user *authentication.User, reques
 // will learn, or why the person is not let in.
 func SignInCurrent(r *web.Request) *web.Response {
 	ctx := r.Context()
-	if !settings.From(ctx).SignInApps {
+	if !platformsettings.Effective(ctx).SignInApps {
 		return signin.NotOffered()
 	}
 	user := authentication.Current(r)
@@ -427,7 +427,7 @@ func SignInDeny(r *web.Request) *web.Response {
 // waitingSignIn takes the request this browser is holding, which the page's token must
 // name; it is used up either way.
 func waitingSignIn(r *web.Request) (*authentication.User, *pending, *web.Response) {
-	if !settings.From(r.Context()).SignInApps {
+	if !platformsettings.Effective(r.Context()).SignInApps {
 		return nil, nil, signin.NotOffered()
 	}
 	fields := input.JSON(r)

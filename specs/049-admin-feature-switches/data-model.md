@@ -43,6 +43,11 @@ effective = saved value, when the row exists and value is not null
 read failed: switches = off; preferences = server value
 ```
 
+A row of the wrong kind, which only a hand-written change could make, is off for a switch
+and the server's value for a preference. `building_writes` is read by itself and never
+kept; when that read fails, the command or the deployment fails
+([research R3](research.md#r3-a-short-cache-and-none-for-writing-to-buildings)).
+
 `assistant_help` works only while `assistant` is effective. A switch that is on while its
 prerequisite is missing is reported as `working: false` with a reason.
 
