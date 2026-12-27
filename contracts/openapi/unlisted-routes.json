@@ -357,6 +357,16 @@
       ]
     },
     {
+      "id": "sign-in.authorize.posted",
+      "name": "sign-in.authorize.posted",
+      "methods": [
+        "POST"
+      ],
+      "path": "/oauth/authorize",
+      "where": {},
+      "middleware": []
+    },
+    {
       "id": "sign-in.keys",
       "name": "sign-in.keys",
       "methods": [

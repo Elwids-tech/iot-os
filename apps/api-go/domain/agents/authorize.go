@@ -135,6 +135,13 @@ func Authorize(r *web.Request) *web.Response {
 	return redirectPage(portalPage(r, "/connect"), true)
 }
 
+// AuthorizePosted answers `POST /oauth/authorize`, which OpenID Connect requires beside
+// GET (Core, 3.1.2.1).
+func AuthorizePosted(r *web.Request) *web.Response {
+	return askAgain(r, "response_type", "client_id", "redirect_uri", "scope", "state", "nonce", "code_challenge", "code_challenge_method",
+		"prompt", "max_age", "login_hint", "id_token_hint", "response_mode", "request", "request_uri", "resource")
+}
+
 // validateAuthorization is AuthorizationServer::validateAuthorizationRequest with the
 // authorization code grant, the only one that answers an authorization request here.
 func validateAuthorization(r *web.Request) (*pending, *oauthError, error) {

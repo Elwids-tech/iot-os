@@ -35,6 +35,7 @@ func Agents(route *routing.Router, cfg *config.Config) {
 	signIn.Get("/.well-known/openid-configuration", signin.Discovery)
 	signIn.Get("/oauth/jwks", signin.Keys)
 	route.Middleware(signin.Offered{}, signin.UserInfoLimit).Match([]string{http.MethodGet, http.MethodPost}, "/oauth/userinfo", signin.UserInfo)
+	route.Middleware(signin.Offered{}).Post("/oauth/authorize", agents.AuthorizePosted)
 	route.Middleware(signin.Offered{}, stateful.Session{}).Get("/oauth/logout", agents.SignOut)
 	route.Middleware(signin.Offered{}).Post("/oauth/logout", agents.SignOutPosted)
 

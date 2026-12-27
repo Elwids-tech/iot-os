@@ -39,6 +39,10 @@ while the switch is off.
 
 `GET /oauth/authorize?response_type=code&client_id=…&redirect_uri=…&scope=openid profile email&state=…&nonce=…`
 
+`POST` with the same parameters as a form is answered with a 303 to the `GET`, since a
+form sent from another site carries no session cookie. Parameters the authorization does
+not use are not repeated.
+
 | Situation | Answer |
 |---|---|
 | Unknown client, an application turned off, or a return address not registered | a portal page that explains (`/authorize?problem=unknown_application`, `application_off`, `return_address`); never a redirect to the given address |

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -300,7 +301,9 @@ func parseParam(source *php.Object, name string, fallback *string) (*string, *oa
 
 func phpTrim(text string) string { return strings.Trim(text, " \t\n\r\x00\x0B") }
 
-// basic is AbstractGrant::getBasicAuthCredentials.
+// basic is AbstractGrant::getBasicAuthCredentials, and what that leaves out: a client may
+// send its id and secret form-encoded, "-" as "%2D" (RFC 6749, 2.3.1). Neither ever holds
+// a "%" or "+" of its own.
 func (g *grantRequest) basic() (user, password *string) {
 	if len(g.header) == 0 || len(g.header[0]) < 6 || !strings.EqualFold(g.header[0][:6], "Basic ") {
 		return nil, nil
@@ -312,6 +315,11 @@ func (g *grantRequest) basic() (user, password *string) {
 	name, secret, found := strings.Cut(decoded, ":")
 	if !found || name == "" {
 		return nil, nil
+	}
+	for _, text := range []*string{&name, &secret} {
+		if plain, err := url.QueryUnescape(*text); err == nil {
+			*text = plain
+		}
 	}
 
 	return &name, &secret

@@ -422,6 +422,29 @@ func Test_v1_signInAuthorization_a_server_application(t *testing.T) {
 	}
 }
 
+// The secret in the header, as many libraries send it: some encode it first ("-" as "%2D").
+func Test_sign_in_secret_in_the_header(t *testing.T) {
+	client := signInBuild(t)
+	app := registerApp(t, client, true, signInReturn)
+	viewer := browserOf(t, client, "viewer@example.test")
+	token := func(user, secret, code string) *webtest.Response {
+		form := url.Values{"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {signInReturn}}
+		return tests.NewBrowser(t, client.Client).Send(http.MethodPost, "/oauth/token", json.RawMessage(form.Encode()), map[string]string{"Content-Type": "application/x-www-form-urlencoded",
+			"Authorization": "Basic " + base64.StdEncoding.EncodeToString([]byte(user+":"+secret))})
+	}
+	authorizeWith(viewer, app, nil)
+	code := answerSignIn(t, viewer, "approve").Query().Get("code")
+	if res := token(app.ClientID, "%zz"+app.ClientSecret, code); res.Status != http.StatusUnauthorized {
+		t.Errorf("another secret: %d %s", res.Status, res.Body)
+	}
+	for _, user := range []string{app.ClientID, strings.ReplaceAll(app.ClientID, "-", "%2D")} {
+		if res := token(user, app.ClientSecret, code); res.Status != http.StatusOK {
+			t.Errorf("%s: %d %s", user, res.Status, res.Body)
+		}
+		code = authorizeWith(viewer, app, nil).Query().Get("code")
+	}
+}
+
 func Test_v1_signInAuthorization_a_browser_application(t *testing.T) {
 	client := signInBuild(t)
 	app := registerApp(t, client, false, signInReturn)
@@ -456,6 +479,38 @@ func Test_v1_signInAuthorization_a_browser_application(t *testing.T) {
 	}
 	if held := value[int](t, client, `select count(*) from public.sign_in_approvals`); held != 1 {
 		t.Errorf("%d approvals", held)
+	}
+}
+
+// OpenID Connect has the authorization endpoint take a form too. It comes from the
+// application's site without the cookie, so the browser asks again with the same words.
+func Test_sign_in_asked_with_a_form(t *testing.T) {
+	client := signInBuild(t)
+	app := registerApp(t, client, true, signInReturn)
+	viewer := browserOf(t, client, "viewer@example.test")
+	form := url.Values{"response_type": {"code"}, "client_id": {app.ClientID}, "redirect_uri": {signInReturn}, "scope": {"openid email"}, "state": {"a b&c"}, "nonce": {"no"}, "client_secret": {"hidden"}}
+	post := func(browser *tests.Browser) *url.URL {
+		t.Helper()
+		// The test's browser follows the 303, as a real one does.
+		res := browser.Send(http.MethodPost, "/oauth/authorize", json.RawMessage(form.Encode()), map[string]string{"Content-Type": "application/x-www-form-urlencoded", "Accept": "text/html"})
+		to, err := url.Parse(res.Header.Get("Location"))
+		if res.Status != http.StatusFound || err != nil {
+			t.Fatalf("a form: %d %s", res.Status, res.Body)
+		}
+
+		return to
+	}
+	again, err := url.Parse(post(tests.NewBrowser(t, client.Client)).Query().Get("return"))
+	form.Del("client_secret")
+	if err != nil || again.Path != "/oauth/authorize" || again.Query().Encode() != form.Encode() {
+		t.Errorf("signed out, it comes back to %s", again)
+	}
+	if to := post(viewer); to.Path != "/authorize" || to.Query().Has("return") {
+		t.Fatalf("signed in, it goes to %s", to)
+	}
+	back := answerSignIn(t, viewer, "approve")
+	if tokens := redeemCode(t, client, app, back); back.Query().Get("state") != "a b&c" || identityIn(t, client, tokens.IDToken)["nonce"] != "no" {
+		t.Errorf("back at %s", back)
 	}
 }
 
@@ -725,6 +780,9 @@ func Test_sign_in_switched_off(t *testing.T) {
 	}
 	if res := browser.Send(http.MethodPost, "/oauth/token", map[string]string{"client_id": oauthClient, "grant_type": "refresh_token"}, map[string]string{}); res.Status != http.StatusNotFound {
 		t.Errorf("a token: %d %s", res.Status, res.Body)
+	}
+	if res := browser.Send(http.MethodPost, "/oauth/authorize", nil, nil); res.Status != http.StatusNotFound {
+		t.Errorf("a form: %d %s", res.Status, res.Body)
 	}
 	if res := browser.Send(http.MethodGet, "/oauth/jwks", nil, map[string]string{"Origin": "https://spa.example.com"}); res.Header.Get("Access-Control-Allow-Origin") != "" {
 		t.Error("cross-origin headers while off")

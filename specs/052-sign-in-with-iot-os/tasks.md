@@ -107,8 +107,8 @@ follow [the API's rules](../../apps/api-go/AGENTS.md#adding-or-changing-an-opera
 - [X] T044 [P] Write `docs/features/sign-in-apps.md`, link it from `docs/README.md`, and note identity in `docs/features/integrations.md` and `agents.md`
 - [X] T045 [P] Write the connecting guide `apps/docs/src/content/docs/docs/developers/sign-in.mdx` (values to paste, Grafana and `oauth2-proxy` examples with `example.com` hosts)
 - [X] T046 [P] Add `apps/api-go/resources/help/sign-in-apps.md` and its contexts in `contexts.json`, so the assistant can explain it
-- [ ] T047 Run every scenario of [quickstart.md](quickstart.md) with Grafana, `oauth2-proxy` and `openid-client` on the rebuilt stack. Done with Grafana 12.2 and with a browser application of our own whose tokens the `jose` library checked; delivery of a notice was tested with a stand-in receiver. Left: `oauth2-proxy` and `openid-client`, which have to be downloaded first
-- [ ] T048 With the owner's approval to download it, run the OpenID Foundation Basic OP conformance plan and record the result; mark ADR-079 Accepted
+- [X] T047 Run every scenario of [quickstart.md](quickstart.md) with Grafana, `oauth2-proxy` and `openid-client`. Done on a separate copy of the stack with Grafana 12.2, `oauth2-proxy` 7.15.6 with the guide's settings, and `openid-client` 6.9.1 on a server and in a page. It found that a client ID and secret form-encoded in the `Basic` header were refused; fixed
+- [X] T048 With the owner's approval to download it, run the OpenID Foundation Basic OP conformance plan and record the result; mark ADR-079 Accepted. Suite 5.3.6, no failures: [results](../../docs/features/sign-in-apps.md#conformance). It found that `POST /oauth/authorize` was refused; fixed
 
 ## Dependencies and order
 

@@ -1,6 +1,6 @@
 # ADR-079: IoT OS Is an OpenID Connect Provider for Other Applications
 
-**Status:** Proposed
+**Status:** Accepted (spec 052)
 **Date:** 2026-12-26
 **Amends:** [ADR-018](ADR-018-agent-access-oauth.md),
 [ADR-033](ADR-033-partner-applications-act-for-a-person.md)
