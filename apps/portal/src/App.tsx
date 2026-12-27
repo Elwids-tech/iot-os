@@ -134,6 +134,7 @@ import { AlertBell } from "./alerts/bell/AlertBell"
 import { useConnection } from "./pwa/connection"
 import { useInstallApp } from "./pwa/useInstallApp"
 import { clearPersonalState, clearPersonalStorage, dropPersonalData } from "./pwa/personal-state"
+import { isConsentPath } from "./pwa/consent-path"
 import { announceSession, onSessionChange, sessionEnded } from "./lib/session-signal"
 import { SIGNED_OUT_HERE, unsubscribeHere } from "./pwa/push"
 import { PushNavigation, PushSync } from "./pwa/PushSync"
@@ -470,7 +471,9 @@ function Session() {
   useEffect(() => {
     if (!switched || departing.current) return
     clearPersonalStorage()
-    window.location.replace("/")
+    // A consent page belongs to whoever signs in: the app or agent asking still waits there.
+    if (isConsentPath(window.location.pathname)) window.location.reload()
+    else window.location.replace("/")
   }, [switched])
   if (query.isPending || switched)
     return (

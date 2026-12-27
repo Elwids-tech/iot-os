@@ -80,6 +80,27 @@ test("someone else signing in from another tab replaces this tab's page", async 
   await expect(page.getByText(first.organizations[0].name)).toHaveCount(0)
 })
 
+test("someone else signing in while an app waits for approval stays on that page", async ({ context, page }) => {
+  const session = await setup(context, first)
+  await context.route("**/api/v1/sign-in-authorizations/current", (route) =>
+    route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ message: "Not found." }) }),
+  )
+  await page.goto("/authorize?waiting=1")
+  await expect(page.getByText("No sign-in is waiting")).toBeVisible()
+  await page.evaluate(() => Object.assign(window, { loadedForFirst: true }))
+  session.person = null
+  const other = await context.newPage()
+  await other.goto("/")
+  await other.getByLabel("Email address").fill(second.email)
+  await other.getByLabel("Password").fill("correct-horse")
+  await other.getByRole("button", { name: "Sign in", exact: true }).click()
+
+  // A fresh page for the second person, at the same address.
+  await expect.poll(() => page.evaluate(() => "loadedForFirst" in window)).toBe(false)
+  await expect(page.getByText("No sign-in is waiting")).toBeVisible()
+  await expect(page).toHaveURL(/\/authorize\?waiting=1$/)
+})
+
 test("signing out in another tab shows sign-in here, with nothing left behind it", async ({ context, page }) => {
   await setup(context, first)
   await open(page, first)
