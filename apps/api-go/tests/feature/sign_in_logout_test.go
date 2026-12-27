@@ -234,11 +234,7 @@ func Test_signIn_notice_tells_the_application(t *testing.T) {
 		t.Fatalf("sent %s %s %v %v", sent[0].Method, sent[0].URL, sent[0].Header, err)
 	}
 	token := form.Get("logout_token")
-	raw, _ := base64.RawURLEncoding.DecodeString(strings.Split(token, ".")[0])
-	if !strings.Contains(string(raw), `"typ":"logout+jwt"`) {
-		t.Errorf("the header is %s", raw)
-	}
-	said := saidIn(t, token)
+	said := signedAs(t, client, token, "logout+jwt")
 	identity := identityIn(t, client, held.IDToken)
 	if said["sub"] != identity["sub"] || said["sid"] != identity["sid"] || said["aud"] != app.ClientID || said["iss"] != "https://api.example.com" || said["nonce"] != nil {
 		t.Errorf("it says %v of %v", said, identity)

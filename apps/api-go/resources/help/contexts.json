@@ -215,6 +215,10 @@
     "title": "Members",
     "overview": "members"
   },
+  "settings.sign-in-apps": {
+    "title": "Sign-in apps",
+    "overview": "sign-in-apps"
+  },
   "roles": {
     "title": "Roles",
     "overview": "members"

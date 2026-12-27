@@ -55,7 +55,9 @@ Without `DOCS_HOSTED_REF`, set `DOCS_SOURCES=worktree` to read the working tree.
   or ADR jargon. Don't describe self-hosting, call the product open source, name a
   repository license, or name customers, prospects or pilots.
 - Names, domains and addresses come from `docs.config.ts`: use
-  `<Config key="apiBaseUrl" />` in MDX and `docsConfig` in components. Samples use
+  `<Config key="apiBaseUrl" />` in MDX and `docsConfig` in components. Between backticks
+  the tag is shown as text, so write `<code><Config key="apiBaseUrl" />/path</code>`, and
+  for a block Starlight's `<Code>` with `docsConfig`. Samples use
   `example.com`, `.test` and documentation IP ranges.
 - `draft: true` marks a page about unreleased behaviour: production builds leave it
   out. After a hosted deploy, `check-docs drafts` lists the drafts that are now

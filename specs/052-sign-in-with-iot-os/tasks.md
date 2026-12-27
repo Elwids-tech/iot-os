@@ -104,10 +104,10 @@ follow [the API's rules](../../apps/api-go/AGENTS.md#adding-or-changing-an-opera
 
 ## Phase 7: Polish (PR 7)
 
-- [ ] T044 [P] Write `docs/features/sign-in-apps.md`, link it from `docs/README.md`, and note identity in `docs/features/integrations.md` and `agents.md`
-- [ ] T045 [P] Write the connecting guide `apps/docs/src/content/docs/docs/developers/sign-in.mdx` (values to paste, Grafana and `oauth2-proxy` examples with `example.com` hosts)
-- [ ] T046 [P] Add `apps/api-go/resources/help/sign-in-apps.md` and its contexts in `contexts.json`, so the assistant can explain it
-- [ ] T047 Run every scenario of [quickstart.md](quickstart.md) with Grafana, `oauth2-proxy` and `openid-client` on the rebuilt stack
+- [X] T044 [P] Write `docs/features/sign-in-apps.md`, link it from `docs/README.md`, and note identity in `docs/features/integrations.md` and `agents.md`
+- [X] T045 [P] Write the connecting guide `apps/docs/src/content/docs/docs/developers/sign-in.mdx` (values to paste, Grafana and `oauth2-proxy` examples with `example.com` hosts)
+- [X] T046 [P] Add `apps/api-go/resources/help/sign-in-apps.md` and its contexts in `contexts.json`, so the assistant can explain it
+- [ ] T047 Run every scenario of [quickstart.md](quickstart.md) with Grafana, `oauth2-proxy` and `openid-client` on the rebuilt stack. Done with Grafana 12.2 and with a browser application of our own whose tokens the `jose` library checked; delivery of a notice was tested with a stand-in receiver. Left: `oauth2-proxy` and `openid-client`, which have to be downloaded first
 - [ ] T048 With the owner's approval to download it, run the OpenID Foundation Basic OP conformance plan and record the result; mark ADR-079 Accepted
 
 ## Dependencies and order
