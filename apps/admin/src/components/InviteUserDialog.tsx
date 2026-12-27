@@ -34,6 +34,8 @@ type InviteUserDialogProps = {
   canInviteSuperAdministrators?: boolean
   /** The UUID of the organization selected when the dialog opens. */
   initialOrganization?: string
+  /** Its name, when the page already has it. */
+  initialOrganizationName?: string
   onInvited: () => void
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -42,6 +44,7 @@ type InviteUserDialogProps = {
 export function InviteUserDialog({
   canInviteSuperAdministrators = false,
   initialOrganization,
+  initialOrganizationName,
   onInvited,
   open,
   onOpenChange,
@@ -55,7 +58,8 @@ export function InviteUserDialog({
   const [errors, setErrors] = useState<FormErrors>({})
   const [isLoadingRoles, setIsLoadingRoles] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const initialName = useOrganizationName(open ? initialOrganization : undefined)
+  const lookedUpName = useOrganizationName(open && !initialOrganizationName ? initialOrganization : undefined)
+  const initialName = initialOrganizationName ?? lookedUpName
 
   useEffect(() => {
     if (open) setOrganizationUuid(initialOrganization ?? "")

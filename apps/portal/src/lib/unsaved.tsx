@@ -49,8 +49,10 @@ export function UnsavedProvider({ children }: { children: ReactNode }) {
     updateDirty(dirtyRef.current)
   }, [])
   const blocker = useBlocker(
-    ({ currentLocation, nextLocation }) =>
+    ({ currentLocation, nextLocation, historyAction }) =>
       dirtyRef.current &&
+      // A page giving its new record an address stays where it is, with its edits.
+      !(historyAction === "REPLACE" && nextLocation.state?.keepsPage) &&
       (currentLocation.pathname !== nextLocation.pathname ||
         !currentLocation.pathname.includes("/dashboards/")),
   )

@@ -105,11 +105,14 @@ func Token(r *web.Request) *web.Response {
 		if err != nil {
 			return web.Fail(err)
 		}
-		request.signIn = kind == signin.Application
+		request.signIn, request.partner = kind == signin.Application, kind == signin.Partner
 	}
 	switch {
 	case request.signIn && !on.SignInApps:
 		return signin.NotOffered()
+	case !request.signIn && !on.Agents && !on.Partners && on.SignInApps:
+		// Nobody's here, such as an application that was removed.
+		return invalidClient(request.header).response()
 	case !request.signIn && !on.Agents && !on.Partners:
 		return notAvailable()
 	}
@@ -130,6 +133,8 @@ type grantRequest struct {
 	key    *rsa.PrivateKey
 	// signIn is whether the client is a sign-in application's (ADR-079).
 	signIn bool
+	// partner is whether it acts for people (ADR-033); it may also learn who they are.
+	partner bool
 }
 
 // oauthError is league's OAuthServerException as Passport renders it.
@@ -437,7 +442,7 @@ func (g *grantRequest) knownScopes(requested []string) ([]string, error) {
 		if scope == "" {
 			continue
 		}
-		if !knownScope(scope) {
+		if !g.knows(scope) {
 			return nil, invalidScope(scope)
 		}
 		scopes = append(scopes, scope)
@@ -458,12 +463,18 @@ func (g *grantRequest) finalized(scopes []string, grant string) []string {
 		if scope == "*" && grant != "client_credentials" {
 			continue
 		}
-		if knownScope(scope) {
+		if g.knows(scope) {
 			kept = append(kept, scope)
 		}
 	}
 
 	return kept
+}
+
+// knows is whether the client may hold a scope. A partner keeps an identity scope while
+// the platform's sign-in is off, so its connection goes on working; it learns nothing then.
+func (g *grantRequest) knows(scope string) bool {
+	return knownScope(scope) || g.partner && len(signin.Scopes([]string{scope})) > 0
 }
 
 // authorizationCode is league's AuthCodeGrant::respondToAccessTokenRequest.
@@ -569,6 +580,15 @@ func authorizationCode(r *web.Request, g *grantRequest) (*web.Response, error) {
 			if g.signIn {
 				return issueIdentity(ctx, g, found, user, scopes, textOf(code.Values["sid"]), textOf(code.Values["nonce"]))
 			}
+			if g.partner && slices.Contains(scopes, signin.OpenID) {
+				var signedIn *time.Time
+				if seconds := number(code.Values["auth_time"]); seconds > 0 {
+					at := time.Unix(int64(seconds), 0)
+					signedIn = &at
+				}
+
+				return issueToPartner(ctx, g, found, user, scopes, signin.Session{AuthTime: signedIn}, textOf(code.Values["nonce"]))
+			}
 
 			return issue(ctx, g, found, &user, scopes)
 		})
@@ -615,7 +635,28 @@ func issueIdentity(ctx context.Context, g *grantRequest, to *client, user string
 	return issueWith(ctx, g, to, &user, scopes, true, identity)
 }
 
-// identity is what a sign-in application's answer has besides the tokens.
+// issueToPartner is issue for a partner application that also asked who the person is. It
+// is told while it is connected; without that its tokens are as any partner's.
+func issueToPartner(ctx context.Context, g *grantRequest, to *client, user string, scopes []string, session signin.Session, nonce string) (*web.Response, error) {
+	who := &identity{}
+	id, err := strconv.ParseInt(user, 10, 64)
+	if err != nil {
+		return nil, err
+	}
+	connected, err := signin.Connected(ctx, to.ID, id)
+	if err != nil {
+		return nil, err
+	}
+	if connected {
+		if who.token, err = signin.IdentityToken(ctx, g.key, to.ID, id, session, nonce, scopes); err != nil {
+			return nil, err
+		}
+	}
+
+	return issueWith(ctx, g, to, &user, scopes, to.supports("refresh_token"), who)
+}
+
+// identity is what the answer to whoever learns who the person is has besides the tokens.
 type identity struct{ sid, token string }
 
 // redeem spends a code or refresh token and issues for it in one transaction. Of two
@@ -752,6 +793,9 @@ func refreshToken(r *web.Request, g *grantRequest) (*web.Response, error) {
 
 				return issueIdentity(ctx, g, found, *user, scopes, textOf(old.Values["sid"]), "")
 			}
+			if g.partner && user != nil && slices.Contains(scopes, signin.OpenID) {
+				return issueToPartner(ctx, g, found, *user, scopes, signin.Session{}, "")
+			}
 
 			return issue(ctx, g, found, user, scopes)
 		})
@@ -840,7 +884,7 @@ func issueWith(ctx context.Context, g *grantRequest, to *client, user *string, s
 		if user != nil {
 			payload.Set("user_id", *user)
 		}
-		if who != nil {
+		if who != nil && who.sid != "" {
 			payload.Set("sid", who.sid)
 		}
 		sealed, err := passport.Seal([]byte(php.EncodeStored(payload, false)), settings.From(ctx).AppKey)

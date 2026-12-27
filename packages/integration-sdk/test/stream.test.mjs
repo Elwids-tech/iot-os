@@ -198,3 +198,24 @@ test('refusals are thrown without the token, a 503 and a dropped handshake are r
     await assert.rejects((async () => { for await (const ignored of make(fetch).telemetryStream()) {} })(), IotContractError)
   }
 })
+
+test('a connection that falls silent past its keepalives is dropped and resumed', async (t) => {
+  useMockTimers(t)
+  const { fetch, calls } = scripted([
+    { chunks: [open('41'), reading('42')] }, // then nothing: half open
+    { chunks: [open('42'), reading('43')] },
+  ])
+  const controller = new AbortController()
+  const iterator = make(fetch).telemetryStream({ signal: controller.signal })
+  const events = []
+  const collect = (async () => { for await (const event of iterator) { events.push(event); if (events.length === 4) break } })()
+  // The platform sends a keepalive after 60 s of silence: two of those are not yet a fault.
+  for (let second = 0; second < 140; second++) { await settle(); mock.timers.tick(1000) }
+  assert.equal(calls.length, 1)
+  for (let second = 0; second < 30; second++) { await settle(); mock.timers.tick(1000) }
+  assert.equal(calls.length, 2)
+  controller.abort()
+  await collect
+  assert.deepEqual(events.map((event) => event.position), ['41', '42', '42', '43'])
+  assert.equal(calls[1].options.headers['Last-Event-ID'], '42')
+})

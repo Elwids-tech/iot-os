@@ -54,6 +54,7 @@ confirmed URLs and coverage to each environment's acceptance record:
 | API error burst | Correlated logs, recent release, database/runtime/SMTP responses | Verify the affected request path; routine validation errors are not incidents |
 | Missing logs in Grafana | Alloy sources and permissions, parsing, Loki availability and disk, the log canary | Restore ingestion and prove a new event arrives. Empty logs are not healthy |
 | Alerts not delivered | Rule evaluation, Alertmanager routes and silences, SMTP errors, external heartbeat | Use the independent channel; repair delivery and prove firing and resolved receipt |
+| Tenant certificate expiring or expired (`adapter-manager` log `certificate expires`, `expiring_certificates` on its `/health`) | The named tenant and certificate in the log; the manager checks at start and daily, from 30 days before expiry | See tenant certificates below. Verify that its devices and data sources report again |
 | Backup failed or overdue | Backup timer, remote storage and credentials, disk, `DEPLOYMENT_INCOMPLETE` marker | Confirm services resumed; fix the backup; verify a new remote checkpoint and an isolated restore |
 | Host lost | Provider console, external monitor, last checkpoint, fencing | Restore onto an isolated replacement host. Never run two command-capable runtimes for the same devices |
 
@@ -84,6 +85,40 @@ confirmation (`--force` skips it) and logs the previous and new stream positions
 Evaluation resumes from the newest retained reading within seconds, without a
 restart. Record the reason, the skipped range and any alerts or actions that may
 have been missed.
+
+## Tenant certificates
+
+Each organization with data sources has its own broker, CA and broker certificate,
+both valid for one year. Nothing renews them ([ADR-010](../adr/ADR-010-per-tenant-adapter-runtimes.md)),
+and after expiry that organization's devices and data sources cannot connect.
+Renewing replaces **both**, so every device that connects to this broker needs the
+new `ca.crt`: agree a window with the organization first.
+
+1. Take a backup. Find the broker container:
+   `docker ps --filter label=iot.adapter.managed=true --format '{{.Names}}' | grep <tenant uuid>`
+   (the one ending `-mqtt`).
+2. Stop it (`docker stop <broker container>`). Renewing overwrites the CA key, the
+   certificates and the broker's key, so copy them all first, then remove the broker
+   certificate, which is what makes the manager issue new ones:
+
+   ```sh
+   cd ${STATE_DIR}/device-adapters/<tenant uuid>
+   mkdir -m 700 before-renewal && cp -a tls ca.key before-renewal/
+   rm tls/server.crt
+   ```
+
+3. In the portal, pause and resume one of the organization's data sources. The
+   manager issues a new CA and certificate and starts the broker with them.
+4. Pause and resume every other data source of the organization, so that each
+   runtime and webhook route trusts the new CA.
+5. For devices that connect to this broker themselves, download each connection kit
+   again and install its `ca.crt`. Confirm fresh data from every data source and
+   device, then delete `before-renewal`: it holds private keys.
+
+To go back while the old certificates are still valid, stop the broker, run
+`cp -a before-renewal/tls/. tls/ && cp -a before-renewal/ca.key ca.key` in the same
+directory, start the broker (`docker start <broker container>`), and pause and resume
+the data sources again. Never mix old and new files.
 
 ## Lock-out reset
 

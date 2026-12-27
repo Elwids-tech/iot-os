@@ -450,10 +450,17 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
     } else if (pagination) pagination.onPageChange(next.pageIndex + 1)
     else setClientPage(next)
   }
-  // A new search or filter starts client tables on the first page.
+  // A new search, filter, view or order starts client tables on the first page. Rows
+  // changing under the person, as on a refresh or a delete, does not.
+  const restartKey = JSON.stringify([searchValue, activeFilters.map((f) => [f.id, f.value]), views?.value, sorting])
   React.useEffect(() => {
     if (!pagination) setClientPage((page) => ({ ...page, pageIndex: 0 }))
-  }, [pagination, processed?.length])
+  }, [pagination, restartKey])
+  // Unless their page is gone: then the last one there is.
+  const lastPage = processed && Math.max(Math.ceil(processed.length / clientPage.pageSize) - 1, 0)
+  React.useEffect(() => {
+    if (lastPage !== undefined && clientPage.pageIndex > lastPage) setClientPage((page) => ({ ...page, pageIndex: lastPage }))
+  }, [lastPage, clientPage.pageIndex])
 
   const [ownSelection, setOwnSelection] = React.useState<RowSelectionState>({})
   const controlled = props.selection
@@ -535,6 +542,8 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
     onColumnVisibilityChange,
     manualSorting: Boolean(sort),
     manualPagination: Boolean(pagination),
+    // The table's own reset goes to the first page on any change of rows.
+    autoResetPageIndex: false,
     rowCount: pagination?.pageCount ? undefined : pagination?.total,
     pageCount: pagination?.pageCount,
     enableRowSelection: selectable && props.canSelect ? (row) => props.canSelect!(row.original) : selectable,
@@ -1055,7 +1064,7 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
                                 // The value truncates on its own, so a long code keeps its start beside the label.
                                 return (
                                   <span key={column.id} className="flex max-w-full min-w-0 items-baseline gap-1">
-                                    <span className="shrink-0">{column.header}</span>{" "}
+                                    <span className={column.headerHidden ? "sr-only" : "shrink-0"}>{column.header}</span>{" "}
                                     <span className="min-w-0 truncate">{column.cell(row.original)}</span>
                                   </span>
                                 )

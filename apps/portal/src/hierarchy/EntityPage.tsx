@@ -68,10 +68,12 @@ export default function EntityRecord() {
     onError: (error) => toast.error(error instanceof Error ? error.message : "Could not restore it"),
   })
 
-  if (query.error || !entity)
+  // A later read that fails keeps what is loaded, and any form open over it.
+  const loadError = <LoadError error={query.error} what="this entity" onRetry={() => query.refetch()} busy={query.isFetching} />
+  if (!entity)
     return (
       <EntityTemplate title="Entity" icon={<NetworkIcon />} back={{ to: hierarchyPath(org), label: "Hierarchy" }}>
-        {query.error ? <LoadError error={query.error} what="this entity" /> : <p className="text-body text-muted-foreground">Loading…</p>}
+        {query.error ? loadError : <p className="text-body text-muted-foreground">Loading…</p>}
       </EntityTemplate>
     )
 
@@ -142,6 +144,7 @@ export default function EntityRecord() {
         }
         notices={
           <>
+            {loadError}
             {entity.ancestors.length > 0 && <Trail org={org} entity={entity} />}
             {entity.outside_rules.length > 0 && (
               <Alert>

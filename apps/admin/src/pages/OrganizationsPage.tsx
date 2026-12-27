@@ -145,6 +145,7 @@ export function OrganizationsPage() {
       <OrganizationDialog organization={editing} onClose={() => setEditing(null)} onSaved={reload} />
       <InviteUserDialog
         initialOrganization={inviting?.uuid}
+        initialOrganizationName={inviting?.name}
         open={inviting !== null}
         onOpenChange={(open) => {
           if (!open) setInviting(null)

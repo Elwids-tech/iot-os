@@ -116,6 +116,8 @@ export function DeviceControls({
     refetchInterval: 5000,
     refetchIntervalInBackground: false,
   })
+  // Unread, a point that is overridden looks like one that is not: nothing is offered or sent.
+  const overridesUnknown = overridePoints.length > 0 && !overrides.isSuccess
   const selected =
     sources ??
     parameters.map((p) => ({ parameter_uuid: p.uuid, label: p.label }))
@@ -131,6 +133,7 @@ export function DeviceControls({
     !preview &&
     !query.isError &&
     !deviceQuery?.isError &&
+    !overridesUnknown &&
     device?.lifecycle === "active" &&
     ["applied", "failed"].includes(device.deployment_status) &&
     snapshot?.latest.presence === "online" &&
@@ -243,7 +246,7 @@ export function DeviceControls({
     </>
   ) : device.lifecycle !== "active" ? (
     "Nothing can be sent while the device is not active."
-  ) : !ready && !query.isError && !deviceQuery?.isError ? (
+  ) : !ready && !query.isError && !deviceQuery?.isError && !overridesUnknown ? (
     "Nothing can be sent until the device runs its current configuration."
   ) : null
   return (
@@ -258,7 +261,7 @@ export function DeviceControls({
       )}
       {overrides.isError && (
         <ControlNote tone="warning" className="mt-0">
-          Which points are overridden could not be read.
+          Which points are overridden could not be read. Sending waits until they can.
         </ControlNote>
       )}
       {(query.isPending || deviceQuery?.isPending) && (
@@ -366,7 +369,7 @@ export function DeviceControls({
           ].filter(Boolean)
           const question = Object.hasOwn(waiting, parameter.uuid)
           const more = [
-            overridePoint && !override && allowed && (
+            overridePoint && !override && !overridesUnknown && allowed && (
               <div key="for" className="flex flex-col gap-1">
                 <label htmlFor={`override-for-${parameter.uuid}`} className="text-meta text-muted-foreground">
                   Take out of automatic for

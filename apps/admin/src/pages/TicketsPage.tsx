@@ -41,6 +41,7 @@ import { Skeleton } from "@iot-os/ui/components/skeleton"
 import { Status, type StatusTone } from "@iot-os/ui/components/status-mark"
 import { TicketThread, ticketTypeLabels } from "@iot-os/ui/components/ticket-thread"
 import { SegmentedControl, SegmentedControlItem } from "@iot-os/ui/components/segmented-control"
+import { useUrlState } from "@iot-os/ui/hooks/use-url-state"
 import { useWide } from "@iot-os/ui/hooks/use-wide"
 import { statusOf } from "@iot-os/ui/lib/status"
 import { InboxItem, InboxList, InboxPage } from "@iot-os/ui/templates/inbox-page"
@@ -50,6 +51,7 @@ import { ArrowLeftIcon, InboxIcon, PencilIcon, SearchIcon, Trash2Icon, XIcon } f
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { toast } from "sonner"
 import { usePolled } from "../hooks/use-polled"
+import { useSearchDraft } from "../hooks/use-search-draft"
 import { OrganizationSelect, useOrganizationName } from "../components/OrganizationSelect"
 import { apiClient } from "../lib/api-client"
 import { errorMessage, fieldMessages, validationErrors } from "../lib/errors"
@@ -70,7 +72,8 @@ export function TicketsPage() {
   const { ticketUuid } = useParams()
   const wide = useWide()
   const [params, setParams] = useSearchParams()
-  const [search, setSearch] = useState(params.get("search") ?? "")
+  const url = useUrlState()
+  const [search, setSearch] = useSearchDraft(params.get("search") ?? "", (value) => url.set({ search: value }))
   const organizationName = useOrganizationName(params.get("organization") ?? undefined)
   const assignees = usePolled(() => apiClient.adminTicketAssignees(), "assignees")
   const query = useMemo(() => {
@@ -94,13 +97,6 @@ export function TicketsPage() {
     if (key !== "page") next.delete("page")
     setParams(next, { replace: true })
   }
-
-  // Search as you type, after a short pause.
-  useEffect(() => {
-    if (search === (params.get("search") ?? "")) return
-    const timer = window.setTimeout(() => change("search", search.trim() || null), 300)
-    return () => window.clearTimeout(timer)
-  }, [search])
 
   // The sidebar's awaiting count listens for this.
   const refreshList = () => {

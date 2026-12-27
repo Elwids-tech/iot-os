@@ -155,4 +155,8 @@ test("says so when what is overridden cannot be read", async ({ page }) => {
   await page.goto(`/organizations/${org}/devices/${deviceId}/control`)
   await expect(page.getByText("Overrides are unavailable.")).toBeVisible()
   await expect(page.getByText("Which points are overridden could not be read.")).toBeVisible()
+  // Nothing reads as free to take out of automatic, and nothing is sent blind.
+  await expect(page.getByRole("spinbutton", { name: "Position setpoint" })).toBeDisabled()
+  await expect(page.getByRole("radiogroup", { name: "Mode" }).getByRole("radio").first()).toBeDisabled()
+  await expect(page.getByText("Take out of automatic for")).toHaveCount(0)
 })

@@ -296,10 +296,12 @@ export default function BillingAccountsPage() {
     [],
   )
 
-  if (accounts.error)
+  // A later poll that fails keeps what is loaded, and any form open over it.
+  const loadError = <LoadError error={accounts.error} what="your billing accounts" onRetry={() => accounts.refetch()} busy={accounts.isFetching} />
+  if (accounts.error && !accounts.data)
     return (
       <EntityPage title="Billing accounts" icon={<WalletIcon />}>
-        <LoadError error={accounts.error} what="your billing accounts" onRetry={() => accounts.refetch()} busy={accounts.isFetching} />
+        {loadError}
       </EntityPage>
     )
 
@@ -361,6 +363,7 @@ export default function BillingAccountsPage() {
       }
     >
       <p className="text-body text-muted-foreground">{EXPLANATION}</p>
+      {loadError}
       {account.past_due_since ? (
         <Alert>
           <TriangleAlertIcon />

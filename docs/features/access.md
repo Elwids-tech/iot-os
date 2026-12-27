@@ -43,6 +43,26 @@ A name under the platform's domain shares the platform's session cookie, kept si
 and passkeys, so someone signed in at the platform's address is signed in there too if
 they belong. The rule above is checked on every request.
 
+### A session that changes under an open page
+
+A session that ends under an open portal page keeps the page behind **Restore your
+session**, so unsaved work survives. The session is the browser's, so tabs tell each
+other about sign-ins and sign-outs:
+
+- Signing out in one tab shows sign-in in the others, with nothing left behind it. A
+  sign-out the server did not accept changes nothing in other tabs.
+- Restoring the session in one tab closes the dialog in the others.
+- Someone else signing in reloads the others as that person.
+
+A tab also reads `GET /api/v1/me` again when it becomes visible, for changes made
+where it cannot hear them (the admin app). While impersonating there is no password
+to ask for: a session that ended shows sign-in.
+
+A tab already on the sign-in page does not notice a sign-in in another tab: sign in
+there, or reload it. The exception is the sign-in page that took an open page's place
+because an impersonation ended or the address refuses the account: it keeps nothing
+of that person's, and reloads for whoever signs in next.
+
 ### Keep me signed in
 
 The portal's sign-in and its **Restore your session** dialog offer **Keep me signed

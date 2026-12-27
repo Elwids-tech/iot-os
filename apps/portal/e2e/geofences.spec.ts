@@ -144,10 +144,37 @@ test("a new fence is saved without a question, and Back gives an empty form", as
   await save(page).click()
   await expect(page).toHaveURL(/32222222-2222-4222-8222-222222222222\?activation=b1$/)
   await expect(page.getByRole("alertdialog")).toHaveCount(0)
+  // The saved fence's own page is up: the new-fence form shows the same name until then.
+  await expect(page.getByText("Event history")).toBeVisible()
   await expect(name(page)).toHaveValue("Dock")
   await page.goBack()
   await expect(page).toHaveURL(`${path}/new`)
   await expect(name(page)).toHaveValue("")
   await expect(page.getByText("Add at least three points.")).toBeVisible()
+  expect(state.errors).toEqual([])
+})
+
+const paged = (data: unknown[], page: number, total: number) => ({ data, meta: { current_page: page, last_page: Math.ceil(total / 25), total } })
+
+test("the list and a fence's events reach past the API's first page", async ({ page }) => {
+  const state = await setup(page)
+  const fences = Array.from({ length: 26 }, (_, index) => ({ ...state.fence, uuid: `31111111-1111-4111-8111-${String(index + 1).padStart(12, "0")}`, name: `Fence ${String(index + 1).padStart(2, "0")}` }))
+  await page.route("**/geofences?*", (route) => {
+    const at = Number(new URL(route.request().url()).searchParams.get("page") ?? 1)
+    return route.fulfill({ json: paged(fences.slice((at - 1) * 25, at * 25), at, fences.length) })
+  })
+  const event = (index: number) => ({ uuid: `e${index}`, type: index > 25 ? "exited" : "entered", device_uuid: deviceId, occurred_at: stamp })
+  await page.route("**/events?*", (route) => {
+    const at = Number(new URL(route.request().url()).searchParams.get("page") ?? 1)
+    return route.fulfill({ json: paged(Array.from({ length: at === 1 ? 25 : 1 }, (_, index) => event((at - 1) * 25 + index + 1)), at, 26) })
+  })
+  await page.goto(path)
+  await page.getByRole("textbox", { name: "Search geofences" }).or(page.getByRole("searchbox", { name: "Search geofences" })).fill("Fence 26")
+  await expect(page.getByRole("link", { name: "Fence 26" })).toBeVisible()
+
+  await page.goto(`${path}/${fenceId}`)
+  await expect(page.getByText("entered").first()).toBeVisible()
+  await page.getByRole("button", { name: "Next" }).click()
+  await expect(page.getByText("exited")).toBeVisible()
   expect(state.errors).toEqual([])
 })

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -28,6 +29,8 @@ const (
 	// is followed by the next without waiting.
 	claimLimit = 100
 	drainPoll  = 200 * time.Millisecond
+	// claimWarnEvery is about every half minute of failed claims.
+	claimWarnEvery = 30
 )
 
 func (c *ControlClient) claim(ctx context.Context) ([]devices.Event, error) {
@@ -101,6 +104,7 @@ func (a *Application) claimControl(ctx context.Context) {
 	}
 	timer := time.NewTimer(0)
 	defer timer.Stop()
+	failures := 0
 	for {
 		select {
 		case <-ctx.Done():
@@ -109,10 +113,12 @@ func (a *Application) claimControl(ctx context.Context) {
 		}
 		rows, e := a.Control.claim(ctx)
 		if e != nil {
-			a.Logger.Debug("control outbox unavailable", "error", e)
+			failures++
+			a.noteClaimFailure(failures, e)
 			timer.Reset(claimPoll)
 			continue
 		}
+		failures = 0
 		a.applyClaim(ctx, rows)
 		if len(rows) >= claimLimit {
 			timer.Reset(0)
@@ -120,6 +126,16 @@ func (a *Application) claimControl(ctx context.Context) {
 			timer.Reset(claimPoll)
 		}
 	}
+}
+
+// noteClaimFailure records a failed claim: briefly expected while the control plane
+// restarts, a warning when it goes on.
+func (a *Application) noteClaimFailure(failures int, err error) {
+	level := slog.LevelDebug
+	if failures%claimWarnEvery == 0 {
+		level = slog.LevelWarn
+	}
+	a.Logger.Log(context.Background(), level, "control outbox unavailable", "failures", failures, "error", err)
 }
 
 // applyClaim applies the rows of one claim in order and acknowledges them together.

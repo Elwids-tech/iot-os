@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from "react"
+import { FormEvent, useEffect, useRef, useState } from "react"
 import type { CreditNote, InvoiceDetail } from "@iot-os/api-client"
 import { Alert, AlertDescription } from "@iot-os/ui/components/alert"
 import { Button } from "@iot-os/ui/components/button"
@@ -17,7 +17,9 @@ import { AlertCircleIcon } from "lucide-react"
 import { toast } from "sonner"
 import { useDiscardGuard } from "../hooks/use-discard-guard"
 import { apiClient } from "../lib/api-client"
-import { fieldMessages, validationErrors } from "../lib/errors"
+import { errorMessage, fieldMessages, validationErrors } from "../lib/errors"
+import { answerLost, appearedSince, type Entry, type Sent } from "../lib/lost-answer"
+import { AppearedSince } from "./AppearedSince"
 
 /** What can still be credited on an issued invoice: its total less earlier credit notes. */
 export function creditable(invoice: InvoiceDetail): number {
@@ -34,29 +36,61 @@ export function CreditNoteDialog({
   open,
   onClose,
   onIssued,
+  onRead,
 }: {
   invoice: InvoiceDetail
   open: boolean
   onClose: () => void
   onIssued: (note: CreditNote) => void
+  /** The invoice as read again after a lost answer. */
+  onRead: (invoice: InvoiceDetail) => void
 }) {
   const most = creditable(invoice)
   const baseline = { amount: moneyInput(Math.min(invoice.outstanding || most, most), invoice.currency), reason: "" }
   const [values, setValues] = useState(baseline)
   const [errors, setErrors] = useState<Record<string, string[]> | null>(null)
-  const [formError, setFormError] = useState(false)
+  const [formError, setFormError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  // Set while an answer is lost, with what had appeared on the invoice to show for it.
+  const lost = useRef<Sent | null>(null)
+  const [appeared, setAppeared] = useState<Entry[]>([])
   const dirty = open && (values.amount !== baseline.amount || values.reason !== baseline.reason)
   const { guard, dialog: discardDialog } = useDiscardGuard(dirty, {
     title: "Discard this credit note?",
-    description: "Nothing is issued.",
+    description: lost.current ? "Nothing more is sent." : "Nothing is issued.",
   })
   const money = (amount: number) => formatMoney(amount, invoice.currency)
+
+  /**
+   * Reads the invoice again after a lost answer. Closes when the credit note sent is
+   * clearly there; otherwise shows what has appeared, for the person to decide on. False
+   * when nothing has.
+   */
+  async function readAgain(sent: Sent, form: { amount: number; text: string }): Promise<boolean> {
+    const fresh = await apiClient.adminInvoice(invoice.uuid)
+    onRead(fresh)
+    const { found, mine } = appearedSince(
+      fresh.credit_notes.map((note) => ({ uuid: note.uuid, name: note.number, amount: note.amount, text: note.reason, at: note.issued_at })),
+      sent,
+    )
+    // A form changed since is another credit note than the one found.
+    if (mine && form.amount === sent.amount && form.text === sent.text) {
+      lost.current = null
+      toast.success(`Credit note ${mine.name} for ${money(mine.amount)} is on the invoice. Nothing more was sent.`)
+      onClose()
+      return true
+    }
+    // Shown now, so sending again is their decision, unless something newer turns up.
+    for (const entry of found) sent.known.add(entry.uuid)
+    setAppeared(found)
+    return found.length > 0
+  }
 
   useEffect(() => {
     setValues(baseline)
     setErrors(null)
-    setFormError(false)
+    setFormError(null)
+    setAppeared([])
   }, [open])
 
   function cancel() {
@@ -71,17 +105,30 @@ export function CreditNoteDialog({
       return
     }
     setErrors(null)
-    setFormError(false)
+    setFormError(null)
+    setAppeared([])
     setIsSubmitting(true)
+    const form = { amount, text: values.reason.trim() }
+    let sent = lost.current
     try {
-      const note = await apiClient.issueCreditNote(invoice.uuid, { amount, reason: values.reason.trim() })
+      if (sent && (await readAgain(sent, form))) return
+      sent = { ...form, at: Date.now(), known: sent?.known ?? new Set(invoice.credit_notes.map((note) => note.uuid)) }
+      const note = await apiClient.issueCreditNote(invoice.uuid, { amount, reason: form.text })
+      lost.current = null
       toast.success(`Credit note ${note.number} issued for ${money(note.amount)}`)
       onIssued(note)
       onClose()
     } catch (error) {
       const fields = validationErrors(error)
       setErrors(fields)
-      setFormError(!fields)
+      if (fields) return
+      if (!sent || !answerLost(error)) {
+        setFormError(errorMessage(error))
+        return
+      }
+      lost.current = sent
+      if (!(await readAgain(sent, form).catch(() => false)))
+        setFormError("The answer was lost, so the credit note may or may not have been issued. Check the invoice's credit notes before you try again.")
     } finally {
       setIsSubmitting(false)
     }
@@ -121,10 +168,11 @@ export function CreditNoteDialog({
                 error={field("reason")}
                 onChange={(event) => setValues((current) => ({ ...current, reason: event.target.value }))}
               />
+              {appeared.length ? <AppearedSince entries={appeared} currency={invoice.currency} again="issue it again" /> : null}
               {formError ? (
                 <Alert variant="destructive">
                   <AlertCircleIcon />
-                  <AlertDescription>Could not issue this credit note. Try again.</AlertDescription>
+                  <AlertDescription>{formError}</AlertDescription>
                 </Alert>
               ) : null}
             </FieldGroup>

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"go.laravel.com/httpclienttest"
 	"go.laravel.com/laraveltest"
 
@@ -559,6 +560,12 @@ func Test_integration_webhooks_ALookupThatFailsIsTriedAgain(t *testing.T) {
 	if got := state(); got != "true pending 1" || len(receiver.Sent()) != 0 {
 		t.Fatalf("after a failed lookup: %q, %d sent", got, len(receiver.Sent()))
 	}
+	// Nothing left the platform, so the person is not told that it might have arrived.
+	recorded := value[string](t, client, `select a.outcome || ': ' || d.diagnostic from public.integration_webhook_attempts a
+		join public.integration_webhook_deliveries d on d.id = a.integration_webhook_delivery_id`)
+	if recorded != "unsent: The host name did not resolve, so nothing was sent." {
+		t.Errorf("the attempt is recorded as %q", recorded)
+	}
 	dns("8.8.8.8")
 	client.Travel(11 * time.Second)
 	tick()
@@ -629,5 +636,157 @@ func Test_integration_webhooks_GiveUpAndStop(t *testing.T) {
 	}
 	if value[bool](t, client, `select enabled from public.integration_webhooks`) {
 		t.Error("the webhook is still enabled")
+	}
+}
+
+// A stream whose access cannot be checked again is closed, not left to run.
+func Test_integration_telemetry_stream_ClosesWhenItCannotBeChecked(t *testing.T) {
+	client, live := newLiveRuntime(t, nil)
+	pump := value[string](t, client, `select uuid::text from public.devices where code = 'pump-01' and organization_id = 1`)
+	live.scripts = []liveScript{{frames: openFrame("41") + readingFrame("42", pump), pass: 31 * time.Second, late: readingFrame("43", pump),
+		// The token's end cannot be read as a time, so the check fails.
+		change: func() {
+			exec(t, client, `update public.personal_access_tokens set expires_at = 'infinity' where id = 990023`)
+		}}}
+	status, _, body := asApplication(tests.NewBrowser(t, client.Client), livePumpsToken, "/telemetry/stream", "Accept", "text/event-stream")
+	want := openFrame("41") + readingFrame("42", pump) + closedFrame("runtime_unavailable", "42")
+	if got := strings.ReplaceAll(body, ": keepalive\n\n", ""); status != http.StatusOK || got != want {
+		t.Errorf("the stream answered %d:\n%s\nwant\n%s", status, got, want)
+	}
+}
+
+// The organization's and the platform's stream limits are counted by one opening at a
+// time: another application's opening waits until this one's session is written.
+func Test_integration_telemetry_stream_LimitsAreCountedOneOpeningAtATime(t *testing.T) {
+	client, live := newLiveRuntime(t, nil)
+	live.scripts = []liveScript{{frames: openFrame("1")}}
+	ctx := context.Background()
+	other, err := pgx.Connect(ctx, tests.AdminURL(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close(ctx)
+	if _, err := other.Exec(ctx, `select pg_advisory_lock(hashtext('integration_streams'), 0)`); err != nil {
+		t.Fatal(err)
+	}
+	browser := tests.NewBrowser(t, client.Client)
+	answered := make(chan int, 1)
+	go func() {
+		status, _, _ := asApplication(browser, livePumpsToken, "/telemetry/stream", "Accept", "text/event-stream")
+		answered <- status
+	}()
+	select {
+	case status := <-answered:
+		t.Errorf("a stream opened (%d) while another opening held the limits", status)
+		return
+	case <-time.After(time.Second):
+	}
+	if _, err := other.Exec(ctx, `select pg_advisory_unlock(hashtext('integration_streams'), 0)`); err != nil {
+		t.Fatal(err)
+	}
+	if status := <-answered; status != http.StatusOK {
+		t.Errorf("the waiting stream answered %d", status)
+	}
+}
+
+// An opening that waits for its organization's row, as one does behind a device move,
+// does so before it takes the platform's turn: another organization's stream opens.
+func Test_integration_telemetry_stream_AHeldOrganizationDoesNotHoldUpTheOthers(t *testing.T) {
+	live := &liveRuntime{}
+	live.Server = httptest.NewServer(live)
+	t.Cleanup(live.Close)
+	client, owner := tests.NewCommitted(t, map[string]string{"DEVICE_RUNTIME_URL": live.URL, "DEVICE_RUNTIME_TOKEN": tests.RuntimeToken})
+	exec(t, client, recordedSQL(t, "apps.telemetry-setup"))
+	exec(t, client, recordedSQL(t, "apps.stream-setup"))
+	exec(t, client, `with application as (
+			insert into public.integration_applications (uuid, organization_id, name, abilities, device_uuids, created_at, updated_at)
+			select '00000000-0000-4000-8000-0000000ab0cb', 2, 'Harbour live', '["telemetry:read","telemetry:stream"]', json_agg(uuid::text), now(), now()
+			from public.devices where organization_id = 2 returning id)
+		insert into public.personal_access_tokens (id, tokenable_type, tokenable_id, name, token, abilities, expires_at, created_at, updated_at)
+		select 990026, 'App\Domain\Integrations\Models\IntegrationApplication', id, 'application',
+			encode(sha256(convert_to('recorded-token-26', 'UTF8')), 'hex'), '["telemetry:read","telemetry:stream"]', '2099-01-01', now(), now() from application`)
+	live.scripts = []liveScript{{frames: openFrame("1")}, {frames: openFrame("1")}}
+
+	ctx := context.Background()
+	connect := func() *pgx.Conn {
+		conn, err := pgx.Connect(ctx, owner)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = conn.Close(ctx) })
+
+		return conn
+	}
+	holder, watcher := connect(), connect()
+	held, err := holder.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Rollback(ctx)
+	if _, err := held.Exec(ctx, `select id from public.organizations where id = 1 for update`); err != nil {
+		t.Fatal(err)
+	}
+	open := func(token, path string) <-chan int {
+		browser := tests.NewBrowser(t, client.Client)
+		answered := make(chan int, 1)
+		go func() {
+			answered <- browser.Send(http.MethodGet, path+"/telemetry/stream", nil,
+				map[string]string{"Authorization": "Bearer " + token, "Accept": "text/event-stream"}).Status
+		}()
+
+		return answered
+	}
+	acme := open(livePumpsToken, acmeIntegrationPath)
+	for tries, waiting := 0, 0; waiting == 0; tries++ {
+		if err := watcher.QueryRow(ctx, `select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if tries == 500 {
+			t.Fatal("acme's opening never waited for its organization")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	harbour := open("990026|recorded-token-26", "/api/integration/v1/organizations/273b9281-7968-4d18-bac3-c5c9c9bedf5b")
+	select {
+	case status := <-harbour:
+		if status != http.StatusOK {
+			t.Errorf("harbour's stream answered %d", status)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("harbour's stream waits for acme's organization")
+		defer func() { <-harbour }()
+	}
+	if err := held.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if status := <-acme; status != http.StatusOK {
+		t.Errorf("acme's stream answered %d once its organization was free", status)
+	}
+}
+
+// An earlier try may have arrived, so a later failed lookup does not say that nothing was
+// sent.
+func Test_integration_webhooks_AFailedLookupAfterASendStaysUncertain(t *testing.T) {
+	client, _, hook, _ := webhooked(t)
+	receiver := httpclienttest.New(client).Respond("*", httpclienttest.AnswerFunc(func(*httpclienttest.Request) httpclienttest.Answer {
+		return httpclienttest.FailedConnection()
+	})).PreventStrayRequests()
+	exec(t, client, `update public.integration_webhooks set cursor = 0`)
+	tick := func() {
+		t.Helper()
+		if err := integrations.TickWebhook(client.Context(), hook); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tick()
+	integrations.Resolve = func(context.Context, string) ([]string, error) { return nil, errors.New("i/o timeout") }
+	client.Travel(11 * time.Second)
+	tick()
+	got := value[string](t, client, `select d.attempts || ' ' || string_agg(a.outcome, ',' order by a.attempt) || ': ' || d.diagnostic
+		from public.integration_webhook_deliveries d join public.integration_webhook_attempts a on a.integration_webhook_delivery_id = d.id
+		group by d.id order by d.id limit 1`)
+	if len(receiver.Sent()) != 1 || got != "2 unconfirmed,unsent: Receiver did not confirm delivery; outcome may be uncertain." {
+		t.Errorf("after a send and then a failed lookup: %q, %d sent", got, len(receiver.Sent()))
 	}
 }

@@ -28,7 +28,8 @@ for name, command, schedule, extra, jitter in [
         + name
         + "\nAfter=docker.service network-online.target\nRequires=docker.service\nConditionPathExists="
         + base
-        + "/private/current-release.json\n[Service]\nType=oneshot\nUMask=0077\nExecStart=/usr/bin/python3 "
+        # manage.py alone hears a stop, and a backup restarts the platform before it ends.
+        + "/private/current-release.json\n[Service]\nType=oneshot\nUMask=0077\nKillMode=mixed\nTimeoutStopSec=10min\nExecStart=/usr/bin/python3 "
         + base
         + "/source/tooling/release/manage.py "
         + command

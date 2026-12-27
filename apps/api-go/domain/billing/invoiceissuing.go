@@ -10,7 +10,6 @@ import (
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/mail"
-	"go.laravel.com/queue"
 	"go.laravel.com/str"
 	"go.laravel.com/web"
 
@@ -18,6 +17,7 @@ import (
 	"app/domain/authentication"
 	"app/support/api"
 	"app/support/input"
+	"app/support/outbox"
 	"app/support/php"
 	"app/support/rules"
 )
@@ -120,7 +120,7 @@ func IssueInvoice(r *web.Request) *web.Response {
 }
 
 // announceInvoice emails an invoice just issued and queues the charge of a saved card.
-// Both jobs are pushed once the transaction commits.
+// Both jobs are queued with the transaction.
 func announceInvoice(ctx context.Context, issued invoiceRow) error {
 	due := ""
 	if issued.DueAt != nil {
@@ -139,9 +139,7 @@ func announceInvoice(ctx context.Context, issued invoiceRow) error {
 	if err != nil || account == nil || account.PmType == nil {
 		return err
 	}
-	_, err = queue.Dispatch(ctx, ChargeInvoice{Invoice: issued.ID, Attempt: 1})
-
-	return err
+	return outbox.Dispatch(ctx, ChargeInvoice{Invoice: issued.ID, Attempt: 1})
 }
 
 // issueInvoice is InvoiceIssuer::issue's transaction.

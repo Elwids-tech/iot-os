@@ -94,3 +94,24 @@ test("the Tickets filter reaches every organization and names the one in the add
   await page.reload()
   await expect(page.getByRole("combobox", { name: "Organization", exact: true })).toHaveText(last.name)
 })
+
+test("the invite dialog and a new role name the chosen organization before, and without, a lookup", async ({ page }) => {
+  await mockApi(page)
+  // The by-UUID lookup never answers usefully.
+  await page.route("**/api/v1/admin/organizations/*/permissions", (route) => route.fulfill({ status: 500, json: {} }))
+
+  await page.goto("/organizations?search=Organization+140")
+  await page.getByRole("button", { name: `Actions for ${last.name}` }).click()
+  await page.getByRole("menuitem", { name: "Invite user" }).click()
+  const dialog = page.getByRole("dialog", { name: "Invite user" })
+  await expect(dialog.getByRole("combobox", { name: "Organization", exact: true })).toHaveText(last.name)
+
+  await page.goto(`/roles/new?organization=${last.uuid}`)
+  await expect(page.getByRole("combobox", { name: "Organization", exact: true })).toHaveText("Selected organization")
+  await expect(page.getByText("New role in the selected organization · 0 permissions")).toBeVisible()
+
+  await page.getByRole("combobox", { name: "Organization", exact: true }).click()
+  await page.getByRole("combobox", { name: "Search organization" }).fill("Organization 139")
+  await page.getByRole("option", { name: "Organization 139" }).click()
+  await expect(page.getByText("New role in Organization 139 · 0 permissions")).toBeVisible()
+})

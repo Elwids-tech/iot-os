@@ -84,6 +84,7 @@ export * from "./thresholds"
 export type * from "./security"
 export type * from "./sign-up"
 export type * from "./sign-in-apps"
+export * from "./return-addresses"
 
 export type Organization = {
   uuid: string
@@ -324,6 +325,8 @@ export type AuthenticatedUser = {
     manage_sign_up?: boolean
     /** Owns at least one billing account (spec 023). Older payloads omit it. */
     billing_accounts?: boolean
+    /** Manages the platform's sign-in applications (spec 052). Absent while the platform does not offer them. */
+    sign_in_apps?: boolean
   }
   organizations: Organization[]
   /** How many browsers the person has push on in at other portal addresses (spec 036). Older payloads omit it. */
@@ -731,6 +734,17 @@ export class ApiClient {
    * change is never held or sent again: it fails, and the person repeats it.
    */
   waitForSession: (() => Promise<boolean>) | null = null
+  /** How many times the app has restored an ended session. */
+  private restored = 0
+
+  /**
+   * The person signed in again in place. A request of the ended session that answers
+   * 401 only now does not ask for another sign-in: a read is sent once more.
+   */
+  sessionRestored(): void {
+    this.restored++
+  }
+
   /** Held reads by address, so one that polled while waiting is sent only once. */
   private readonly heldReads = new Map<string, Promise<unknown>>()
 
@@ -2511,12 +2525,42 @@ export class ApiClient {
   approveAgentAuthorizationForAll(values: { auth_token: string; access_level: "read" | "draft" }) {
     return this.data<import("./agents").AgentAuthorizationDecision>("/api/v1/agent-authorizations/approve-all", "POST", values)
   }
+  /** An organization's sign-in applications, or the platform's for platform staff (null). */
+  private signInAppPath(org: string | null, application?: string) {
+    const all = org === null ? "/api/v1/admin/sign-in-applications" : `/api/v1/organizations/${encodeURIComponent(org)}/sign-in-applications`
+    return application === undefined ? all : `${all}/${encodeURIComponent(application)}`
+  }
+  /** Every sign-in application, the platform's own first (spec 052 US3). */
+  adminSignInApplications(query: Pick<DirectoryQuery, "search" | "page" | "perPage"> = {}): Promise<PaginatedResponse<import("./sign-in-apps").PlatformSignInApplication>> {
+    return this.request(`${this.signInAppPath(null)}${directoryQuery(query)}`)
+  }
   /** The organization's applications people sign in to (spec 052). */
   signInApplications(org: string) {
-    return this.data<import("./sign-in-apps").SignInApplication[]>(`/api/v1/organizations/${encodeURIComponent(org)}/sign-in-applications`)
+    return this.data<import("./sign-in-apps").SignInApplication[]>(this.signInAppPath(org))
   }
-  registerSignInApplication(org: string, values: import("./sign-in-apps").SignInApplicationInput) {
-    return this.data<import("./sign-in-apps").RegisteredSignInApplication>(`/api/v1/organizations/${encodeURIComponent(org)}/sign-in-applications`, "POST", values)
+  registerSignInApplication(org: string | null, values: import("./sign-in-apps").SignInApplicationInput) {
+    return this.data<import("./sign-in-apps").RegisteredSignInApplication>(this.signInAppPath(org), "POST", values)
+  }
+  changeSignInApplication(org: string | null, application: string, values: import("./sign-in-apps").SignInApplicationChange) {
+    return this.data<import("./sign-in-apps").SignInApplication>(this.signInAppPath(org, application), "PATCH", values)
+  }
+  removeSignInApplication(org: string | null, application: string) {
+    return this.request<null>(this.signInAppPath(org, application), { method: "DELETE" })
+  }
+  /** Another secret; the old one stops working at once. */
+  replaceSignInSecret(org: string | null, application: string) {
+    return this.data<import("./sign-in-apps").RegisteredSignInApplication>(`${this.signInAppPath(org, application)}/secret`, "POST")
+  }
+  /** Who signed in to it, the latest first. */
+  signInsTo(org: string, application: string, page = 1) {
+    return this.request<import("./sign-in-apps").SignInRecordPage>(`${this.signInAppPath(org, application)}/sign-ins?page=${page}`)
+  }
+  /** The applications the signed-in person signs in to (404 while the platform offers none). */
+  mySignInApprovals() {
+    return this.data<import("./sign-in-apps").SignInApproval[]>("/api/v1/me/sign-in-approvals")
+  }
+  disconnectSignIn(approval: string) {
+    return this.request<null>(`/api/v1/me/sign-in-approvals/${encodeURIComponent(approval)}`, { method: "DELETE" })
   }
   /** The sign-in to another application waiting for the person's approval (404 when none). */
   currentSignInAuthorization() {
@@ -3672,6 +3716,7 @@ export class ApiClient {
       headers.set("Content-Type", "application/json")
     }
 
+    const session = this.restored
     const response = await this.send(`${this.baseUrl}${path}`, {
       ...init,
       credentials: "include",
@@ -3684,6 +3729,10 @@ export class ApiClient {
       if (response.status === 419 && !resumed && !isGuestPath(path) && (await this.resume()))
         return this.request<T>(path, init, true)
       if ((response.status === 401 || response.status === 419) && !isGuestPath(path) && typeof window !== "undefined") {
+        if (session !== this.restored) {
+          if (!resumed && (init.method ?? "GET").toUpperCase() === "GET") return this.request<T>(path, init, true)
+          throw new ApiError(response.status, payload)
+        }
         window.dispatchEvent(new Event("iot-session-expired"))
         if (this.waitForSession && !resumed && (init.method ?? "GET").toUpperCase() === "GET")
           return this.holdRead<T>(path, init, new ApiError(response.status, payload), this.waitForSession())

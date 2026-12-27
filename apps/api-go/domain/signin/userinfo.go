@@ -71,10 +71,15 @@ func identityFor(ctx context.Context, token map[string]any) (*claims, error) {
 		return nil, nil
 	}
 	app, err := ByClient(ctx, client)
-	if err != nil || app == nil {
+	if err != nil {
 		return nil, err
 	}
-	good, err := Good(ctx, app, user, scopes)
+	var good bool
+	if app != nil {
+		good, err = Good(ctx, app, user, scopes)
+	} else {
+		good, err = Connected(ctx, client, user)
+	}
 	if err != nil || !good {
 		return nil, err
 	}

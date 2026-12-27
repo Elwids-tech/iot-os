@@ -12,7 +12,7 @@ const application = "f0000000-0000-4000-8000-000000000001"
 const now = Date.now()
 const at = (seconds: number) => new Date(now + seconds * 1000).toISOString()
 
-async function setup(page: Page) {
+async function setup(page: Page, learns?: string[]) {
   const errors: string[] = []
   page.on("pageerror", (error) => errors.push(error.message))
   const calls: Array<{ method: string; path: string; body: unknown }> = []
@@ -65,6 +65,7 @@ async function setup(page: Page) {
           organizations: [{ uuid: org, name: "Example Tower", available: true, reason: null, can_manage: true }],
           access_levels: ["operate"],
           application: { uuid: application, name: "Twin Studio" },
+          ...(learns ? { identity_scopes: learns } : {}),
         },
       })
     if (path === "/api/v1/agent-authorizations/approve") return json({ data: { redirect_to: "https://twin.example.com/oauth/callback?code=abc&state=s" } })
@@ -80,19 +81,27 @@ async function setup(page: Page) {
   return { errors, calls }
 }
 
+test("one approval also names what a partner application learns of the person", async ({ page }) => {
+  await setup(page, ["openid", "profile", "email"])
+  await page.goto("/connect")
+  await expect(page.getByText("It also learns who you are: your name, your email address and your account's ID here.")).toBeVisible()
+  await expect(page.getByRole("button", { name: "Approve" })).toBeEnabled()
+})
+
 test("a partner application is connected only at operate, in its own organization", async ({ page }) => {
   const { errors, calls } = await setup(page)
   await page.goto("/connect")
   await expect(page.getByRole("heading", { name: "Let an application act for you", level: 1 })).toBeVisible()
   await expect(page.getByText("Application of Example Tower")).toBeVisible()
   await expect(page.getByText("It acts as you")).toBeVisible()
+  await expect(page.getByText("It also learns who you are")).toHaveCount(0)
   await expect(page.getByRole("radio")).toHaveCount(1)
   await expect(page.getByRole("radio", { name: /Operate/ })).toBeChecked()
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
 
   await page.getByRole("button", { name: "Approve" }).click()
   await expect(page).toHaveURL(/twin\.example\.com\/oauth\/callback/)
-  expect(calls).toContainEqual({
+  await expect.poll(() => calls).toContainEqual({
     method: "POST",
     path: "/api/v1/agent-authorizations/approve",
     body: { auth_token: "pending-token", organization_uuid: org, access_level: "operate" },
@@ -108,7 +117,7 @@ test("an administrator switches applications acting for a person on, and sees wh
   await expect(page.getByText("Agent access", { exact: true })).toHaveCount(0)
   await page.getByRole("switch", { name: "Allow applications to act for members" }).click()
   await expect(page.getByRole("switch", { name: "Allow applications to act for members" })).toBeChecked()
-  expect(calls).toContainEqual({ method: "PUT", path: `/api/v1/organizations/${org}/agent-access`, body: { partner_connections_enabled: true } })
+  await expect.poll(() => calls).toContainEqual({ method: "PUT", path: `/api/v1/organizations/${org}/agent-access`, body: { partner_connections_enabled: true } })
 
   const yours = page.getByRole("table", { name: "Your connected AI apps" })
   await expect(yours.getByRole("row").filter({ hasText: "Twin Studio" })).toContainText("Operate, for you")

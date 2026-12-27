@@ -53,4 +53,44 @@ describe("ApiClient reads refused for an ended session", () => {
     await expect(client.acknowledgeAlert("org", "alert")).rejects.toMatchObject({ status: 401 })
     expect(calls).toEqual(["POST /api/v1/organizations/org/alerts/alert/acknowledge"])
   })
+
+  /** Answers of the dead session held back, to arrive after the person has signed in again. */
+  function slow() {
+    const calls: string[] = []
+    const expired = vi.fn()
+    const late: Array<() => void> = []
+    vi.stubGlobal("document", { cookie: "" })
+    vi.stubGlobal("window", { dispatchEvent: expired, localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} } })
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push(`${init?.method ?? "GET"} ${String(input).replace("https://api.example.test", "")}`)
+      if (calls.length > 1) return Promise.resolve(new Response(JSON.stringify({ data: [{ id: 1 }] }), { status: 200 }))
+      return new Promise<Response>((resolve) =>
+        late.push(() => resolve(new Response(JSON.stringify({ message: "Unauthenticated." }), { status: 401 }))))
+    }))
+    const client = new ApiClient("https://api.example.test")
+    client.waitForSession = () => new Promise<boolean>(() => {})
+    return { calls, expired, client, answer: () => late.forEach((send) => send()) }
+  }
+
+  it("sends a read again, without asking for a second sign-in, when its 401 arrives after the session was restored", async () => {
+    const { calls, expired, client, answer } = slow()
+    const read = client.adminTicketAssignees()
+    client.sessionRestored()
+    answer()
+
+    await expect(read).resolves.toEqual([{ id: 1 }])
+    expect(expired).not.toHaveBeenCalled()
+    expect(calls).toHaveLength(2)
+  })
+
+  it("fails a change whose late 401 arrives after the session was restored, without repeating it or asking again", async () => {
+    const { calls, expired, client, answer } = slow()
+    const change = client.acknowledgeAlert("org", "alert")
+    client.sessionRestored()
+    answer()
+
+    await expect(change).rejects.toMatchObject({ status: 401 })
+    expect(expired).not.toHaveBeenCalled()
+    expect(calls).toHaveLength(1)
+  })
 })

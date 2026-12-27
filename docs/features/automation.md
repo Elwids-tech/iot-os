@@ -241,7 +241,8 @@ error's text as the reason
 ([`storage/dag.go`](../../services/runtime/internal/storage/dag.go)).
 
 The automation list and editor name the device that needs review. The API records a
-suspension's `stopped_reason` as `binding_changed` or `device_review_required`. A
+suspension's `stopped_reason` as `binding_changed` for the other binding reasons,
+`device_review_required`, or `evaluation_failed` for any other error. A
 suspended execution does not resume when its device's review clears; activate it
 again ([ADR-025](../adr/ADR-025-review-follows-current-birth.md)).
 

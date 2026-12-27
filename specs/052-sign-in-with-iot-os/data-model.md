@@ -15,6 +15,7 @@ platform tables have. The client's id, secret hash and return addresses stay in
 | `post_logout_redirect_uris` | list, at most 5, the same rule as return addresses |
 | `backchannel_logout_uri` | null, or `https` on a return address's host |
 | `trusted` | default false; true only when `organization_id` is null (check constraint) |
+| `stopped_by_platform` | default false; the platform turned an organization's application off, so only the platform turns it on again |
 | `disabled_at`, `disabled_by` | null while on |
 | `revision` | optimistic lock, as integration applications use |
 | `created_by`, `created_at`, `updated_at` | |

@@ -289,8 +289,8 @@ and the SDK's `telemetryStream()` ([README](../../packages/integration-sdk/READM
   `grant_changed` (the grant revision moved: reconnect, and rebuild event cursors as
   documented for grants), `credentials_changed` (the token was rotated or expired, or
   the application revoked: obtain credentials first), `runtime_unavailable` (the
-  internal relay failed or the runtime stopped: reconnect with backoff; a reconnect
-  may be answered 503) or `shutdown` (the serving worker is stopping). A client that
+  internal relay failed, the runtime stopped, or the re-check itself failed: reconnect
+  with backoff; a reconnect may be answered 503) or `shutdown` (the serving worker is stopping). A client that
   disconnects is recorded as `client`; a `reset` as `reset`. The runtime writes
   `: keepalive` after 60 s of silence and the relay does the same when the runtime is
   quiet for longer, so proxies and clients can tell a quiet stream from a dead one.
@@ -434,7 +434,9 @@ before sending, so ingestion and alert evaluation never wait for a receiver.
   attempts within 24 hours. Other responses, including redirects, fail immediately.
   A failed delivery blocks newer ones for that endpoint until it succeeds or fails
   terminally. At most one send per second per endpoint. Managers can retry a failed
-  delivery from the current endpoint revision.
+  delivery from the current endpoint revision. A try whose lookup failed is recorded
+  as `unsent`, since nothing left the platform; one with no acknowledgement is
+  `unconfirmed`.
 - Revoking the application or changing its grants disables the endpoint and
   cancels pending work.
 

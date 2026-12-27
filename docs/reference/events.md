@@ -42,7 +42,7 @@ needs reconciliation ([incident runbook](../ops/incident-runbook.md)).
 | `devices-control-inbox` | `IOT_DEVICE_EVENTS` | POSTs runtime events to the API in ordered batches |
 | `devices-storage` | `IOT_DEVICE_TELEMETRY` | Writes observations, latest values, diagnostics and the committed outbox in one transaction |
 | `workflow-evaluator-v1` | `IOT_COMMITTED_TELEMETRY` | Evaluates geofence rules and DAGs; state, timers, transitions, intents and checkpoint commit together |
-| `threshold-evaluator-v1` | `IOT_COMMITTED_TELEMETRY` | Judges readings against [parameter thresholds](../../specs/048-parameter-thresholds/contracts/evaluation.md) (spec 048); state and transitions commit together. A device with none costs no query. No checkpoint: a missed reading only leaves its timers as they were |
+| `threshold-evaluator-v1` | `IOT_COMMITTED_TELEMETRY` | Judges readings against [parameter thresholds](../../specs/048-parameter-thresholds/contracts/evaluation.md) (spec 048); state and transitions commit together. A device with none costs no query. No checkpoint: a missed reading only leaves its timers as they were. A message the database refuses for its data (SQLSTATE class 22) is dead-lettered; any other failure is retried until it passes |
 | `committed-demo` (example) | `IOT_COMMITTED_TELEMETRY` | [`cmd/committed-consumer`](../../services/runtime/cmd/committed-consumer), a reference consumer with a file checkpoint |
 
 The first three are push consumers with explicit acknowledgement. `devices-control`

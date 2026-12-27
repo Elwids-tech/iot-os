@@ -13,6 +13,7 @@ export const organizationPaths = [
   "/billing/invoices",
   "/users",
   "/roles",
+  "/sign-in-apps",
   "/activity",
   "/settings/billing",
 ]
