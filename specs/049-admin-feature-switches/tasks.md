@@ -97,11 +97,11 @@ effects stated.
 **Independent Test**: with the organization and connection switches on, turn the platform's
 switch off and confirm a command is refused; turn it on and the command is carried out.
 
-- [ ] T033 [P] [US3] Tests in apps/api-go/tests/feature/platform_settings_writes_test.go: a command is refused as `deployment_off` immediately after saving off; every organization's data sources with a write sign-in are deployed again on each change, and one being deployed is followed; an override ending while off is listed as not released with its alert; turning on without adapters is 422 `adapters_not_installed`; `effects.overrides_in_force` counts `public.overrides` rows with `released_at` null; an automation shows why it stopped
-- [ ] T034 [US3] Add `building_writes` to apps/api-go/domain/platformsettings/: in the saving transaction, redeploy each organization that has a connection with `write_identity`, through `redeployOrganizationWrites` in apps/api-go/domain/adapters/connectionwrite.go (FR-016); contract and ported hashes
-- [ ] T035 [US3] The row on apps/admin/src/pages/PlatformFeaturesPage.tsx, with a confirmation both ways: turning on says commands will reach real equipment; turning off states the number of overrides in force and that the platform will not be able to release them (FR-013, FR-014)
-- [ ] T036 [P] [US3] Update docs/features/adapters.md ("Writing is off three times") and docs/features/devices.md
-- [ ] T037 [US3] Rebuild with the adapter overlay and run quickstart scenarios 8 and 9 against the BMS simulator
+- [X] T033 [P] [US3] Tests in apps/api-go/tests/feature/platform_settings_writes_test.go: a command is refused as `deployment_off` immediately after saving off; every organization's data sources with a write sign-in are deployed again on each change, and one being deployed is followed; an override ending while off is listed as not released with its alert; turning on without adapters is 422 `adapters_not_installed`; `effects.overrides_in_force` counts `public.overrides` rows with `released_at` null; an automation shows why it stopped
+- [X] T034 [US3] Add `building_writes` to apps/api-go/domain/platformsettings/: in the saving transaction, redeploy each organization that has a connection with `write_identity`, through `redeployOrganizationWrites` in apps/api-go/domain/adapters/connectionwrite.go (FR-016); contract and ported hashes
+- [X] T035 [US3] The row on apps/admin/src/pages/PlatformFeaturesPage.tsx, with a confirmation both ways: turning on says commands will reach real equipment; turning off states the number of overrides in force and that the platform will not be able to release them (FR-013, FR-014)
+- [X] T036 [P] [US3] Update docs/features/adapters.md ("Writing is off three times") and docs/features/devices.md
+- [X] T037 [US3] Rebuild with the adapter overlay and run quickstart scenarios 8 and 9 against the BMS simulator
 
 ## Phase 6: User Story 4 - Name, website, map and return addresses (P3, PR 5)
 

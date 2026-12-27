@@ -28,8 +28,18 @@ const counted = (count: number, one: string, many: string) => (count === 1 ? `1 
 const connectionsStop = (count = 0) =>
   count ? `${counted(count, "connection stops", "connections stop")} working. Connections are kept, and work again when you turn this on.` : "There are no connections now."
 
-/** What each feature is, and what turning it off stops; one without `off` is turned off without asking. */
-const features: Record<PlatformSettingKey, { name: string; description: string; off?: (setting: PlatformSetting) => string }> = {
+const redeploys = "The adapters that write are deployed again, which can interrupt their readings for a moment."
+
+type About = {
+  name: string
+  description: string
+  /** What turning it off stops; without it, turning it off is not asked about. */
+  off?: (setting: PlatformSetting) => string
+  /** What turning it on sets going, where that needs a question too. */
+  on?: string
+}
+
+const features: Record<PlatformSettingKey, About> = {
   agents: {
     name: "AI agents",
     description: "People connect assistants such as Claude or ChatGPT to their organization's devices and data. Each organization also has its own switch.",
@@ -60,6 +70,17 @@ const features: Record<PlatformSettingKey, { name: string; description: string; 
     name: "Answers about the portal",
     description: "The assistant also answers questions about using the portal, from its guides.",
   },
+  building_writes: {
+    name: "Writing to buildings",
+    description: "Commands from the platform reach a building's own equipment. Each organization and each of its connections also has its own switch.",
+    off: ({ effects }) =>
+      `No command reaches a building's equipment, from a person or an automation, in any organization. ${
+        effects.overrides_in_force
+          ? `${counted(effects.overrides_in_force, "override is", "overrides are")} in force: the platform cannot put that equipment back on automatic until you turn this on again.`
+          : "No equipment is held off automatic now."
+      } ${redeploys}`,
+    on: `Commands will reach real equipment, wherever an organization and its connection allow writing too. ${redeploys}`,
+  },
 }
 
 /** What a missing prerequisite asks of the person. */
@@ -75,10 +96,20 @@ const missing: Record<NonNullable<PlatformSetting["unavailable_reason"]>, ReactN
     </>
   ),
   assistant_off: "The assistant is off.",
+  adapters_not_installed: "Device adapters are not installed on this server.",
 }
 
 /** A change waiting for the person: a value to save, or null to follow the server. */
 type Change = { setting: PlatformSetting; value: boolean | null }
+
+const becomes = ({ setting, value }: Change) => value ?? setting.server_value
+
+/** What the person is told before the change, or nothing when it is made at once. */
+function question(change: Change) {
+  if (becomes(change) === change.setting.value) return undefined
+  const { on, off } = features[change.setting.key]
+  return becomes(change) ? on : off?.(change.setting)
+}
 
 /**
  * The platform's features, which a super administrator turns on or off without touching the
@@ -119,12 +150,12 @@ export function PlatformFeaturesPage({ onChanged }: { onChanged: () => void }) {
     }
   }
 
-  /** Turning a feature off is asked about first, where it stops something; nothing else is. */
+  /** Turning a feature off is asked about first, where it stops something, and so is letting commands reach equipment. */
   function change(next: Change) {
-    const becomes = next.value ?? next.setting.server_value
-    if (next.setting.value && !becomes && features[next.setting.key].off) setAsking(next)
+    if (question(next)) setAsking(next)
     else void apply(next)
   }
+  const turningOn = Boolean(asking && becomes(asking))
 
   return (
     <>
@@ -172,13 +203,13 @@ export function PlatformFeaturesPage({ onChanged }: { onChanged: () => void }) {
       <AlertDialog open={asking !== null} onOpenChange={(open) => !open && !busy && setAsking(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{asking && `Turn off ${features[asking.setting.key].name}?`}</AlertDialogTitle>
-            <AlertDialogDescription>{asking && features[asking.setting.key].off?.(asking.setting)}</AlertDialogDescription>
+            <AlertDialogTitle>{asking && `Turn ${turningOn ? "on" : "off"} ${features[asking.setting.key].name}?`}</AlertDialogTitle>
+            <AlertDialogDescription>{asking && question(asking)}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
-            <Button variant="destructive" disabled={busy} onClick={() => asking && void apply(asking)}>
-              {busy ? "Turning off…" : "Turn off"}
+            <Button variant={turningOn ? "default" : "destructive"} disabled={busy} onClick={() => asking && void apply(asking)}>
+              {turningOn ? (busy ? "Turning on…" : "Turn on") : busy ? "Turning off…" : "Turn off"}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -161,7 +161,7 @@ func ServerSwitches(ctx context.Context) map[string]bool {
 	server := settings.From(ctx).Server
 
 	return map[string]bool{Agents: server.Agents, PartnerConnections: server.Partners, SignInApps: server.SignInApps,
-		Assistant: server.Assistant, AssistantHelp: server.AssistantHelp}
+		Assistant: server.Assistant, AssistantHelp: server.AssistantHelp, BuildingWrites: server.BuildingWrites}
 }
 
 // On is a switch's value: the saved one, else the server's. One saved as anything but true
