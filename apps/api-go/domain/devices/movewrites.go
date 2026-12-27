@@ -206,7 +206,7 @@ func owed(ctx context.Context, warned *deviceLimitCheck) error {
 // moveAnswered is RuntimeController's hook for device moves (spec 031): a stop a move
 // asked for marks its device stopped (or failed) and takes the move on, and a
 // successor's activation answered takes the move on when an automation that moved
-// with it waits to start. Each dispatches ContinueDeviceMove after the commit.
+// with it waits to start. Each queues ContinueDeviceMove in the report's transaction.
 func moveAnswered(ctx context.Context, kind, operation, target string, device int64) error {
 	if target == "inactive" {
 		rows, err := db.Select[struct {

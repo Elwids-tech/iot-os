@@ -161,7 +161,8 @@ export default function EntityRecord() {
           </>
         }
       >
-        <TabsContent value={current} className="flex min-w-0 flex-col gap-(--panel-gap)">
+        {/* Another place starts over: a page number of this one may not exist there. */}
+        <TabsContent key={entity.uuid} value={current} className="flex min-w-0 flex-col gap-(--panel-gap)">
           {current === "points" ? (
             <PointsTab org={org} entity={entity} />
           ) : current === "devices" ? (

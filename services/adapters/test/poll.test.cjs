@@ -96,6 +96,78 @@ test("answers are classified: retry with Retry-After, stop on rejected credentia
   assert.equal(results[4].error, "No records at the configured location");
 });
 
+// A vendor or its load balancer that closes the connection early leaves half an answer. The
+// next attempt can get all of it, so it must not stop polling until a person acts.
+test("an answer cut short is fetched again, and one that arrived whole but unreadable stops", { timeout: 10000 }, async (t) => {
+  const page = JSON.stringify({ data: [{ id: 1 }], maxDate: "2026-10-27T09:15:00.000Z" });
+  const packed = zlib.gzipSync(page);
+  const { s, url } = await server((req, res) => {
+    const kind = req.url.split("?")[0].slice(1);
+    const gzip = kind.startsWith("gzip") ? { "content-encoding": "gzip" } : {};
+    if (kind === "gzip-corrupt") return res.writeHead(200, gzip).end("not compressed at all");
+    // Written by hand: the declared length, half of the body, then an ordinary close.
+    const length = kind === "gzip-no-length" ? "" : "content-length: 1000\r\n";
+    const encoding = kind.startsWith("gzip") ? "content-encoding: gzip\r\n" : "";
+    res.socket.write(`HTTP/1.1 200 OK\r\nconnection: close\r\n${length}${encoding}\r\n`);
+    res.socket.end(kind.startsWith("gzip") ? packed.subarray(0, 30) : page.slice(0, 30));
+  });
+  t.after(() => {
+    s.closeAllConnections();
+    s.close();
+  });
+  const started = Date.now();
+  const answers = [];
+  for (const kind of ["plain", "gzip", "gzip-no-length", "gzip-corrupt"]) {
+    const { outcome, error, nextCursor } = await poll.fetchPage(local(`${url}/${kind}`), { api_key: "k-123456" }, "c", { allowPrivate: true });
+    answers.push([kind, outcome, error, nextCursor]);
+  }
+  const cut = "The vendor API's answer was cut short";
+  assert.deepEqual(answers, [
+    ["plain", "retry", cut, undefined],
+    ["gzip", "retry", cut, undefined],
+    ["gzip-no-length", "retry", cut, undefined],
+    ["gzip-corrupt", "stop", "The vendor API sent an unreadable response", undefined],
+  ]);
+  assert.ok(Date.now() - started < 5000, "a cut answer is not waited for until the deadline");
+});
+
+// A long answer is read in parts, and unpacking can fail before the last one is here.
+test("a long answer stops when it cannot be unpacked and is fetched again when it was cut", { timeout: 10000 }, async (t) => {
+  // Numbers that do not repeat, so the compressed body is long as well.
+  const page = JSON.stringify({ data: Array.from({ length: 4000 }, (_, i) => ({ id: i, note: require("node:crypto").createHash("sha512").update(String(i)).digest("hex") })), maxDate: "c1" });
+  const packed = zlib.gzipSync(page);
+  assert.ok(page.length > 500_000 && packed.length > 200_000);
+  const { s, url } = await server(async (req, res) => {
+    const [kind, framing] = req.url.split("?")[0].slice(1).split("-");
+    const body = kind === "mislabelled" ? Buffer.from(page) : packed;
+    const declared = { sized: `content-length: ${body.length}\r\n`, chunked: "transfer-encoding: chunked\r\n", closed: "" }[framing];
+    const { socket } = res;
+    socket.on("error", () => {}); // the poller hangs up on an answer it gave up on
+    socket.write(`HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-encoding: gzip\r\n${declared}\r\n`);
+    // Half of a cut answer is all that comes.
+    const sent = kind === "cut" ? body.subarray(0, body.length / 2) : body;
+    for (let at = 0; at < sent.length && !socket.destroyed; at += 50_000) {
+      const part = sent.subarray(at, at + 50_000);
+      socket.write(framing === "chunked" ? Buffer.concat([Buffer.from(part.length.toString(16) + "\r\n"), part, Buffer.from("\r\n")]) : part);
+      await new Promise((resolve) => setTimeout(resolve, 2));
+    }
+    socket.end(framing === "chunked" && kind !== "cut" ? "0\r\n\r\n" : undefined);
+  });
+  t.after(() => {
+    s.closeAllConnections();
+    s.close();
+  });
+  const outcomes = {};
+  for (const kind of ["whole", "mislabelled", "cut"])
+    for (const framing of ["sized", "chunked", "closed"])
+      outcomes[`${kind}-${framing}`] = (await poll.fetchPage(local(`${url}/${kind}-${framing}`), {}, "c", { allowPrivate: true })).outcome;
+  assert.deepEqual(outcomes, {
+    "whole-sized": "ok", "whole-chunked": "ok", "whole-closed": "ok",
+    "mislabelled-sized": "stop", "mislabelled-chunked": "stop", "mislabelled-closed": "stop",
+    "cut-sized": "retry", "cut-chunked": "retry", "cut-closed": "retry",
+  });
+});
+
 test("an oversized or compressed-bomb response fails the page without moving the cursor", async () => {
   const bomb = zlib.gzipSync(Buffer.alloc(20 * 1024 * 1024, 32));
   const { s, url } = await server((req, res) => {

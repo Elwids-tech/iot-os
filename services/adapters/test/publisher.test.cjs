@@ -1,6 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const http = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
 const { EventEmitter } = require("node:events");
@@ -256,5 +257,55 @@ test("retained messages are previewed up to a limit and never cost a live device
   // One already previewed from a retained message is previewed again.
   await retained(["OLD-0"]);
   assert.equal(previewed(), 1003);
+  await new Promise((resolve) => publisher.handlers.close(false, resolve));
+});
+
+// A poll run moves its cursor on once its page is settled, so a result that was not
+// published has to be in the run's failures: here the disk takes no new birth.
+test("a result that could not be published counts as failed, and the rest of its page goes out", async (t) => {
+  const saved = process.env.IOT_ADAPTER_ALLOW_PRIVATE_BROKERS;
+  process.env.IOT_ADAPTER_ALLOW_PRIVATE_BROKERS = "true";
+  const dir = (process.env.IOT_ADAPTER_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "publisher-")));
+  const vendor = http.createServer((req, res) => res.end(JSON.stringify({ data: [{}, {}, {}, {}], maxDate: "c1" })));
+  await new Promise((resolve) => vendor.listen(0, "127.0.0.1", resolve));
+  t.after(() => {
+    saved === undefined ? delete process.env.IOT_ADAPTER_ALLOW_PRIVATE_BROKERS : (process.env.IOT_ADAPTER_ALLOW_PRIVATE_BROKERS = saved);
+    vendor.closeAllConnections();
+    vendor.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const until = async (find) => {
+    for (;;) {
+      const found = find();
+      if (found) return found;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+  };
+  const settings = { ...config, adapter_uuid: "30000000-0000-4000-8000-000000000071" };
+  const types = nodes();
+  const publisher = new types["iot-adapter-publisher"](settings);
+  await tick();
+  await feed(publisher, record("temperature"));
+  const source = new types["iot-adapter-source"]({
+    adapter_uuid: settings.adapter_uuid,
+    revision_uuid: settings.revision_uuid,
+    source: { type: "poll", interval_seconds: 0.05, request: { method: "GET", url: `http://127.0.0.1:${vendor.address().port}/history` }, records: "/data", cursor: { kind: "timestamp", pointer: "/maxDate" } },
+    cursor: { generation: 1 },
+  });
+  const page = await until(() => source.sent.find(([message]) => message)?.[0]);
+  const write = fs.writeFileSync;
+  t.mock.method(fs, "writeFileSync", (file, ...rest) => {
+    if (String(file).includes("births-")) throw Object.assign(Error("no space left on device"), { code: "ENOSPC" });
+    return write(file, ...rest);
+  });
+  const from = published.length;
+  const unknown = { ...record("temperature"), sourceDeviceId: "TRK-3003" };
+  await new Promise((resolve) => publisher.handlers.input({ ...page, decoded: [record("temperature"), unknown, unknown, record("temperature")] }, () => {}, resolve));
+  const run = await until(() => source.sent.map(([, message]) => message?.payload).find((p) => p?.kind === "poll_run"));
+  source.handlers.close();
+  t.mock.restoreAll();
+  assert.deepEqual([run.records, run.published, run.failed], [4, 2, 2]);
+  assert.deepEqual(published.slice(from).map((p) => p.topic.split("/")[2]), ["DDATA", "DDATA"]);
+  assert.ok(publisher.sent.some(({ payload }) => payload.message === "Managed publisher rejected a message"));
   await new Promise((resolve) => publisher.handlers.close(false, resolve));
 });

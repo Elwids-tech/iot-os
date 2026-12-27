@@ -23,6 +23,7 @@ import (
 	"app/domain/authorization"
 	"app/support/api"
 	"app/support/input"
+	"app/support/outbox"
 	"app/support/php"
 	"app/support/rules"
 	"app/support/settings"
@@ -647,10 +648,13 @@ func StoreProfileMigration(r *web.Request) *web.Response {
 			}
 		}
 		organization := scope.Profile.OrganizationID
-
-		return audit.Record(ctx, audit.Entry{Action: "device_profile.migration.started", Organization: &organization, Actor: &in.User.ID,
+		if err := audit.Record(ctx, audit.Entry{Action: "device_profile.migration.started", Organization: &organization, Actor: &in.User.ID,
 			Subject: scope.Profile.subject(), Details: map[string]any{"run_uuid": operation, "target_revision": scope.Target, "count": len(ready),
-				"skipped": len(preview.Devices) - len(ready)}})
+				"skipped": len(preview.Devices) - len(ready)}}); err != nil {
+			return err
+		}
+
+		return outbox.OnConnection(settings.From(ctx).DeviceQueueConnection).Dispatch(ctx, MigrateProfileDevices{Run: run})
 	})
 	if stop := answerOf(err); stop != nil {
 		return stop
@@ -660,9 +664,6 @@ func StoreProfileMigration(r *web.Request) *web.Response {
 	}
 	if repeated {
 		return migrationAnswer(r, run, http.StatusOK)
-	}
-	if _, err := queue.OnConnection(settings.From(ctx).DeviceQueueConnection).Dispatch(ctx, MigrateProfileDevices{Run: run}); err != nil {
-		return web.Fail(err)
 	}
 
 	return migrationAnswer(r, run, http.StatusAccepted)
@@ -779,17 +780,17 @@ func RetryProfileMigration(r *web.Request) *web.Response {
 			return err
 		}
 		organization := locked.OrganizationID
+		if err := audit.Record(ctx, audit.Entry{Action: "device_profile.migration.retried", Organization: &organization, Actor: &in.User.ID,
+			Subject: profile.subject(), Details: map[string]any{"run_uuid": locked.UUID, "count": count}}); err != nil {
+			return err
+		}
 
-		return audit.Record(ctx, audit.Entry{Action: "device_profile.migration.retried", Organization: &organization, Actor: &in.User.ID,
-			Subject: profile.subject(), Details: map[string]any{"run_uuid": locked.UUID, "count": count}})
+		return outbox.OnConnection(settings.From(ctx).DeviceQueueConnection).Dispatch(ctx, MigrateProfileDevices{Run: locked.ID})
 	})
 	if stop := answerOf(err); stop != nil {
 		return stop
 	}
 	if err != nil {
-		return web.Fail(err)
-	}
-	if _, err := queue.OnConnection(settings.From(ctx).DeviceQueueConnection).Dispatch(ctx, MigrateProfileDevices{Run: run}); err != nil {
 		return web.Fail(err)
 	}
 

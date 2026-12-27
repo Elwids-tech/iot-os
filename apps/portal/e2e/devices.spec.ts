@@ -942,6 +942,121 @@ test("device names and codes copy in one click and quick edit renames from the r
   expect(state.errors).toEqual([])
 })
 
+test("quick edit over someone else's change is refused, and saving again keeps what they changed", async ({ page }) => {
+  const row = { ...generated, tags: [] as string[] }
+  const state = await setup(page, { devices: [meter, row], details: { [row.uuid]: row } })
+  const sent: Record<string, any>[] = []
+  await page.route(`**/devices/${row.uuid}`, (route) => {
+    if (route.request().method() !== "PATCH") return route.fallback()
+    const body = route.request().postDataJSON()
+    sent.push(body)
+    return body.draft_revision === row.draft_revision
+      ? route.fallback()
+      : route.fulfill({ status: 409, json: { message: "The device changed. Refresh before saving." } })
+  })
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto(`${base}/devices`)
+  await page.getByRole("button", { name: "Actions for Boiler room sensor" }).click()
+  await page.getByRole("menuitem", { name: "Quick edit" }).click()
+  const dialog = page.getByRole("dialog", { name: "Quick edit" })
+  await expect(dialog.getByLabel("Device name")).toHaveValue("Boiler room sensor")
+
+  // Someone else renames it, and the list behind the dialog shows that within seconds.
+  const opened = row.draft_revision
+  Object.assign(row, { name: "Boiler room west", code: "boiler-west", draft_revision: opened + 1 })
+  await expect(page.getByRole("table", { includeHidden: true }).getByText("Boiler room west")).toBeVisible({ timeout: 15000 })
+  await dialog.getByLabel("Tags").fill("Energy")
+  await dialog.getByRole("button", { name: "Save" }).click()
+  await expect(dialog.getByRole("alert")).toContainText("This device changed since you opened it")
+  expect(sent[0].draft_revision).toBe(opened)
+  // Their name shows, the tag typed here stays, and both are saved.
+  await expect(dialog.getByLabel("Device name")).toHaveValue("Boiler room west")
+  await expect(dialog.getByLabel("Tags")).toHaveValue("Energy")
+  await dialog.getByRole("button", { name: "Save" }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(sent[1]).toEqual({ name: "Boiler room west", code: "boiler-west", description: null, tags: ["Energy"], draft_revision: opened + 1 })
+  expect(state.errors).toEqual([])
+})
+
+test("Export CSV writes the selected devices of every page", async ({ page }) => {
+  const all = Array.from({ length: 30 }, (_, index) => ({
+    ...idle,
+    uuid: `22222222-2222-4222-8222-${String(index).padStart(12, "0")}`,
+    code: `sensor-${index + 1}`,
+    name: `Sensor ${String(index + 1).padStart(2, "0")}`,
+  }))
+  const state = await setup(page, { devices: all })
+  await page.route("**/devices?*", (route) => {
+    const params = new URL(route.request().url()).searchParams
+    const size = Number(params.get("per_page") ?? 25), at = Number(params.get("page") ?? 1)
+    return route.fulfill({ json: { data: all.slice((at - 1) * size, at * size), meta: { current_page: at, last_page: Math.ceil(all.length / size), total: all.length } } })
+  })
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto(`${base}/devices`)
+  const table = page.getByRole("table")
+  await table.getByRole("checkbox", { name: "Select Sensor 02" }).click()
+  await table.getByRole("checkbox", { name: "Select Sensor 05" }).click()
+  await page.getByRole("button", { name: "Next", exact: true }).click()
+  await table.getByRole("checkbox", { name: "Select Sensor 28" }).click()
+  await expect(page.getByText("3 devices selected")).toBeVisible()
+  const download = page.waitForEvent("download")
+  await page.getByRole("button", { name: "Bulk actions" }).click()
+  await page.getByRole("menuitem", { name: "Export CSV" }).click()
+  const csv = (await (await (await download).createReadStream()).toArray()).join("")
+  expect(csv.split("\n").slice(1).map((line) => line.split(",")[1]).sort()).toEqual(["sensor-2", "sensor-28", "sensor-5"])
+  expect(state.errors).toEqual([])
+})
+
+test("a command that expired in its review is prepared anew with the same value", async ({ page }) => {
+  const relay = { ...profile.parameters[0], uuid: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", key: "relay", label: "Relay", data_type: "boolean", unit: null, reports_state: true, accepts_command: true }
+  const applied = {
+    ...detail.configurations[0],
+    definition: {
+      profile_canonical_json: JSON.stringify({ ...profile, parameters: [relay] }),
+      mappings: [{ parameter_uuid: relay.uuid, metric: "relay", command_metric: "relay" }],
+    },
+  }
+  const state = await setup(page, { details: { [meterId]: { ...detail, configurations: [applied] } } })
+  // As the API answers: a key it knows returns the command it made, whatever became of it.
+  const commands: Record<string, any>[] = []
+  await page.route(`**/devices/${meterId}/commands`, (route) => {
+    if (route.request().method() !== "POST") return route.fulfill({ json: { data: commands } })
+    const body = route.request().postDataJSON()
+    let command = commands.find((one) => one.idempotency_key === body.idempotency_key)
+    if (!command) {
+      command = { ...body, uuid: `command-${commands.length + 1}`, status: "prepared", actor_name: "Operator", confirmed_at: null, completed_at: null, diagnostic: null, expires_at: ago(-300), created_at: ago(0) }
+      commands.unshift(command!)
+    }
+    return route.fulfill({ status: 201, json: { data: command } })
+  })
+  await page.route(`**/devices/${meterId}/commands/*/confirm`, (route) => {
+    const command = commands.find((one) => route.request().url().includes(`/${one.uuid}/`))!
+    if (command.status !== "prepared") return route.fulfill({ status: 409, json: { message: "Prepare a new command; this request is no longer confirmable." } })
+    Object.assign(command, { status: "sent", confirmed_at: ago(0) })
+    return route.fulfill({ json: { data: command } })
+  })
+  await page.goto(`${base}/devices/${meterId}/control`)
+  await page.getByRole("combobox", { name: "Control parameter" }).click()
+  await page.getByRole("option", { name: "Relay" }).click()
+  await page.getByRole("combobox", { name: "Proposed value" }).click()
+  await page.getByRole("option", { name: "On / true" }).click()
+  await page.getByRole("button", { name: "Prepare command" }).click()
+  const review = page.getByRole("alertdialog", { name: "Confirm device state change?" })
+  await expect(review).toBeVisible()
+  // It expires while it is being reviewed.
+  Object.assign(commands[0], { status: "cancelled", completed_at: ago(0), diagnostic: "The unconfirmed request expired." })
+  await review.getByRole("button", { name: "Confirm and send" }).click()
+  await expect(review.getByRole("alert")).toContainText("Prepare a new command")
+  await review.getByRole("button", { name: "Cancel" }).click()
+
+  await expect(page.getByRole("button", { name: "Prepare command" })).toBeEnabled()
+  await page.getByRole("button", { name: "Prepare command" }).click()
+  await review.getByRole("button", { name: "Confirm and send" }).click()
+  await expect(review).toHaveCount(0)
+  expect(commands.map((one) => one.status)).toEqual(["sent", "cancelled"])
+  expect(state.errors).toEqual([])
+})
+
 test("device table selects and exports rows, hides columns, groups and filters by profile", async ({ page }) => {
   const state = await setup(page, { devices: [meter, idle, generated] })
   await page.setViewportSize({ width: 1280, height: 800 })

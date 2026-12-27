@@ -50,8 +50,8 @@ brand's while it is in effect and null otherwise.
 - An icon is square within 2%, at least 512 × 512 and at most 2048 × 2048. It is stored
   as `512`, `192` and `64`, and as `180` and `maskable` on a white background (iOS
   shows transparency as black; a maskable icon must fill its square).
-- Every image is decoded and re-encoded as PNG with GD, so metadata and anything that
-  is not pixels is dropped. The API images install GD with PNG, JPEG and WebP.
+- Every image is decoded and encoded again as PNG, so metadata and anything that is not
+  pixels is dropped. The API does this itself; nothing has to be installed for it.
 - Refusals answer 422 with `code`: `image_type`, `image_too_large`, `image_not_square`
   or `image_too_small`.
 - Files are on the private `local` disk under `branding/<asset uuid>/`. They are served
@@ -141,7 +141,8 @@ portal on one domain of its own, such as `portal.example.org`
   each run, every serving one every 15 minutes. An owner's **Check now** looks at once,
   at most once a minute for each address (`429 checked_recently`). A check only reads
   DNS (`pointsHere`). One good check brings an unreachable domain back. What a check
-  finds is dropped when the address was suspended or released while it was looking.
+  finds is dropped when the address was suspended or released while it was looking. A
+  domain whose check fails is logged and fails the run; the others are checked all the same.
 - **Main address.** The domain while it is `active`, else the name, else the
   platform's portal address (`MainAddress`). An unreachable domain keeps
   serving, since its certificate and sessions are still good, but is no longer main.

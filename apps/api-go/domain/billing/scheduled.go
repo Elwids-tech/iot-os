@@ -2,7 +2,9 @@ package billing
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -27,6 +29,27 @@ const (
 	providerEventDays  = 30
 	paymentFollowUpDay = 30
 )
+
+// ForEach does a scheduled run's work for each of its items, named by `of`. One that fails
+// is logged and fails the run, and the others are done all the same; what was done is
+// recorded as it is done, so the next run finds only what is left. A run that is stopped
+// ends there.
+func ForEach[T any](ctx context.Context, items []T, of func(T) string, do func(T) error) error {
+	var failed []error
+	for _, item := range items {
+		if err := ctx.Err(); err != nil {
+			return errors.Join(append(failed, err)...)
+		}
+		if err := do(item); err != nil {
+			slog.ErrorContext(ctx, "a scheduled run failed for one of its items and goes on with the others", "of", of(item), "error", err)
+			failed = append(failed, fmt.Errorf("%s: %w", of(item), err))
+		}
+	}
+
+	return errors.Join(failed...)
+}
+
+func ofAccount(id int64) string { return fmt.Sprintf("billing account %d", id) }
 
 // Pruned is what billing:prune deleted.
 type Pruned struct{ Notices, Buckets, Events, Floors int64 }
@@ -72,10 +95,11 @@ func deleted(ctx context.Context, query string, args ...any) (int64, error) {
 // account's devices holding a place, as at least this month's peak. It answers how many
 // accounts it recorded.
 func RecordDevicePeaks(ctx context.Context, now time.Time) (int, error) {
-	rows, err := db.Select[struct {
+	type held struct {
 		Account int64
 		Places  int64
-	}](ctx, `select organizations.billing_account_id as account, count(*) as places from public.devices
+	}
+	rows, err := db.Select[held](ctx, `select organizations.billing_account_id as account, count(*) as places from public.devices
 		join public.organizations on organizations.id = devices.organization_id
 		where organizations.deleted_at is null and devices.limit_place_at is not null
 		group by organizations.billing_account_id`)
@@ -83,15 +107,19 @@ func RecordDevicePeaks(ctx context.Context, now time.Time) (int, error) {
 		return 0, err
 	}
 	month := dateText(monthStart(now))
-	for _, row := range rows {
+	recorded := 0
+	err = ForEach(ctx, rows, func(row held) string { return ofAccount(row.Account) }, func(row held) error {
 		if _, err := db.Exec(ctx, `insert into public.billing_device_peaks (billing_account_id, month, peak) values (?, ?::date, ?)
 			on conflict (billing_account_id, month) do update set peak = case when excluded.peak > billing_device_peaks.peak then excluded.peak else billing_device_peaks.peak end`,
 			row.Account, month, row.Places); err != nil {
-			return 0, err
+			return err
 		}
-	}
+		recorded++
 
-	return len(rows), nil
+		return nil
+	})
+
+	return recorded, err
 }
 
 // MonthCount is how many invoices a month has drafted, or how many accounts wait for it.
@@ -136,31 +164,34 @@ func DraftDue(ctx context.Context, now time.Time) ([]MonthCount, error) {
 		return nil, err
 	}
 	var drafted []MonthCount
+	var failed error
 	for _, month := range months {
 		// Usage is reported in order, so no later month is final either.
 		final, err := usageFinal(ctx, month)
 		if err != nil {
-			return drafted, err
+			return drafted, errors.Join(failed, err)
 		}
 		if !final {
 			break
 		}
 		accounts, err := dueAccounts(ctx, month)
 		if err != nil {
-			return drafted, err
+			return drafted, errors.Join(failed, err)
 		}
-		for _, account := range accounts {
+		failed = errors.Join(failed, ForEach(ctx, accounts, ofAccount, func(account int64) error {
 			if err := draftScheduled(ctx, account, month); err != nil {
-				return drafted, err
+				return err
 			}
 			if len(drafted) == 0 || !drafted[len(drafted)-1].Month.Equal(month) {
 				drafted = append(drafted, MonthCount{Month: month})
 			}
 			drafted[len(drafted)-1].Count++
-		}
+
+			return nil
+		}))
 	}
 
-	return drafted, nil
+	return drafted, failed
 }
 
 // draftScheduled is InvoiceDrafter::draft without an actor or a note: the daily run
@@ -244,23 +275,23 @@ func EndTrials(ctx context.Context, now time.Time) (int, int, error) {
 		return 0, 0, err
 	}
 	ended := 0
-	for _, account := range due {
+	failed := ForEach(ctx, due, ofAccount, func(account int64) error {
 		done, err := endIfDue(ctx, account, now)
-		if err != nil {
-			return ended, 0, err
-		}
-		if done {
+		if done && err == nil {
 			ended++
 		}
-	}
 
-	trials, err := db.Select[struct {
+		return err
+	})
+
+	type ending struct {
 		Account     int64
 		AccountUUID string
 		AccountName string
 		PlanName    string
 		TrialEnds   time.Time
-	}](ctx, `select account.id as account, account.uuid::text as account_uuid, account.name as account_name, plan.name as plan_name,
+	}
+	trials, err := db.Select[ending](ctx, `select account.id as account, account.uuid::text as account_uuid, account.name as account_name, plan.name as plan_name,
 			assignment.trial_ends_at as trial_ends
 		from public.billing_plan_assignments assignment
 		join public.billing_accounts account on account.id = assignment.billing_account_id and account.deleted_at is null
@@ -269,31 +300,30 @@ func EndTrials(ctx context.Context, now time.Time) (int, int, error) {
 			and assignment.trial_ends_at > ? and assignment.trial_ends_at <= ?
 		order by assignment.id`, now, now.AddDate(0, 0, 7))
 	if err != nil {
-		return ended, 0, err
+		return ended, 0, errors.Join(failed, err)
 	}
 	reminded := 0
-	for _, trial := range trials {
+	err = ForEach(ctx, trials, func(trial ending) string { return ofAccount(trial.Account) }, func(trial ending) error {
 		step := "7d"
 		if !trial.TrialEnds.After(now.AddDate(0, 0, 1)) {
 			step = "1d"
 		}
 		card, err := cardText(ctx, trial.Account)
 		if err != nil {
-			return ended, reminded, err
+			return err
 		}
 		// By account and end date: a trial moved to another plan keeps its reminders.
 		key := fmt.Sprintf("trial:%s:%s:%s", trial.AccountUUID, dateText(trial.TrialEnds.UTC()), step)
 		sent, err := sendNotice(ctx, trial.Account, "trial_reminder", key, BillingMail{Kind: "trial_reminder", AccountUUID: trial.AccountUUID,
 			AccountName: trial.AccountName, Plan: trial.PlanName, LastDay: lastDay(trial.TrialEnds), Card: card, Payments: config(ctx).PaymentsEnabled()})
-		if err != nil {
-			return ended, reminded, err
-		}
-		if sent {
+		if sent && err == nil {
 			reminded++
 		}
-	}
 
-	return ended, reminded, nil
+		return err
+	})
+
+	return ended, reminded, errors.Join(failed, err)
 }
 
 // endIfDue is Trials::endIfDue: the account's trial ends from its end once that has
@@ -332,30 +362,31 @@ func EndTrialIfDue(ctx context.Context, account int64, asOf time.Time) (bool, er
 // shortened telemetry retention takes effect, once per organization and day. It
 // answers how many warnings went out.
 func RetentionWarnings(ctx context.Context, now time.Time) (int, error) {
-	floors, err := db.Select[struct {
+	type reduction struct {
 		ID           int64
 		Organization int64
 		Until        time.Time
-	}](ctx, `select id, organization_id as organization, until from public.telemetry_retention_floors
+	}
+	floors, err := db.Select[reduction](ctx, `select id, organization_id as organization, until from public.telemetry_retention_floors
 		where warned_at is null and until > ? and until <= ? order by id`, now, now.AddDate(0, 0, 7))
 	if err != nil {
 		return 0, err
 	}
 	warned := 0
-	for _, floor := range floors {
+	err = ForEach(ctx, floors, func(floor reduction) string { return fmt.Sprintf("organization %d", floor.Organization) }, func(floor reduction) error {
 		sent, err := warnFloor(ctx, floor.Organization, floor.Until)
 		if err != nil {
-			return warned, err
+			return err
 		}
 		if sent {
 			warned++
 		}
-		if _, err := db.Exec(ctx, `update public.telemetry_retention_floors set warned_at = ? where id = ?`, now, floor.ID); err != nil {
-			return warned, err
-		}
-	}
+		_, err = db.Exec(ctx, `update public.telemetry_retention_floors set warned_at = ? where id = ?`, now, floor.ID)
 
-	return warned, nil
+		return err
+	})
+
+	return warned, err
 }
 
 // warnFloor is one floor of RetentionWarnings: from the period kept before the day's
@@ -418,10 +449,10 @@ func PaymentReminders(ctx context.Context, now time.Time) (Reminded, error) {
 	if err != nil {
 		return done, err
 	}
-	for _, invoice := range invoices {
+	failed := ForEach(ctx, invoices, func(invoice invoiceRow) string { return ofAccount(invoice.AccountID) }, func(invoice invoiceRow) error {
 		// Nothing to ask for while Stripe has not answered a payment; the step goes out later if it fails.
 		if invoice.Outstanding <= 0 || invoice.Processing {
-			continue
+			return nil
 		}
 		step, attempt := "due", 2
 		if dateText(invoice.DueAt.UTC().AddDate(0, 0, 7)) <= today {
@@ -433,44 +464,45 @@ func PaymentReminders(ctx context.Context, now time.Time) (Reminded, error) {
 			InvoiceNumber: textOrEmpty(invoice.Number), Currency: invoice.Currency, Amount: invoice.Outstanding, DueAt: dueAt,
 		})
 		if err != nil {
-			return done, err
+			return err
 		}
 		if sent {
 			done.Reminders++
 		}
-		if config(ctx).PaymentsEnabled() {
-			tried, err := db.SelectOne[bool](ctx, `select (select pm_type from public.billing_accounts where id = ?) is null
-				or exists (select 1 from public.billing_payments where invoice_id = ? and attempt >= ?)`, invoice.AccountID, invoice.ID, attempt)
-			if err != nil {
-				return done, err
-			}
-			if !tried {
-				if _, err := queue.Dispatch(ctx, ChargeInvoice{Invoice: invoice.ID, Attempt: attempt}); err != nil {
-					return done, err
-				}
-				done.Charges++
-			}
+		if !config(ctx).PaymentsEnabled() {
+			return nil
 		}
-	}
+		tried, err := db.SelectOne[bool](ctx, `select (select pm_type from public.billing_accounts where id = ?) is null
+			or exists (select 1 from public.billing_payments where invoice_id = ? and attempt >= ?)`, invoice.AccountID, invoice.ID, attempt)
+		if err != nil || tried {
+			return err
+		}
+		if _, err := queue.Dispatch(ctx, ChargeInvoice{Invoice: invoice.ID, Attempt: attempt}); err != nil {
+			return err
+		}
+		done.Charges++
+
+		return nil
+	})
 
 	accounts, err := db.Select[int64](ctx, `select account.id from public.billing_accounts account where account.deleted_at is null
 		and (account.past_due_since is not null or exists (select 1 from public.billing_invoices invoice where invoice.billing_account_id = account.id
 			and invoice.status = 'issued' and invoice.payment_status in ('pending', 'failed') and invoice.due_at < ?))
 		order by account.id`, now)
 	if err != nil {
-		return done, err
+		return done, errors.Join(failed, err)
 	}
-	for _, account := range accounts {
+	err = ForEach(ctx, accounts, ofAccount, func(account int64) error {
 		if err := refreshPastDueAt(ctx, account, now); err != nil {
-			return done, err
+			return err
 		}
 		flagged, err := db.SelectOne[bool](ctx, `select past_due_since is not null from public.billing_accounts where id = ?`, account)
-		if err != nil {
-			return done, err
-		}
 		if flagged {
 			done.PastDue++
 		}
-	}
-	return done, nil
+
+		return err
+	})
+
+	return done, errors.Join(failed, err)
 }

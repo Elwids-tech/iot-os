@@ -1,9 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
-import { keepPreviousData, useQuery } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query"
 import { Link } from "react-router-dom"
 import { ChevronDownIcon, MinusIcon, PlusIcon, XIcon } from "lucide-react"
 import type { Map as MapLibreMap } from "maplibre-gl"
-import type { LocationMapDevice, TrailWindow } from "@iot-os/api-client"
+import { ApiError, type LocationMapDevice, type LocationMapSnapshot, type TrailWindow } from "@iot-os/api-client"
 import { useChartTheme } from "@iot-os/charts"
 import { RelativeTime } from "@iot-os/ui/components/freshness"
 import { Switch } from "@iot-os/ui/components/switch"
@@ -74,12 +74,17 @@ export function LocationDashboardPanel({ org, widget, view }: PanelProps) {
       geofence_uuid: widget.config.geofence_uuid, include_trails: showTrails,
       trail_window: trailWindow }, signal)),
     enabled: devices.length > 0,
-    // Other trails load over the map in view, which would otherwise start over.
-    placeholderData: keepPreviousData,
     refetchInterval: view.refresh ? view.refresh * 1000 : false,
     refetchIntervalInBackground: false,
   })
-  const ready = Boolean(query.data)
+  // The map read last stays in view while another is read, which would otherwise start it over, and
+  // when a later read of the same devices fails. Not once the API refuses this person their positions.
+  const of = JSON.stringify([org, devices, widget.config.geofence_uuid])
+  const last = useRef<{ of: string; data: LocationMapSnapshot }>(undefined)
+  if (query.isSuccess) last.current = { of, data: query.data }
+  else if (query.isError && (last.current?.of !== of || isRefused(query.error))) last.current = undefined
+  const data = last.current?.data
+  const ready = Boolean(data)
   useEffect(() => {
     const element = frame.current
     if (!element) return
@@ -89,9 +94,9 @@ export function LocationDashboardPanel({ org, widget, view }: PanelProps) {
   }, [ready])
   const counts = useMemo(() => {
     const result: Record<FenceState, number> = { inside: 0, outside: 0, wandering: 0, stale: 0, unknown: 0 }
-    for (const device of query.data?.devices ?? []) result[fenceState(device)]++
+    for (const device of data?.devices ?? []) result[fenceState(device)]++
     return result
-  }, [query.data])
+  }, [data])
   // The map paints in the same status colours as the counts over it, and its trails in the series colours.
   const dark = typeof document !== "undefined" && document.documentElement.classList.contains("dark")
   const palette = useMemo<LocationMapPalette>(() => ({
@@ -100,27 +105,29 @@ export function LocationDashboardPanel({ org, widget, view }: PanelProps) {
     trails: [1, 2, 3, 4, 5, 6].map((slot) => theme.color(`var(--widget-series-${slot})`)),
     dim: dark ? "dark" : "light",
   }), [theme, dark])
-  const current = query.data?.devices.find((device) => device.device_uuid === selected)
+  const current = data?.devices.find((device) => device.device_uuid === selected)
   // Room for the counts above and the trail controls below; beside an open card, room for it too.
   const padding = useMemo<LocationMapPadding>(
     () => ({ top: 64, bottom: 64, left: 40, right: current && wide ? CARD_WIDTH + 40 : 40 }),
     [current, wide],
   )
   if (!devices.length) return <Empty><EmptyHeader><EmptyTitle>No GPS devices selected</EmptyTitle><EmptyDescription>Edit this panel and choose up to 100 location-enabled devices.</EmptyDescription></EmptyHeader></Empty>
-  if (query.error) return <RequestError error={query.error}><Button variant="outline" size="sm" onClick={() => query.refetch()}>Retry map</Button></RequestError>
-  if (query.isPending) return <Skeleton className="h-96 w-full" />
-  const fence = query.data.geofence
-  const currentIndex = current ? query.data.devices.indexOf(current) : -1
+  if (!data && query.error) return <RequestError error={query.error}><Button variant="outline" size="sm" onClick={() => query.refetch()}>Retry map</Button></RequestError>
+  if (!data) return <Skeleton className="h-96 w-full" />
+  // By when it failed: the error itself is cleared while a period that was never read is tried again.
+  const failed = query.errorUpdatedAt > query.dataUpdatedAt
+  const fence = data.geofence
+  const currentIndex = current ? data.devices.indexOf(current) : -1
   const shown = STATES.filter((state) => counts[state] > 0)
   const none = STATES.filter((state) => !counts[state]).map((state) => statusOf(state, "geofence").label.toLowerCase())
-  const live = query.data.devices.some((device) => device.latest?.live_eligible)
-  const latest = query.data.devices.map((device) => device.latest?.received_at).filter(Boolean).sort().at(-1)
+  const live = data.devices.some((device) => device.latest?.live_eligible)
+  const latest = data.devices.map((device) => device.latest?.received_at).filter(Boolean).sort().at(-1)
   const status = current ? statusOf(fenceState(current), "geofence") : null
   return <section className="flex h-full min-h-0 flex-col gap-2" aria-label="GPS monitoring map">
     <div ref={frame} className="relative min-h-72 flex-1 overflow-hidden rounded-[calc(var(--widget-radius)*0.6)] border border-border/70">
       <Suspense fallback={<Skeleton className="absolute inset-0" />}>
         <LocationMap bare onMap={setMap} onAttribution={setAttribution} padding={padding}
-          devices={query.data.devices} polygon={fence?.geometry.coordinates} fenceLabel={fence?.name}
+          devices={data.devices} polygon={fence?.geometry.coordinates} fenceLabel={fence?.name}
           selected={current?.device_uuid} onSelect={select}
           showLabels={widget.config.show_labels ?? true} palette={palette} className="absolute inset-0 rounded-none border-0" />
       </Suspense>
@@ -167,7 +174,7 @@ export function LocationDashboardPanel({ org, widget, view }: PanelProps) {
               {/* A dashed swatch in the trail's colour, as the map draws it. */}
               <span className="inline-flex items-center gap-1.5">
                 <span aria-hidden className="w-3.5 border-t-2 border-dashed" style={{ borderColor: palette.trails[Math.max(0, currentIndex) % palette.trails.length] }} />
-                <span className="font-mono">{!showTrails ? "Off" : `${trailWindow} · ${current.trail.segments.reduce((total, segment) => total + segment.length, 0)}${current.trail.sampled ? "+" : ""} points`}</span>
+                <span className="font-mono">{!showTrails ? "Off" : `${data.trail_window} · ${current.trail.segments.reduce((total, segment) => total + segment.length, 0)}${current.trail.sampled ? "+" : ""} points`}</span>
               </span>
             </Detail>
             <Detail term="Eligibility">{current.latest ? humanize(current.latest.reason) : "No committed location"}</Detail>
@@ -195,7 +202,10 @@ export function LocationDashboardPanel({ org, widget, view }: PanelProps) {
     </div>
     <WidgetFooter>
       <span className="inline-flex min-w-0 items-center gap-2">
-        <StatusMark tone={live ? "good" : "muted"}>{live ? "Live" : "Stale"}</StatusMark>
+        {failed ? <>
+          <StatusMark tone="warning">Not refreshed</StatusMark>
+          <Button variant="outline" size="xs" disabled={query.isFetching} onClick={() => query.refetch()}>Retry map</Button>
+        </> : <StatusMark tone={live ? "good" : "muted"}>{live ? "Live" : "Stale"}</StatusMark>}
         {!fence && <span>· Watch only, no geofence</span>}
         {/* The map's sources require their attribution in view. */}
         {attribution && <span className="truncate">· {attribution}</span>}
@@ -204,6 +214,9 @@ export function LocationDashboardPanel({ org, widget, view }: PanelProps) {
     </WidgetFooter>
   </section>
 }
+
+/** Not theirs to see, or not there, as against a read that failed. */
+const isRefused = (error: unknown) => error instanceof ApiError && (error.status === 403 || error.status === 404)
 
 /** A short fact in a tile: a small label over a mono value. */
 function Fact({ term, children }: { term: string; children: ReactNode }) {

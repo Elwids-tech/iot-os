@@ -187,15 +187,24 @@ func (d commandDevice) reported() reportedDevice {
 // commandNow is now as the commands' columns keep it: UTC, whole seconds.
 func commandNow(ctx context.Context) time.Time { return utcNow(ctx) }
 
+// overdueCommand is a command, aliased `c`, whose time ran out: the arguments are now and
+// ten seconds before it.
+const overdueCommand = `c.outstanding_key is not null
+	and ((c.status = 'prepared' and c.expires_at <= ?) or (c.status <> 'prepared' and c.expires_at <= ?))`
+
 // expireCommands settles the device's commands whose time ran out: an unconfirmed one is
 // cancelled at its deadline, a sent one is uncertain ten seconds after it, so the
-// runtime's own outcome may still arrive (DeviceCommandService::expire).
+// runtime's own outcome may still arrive (DeviceCommandService::expire). Reading commands
+// locks the device only when one is overdue, as all that settles them does, so one that was
+// settled or confirmed since it was found is left as it is.
 func expireCommands(ctx context.Context, device commandDevice) error {
 	now := commandNow(ctx)
-	due, err := commandsWhere(ctx, `c.device_id = ? and c.outstanding_key is not null
-		and ((c.status = 'prepared' and c.expires_at <= ?) or (c.status <> 'prepared' and c.expires_at <= ?)) order by c.id`,
-		device.ID, now, now.Add(-10*time.Second))
-	if err != nil {
+	late := now.Add(-10 * time.Second)
+	due, err := commandsWhere(ctx, `c.device_id = ? and `+overdueCommand+` order by c.id`, device.ID, now, late)
+	if err != nil || len(due) == 0 {
+		return err
+	}
+	if _, err := lockDevice(ctx, device.ID); err != nil {
 		return err
 	}
 	for _, command := range due {
@@ -203,9 +212,15 @@ func expireCommands(ctx context.Context, device commandDevice) error {
 		if command.Status == "prepared" {
 			status, diagnostic = "cancelled", "The unconfirmed request expired."
 		}
-		if _, err := db.Exec(ctx, `update public.device_commands set status = ?, outstanding_key = null, completed_at = ?, diagnostic = ?, updated_at = ? where id = ?`,
-			status, now, diagnostic, now, command.ID); err != nil {
+		settled, err := db.Exec(ctx, `update public.device_commands c set status = ?, outstanding_key = null, completed_at = ?, diagnostic = ?, updated_at = ?
+			where c.id = ? and `+overdueCommand, status, now, diagnostic, now, command.ID, now, late)
+		if err != nil {
 			return err
+		}
+		if changed, err := settled.RowsAffected(); err != nil {
+			return err
+		} else if changed == 0 {
+			continue
 		}
 		// A release of the platform's that reached no outcome leaves its override marked (spec 040 FR-020).
 		if err := settleOverride(ctx, command.ID); err != nil {

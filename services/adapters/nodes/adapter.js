@@ -531,6 +531,10 @@ module.exports = function (RED) {
       },
     });
     client.on("reconnect", () => {
+      // mqtt.js sends what was not acknowledged again before it reports the connection, so
+      // ahead of the new births, and the platform refuses data that comes before them.
+      // Taken back here, deliver() sends it again after them.
+      for (const id of Object.keys(client.outgoing)) client.removeOutgoingMessage(Number(id));
       bdSeq = (bdSeq + 1) % 256;
       bd = sparkplug.metric("bdSeq", "Int64", bdSeq);
       writeJson(bdFile, { bdSeq }, 0o644);
@@ -689,14 +693,21 @@ module.exports = function (RED) {
       // its sources from the file, and a birth missing a metric it already announced
       // puts an activated device in review.
       if (!previous || previous.names !== names) {
-        births.flush(true);
+        try {
+          births.flush(true);
+        } catch (error) {
+          // Not stored, so not announced: the source's next result has to try again.
+          if (previous) sources.set(id, previous);
+          else sources.delete(id);
+          throw error;
+        }
         await deliver("DBIRTH", id, birthMetrics);
       }
       if (binding) await deliver("DDATA", id, metrics);
+      summary.published++;
       // Only stored readings count as seen: previews of a source that is not activated
       // yet can be fetched again and stored once it is (for example after a cursor reset).
       if (key && binding) dedup.add(key);
-      summary.published++;
       node.status({
         fill: "green",
         shape: "dot",
@@ -708,13 +719,25 @@ module.exports = function (RED) {
       chain = chain.then(async () => {
         const summary = { published: 0, duplicates: 0, failed: msg.failed || 0 };
         const inputs = msg.inputs || (msg.payload ? [msg.payload] : []);
+        const rejected = () => report({ kind: "diagnostic", message: "Managed publisher rejected a message" });
+        // The input is settled whatever happens to a result, so each one that was not
+        // published is counted, and the others still go out.
+        for (const decoded of msg.decoded || []) {
+          const { published } = summary;
+          try {
+            await publishResult(decoded, inputs[decoded.input ?? 0] || inputs[0], summary);
+          } catch {
+            if (closed) return done();
+            if (summary.published === published) summary.failed++;
+            rejected();
+          }
+        }
         try {
-          for (const decoded of msg.decoded || []) await publishResult(decoded, inputs[decoded.input ?? 0] || inputs[0], summary);
           writeJson(observedFile, newest);
           births.flush();
         } catch {
           if (closed) return done();
-          report({ kind: "diagnostic", message: "Managed publisher rejected a message" });
+          rejected();
         }
         settle(msg, summary);
         done();
@@ -763,8 +786,10 @@ module.exports = function (RED) {
     async function send() {
       for (;;) {
         if (reliable.length) {
-          await post(reliable[0]);
-          reliable.shift();
+          // The list may be cut while this one is sent, so it is no longer the first.
+          const [report] = reliable;
+          await post(report);
+          reliable = reliable.filter((waiting) => waiting !== report);
           continue;
         }
         const [first] = firstSamples;

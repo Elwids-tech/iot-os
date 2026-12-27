@@ -1682,6 +1682,9 @@
           },
           "503": {
             "$ref": "#/components/responses/RuntimeUnavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/RangeTimeout"
           }
         },
         "security": [
@@ -1709,7 +1712,7 @@
           }
         ],
         "summary": "Read raw telemetry records",
-        "description": "Unaggregated good-quality observations of one parameter (diagnostics excluded), newest first, in pages of `page_size` 1 to 100 (default 50) up to a total `limit` of 1 to 5000 (default 500). The window is at most 31 days. `cursor` is signed and bound to the query; pass `meta.next_cursor` with the same query. A device moved here with its readings shared (spec 031) continues into its predecessor's records from before the move, `recorded_in` `source`, under the same `limit`. 422 for an invalid window or a cursor the runtime rejects (under `errors.runtime`); 503 when the runtime is unavailable."
+        "description": "Unaggregated good-quality observations of one parameter (diagnostics excluded), newest first, in pages of `page_size` 1 to 100 (default 50) up to a total `limit` of 1 to 5000 (default 500). The window is at most 31 days. `cursor` is signed and bound to the query; pass `meta.next_cursor` with the same query. A device moved here with its readings shared (spec 031) continues into its predecessor's records from before the move, `recorded_in` `source`, under the same `limit`. 422 for an invalid window or a cursor the runtime rejects (under `errors.runtime`); 503 when the runtime is unavailable, 504 when the window takes too long to read."
       }
     },
     "/integration/v1/organizations/{organization}/entities": {
@@ -65267,7 +65270,7 @@
           },
           "quality": {
             "type": "string",
-            "description": "`good`, `invalid` or `stale`; `inactive` when ingestion is disabled and the last valid reading is retained. Receiving it does not make a value fresh."
+            "description": "`good`, `uncertain` (the source says it may be wrong), `invalid` or `stale`; `inactive` when ingestion is disabled and the last valid reading is retained. Receiving it does not make a value fresh."
           },
           "observed_at": {
             "type": "string",

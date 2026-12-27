@@ -2506,6 +2506,126 @@ test("GPS map keeps the person's zoom when new positions arrive", async ({ page 
   expect(errors).toEqual([])
 })
 
+test("GPS map stays when one refresh of it fails, and says it was not refreshed", async ({ page }) => {
+  const { dashboards, errors } = await setup(page)
+  dashboards[0].widgets = [{ id: "gps", schema_version: 2, type: "location", title: "GPS monitoring", description: "", config: {
+    sources: [], location_device_uuids: [deviceId], show_trails: false, trail_window: "24h"
+  } }]
+  dashboards[0].layouts = { lg: [{ i: "gps", x: 0, y: 0, w: 12, h: 28 }] }
+  let failing = false
+  let failed = 0
+  await page.route("**/location-map/query", route => {
+    if (failing) {
+      failed++
+      return route.fulfill({ status: 500, json: { message: "Server Error" } })
+    }
+    return route.fulfill({ json: { data: {
+      schema_version: "location-map.v1", trail_window: "24h", geofence: null,
+      devices: [{ device_uuid: deviceId, device_name: "Tracker", binding_uuid: deviceId,
+        condition: "unknown", wandering: false, active_alert: null, deployment_status: null,
+        latest: { point: { longitude: -114, latitude: 51, accuracy_metres: 5 }, live_eligible: true,
+          received_at: new Date().toISOString(), observed_at: new Date().toISOString(), reason: "eligible" },
+        trail: { sampled: false, segments: [] } }],
+    } } })
+  })
+  await page.goto(basePath + "/first?refresh=5")
+  const map = page.getByRole("region", { name: "GPS monitoring map", exact: true })
+  const marker = page.getByRole("button", { name: "Tracker: unknown", exact: true })
+  await expect(marker).toBeVisible()
+  await expect(map.getByText("Live", { exact: true })).toBeVisible()
+  failing = true
+  await expect.poll(() => failed, { timeout: 15000 }).toBeGreaterThan(0)
+  // Long enough for the page to have shown the failure.
+  await page.waitForTimeout(500)
+  await expect(marker).toBeVisible()
+  // Positions that were not read again are not called live.
+  await expect(map.getByText("Not refreshed", { exact: true })).toBeVisible()
+  await expect(map.getByText("Live", { exact: true })).toHaveCount(0)
+  failing = false
+  await map.getByRole("button", { name: "Retry map" }).click()
+  await expect(map.getByText("Live", { exact: true })).toBeVisible()
+  await expect(map.getByRole("button", { name: "Retry map" })).toHaveCount(0)
+
+  // With nothing read yet there is no map to keep.
+  failing = true
+  await page.reload()
+  await expect(page.getByRole("button", { name: "Retry map" })).toBeVisible({ timeout: 15000 })
+  await expect(map).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
+/** A dashboard of one GPS map, whose positions are read or refused as `answer` says of the period asked for. */
+async function gpsMap(page: Page, answer: { refuse?: (window: string) => { status: number; message: string } | undefined }) {
+  const { dashboards, errors } = await setup(page)
+  dashboards[0].widgets = [{ id: "gps", schema_version: 2, type: "location", title: "GPS monitoring", description: "", config: {
+    sources: [], location_device_uuids: [deviceId], show_trails: true, trail_window: "24h"
+  } }]
+  dashboards[0].layouts = { lg: [{ i: "gps", x: 0, y: 0, w: 12, h: 28 }] }
+  await page.route("**/location-map/query", route => {
+    const window = route.request().postDataJSON().trail_window as string
+    const refused = answer.refuse?.(window)
+    if (refused) return route.fulfill({ status: refused.status, json: { message: refused.message } })
+    const count = window === "24h" ? 2 : 5
+    return route.fulfill({ json: { data: {
+      schema_version: "location-map.v1", trail_window: window, geofence: null,
+      devices: [{ device_uuid: deviceId, device_name: "Tracker", binding_uuid: deviceId,
+        condition: "unknown", wandering: false, active_alert: null, deployment_status: null,
+        latest: { point: { longitude: -114, latitude: 51, accuracy_metres: 5 }, live_eligible: true,
+          received_at: new Date().toISOString(), observed_at: new Date().toISOString(), reason: "eligible" },
+        trail: { sampled: false, segments: [Array.from({ length: count }, (_, index) => ({ point: { longitude: -114 - index * 0.001, latitude: 51 } }))] } }],
+    } } })
+  })
+  return { errors, map: page.getByRole("region", { name: "GPS monitoring map", exact: true }), marker: page.getByRole("button", { name: "Tracker: unknown", exact: true }) }
+}
+
+test("GPS map and its periods stay when another period cannot be read", async ({ page }) => {
+  let failing = true
+  const { errors, map, marker } = await gpsMap(page, { refuse: (window) => (failing && window === "7d" ? { status: 500, message: "Server Error" } : undefined) })
+  await page.goto(basePath + "/first")
+  await expect(marker).toBeVisible()
+  await map.getByRole("radio", { name: "Last 7d of movement" }).click()
+  await expect(map.getByText("Not refreshed", { exact: true })).toBeVisible()
+  await expect(marker).toBeVisible()
+  // The trail in view is still that of the period read last, and says so.
+  await marker.click()
+  await map.getByRole("button", { name: "All details" }).click()
+  await expect(map.getByText("24h · 2 points")).toBeVisible()
+  // Back to the period that was read, and from there to the other again.
+  await map.getByRole("radio", { name: "Last 24h of movement" }).click()
+  await expect(map.getByText("Live", { exact: true })).toBeVisible()
+  await map.getByRole("radio", { name: "Last 7d of movement" }).click()
+  await expect(map.getByText("Not refreshed", { exact: true })).toBeVisible()
+  failing = false
+  await map.getByRole("button", { name: "Retry map" }).click()
+  await expect(map.getByText("7d · 5 points")).toBeVisible()
+  await expect(map.getByText("Live", { exact: true })).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+for (const [status, message, shown] of [
+  [403, "This action is unauthorized.", "You do not have permission for this action in this organization."],
+  [404, "One of these devices is not in this organization.", "One of these devices is not in this organization."],
+] as const) {
+  test(`GPS map goes, and says why, once its positions answer ${status}`, async ({ page }) => {
+    let refused: { status: number; message: string } | undefined
+    const { errors, map, marker } = await gpsMap(page, { refuse: () => refused })
+    await page.goto(basePath + "/first?refresh=5")
+    await expect(marker).toBeVisible()
+    refused = { status, message }
+    await expect(page.getByText(shown)).toBeVisible({ timeout: 15000 })
+    await expect(marker).toHaveCount(0)
+    await expect(map).toHaveCount(0)
+    // An outage after it does not bring the old positions back.
+    refused = { status: 500, message: "The positions could not be read." }
+    await expect(page.getByText("The positions could not be read.")).toBeVisible({ timeout: 15000 })
+    await expect(marker).toHaveCount(0)
+    refused = undefined
+    await page.getByRole("button", { name: "Retry map" }).click()
+    await expect(marker).toBeVisible()
+    expect(errors).toEqual([])
+  })
+}
+
 test("GPS map stays where the arrow keys moved it when new positions arrive", async ({ page }) => {
   const { dashboards, errors } = await setup(page)
   dashboards[0].widgets = [{ id: "gps", schema_version: 2, type: "location", title: "GPS monitoring", description: "", config: {

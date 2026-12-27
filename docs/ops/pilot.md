@@ -268,7 +268,10 @@ The restore drill restores the latest checkpoint into a disposable internal
 TimescaleDB network (no ports, no outbound network), with the database roles a
 checkpoint can name created first. It runs
 `/app/api deployment:quarantine-restore`, verifies tables and migrations, and updates
-`iot_restore_verified_timestamp_seconds` only on success. Disaster recovery follows
+`iot_restore_verified_timestamp_seconds` only on success. However the drill ends, it removes
+its copy of the database and the secrets, `/srv/elwids/private/restore-test`; after a
+SIGKILL or power loss, delete that directory by hand, or the next drill refuses to start.
+Disaster recovery follows
 [release](release.md#backups-and-restore); `manage.py` refuses to restore against a
 live external database, so restore with `DATABASE_HOST=timescaledb` first, then
 migrate to a new private database and cut over once. Moving the pilot to production

@@ -36,14 +36,6 @@ import {
   AlertDescription,
   AlertTitle,
 } from "@iot-os/ui/components/alert"
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from "@iot-os/ui/components/dialog"
 import { Field, FieldLabel } from "@iot-os/ui/components/field"
 import { Skeleton } from "@iot-os/ui/components/skeleton"
 import { Checkbox } from "@iot-os/ui/components/checkbox"
@@ -52,7 +44,7 @@ import JsonCode from "@iot-os/ui/components/json-code"
 import { usePageContext } from "../assistant/pageContext"
 import { useAssistantActions } from "../assistant/session"
 import { api } from "../lib/api"
-import { Choice, RequestError } from "../components/forms"
+import { Choice, Confirm, RequestError } from "../components/forms"
 import { DeviceEmpty, formatValue, Section, useDeviceOrganization, via } from "../devices/shared"
 import { matchesSample, sampleStatus, wireHex } from "./model"
 
@@ -184,7 +176,6 @@ function Viewer() {
     mutationFn: (action: "stop" | "delete" | "suspend" | "resume") =>
       api.changeTelemetryCapture(org, captureId, action, action === "suspend"),
     onSuccess: (_, action) => {
-      setConfirm(null)
       if (action === "delete") {
         setParams((p) => {
           p.delete("capture")
@@ -281,7 +272,8 @@ function Viewer() {
         <RequestError
           error={
             start.error ||
-            change.error ||
+            // Suspending and deleting are asked in a dialog, which shows its own refusal.
+            (change.variables !== "suspend" && change.variables !== "delete" && change.error) ||
             gateways.error ||
             sources.error ||
             captures.error ||
@@ -602,41 +594,21 @@ function Viewer() {
           </>
         )}
       </WorkspacePage>
-      <Dialog
+      <Confirm
         open={confirm !== null}
-        onOpenChange={(open) => {
-          if (!open) setConfirm(null)
+        title={confirm === "suspend" ? "Suspend this device’s ingestion?" : "Delete this capture?"}
+        description={
+          confirm === "suspend"
+            ? "New samples from this device will remain visible here but will not update production measurements or trigger downstream telemetry workflows. They will not be replayed. Ingestion resumes automatically when the capture expires. Already queued samples may finish storing."
+            : "This permanently removes the captured diagnostic samples. Production measurements are unaffected."
+        }
+        action={confirm === "suspend" ? "Suspend until capture ends" : "Delete capture"}
+        destructive={confirm !== "suspend"}
+        onClose={() => setConfirm(null)}
+        onConfirm={async () => {
+          if (confirm) await change.mutateAsync(confirm)
         }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              {confirm === "suspend"
-                ? "Suspend this device’s ingestion?"
-                : "Delete this capture?"}
-            </DialogTitle>
-            <DialogDescription>
-              {confirm === "suspend"
-                ? "New samples from this device will remain visible here but will not update production measurements or trigger downstream telemetry workflows. They will not be replayed. Ingestion resumes automatically when the capture expires. Already queued samples may finish storing."
-                : "This permanently removes the captured diagnostic samples. Production measurements are unaffected."}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirm(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant={confirm === "suspend" ? "default" : "destructive"}
-              disabled={change.isPending}
-              onClick={() => confirm && change.mutate(confirm)}
-            >
-              {confirm === "suspend"
-                ? "Suspend until capture ends"
-                : "Delete capture"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      />
     </>
   )
 }

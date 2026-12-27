@@ -209,6 +209,29 @@ test("a marked meter offers its card first, and the editor sets its limit", asyn
   expect(errors).toEqual([])
 })
 
+test("a limit under one percent is typed as any other", async ({ page }) => {
+  const { saved, errors } = await setup(page, [card(1, { w: 4, h: 11 }, 0, 0)])
+  await page.goto(`${basePath}/first`)
+  await page.getByRole("button", { name: "Edit dashboard", exact: true }).click()
+  await page.getByRole("button", { name: "Panel menu: Compressor 02", exact: true }).click()
+  await page.getByRole("menuitem", { name: /^Edit/ }).click()
+  const limit = page.getByRole("spinbutton", { name: /^From/ })
+  await limit.click()
+  await page.keyboard.press("ControlOrMeta+A")
+  // The 0 it starts with is not yet a limit, and not "off": the field stays, and cannot be applied.
+  await page.keyboard.type("0")
+  await expect(limit).toHaveValue("0")
+  await expect(page.getByRole("switch", { name: /phase/i })).toBeChecked()
+  await expect(page.getByText("The limit must be more than 0 and at most 100 percent.")).toBeVisible()
+  await page.keyboard.type(".5")
+  await expect(limit).toHaveValue("0.5")
+  await page.getByRole("button", { name: "Apply to dashboard", exact: true }).click()
+  await page.getByRole("button", { name: "Save dashboard", exact: true }).click()
+  await expect.poll(() => saved.length).toBe(1)
+  expect(saved[0].widgets[0].config).toMatchObject({ compare_limit: 0.5 })
+  expect(errors).toEqual([])
+})
+
 test("a meter without marks says what to do, and its readings can stand in rows", async ({ page }, info) => {
   const { saved, errors } = await setup(page, [card(6, { w: 4, h: 11 }, 0, 0)])
   await page.goto(`${basePath}/first`)

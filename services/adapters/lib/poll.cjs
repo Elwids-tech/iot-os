@@ -233,7 +233,17 @@ function safeRequest(request, { allowPrivate = false, ca, limits = LIMITS, looku
             }
             chunks.push(chunk);
           });
-          stream.on("error", () => fail(Error("The vendor API sent an unreadable response")));
+          // An answer cut short is a fault on the way, so it is asked for again: the
+          // connection says so, or, for a body sent without its length, its compression
+          // does. Anything else that cannot be unpacked stays so until a person acts, and
+          // can show long before the whole answer is here.
+          const cut = () => fail(Object.assign(Error("The vendor API's answer was cut short"), { retryable: true }));
+          const sized = "content-length" in res.headers || "transfer-encoding" in res.headers;
+          res.on("error", cut);
+          if (stream !== res)
+            stream.on("error", (error) =>
+              error.code === "Z_BUF_ERROR" && !sized ? cut() : fail(Error("The vendor API sent an unreadable response")),
+            );
           stream.on("end", () => {
             clearTimeout(timer);
             if (settled) return;

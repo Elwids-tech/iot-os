@@ -410,7 +410,7 @@ func AdminMessage(r *web.Request) *web.Response {
 	if err := replyAs(r.Context(), user, t, values, files, as); err != nil {
 		return answer(r, err)
 	}
-	fresh, err := find(r.Context(), t.ID, false)
+	fresh, err := current(r.Context(), t, false)
 	if err != nil {
 		return answer(r, err)
 	}
@@ -511,7 +511,7 @@ func AdminRemoveParticipant(r *web.Request) *web.Response {
 	if err := untag(r.Context(), user, t, pathPerson(r)); err != nil {
 		return answer(r, err)
 	}
-	fresh, err := find(r.Context(), t.ID, false)
+	fresh, err := current(r.Context(), t, false)
 	if err != nil {
 		return answer(r, err)
 	}

@@ -1,6 +1,7 @@
 package feature_test
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/mailtest"
 	"go.laravel.com/queuetest"
@@ -622,5 +624,129 @@ func Test_kept_billing_SMSIsShownToOwnersOnlyWhereItCanBeSent(t *testing.T) {
 		if res := managerIn(t, client).Send(http.MethodGet, "/api/v1/admin/billing-accounts/"+account+"/usage", nil, nil); !strings.Contains(res.Body, `"sms"`) {
 			t.Errorf("the platform sees no SMS: %d %s", res.Status, res.Body)
 		}
+	}
+}
+
+// One account a scheduled run cannot deal with does not keep the others from it: the run
+// fails, and the next one does what was left and nothing twice.
+func Test_kept_billing_AScheduledRunGoesOnPastAnAccountThatFails(t *testing.T) {
+	charged := map[string]int{}
+	stripeAnswers := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/v1/payment_intents":
+			key := r.Header.Get("Idempotency-Key")
+			charged[key]++
+			fmt.Fprintf(w, `{"id":"pi_%d","status":"succeeded","amount":1000,"amount_received":1000,"currency":"usd","metadata":{}}`, len(charged))
+		case strings.HasPrefix(r.URL.Path, "/v1/customers/"):
+			fmt.Fprint(w, `{"id":"cus_runs","invoice_settings":{"default_payment_method":"pm_runs"}}`)
+		default:
+			fmt.Fprint(w, `{"object":"list","data":[]}`)
+		}
+	}))
+	t.Cleanup(stripeAnswers.Close)
+	client, owner := tests.NewCommitted(t, map[string]string{"STRIPE_API_URL": stripeAnswers.URL, "STRIPE_SECRET": "sk_test_runs", "STRIPE_WEBHOOK_SECRET": "whsec_runs"})
+	jobs := queuetest.New(client)
+	client.TravelTo(time.Date(2026, 11, 2, 9, 0, 0, 0, time.UTC))
+	ctx := context.Background()
+	conn, err := pgx.Connect(ctx, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	acme := value[string](t, client, `select billing_account_id::text from public.organizations where slug = 'acme-manufacturing'`)
+	beacon := value[string](t, client, `select billing_account_id::text from public.organizations where slug = 'beacon-labs'`)
+	exec(t, client, `delete from public.billing_account_owners`)
+	exec(t, client, `insert into public.billing_account_owners (billing_account_id, user_id) select account::bigint, users.id from unnest(array[?, ?]) account, public.users where email = 'admin@example.test'`, acme, beacon)
+	exec(t, client, `update public.billing_accounts set stripe_id = 'cus_' || id, pm_type = 'visa', pm_last_four = '4242', pm_saved_at = '2026-10-01 00:00+00' where id in (?, ?)`, acme, beacon)
+	exec(t, client, `delete from public.billing_plan_assignments`)
+	exec(t, client, `insert into public.billing_plans (id, uuid, name, created_at, updated_at) values (77001, gen_random_uuid(), 'Plan A', now(), now())`)
+	exec(t, client, `insert into public.billing_plan_assignments (uuid, billing_account_id, billing_plan_id, kind, started_at, trial_ends_at)
+		select gen_random_uuid(), account::bigint, 77001, 'trial', '2026-10-01 00:00+00', '2026-11-05 00:00+00' from unnest(array[?, ?]) with ordinality as each (account, place) order by place`, acme, beacon)
+	exec(t, client, `insert into public.billing_usage_watermarks (source, final_through, reported_at) values ('runtime', '2026-11-01 00:00+00', '2026-11-01 00:01+00')
+		on conflict (source) do update set final_through = excluded.final_through`)
+	exec(t, client, `delete from public.billing_invoices`)
+	exec(t, client, `insert into public.billing_invoices (uuid, billing_account_id, month, status, number, currency, subtotal, total, amount_due, payment_status, drafted_at, issued_at, due_at, created_at, updated_at)
+		select gen_random_uuid(), account::bigint, '2026-09-01', 'issued', 'INV-2026-90' || place, 'USD', 1000, 1000, 1000, 'pending', now(), now(), '2026-11-02 00:00+00', now(), now()
+		from unnest(array[?, ?]) with ordinality as each (account, place) order by place`, acme, beacon)
+	exec(t, client, `delete from public.telemetry_retention_floors`)
+	exec(t, client, `insert into public.telemetry_retention_floors (organization_id, days, until, reason, created_at)
+		select id, 3000, '2026-11-06 00:00+00', 'plan_changed', now() from public.organizations where slug in ('acme-manufacturing', 'beacon-labs') order by slug`)
+	exec(t, client, `update public.devices set limit_place_at = null`)
+	exec(t, client, `update public.devices set limit_place_at = now() where id in (select min(id) from public.devices where organization_id in (select id from public.organizations where slug in ('acme-manufacturing', 'beacon-labs')) group by organization_id)`)
+
+	owned := func(statement string) {
+		t.Helper()
+		if _, err := conn.Exec(ctx, statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	owned(`create function public.refuse_account() returns trigger language plpgsql as $$ begin raise exception 'this account is broken'; end $$`)
+	// left is the invoices, peaks and open trials after a run, and the emails: each once.
+	left := func() string {
+		t.Helper()
+		emails := map[string]int{}
+		for _, queued := range jobs.Pushed[billing.DeliverBillingEmail]() {
+			emails[fmt.Sprintf("%s to %d", queued.Job.Mail.Kind, queued.Job.Account)]++
+		}
+		for email, times := range emails {
+			if times != 1 {
+				t.Errorf("%s was queued %d times", email, times)
+			}
+		}
+
+		return value[string](t, client, `select concat_ws(' ', (select count(*) from public.billing_invoices where month = '2026-10-01'), (select count(*) from public.billing_device_peaks where month = '2026-11-01'),
+			(select count(*) from public.billing_plan_assignments where kind = 'trial' and ended_at is null), ?::int)`, len(emails))
+	}
+	for _, run := range []struct {
+		command, table string
+		// What it says while Acme's row is refused, once it is not, and the time after.
+		broken, repaired, after string
+		// What the first two leave.
+		without, with string
+	}{
+		{"billing:end-trials", "billing_notices", "sent 1 trial reminders", "sent 1 trial reminders", "sent 0 trial reminders", "0 0 2 1", "0 0 2 2"},
+		{"billing:end-trials", "billing_plan_assignments", "Ended 1 trials", "Ended 1 trials", "Ended 0 trials", "0 0 1 3", "0 0 0 4"},
+		{"billing:draft-invoices", "billing_invoices", "Drafted 1 invoices for October 2026", "Drafted 1 invoices for October 2026", "", "1 0 0 4", "2 0 0 4"},
+		{"billing:device-peaks", "billing_device_peaks", "for 1 billing accounts", "for 2 billing accounts", "for 2 billing accounts", "2 1 0 4", "2 2 0 4"},
+		{"billing:retention-warnings", "billing_notices", "Warned owners about 1 ", "Warned owners about 1 ", "Warned owners about 0 ", "2 2 0 5", "2 2 0 6"},
+		{"billing:payment-reminders", "billing_notices", "Sent 1 payment reminders, queued 1 card charges", "Sent 1 payment reminders", "Sent 0 payment reminders", "2 2 0 7", "2 2 0 8"},
+	} {
+		if run.table == "billing_plan_assignments" {
+			exec(t, client, `update public.billing_plan_assignments set trial_ends_at = '2026-11-01 00:00+00' where kind = 'trial'`)
+		}
+		owned(`create trigger refuse_account before insert on public.` + run.table + ` for each row when (new.billing_account_id = ` + acme + `) execute function public.refuse_account()`)
+		result := client.Command(run.command).AssertFailed()
+		if said := result.Stdout + result.Stderr; !strings.Contains(said, run.broken) || !strings.Contains(said, "this account is broken") {
+			t.Errorf("%s says %q with one account failing", run.command, said)
+		}
+		if got := left(); got != run.without {
+			t.Errorf("%s leaves %q with one account failing, not %q", run.command, got, run.without)
+		}
+		owned(`drop trigger refuse_account on public.` + run.table)
+		for _, line := range []string{run.repaired, run.after} {
+			says(t, client, run.command, line)
+			if got := left(); got != run.with {
+				t.Errorf("%s leaves %q once it is repaired, not %q", run.command, got, run.with)
+			}
+		}
+	}
+
+	// The worker was not running meanwhile, so each run queued the charges again: the card
+	// is charged once.
+	queued := jobs.Pushed[billing.ChargeInvoice]()
+	for _, charge := range queued {
+		if err := charge.Job.Handle(client.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	asked := 0
+	for _, times := range charged {
+		asked += times
+	}
+	if len(queued) < 3 || asked != 2 || len(charged) != 2 {
+		t.Errorf("%d queued charges asked Stripe %d times: %v", len(queued), asked, charged)
+	}
+	if got := value[string](t, client, `select string_agg(payment_status, ' ') || ' ' || (select count(*) from public.billing_payments) from public.billing_invoices where month = '2026-09-01'`); got != "paid paid 2" {
+		t.Errorf("the invoices are %q", got)
 	}
 }

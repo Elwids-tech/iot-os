@@ -1,6 +1,8 @@
 package feature_test
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"app/tests"
@@ -50,4 +52,19 @@ func Test_integration_telemetry_records_and_history(t *testing.T) {
 		"history.invalid.no-to"} {
 		reader.Replay("apps.telemetry." + name)
 	}
+}
+
+// A window that holds more than the runtime can read in time is refused as one, as the
+// history's is. Every answer is checked against the contract, so this one has to be in it.
+func Test_integration_telemetry_records_ThatTakeTooLongAskForAShorterRange(t *testing.T) {
+	runtime := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusGatewayTimeout)
+		w.Write([]byte(`{"message":"This range has too many readings to load in time. Choose a shorter range."}`))
+	}))
+	t.Cleanup(runtime.Close)
+	client := tests.NewWithEnv(t, map[string]string{"DEVICE_RUNTIME_URL": runtime.URL, "DEVICE_RUNTIME_TOKEN": tests.RuntimeToken})
+	exec(t, client, recordedSQL(t, "apps.telemetry-moves-setup"))
+	asked := tests.Recorded(t, "apps.telemetry.records.runtime-500").Request
+	answers(t, tests.NewBrowser(t, client.Client).Send(asked.Method, asked.Path, nil, asked.Headers), http.StatusGatewayTimeout, "Choose a shorter range.")
 }

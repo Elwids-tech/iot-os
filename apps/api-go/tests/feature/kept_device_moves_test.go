@@ -39,7 +39,18 @@ type keptMoves struct {
 
 func newKeptMoves(t *testing.T) *keptMoves {
 	t.Helper()
-	client := tests.NewWithEnv(t, map[string]string{"QUEUE_CONNECTION": "database", "DEVICE_RUNTIME_URL": agreeingRuntime(t), "DEVICE_RUNTIME_TOKEN": tests.RuntimeToken})
+
+	return keptMovesOn(t, tests.NewWithEnv(t, keptMovesEnv(t)))
+}
+
+func keptMovesEnv(t *testing.T) map[string]string {
+	t.Helper()
+
+	return map[string]string{"QUEUE_CONNECTION": "database", "DEVICE_RUNTIME_URL": agreeingRuntime(t), "DEVICE_RUNTIME_TOKEN": tests.RuntimeToken}
+}
+
+func keptMovesOn(t *testing.T, client *laraveltest.Client) *keptMoves {
+	t.Helper()
 	exec(t, client, recordedSQL(t, "cutover.setup"))
 	exec(t, client, `update public.devices d set reserved_source_uuid = c.uuid from public.device_discovery_candidates c where c.id = d.device_discovery_candidate_id and d.code like 'cut%'`)
 	m := &keptMoves{t: t, client: client}
@@ -150,6 +161,14 @@ func (m *keptMoves) show(browser *tests.Browser, organization string, move map[s
 // report is what the runtime says of a device's latest request.
 func (m *keptMoves) report(device, kind string, extra map[string]any) {
 	m.t.Helper()
+	if status, body := m.reported(device, kind, extra); status != http.StatusOK || body != `{"ok":true}` {
+		m.t.Fatalf("the runtime's %s answered %d %s", kind, status, body)
+	}
+}
+
+// reported is report, with what it is answered.
+func (m *keptMoves) reported(device, kind string, extra map[string]any) (int, string) {
+	m.t.Helper()
 	state := value[string](m.t, m.client, `select json_build_object('organization_uuid', o.uuid, 'device_uuid', d.uuid, 'generation', d.deployment_generation,
 			'operation_uuid', op.uuid, 'configuration_uuid', d.desired_configuration_uuid)::text
 		from public.devices d join public.organizations o on o.id = d.organization_id
@@ -166,9 +185,9 @@ func (m *keptMoves) report(device, kind string, extra map[string]any) {
 	}
 	m.sent++
 	report := map[string]any{"uuid": fmt.Sprintf("00000000-0000-4000-8000-0000009d2%03d", m.sent), "type": kind, "payload": payload}
-	if res := tests.NewBrowser(m.t, m.client.Client).Send(http.MethodPost, "/api/internal/devices/events", report, asRuntime); res.Status != http.StatusOK || res.Body != `{"ok":true}` {
-		m.t.Fatalf("the runtime's %s answered %d %s", kind, res.Status, res.Body)
-	}
+	res := tests.NewBrowser(m.t, m.client.Client).Send(http.MethodPost, "/api/internal/devices/events", report, asRuntime)
+
+	return res.Status, res.Body
 }
 
 func (m *keptMoves) stopped(device string) {
@@ -420,6 +439,13 @@ func Test_device_move_ends_what_does_not_move(t *testing.T) {
 	m.is("inactive "+movedValve, `select i.target || ' ' || i.device_uuid from public.geofence_activation_items i join public.geofence_assignments a on a.id = i.geofence_assignment_id
 		join public.geofences g on g.id = a.geofence_id where g.name = 'Kept yard'`)
 	m.is("true", `select (status <> 'active')::text from public.geofence_assignments a join public.geofences g on g.id = a.geofence_id where g.name = 'Kept yard'`)
+	// Nobody is given the move's activation to read: the runtime's answer ends the assignment.
+	stopped := func(column string) string {
+		return value[string](t, m.client, `select `+column+`::text from public.automation_deployments d join public.automation_workflows w on w.id = d.automation_workflow_id where w.name = 'Kept yard - Valve'`)
+	}
+	m.report(movedValve, "workflow.deployment.v1", map[string]any{"operation_uuid": stopped("d.uuid"), "rule_uuid": stopped("w.uuid"), "generation": 1, "target": "inactive", "status": "succeeded"})
+	m.is("0 succeeded", `select (select count(*) from public.geofence_assignments where geofence_id = g.id) || ' ' || b.status from public.geofences g
+		join public.geofence_activation_batches b on b.geofence_id = g.id where g.name = 'Kept yard'`)
 	m.is(`["`+movedValve+`"]`, `select device_uuids::text from public.integration_applications where name = 'Kept export'`)
 }
 

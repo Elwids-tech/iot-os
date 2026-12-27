@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react"
+import { useRef, useState, type FormEvent } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { BellOffIcon, BellRingIcon, SmartphoneIcon } from "lucide-react"
@@ -251,20 +251,29 @@ function PushChoices({ data, levels }: { data: PushSettings; levels: PushLevels 
   const [draft, setDraft] = useState(saved)
   // Saved elsewhere, refused as stale, or just saved here: the form starts from the latest.
   const [loaded, setLoaded] = useState(signature(data))
+  // A save takes several requests: what the form reads after one of them, with the rest still to be saved.
+  const partlySaved = useRef("")
   if (loaded !== signature(data)) {
     setLoaded(signature(data))
-    setDraft(saved)
+    if (signature(data) !== partlySaved.current) setDraft(saved)
   }
   const dirty = !sameDraft(draft, saved)
   useUnsavedContribution(dirty)
   const save = useMutation({
     mutationFn: async (next: Draft) => {
-      let latest = data
+      const requests = data.organizations
+        .filter((organization) => next.organizations[organization.uuid] !== organization.enabled)
+        .map(({ uuid }) => () => api.setPushOrganization(uuid, next.organizations[uuid]))
       if (next.enabled !== data.enabled || levelOrder.some((level) => next.levels[level] !== levels[level]))
-        latest = await api.updatePushSettings({ revision: data.revision, enabled: next.enabled, levels: next.levels })
-      for (const organization of data.organizations)
-        if (next.organizations[organization.uuid] !== organization.enabled)
-          latest = await api.setPushOrganization(organization.uuid, next.organizations[organization.uuid])
+        requests.unshift(() => api.updatePushSettings({ revision: data.revision, enabled: next.enabled, levels: next.levels }))
+      let latest = data
+      for (const [index, request] of requests.entries()) {
+        latest = await request()
+        if (index === requests.length - 1) break
+        // Stored, whatever comes of the rest: that stays in the form to be saved again.
+        partlySaved.current = signature(latest)
+        cache.setQueryData(pushSettingsKey, latest)
+      }
       return latest
     },
     onSuccess: (latest) => cache.setQueryData(pushSettingsKey, latest),

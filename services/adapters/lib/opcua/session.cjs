@@ -305,11 +305,17 @@ async function open(settings) {
   }
 }
 
+// How long to wait after the nth failure in a row: 1 second, growing to 5 minutes.
+const DELAYS = { first: 1000, max: 300_000 };
+function pause(attempt, { first, max } = DELAYS) {
+  return Math.min(first * 2 ** Math.max(0, attempt - 1), max);
+}
+
 // One session kept open: rebuilt after a failure with pauses growing from 1 second to
 // 5 minutes. Emits "session" with each new session, "lost" when one drops and "failed"
 // with the reason of each attempt that did not connect.
 class Keeper extends EventEmitter {
-  constructor(settings, { delays = { first: 1000, max: 300_000 } } = {}) {
+  constructor(settings, { delays = DELAYS } = {}) {
     super();
     this.settings = settings;
     this.delays = delays;
@@ -334,7 +340,7 @@ class Keeper extends EventEmitter {
   }
 
   nextDelay() {
-    return Math.min(this.delays.first * 2 ** Math.max(0, this.attempt - 1), this.delays.max);
+    return pause(this.attempt, this.delays);
   }
 
   async _connect() {
@@ -372,4 +378,4 @@ class Keeper extends EventEmitter {
   }
 }
 
-module.exports = { ConnectionFailed, Keeper, REASONS, classify, dial, endpoints, open };
+module.exports = { ConnectionFailed, Keeper, REASONS, classify, dial, endpoints, open, pause };

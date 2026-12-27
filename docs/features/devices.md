@@ -523,7 +523,8 @@ requests ([Sparkplug reference](../reference/sparkplug.md)).
   value is stored as invalid with the server's reason ("No communication with the
   device") and its current value is unknown, not the last valid one. An **uncertain**
   value is stored with its value and the quality `uncertain`; charts and the device page
-  show it, labelled. Rules, calculations, commands and location treat only `good` as
+  show it, labelled. Its current value goes stale when a good one would, and then keeps the
+  server's reason. Rules, calculations, commands and location treat only `good` as
   usable, so an uncertain value never triggers or confirms anything; a rule that should
   act on uncertain values is a later choice of the rule, not the default.
 - **Timestamp source.** `source` is the device's own time, `receipt` the platform's,
@@ -637,6 +638,8 @@ booleans). The device list filters by site, tag and profile and sorts on the
 server (`sort=name|code|last_seen|created`, `-` for descending). Clicking a device
 code copies it in full, and the button beside a name copies the name. **Quick edit**
 in a row's ⋯ menu changes the name, description and tags without leaving the list.
+When someone else saved the device meanwhile, it is refused once: the fields you did not
+edit then show their values, and saving again keeps those.
 
 ## Thresholds
 
@@ -746,11 +749,12 @@ track of that until it is put back (spec 040, FR-018 to FR-021;
   own within 31 days; without it the default applies. A command that overrides
   nothing takes no duration (`422`).
 - **Released by the platform when the duration ends.** `overrides:release` is started
-  every minute and stays for that minute, so the release is sent at the second it is
-  due. It sends the automatic value as a command of its own, once: it is the
-  person's command (`created_by`), marked `origin: override_release`, and the command
-  list shows it as the platform's, for that person. A point already back on automatic
-  closes the override without a write.
+  every minute, releases what is due and stays for 55 seconds, sending each release that
+  falls due meanwhile within the second. One due in the minute's last seconds waits for
+  the next run, a few seconds later; none is sent early. It sends the automatic value as
+  a command of its own, once: it is the person's command (`created_by`), marked
+  `origin: override_release`, and the command list shows it as the platform's, for that
+  person. A point already back on automatic closes the override without a write.
 - **A release that fails is not retried.** When the release is refused (writing turned
   off, the connection down), fails, times out or stays uncertain, the override stays
   listed as **Not released** with the reason, and an alert of kind
@@ -764,8 +768,9 @@ track of that until it is put back (spec 040, FR-018 to FR-021;
   otherwise.
 - **Made at the building.** A point that reads off its automatic value with no override
   of the platform's is listed as overridden at the building, with no person and no
-  start, only when it was last read. The platform never releases it on its own; anyone
-  who may command the device may. An override of the platform's whose point reads
+  start, only when it was last read. A value its server called uncertain is not, even once
+  it is stale. The platform never releases it on its own; anyone who may command the
+  device may. An override of the platform's whose point reads
   automatic again, with no release of the platform's on its way, was put back at the
   building and is closed as such when the list is next read.
 - **Made by an automation.** An automation's command to an override point lasts as

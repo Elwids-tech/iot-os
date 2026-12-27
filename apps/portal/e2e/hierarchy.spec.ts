@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test"
+import { test, expect, type Page, type Route } from "@playwright/test"
 import AxeBuilder from "@axe-core/playwright"
 
 // Spec 009 PR 6: Devices → Hierarchy with a mocked API. An empty organization starts from a
@@ -433,4 +433,41 @@ test("a read that fails again keeps the entity and its open form", async ({ page
   await expect.poll(() => failed).toBeGreaterThan(0)
   await expect(page.getByText("Could not load this entity")).toBeAttached()
   await expect(name).toHaveValue("Riverside works")
+})
+
+test("a place opens on the first page of its points and devices, whatever page another place was on", async ({ page }) => {
+  const { state, errors } = await setup(page)
+  state.applied = true
+  const plant = { uuid: "00000000-0000-4000-8000-000000000001", name: "Riverside plant", path_name: "RiversidePlant", type: { key: "site", name: "Site" }, parent_uuid: null }
+  const hall = { uuid: "00000000-0000-4000-8000-000000000002", name: "North hall", path_name: "NorthHall", type: { key: "building", name: "Building" }, parent_uuid: plant.uuid }
+  state.entities.push(plant, hall)
+  // The API answers a page past the last one with no rows, not with the last page.
+  const paged = (rows: (at: number) => object, sizes: Record<string, number>, size: number) => (route: Route) => {
+    const url = new URL(route.request().url())
+    const total = sizes[url.pathname.split("/").at(-2)!]!, at = Number(url.searchParams.get("page") ?? 1)
+    const data = Array.from({ length: total }, (_, index) => rows(index + 1)).slice((at - 1) * size, at * size)
+    return route.fulfill({ json: { data, meta: { current_page: at, last_page: Math.max(1, Math.ceil(total / size)), per_page: size, total } } })
+  }
+  const sizes = { [plant.uuid]: 120, [hall.uuid]: 1 }
+  await page.route(/\/entities\/[^/]+\/points\?/, paged((at) => ({
+    leaf_name: `point-${at}`, path: `Plant/point-${at}`, relative_path: `point-${at}`, via: "parameter_placement", state: "placed", latest: null,
+    device: { uuid: deviceId, name: "Energy meter" }, parameter: { uuid: `parameter-${at}`, key: `point-${at}`, label: `Point ${at}`, unit: null },
+  }), sizes, 50))
+  await page.route(/\/entities\/[^/]+\/devices\?/, paged((at) => ({
+    uuid: `device-${at}`, code: `meter-${at}`, name: `Meter ${at}`, lifecycle: "active", entity: { uuid: hall.uuid, name: hall.name, path: "RiversidePlant/NorthHall" },
+  }), sizes, 25))
+
+  for (const [tab, row] of [["points", "Point"], ["devices", "Meter"]] as const) {
+    await page.goto(`/organizations/${org}/hierarchy/${hall.uuid}/${tab}`)
+    await expect(page.getByText(`${row} 1`, { exact: true })).toBeVisible()
+    await page.getByRole("navigation", { name: "breadcrumb" }).getByRole("link", { name: "Riverside plant" }).click()
+    await expect(page.getByRole("heading", { level: 1, name: "Riverside plant" })).toBeVisible()
+    if (tab === "devices") await page.getByRole("tab", { name: "Devices" }).click()
+    await page.getByRole("button", { name: "Next", exact: true }).click()
+    await expect(page.getByText(`${row} ${tab === "points" ? 51 : 26}`, { exact: true })).toBeVisible()
+    while (!page.url().includes(hall.uuid)) await page.goBack()
+    await expect(page.getByRole("heading", { level: 1, name: "North hall" })).toBeVisible()
+    await expect(page.getByText(`${row} 1`, { exact: true })).toBeVisible()
+  }
+  expect(errors).toEqual([])
 })

@@ -52,6 +52,14 @@ class WireCodecTest(unittest.TestCase):
         setattr(m, field, value)
         return p
 
+    def test_a_death_without_metrics_is_encoded(self):
+        # network.c sends one as DDEATH when the board reports a fault.
+        death = Payload(timestamp=1791234567890, seq=7, has_timestamp=True, has_seq=True)
+        out = c.create_string_buffer(2048)
+        size = self.lib.wave_sp_encode(c.byref(death), out, len(out))
+        received = sp.Payload.FromString(out.raw[:size])
+        self.assertEqual((received.timestamp, received.seq, len(received.metrics)), (1791234567890, 7, 0))
+
     def test_platform_commands_and_embedded_telemetry_roundtrip(self):
         p = self.command()
         p.metrics.add(name="Color", datatype=sp.String, alias=2, string_value="#123456")

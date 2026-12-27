@@ -23,6 +23,7 @@ import (
 	"app/support/api"
 	"app/support/input"
 	"app/support/manager"
+	"app/support/outbox"
 	"app/support/php"
 	"app/support/rules"
 	"app/support/settings"
@@ -97,8 +98,8 @@ func (r *revisionRow) passed() bool {
 var errNoRevision = &answer{status: http.StatusNotFound, message: "No query results for model [" + php.AdapterRevision + "]."}
 
 // operation is AdapterService::operation: the deployment asked for, once per request
-// uuid, the data source marked pending for it. It runs in a transaction, inside the
-// caller's when there is one.
+// uuid, the data source marked pending for it and its job queued. It runs in a
+// transaction, inside the caller's when there is one.
 func operation(ctx context.Context, adapterID int64, action string, actor int64, revisionUUID *string, requestUUID string) (*operationRow, error) {
 	var made *operationRow
 	err := db.Transaction(ctx, func(ctx context.Context) error {
@@ -136,7 +137,7 @@ func operation(ctx context.Context, adapterID int64, action string, actor int64,
 				}
 				made = existing
 
-				return nil
+				return queueDeployment(ctx, made)
 			}
 		}
 		if adapter.Status == "pending" {
@@ -170,7 +171,7 @@ func operation(ctx context.Context, adapterID int64, action string, actor int64,
 		}
 		made = &created
 
-		return nil
+		return queueDeployment(ctx, made)
 	})
 
 	return made, err
@@ -187,15 +188,15 @@ func operated(err error) *web.Response {
 	return web.Fail(err)
 }
 
-// queueDeployment is `DeployAdapter::dispatch($operation->id)->afterCommit()` for a
-// queued operation.
+// queueDeployment queues DeployAdapter for a queued operation, in the operation's
+// transaction: the data source refuses other deployments while one is queued. A repeated
+// request queues it again, and the job runs an operation once.
 func queueDeployment(ctx context.Context, o *operationRow) error {
 	if o.Status != "queued" {
 		return nil
 	}
-	_, err := queue.OnConnection(settings.From(ctx).AdapterQueueConnection).Dispatch(ctx, DeployAdapter{Operation: o.ID})
 
-	return err
+	return outbox.OnConnection(settings.From(ctx).AdapterQueueConnection).Dispatch(ctx, DeployAdapter{Operation: o.ID})
 }
 
 // polling window: a cursor starts at most 30 days back and a minute ahead.
@@ -276,9 +277,6 @@ func Deploy(r *web.Request) *web.Response {
 	if err != nil {
 		return operated(err)
 	}
-	if err := queueDeployment(ctx, made); err != nil {
-		return web.Fail(err)
-	}
 
 	return accepted(made)
 }
@@ -323,7 +321,7 @@ func ResetCursor(r *web.Request) *web.Response {
 			}
 			made = existing
 
-			return nil
+			return queueDeployment(ctx, made)
 		}
 		locked, err := db.Select[adapterRow](ctx, `select `+adapterColumns+` from public.device_adapters where id = ? for update`, adapter.ID)
 		if err != nil {
@@ -351,9 +349,6 @@ func ResetCursor(r *web.Request) *web.Response {
 	if err != nil {
 		return operated(err)
 	}
-	if err := queueDeployment(ctx, made); err != nil {
-		return web.Fail(err)
-	}
 
 	return accepted(made)
 }
@@ -380,9 +375,6 @@ func ResumePolling(r *web.Request) *web.Response {
 	made, err := operation(ctx, adapter.ID, "deploy", actor, adapter.Applied, text(get(fields, "request_uuid")))
 	if err != nil {
 		return operated(err)
-	}
-	if err := queueDeployment(ctx, made); err != nil {
-		return web.Fail(err)
 	}
 	organization := adapter.OrganizationID
 	if err := audit.Record(ctx, audit.Entry{Action: "device.adapter.polling.resumed", Organization: &organization, Actor: &actor, SubjectUUID: adapter.UUID,

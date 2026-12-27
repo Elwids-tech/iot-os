@@ -10,6 +10,7 @@ import contextlib
 from datetime import datetime, timezone
 import fcntl
 import hashlib
+import http.client
 import ipaddress
 import json
 import os
@@ -181,14 +182,48 @@ def private_write(path, value, mode=0o600):
             os.unlink(temporary)
 
 
+class CommandFailed(RuntimeError):
+    """`output` is what the command said. It can hold a credential: a statement with a
+    password, a line of the environment file. keeping_output() files it; never print it."""
+
+    def __init__(self, message, output):
+        super().__init__(message)
+        self.output = output
+
+
 def run(args, **kwargs):
     # Never echo commands: some tool errors can include credentials.
-    if kwargs.pop("capture_output", False):
+    if kwargs.pop("capture_output", False) or kwargs.get("stdout") == subprocess.DEVNULL:
+        # The runtime's migration, for one, says why it failed on standard output.
         kwargs["stdout"] = subprocess.PIPE
     result = subprocess.run([str(x) for x in args], stderr=subprocess.PIPE, **kwargs)
     if result.returncode:
-        raise RuntimeError(f"{Path(str(args[0])).name} failed (exit {result.returncode}); inspect private service logs locally")
+        said = [part if isinstance(part, str) else part.decode(errors="replace") for part in (result.stdout, result.stderr) if part]
+        raise CommandFailed(f"{Path(str(args[0])).name} failed (exit {result.returncode})", "\n".join(said))
     return result
+
+
+@contextlib.contextmanager
+def keeping_output(directory, operation):
+    """Leave what a failed command said in a private file of `directory`, CONFIG_DIR, which
+    holds the same credentials already, and name the file in the error. One file for each
+    operation: a timer that fails every minute must not replace what a deploy left."""
+    try:
+        yield
+    except RuntimeError as error:
+        said, cause = [], error
+        while cause is not None:
+            # By name: ship.py loads the manage.py of more than one release.
+            if getattr(cause, "output", None):
+                said.insert(0, f"{cause}\n{cause.output[-100_000:]}")
+            cause = cause.__context__
+        if said:
+            path = Path(directory) / f"failed-{operation}.log"
+            # A full disk is a likely cause, and must not hide the failure itself.
+            with contextlib.suppress(OSError):
+                private_write(path, "\n".join(said))
+                error.args = (f"{error}; what it said is in {path}, which can hold credentials",)
+        raise
 
 
 @contextlib.contextmanager
@@ -723,7 +758,9 @@ class Deployment:
     def restore(self, backup_env, snapshot, destination):
         if self.external_database:
             raise ValueError("Remote database restore is disabled: restore the checkpoint on an isolated single-node recovery host, verify quarantine, then migrate to a new database host")
-        if self.state.exists() and any(self.state.iterdir()):
+        # deploy/ansible/host.yml mounts a new filesystem for the logs at STATE_DIR/loki.
+        # Logs in it mean that this host has run a deployment.
+        if self.state.exists() and any(path.name != "loki" or any(entry.name != "lost+found" for entry in path.iterdir()) for path in self.state.iterdir()):
             raise ValueError("Restore requires an empty dedicated state directory on an isolated host")
         if not destination or Path(destination).exists():
             raise ValueError("--restore-dir must be a new private absolute directory")
@@ -891,17 +928,36 @@ class Deployment:
         if self.env.get("IOT_AGENTS_ENABLED") == "true":
             # Agents discover sign-in here; a dotfile rule in front of the API once hid it.
             checks.append(("api", "/.well-known/oauth-protected-resource/mcp"))
+        # A deploy has just recreated the proxy, and a first one has yet to get its
+        # certificates, so a refusal is final only after a minute.
+        deadline = time.monotonic()+60
         for host, path in checks:
-            with urllib.request.urlopen("https://"+host+"."+self.env["DOMAIN"]+path, timeout=15) as response:
-                if response.status != 200:
-                    raise RuntimeError("Public HTTPS smoke check failed")
+            self.public_page("https://"+host+"."+self.env["DOMAIN"]+path, deadline)
         # The installed app's manifest (spec 033): the SPA fallback would answer HTML.
-        with urllib.request.urlopen("https://app."+self.env["DOMAIN"]+"/manifest.webmanifest", timeout=15) as response:
-            if response.status != 200 or "name" not in json.loads(response.read()):
-                raise RuntimeError("Public HTTPS smoke check failed: the portal manifest")
+        manifest = self.public_page("https://app."+self.env["DOMAIN"]+"/manifest.webmanifest", deadline)
+        try:
+            named = "name" in json.loads(manifest)
+        except ValueError:
+            named = False
+        if not named:
+            raise RuntimeError("Public HTTPS smoke check failed: the portal manifest")
         if self.portal_addresses:
             self.smoke_portal_addresses()
         print("Public HTTPS and dependency readiness checks passed.")
+
+    def public_page(self, url, deadline):
+        """The body of a page that answers 200, asked for until `deadline`."""
+        while True:
+            try:
+                with urllib.request.urlopen(url, timeout=15) as response:
+                    if response.status == 200:
+                        return response.read()
+                    problem = "HTTP "+str(response.status)
+            except (OSError, http.client.HTTPException) as error:
+                problem = str(error) or type(error).__name__
+            if time.monotonic() >= deadline:
+                raise RuntimeError("Public HTTPS smoke check failed: "+url+": "+problem)
+            time.sleep(2)
 
     def smoke_portal_addresses(self):
         """A name nobody claimed gets no certificate and no brand (spec 036, FR-014), and a
@@ -987,6 +1043,11 @@ def main():
         print("Passkeys secret added. Back up the environment file." if added else "Passkeys secret already present; nothing changed.")
         return
     deployment = Deployment(args.env, args.manifest)
+    with keeping_output(deployment.config, args.command):
+        operate(deployment, args)
+
+
+def operate(deployment, args):
     if args.command == "validate":
         deployment.validate()
         print("Release configuration validated.")

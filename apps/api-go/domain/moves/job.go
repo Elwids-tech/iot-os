@@ -7,6 +7,7 @@ import (
 
 	"go.laravel.com/queue"
 
+	"app/support/outbox"
 	"app/support/settings"
 )
 
@@ -38,11 +39,8 @@ func (j ContinueDeviceMove) Handle(ctx context.Context) error {
 	return Continue(ctx, j.Move)
 }
 
-// Dispatch queues ContinueDeviceMove for the move on the device queue connection, as
-// `ContinueDeviceMove::dispatch($id)->afterCommit()` does: inside a transaction it is
-// pushed once the transaction commits.
+// Dispatch queues ContinueDeviceMove for the move on the device queue connection, in the
+// caller's transaction: nothing else takes on a move whose devices have all answered.
 func Dispatch(ctx context.Context, move int64) error {
-	_, err := queue.OnConnection(settings.From(ctx).DeviceQueueConnection).Dispatch(ctx, ContinueDeviceMove{Move: move})
-
-	return err
+	return outbox.OnConnection(settings.From(ctx).DeviceQueueConnection).Dispatch(ctx, ContinueDeviceMove{Move: move})
 }

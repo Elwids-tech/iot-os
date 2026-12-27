@@ -442,6 +442,10 @@ every division rounds half up.
   from `billing_overage` is priced per assignment at that plan's prices for the month,
   overrides applied: alerts one by one, data points by whole blocks rounded up, nothing
   during a trial. Each organization's usage is snapshotted with the draft.
+- **One account's failure.** The scheduled runs (drafts, trials, peaks, warnings and
+  reminders) go on past an account they cannot deal with: it is logged, the run counts
+  as failed, and the next run does what was left. What was drafted, emailed or charged is
+  recorded as it is done, so nothing is done twice.
 - **Waiting.** Until usage is final, accounts wait, for every month that waits; after
   `BILLING_INVOICE_WAIT_DAYS` (3) the waiting list marks them overdue, and an
   administrator can draft anyway with a note, which marks the draft possibly incomplete.

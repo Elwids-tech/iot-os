@@ -73,11 +73,8 @@ func EndTrials() *asOfTask {
 		nowUsage:    "Run as of this `time` instead of now",
 		run: func(ctx context.Context, now time.Time) ([]string, error) {
 			ended, reminded, err := billing.EndTrials(ctx, now)
-			if err != nil {
-				return nil, err
-			}
 
-			return []string{fmt.Sprintf("Ended %d trials and sent %d trial reminders.", ended, reminded)}, nil
+			return []string{fmt.Sprintf("Ended %d trials and sent %d trial reminders.", ended, reminded)}, err
 		},
 	}
 }
@@ -89,11 +86,8 @@ func RecordDevicePeaks() *asOfTask {
 		nowUsage:    "Record as of this `time` instead of now",
 		run: func(ctx context.Context, now time.Time) ([]string, error) {
 			accounts, err := billing.RecordDevicePeaks(ctx, now)
-			if err != nil {
-				return nil, err
-			}
 
-			return []string{fmt.Sprintf("Recorded device peaks for %d billing accounts.", accounts)}, nil
+			return []string{fmt.Sprintf("Recorded device peaks for %d billing accounts.", accounts)}, err
 		},
 	}
 }
@@ -105,11 +99,8 @@ func RetentionWarnings() *asOfTask {
 		nowUsage:    "Warn as of this `time` instead of now",
 		run: func(ctx context.Context, now time.Time) ([]string, error) {
 			warned, err := billing.RetentionWarnings(ctx, now)
-			if err != nil {
-				return nil, err
-			}
 
-			return []string{fmt.Sprintf("Warned owners about %d retention reductions.", warned)}, nil
+			return []string{fmt.Sprintf("Warned owners about %d retention reductions.", warned)}, err
 		},
 	}
 }
@@ -145,11 +136,8 @@ func PaymentReminders() *asOfTask {
 		nowUsage:    "Run as of this `time` instead of now",
 		run: func(ctx context.Context, now time.Time) ([]string, error) {
 			done, err := billing.PaymentReminders(ctx, now)
-			if err != nil {
-				return nil, err
-			}
 
-			return []string{fmt.Sprintf("Sent %d payment reminders, queued %d card charges; %d billing accounts are past due.", done.Reminders, done.Charges, done.PastDue)}, nil
+			return []string{fmt.Sprintf("Sent %d payment reminders, queued %d card charges; %d billing accounts are past due.", done.Reminders, done.Charges, done.PastDue)}, err
 		},
 	}
 }

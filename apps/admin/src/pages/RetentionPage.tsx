@@ -143,38 +143,42 @@ export function RetentionPage() {
       setBusy(false)
     }
   }
+  // Shown where it was caused: in the dialog while that is open, else on the page.
+  const problem = Boolean(error) && (
+    <Alert variant="destructive">
+      <AlertTitle>Settings need attention</AlertTitle>
+      <AlertDescription>
+        {message(error)}
+        {error instanceof ApiError && error.status === 409 && (
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={async () => {
+              try {
+                apply(
+                  await apiClient.retention(
+                    org === "platform" ? undefined : org,
+                  ),
+                )
+                setError(null)
+                // It asked about the numbers just replaced.
+                setConfirmation(false)
+              } catch (reason) {
+                setError(reason)
+              }
+            }}
+          >
+            Load saved settings
+          </Button>
+        )}
+      </AlertDescription>
+    </Alert>
+  )
   return (
     <>
       <PageHeader title="Retention" />
       <div className="flex w-full max-w-3xl flex-col gap-8 p-4 md:p-(--page-gutter)">
-        {Boolean(error) && (
-          <Alert variant="destructive">
-            <AlertTitle>Settings need attention</AlertTitle>
-            <AlertDescription>
-              {message(error)}
-              {error instanceof ApiError && error.status === 409 && (
-                <Button
-                  variant="outline"
-                  disabled={busy}
-                  onClick={async () => {
-                    try {
-                      apply(
-                        await apiClient.retention(
-                          org === "platform" ? undefined : org,
-                        ),
-                      )
-                      setError(null)
-                    } catch (reason) {
-                      setError(reason)
-                    }
-                  }}
-                >
-                  Load saved settings
-                </Button>
-              )}
-            </AlertDescription>
-          </Alert>
-        )}
+        {!confirmation && problem}
         <FieldGroup className="max-w-sm">
           <SearchableSelect
             label="Settings for"
@@ -228,8 +232,10 @@ export function RetentionPage() {
               className="flex flex-col gap-5"
               onSubmit={(e) => {
                 e.preventDefault()
-                if (effective < setting.days) setConfirmation(true)
-                else void save(false)
+                if (effective < setting.days) {
+                  setError(null)
+                  setConfirmation(true)
+                } else void save(false)
               }}
             >
               <FieldGroup>
@@ -347,6 +353,7 @@ export function RetentionPage() {
               Deleted history cannot be restored by increasing this setting.
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {problem}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
             <Button

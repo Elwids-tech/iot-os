@@ -50,6 +50,7 @@ import { clientId } from "@iot-os/ui/lib/client-id"
 import { ArrowLeftIcon, InboxIcon, PencilIcon, SearchIcon, Trash2Icon, XIcon } from "lucide-react"
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { toast } from "sonner"
+import { useDiscardGuard } from "../hooks/use-discard-guard"
 import { usePolled } from "../hooks/use-polled"
 import { useSearchDraft } from "../hooks/use-search-draft"
 import { OrganizationSelect, useOrganizationName } from "../components/OrganizationSelect"
@@ -307,6 +308,12 @@ function TicketDetail({
   const [saving, setSaving] = useState(false)
   const [renaming, setRenaming] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [deleted, setDeleted] = useState(false)
+
+  // Once the reply typed on it no longer counts as unsaved work.
+  useEffect(() => {
+    if (deleted) navigate(listPath, { replace: true })
+  }, [deleted])
 
   // Opening the ticket reads it up to what the page shows.
   const sequence = ticket?.sequence
@@ -384,7 +391,7 @@ function TicketDetail({
       <PanelContent className="grid items-start gap-6 2xl:grid-cols-[minmax(0,1fr)_18rem]">
         <div className="flex min-w-0 flex-col gap-4">
           <TicketThread items={ticket.timeline} fileHref={(attachment) => apiClient.adminTicketAttachmentUrl(uuid, attachment)} />
-          <TeamComposer ticket={ticket} onSent={show} onConflict={() => void polled.reload()} />
+          <TeamComposer ticket={ticket} deleted={deleted} onSent={show} onConflict={() => void polled.reload()} />
         </div>
         <aside aria-label="Ticket properties" className="flex min-w-0 flex-col gap-4">
           <SelectField
@@ -453,7 +460,7 @@ function TicketDetail({
                   setDeleting(false)
                   toast.success(`Ticket #${ticket.number} deleted.`)
                   onChanged()
-                  navigate(listPath, { replace: true })
+                  setDeleted(true)
                 } catch (error) {
                   toast.error(errorMessage(error))
                 }
@@ -471,10 +478,12 @@ function TicketDetail({
 /** A reply or an internal note, with an optional status change sent in the same action. */
 function TeamComposer({
   ticket,
+  deleted,
   onSent,
   onConflict,
 }: {
   ticket: AdminTicket
+  deleted: boolean
   onSent: (ticket: AdminTicket) => void
   onConflict: () => void
 }) {
@@ -485,6 +494,10 @@ function TeamComposer({
   const [busy, setBusy] = useState(false)
   const attempt = useRef<{ id: string; signature: string } | null>(null)
   const note = kind === "note"
+  const { dialog: discardDialog } = useDiscardGuard(!deleted && (body.trim() !== "" || files.length > 0), {
+    title: "Discard your message?",
+    description: `What you wrote and attached on ticket #${ticket.number} has not been sent.`,
+  })
 
   async function send() {
     const valid = files.filter((entry) => !entry.error).map((entry) => entry.file)
@@ -557,6 +570,7 @@ function TeamComposer({
         hint={note ? "Not visible to the reporter" : undefined}
         className={note ? "[&_[data-slot=input-group]]:border-dashed [&_[data-slot=input-group]]:border-warning/60" : undefined}
       />
+      {discardDialog}
     </div>
   )
 }

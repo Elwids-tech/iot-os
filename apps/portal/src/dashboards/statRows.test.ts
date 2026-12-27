@@ -48,6 +48,6 @@ describe("readings in rows", () => {
     expect(widgetError({ ...widget, config: breakRow(inRows(full), 4) })).toBeNull()
     expect(widgetError({ ...widget, config: { layout: "rows", sources: full.map((one, index) => ({ ...one, row: index + 1 })) } })).toBe("A panel holds up to 8 rows.")
     expect(widgetError({ ...widget, config: { preset: "energy_meter", sources: [] } })).toBe("Choose the device this card shows.")
-    expect(widgetError({ ...widget, config: { preset: "energy_meter", compare_limit: NaN, sources: [source("a")] } })).toBe("The limit must be from 0 to 100 percent.")
+    expect(widgetError({ ...widget, config: { preset: "energy_meter", compare_limit: NaN, sources: [source("a")] } })).toBe("The limit must be more than 0 and at most 100 percent.")
   })
 })

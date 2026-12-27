@@ -27,6 +27,13 @@ export const securityKey = ["me", "security"] as const
 
 const sections = [{ key: "security", label: "Security", to: "/account/security", current: true, icon: <KeyRoundIcon /> }]
 
+/** Closing by accident would lose the recovery codes, which are shown once: only the dialog's own buttons close it. */
+const closedByItsButtons = {
+  showCloseButton: false,
+  onEscapeKeyDown: (event: Event) => event.preventDefault(),
+  onPointerDownOutside: (event: Event) => event.preventDefault(),
+}
+
 /**
  * The person's own sign-in security (spec 034, US1 and US2): two-step sign-in with an
  * authenticator app and its recovery codes, and passkeys. Every change asks for the
@@ -86,12 +93,8 @@ export default function SecurityPage() {
         <SignInAppsPanel />
       </div>
 
-      <Dialog open={setup !== null} onOpenChange={(open) => !open && setSetup(null)}>
-        <DialogContent
-          className="sm:max-w-lg"
-          // Closing by accident would lose the recovery codes: only the dialog's own buttons close it.
-          onPointerDownOutside={(event) => event.preventDefault()}
-        >
+      <Dialog open={setup !== null}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg" {...closedByItsButtons}>
           <DialogHeader>
             <DialogTitle>Set up two-step sign-in</DialogTitle>
             <DialogDescription>After your password, signing in will also ask for a code from your phone.</DialogDescription>
@@ -111,8 +114,8 @@ export default function SecurityPage() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={codes !== null} onOpenChange={(open) => !open && setCodes(null)}>
-        <DialogContent className="sm:max-w-lg" onPointerDownOutside={(event) => event.preventDefault()}>
+      <Dialog open={codes !== null}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg" {...closedByItsButtons}>
           <DialogHeader>
             <DialogTitle>New recovery codes</DialogTitle>
             <DialogDescription>Your earlier recovery codes no longer work.</DialogDescription>

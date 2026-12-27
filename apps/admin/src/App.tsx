@@ -1,7 +1,10 @@
 import { lazy, Suspense, useEffect, useState } from "react"
-import { ApiError, TWO_STEP_SETUP_REQUIRED_EVENT, type AuthenticatedUser } from "@iot-os/api-client"
+import { ApiError, TWO_STEP_SETUP_REQUIRED_EVENT, isNotAvailableHere, type AuthenticatedUser } from "@iot-os/api-client"
+import { Button } from "@iot-os/ui/components/button"
+import { EmptyState } from "@iot-os/ui/components/empty-state"
 import { RouteError } from "@iot-os/ui/components/error-boundary"
 import { Toaster } from "@iot-os/ui/components/sonner"
+import { TriangleAlertIcon } from "lucide-react"
 import { Navigate, Route, RouterProvider, Routes, createBrowserRouter } from "react-router-dom"
 import { toast } from "sonner"
 import { AcceptInvitationPage } from "./auth/AcceptInvitationPage"
@@ -12,6 +15,7 @@ import { SessionRecovery, useSessionRecovery } from "./auth/SessionRecovery"
 import { AdminLayout } from "./layout/AdminLayout"
 import { homePath } from "./lib/access"
 import { apiClient } from "./lib/api-client"
+import { errorMessage } from "./lib/errors"
 import { portalUrl, twoStepSetupUrl } from "./lib/portal"
 import { ActivityPage } from "./pages/ActivityPage"
 import { NewRolePage } from "./pages/NewRolePage"
@@ -36,6 +40,8 @@ import { AssistantPage } from "./pages/AssistantPage"
 type ScreenState =
   | { status: "loading" }
   | { status: "signed-out" }
+  // The session could not be read: the person may well be signed in.
+  | { status: "unread"; error: unknown }
   | { status: "signed-in"; user: AuthenticatedUser }
   // Someone else signed in over an open page: drop it and start again.
   | { status: "switching" }
@@ -71,6 +77,9 @@ export function App() {
   )
 }
 
+/** 401 and 419 mean the session is already gone. */
+const sessionGone = (error: unknown) => error instanceof ApiError && (error.status === 401 || error.status === 419)
+
 function PlatformAdministrationApp() {
   const [screen, setScreen] = useState<ScreenState>({ status: "loading" })
   const recovery = useSessionRecovery()
@@ -95,9 +104,8 @@ function PlatformAdministrationApp() {
     try {
       await apiClient.logout()
     } catch (error) {
-      // 401 and 419 mean the session is already gone. After any other failure it may
-      // still be live, so the sign-in page would mislead.
-      if (!(error instanceof ApiError && (error.status === 401 || error.status === 419))) {
+      // After any other failure the session may still be live, so the sign-in page would mislead.
+      if (!sessionGone(error)) {
         toast.error("Could not sign out. You are still signed in.")
         return
       }
@@ -135,7 +143,9 @@ function PlatformAdministrationApp() {
     return () => window.removeEventListener(TWO_STEP_SETUP_REQUIRED_EVENT, setUp)
   }, [])
 
+  const loading = screen.status === "loading"
   useEffect(() => {
+    if (!loading) return
     let active = true
 
     apiClient
@@ -143,14 +153,14 @@ function PlatformAdministrationApp() {
       .then((user) => {
         if (active) showAuthenticatedUser(user)
       })
-      .catch(() => {
-        if (active) setScreen({ status: "signed-out" })
+      .catch((error) => {
+        if (active) setScreen(sessionGone(error) || isNotAvailableHere(error) ? { status: "signed-out" } : { status: "unread", error })
       })
 
     return () => {
       active = false
     }
-  }, [])
+  }, [loading])
 
   if (screen.status === "loading" || screen.status === "switching") {
     return (
@@ -159,6 +169,21 @@ function PlatformAdministrationApp() {
         aria-live="polite"
       >
         Loading administration…
+      </main>
+    )
+  }
+
+  if (screen.status === "unread") {
+    return (
+      <main className="flex min-h-svh items-center justify-center p-6">
+        <EmptyState
+          role="alert"
+          className="max-w-lg"
+          icon={<TriangleAlertIcon />}
+          title="Could not load administration"
+          description={errorMessage(screen.error)}
+          action={<Button onClick={() => setScreen({ status: "loading" })}>Try again</Button>}
+        />
       </main>
     )
   }

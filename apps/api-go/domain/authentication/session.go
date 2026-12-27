@@ -193,7 +193,7 @@ func Logout(r *web.Request) *web.Response {
 // SignOut signs the person out of this browser and answers: the session, its kept
 // sign-in and its push go, and so do the sign-ins to other applications made in it.
 func SignOut(r *web.Request, res func() *web.Response) *web.Response {
-	user := Current(r)
+	user, acting := Current(r), impersonationOf(r)
 	sessionID := r.Session().ID()
 	if err := endSignIns(r); err != nil {
 		return web.Fail(err)
@@ -208,8 +208,18 @@ func SignOut(r *web.Request, res func() *web.Response) *web.Response {
 	if err := deletePushDevices(r, user.ID, func(device browserDevice) bool { return device.of(sessionID, sessionKept) }); err != nil {
 		return web.Fail(err)
 	}
+	if acting != nil {
+		if err := acting.forgetPush(r, sessionKept); err != nil {
+			return web.Fail(err)
+		}
+	}
 	if err := auth.Logout(r); err != nil {
 		return web.Fail(err)
+	}
+	if acting != nil {
+		if err := acting.ended(r, user); err != nil {
+			return web.Fail(err)
+		}
 	}
 	answer := res()
 	if forget {

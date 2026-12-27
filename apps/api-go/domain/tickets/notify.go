@@ -13,6 +13,7 @@ import (
 	"go.laravel.com/queue"
 
 	"app/domain/branding"
+	"app/support/outbox"
 	"app/support/php"
 	"app/support/settings"
 	"app/support/smtp"
@@ -199,7 +200,7 @@ func queueEach(ctx context.Context, t *ticket, kind string, recipients []recipie
 		if err != nil {
 			return err
 		}
-		if _, err := queue.Dispatch(ctx, DeliverTicketEmail{Delivery: ids[0]}); err != nil {
+		if err := outbox.Dispatch(ctx, DeliverTicketEmail{Delivery: ids[0]}); err != nil {
 			return err
 		}
 	}

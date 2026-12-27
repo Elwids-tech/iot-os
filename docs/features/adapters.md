@@ -50,6 +50,8 @@ under **Build → Device adapters** for users with `Device.manage`.
   runtime's `/data`, so a redeployed publisher announces every known source right
   after its NBIRTH instead of leaving them offline until they report again. It does
   the same on `Node Control/Rebirth` and when the platform's host comes back online.
+  A message the platform broker had not acknowledged when the connection dropped is
+  sent again after the births of the next connection.
   Because the platform defines these births, a device fed by an adapter activates
   against its source's last stored birth when the source has not announced itself
   since a restart ([devices](devices.md#configuration-and-activation)).
@@ -136,11 +138,11 @@ under **Build → Device adapters** for users with `Device.manage`.
   page becomes one batch: every record is one decoder input, results are published
   oldest first, and the cursor file is committed only after the page is settled. An
   organization makes at most 60 polling requests a minute.
-- `408`, `429`, `5xx` and network errors back off from the interval to 1 hour,
-  honouring `Retry-After`. `400`, `401`, `403`, `404`, a non-JSON body or a missing
-  records location stop polling with the reason until a new revision is deployed or
-  the person resumes it. A full page whose cursor did not move ends the run with
-  **Cursor did not advance**.
+- `408`, `429`, `5xx` and network errors, an answer cut short among them, back off
+  from the interval to 1 hour, honouring `Retry-After`. `400`, `401`, `403`, `404`, a
+  non-JSON body or a missing records location stop polling with the reason until a new
+  revision is deployed or the person resumes it. A full page whose cursor did not move
+  ends the run with **Cursor did not advance**.
 - Only public addresses: every address a host resolves to must be public, the
   connection uses the address that was checked, and redirects (at most 3) are checked
   again, with credentials sent only to the original host. Pages are limited to 8 MiB
@@ -160,10 +162,11 @@ reviewed point map instead of a decoder ([spec 038](../../specs/038-opc-ua-conne
 
 - The tenant runtime keeps one session per connection, shared by every data source that
   reads through it, and rebuilds it after a failure with pauses from 1 second to 5
-  minutes. Each data source subscribes to its points (one subscription per sampling
-  interval, the deadband on the server when it can) and reads them all once per rhythm
-  (5 minutes by default), stamped with the server's time, so a steady device still
-  reports.
+  minutes. A point map the server would not let it start collecting is tried again with
+  the same pauses while the session is open. Each data source subscribes to its points
+  (one subscription per sampling interval, the deadband on the server when it can) and
+  reads them all once per rhythm (5 minutes by default), stamped with the server's time,
+  so a steady device still reports.
 - Each equipment of the map is one source, named by its display name with parent names
   added until unique (**L03-Z2 / L03-VAV-2**), with its path as the source id. Nothing is
   stored until it is activated; the Devices tab activates any number of them at once,

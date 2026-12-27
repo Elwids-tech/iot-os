@@ -3,17 +3,8 @@ import { Link, useParams } from "react-router-dom";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArchiveIcon, BellOffIcon, EllipsisIcon, OctagonXIcon, PlusIcon, WorkflowIcon } from "lucide-react";
 import { toast } from "sonner";
-import type { AlertMute, ArchivedBy, ArchiveFilter } from "@iot-os/api-client";
+import { ApiError, type AlertMute, type ArchivedBy, type ArchiveFilter } from "@iot-os/api-client";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@iot-os/ui/components/alert";
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@iot-os/ui/components/alert-dialog";
 import { Badge } from "@iot-os/ui/components/badge";
 import { Button } from "@iot-os/ui/components/button";
 import { DataTable, RowLink, type DataColumn } from "@iot-os/ui/components/data-table";
@@ -105,21 +96,27 @@ export function Directory() {
     }
     await cache.invalidateQueries({ queryKey: ["automation-directory", org] });
   }
+  /** Saves over the settings shown. A refusal means they are not the latest: those are read, so trying again works. */
   async function change(values: Partial<Settings>) {
-    if (!settings.data) return false;
+    if (!settings.data) return;
     setBusy(true);
     setError(undefined);
+    const reread = () => cache.invalidateQueries({ queryKey: ["automation-settings", org] });
     try {
       await api.automation(org, "/dag/settings", "PUT", { ...settings.data.data, ...values });
-      await cache.invalidateQueries({ queryKey: ["automation-settings", org] });
-      return true;
+      await reread();
     } catch (e) {
-      setError(e);
-      return false;
+      if (!(e instanceof ApiError && e.status === 409)) throw e;
+      await reread();
+      // An earlier try can have been stored with its answer lost: the settings then already hold what was asked.
+      const latest = cache.getQueryData<{ data: Settings }>(["automation-settings", org])?.data;
+      if (latest && (Object.keys(values) as (keyof Settings)[]).every((key) => latest[key] === values[key])) return;
+      throw new Error("Someone else changed these settings a moment ago, so this did not go through. Try again.");
     } finally {
       setBusy(false);
     }
   }
+  const changeNow = (values: Partial<Settings>) => void change(values).catch(setError);
   const enabled = settings.data?.data.enabled;
   const stopped = settings.data?.data.stopped;
 
@@ -244,7 +241,7 @@ export function Directory() {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-60">
                 {stopped ? (
-                  <DropdownMenuItem disabled={busy} onSelect={() => void change({ stopped: false })}>
+                  <DropdownMenuItem disabled={busy} onSelect={() => changeNow({ stopped: false })}>
                     Resume automations
                   </DropdownMenuItem>
                 ) : (
@@ -276,7 +273,7 @@ export function Directory() {
                 </PanelDescription>
               </PanelHeader>
               <PanelContent>
-                <Button disabled={busy} onClick={() => void change({ enabled: true })}>
+                <Button disabled={busy} onClick={() => changeNow({ enabled: true })}>
                   Enable automation preview
                 </Button>
               </PanelContent>
@@ -291,7 +288,7 @@ export function Directory() {
                 you resume. Already dispatched commands may still reach devices.
               </AlertDescription>
               <AlertAction>
-                <Button variant="outline" size="sm" disabled={busy} onClick={() => void change({ stopped: false })}>
+                <Button variant="outline" size="sm" disabled={busy} onClick={() => changeNow({ stopped: false })}>
                   Resume
                 </Button>
               </AlertAction>
@@ -410,36 +407,14 @@ export function Directory() {
           await cache.invalidateQueries({ queryKey: ["automation-directory", org] });
         }}
       />
-      <AlertDialog
+      <Confirm
         open={confirming}
-        onOpenChange={(open) => {
-          if (!busy) setConfirming(open);
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Stop all automation actions?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Every automation in this organization stops sending alerts, integration events and
-              device commands. Queued actions are cancelled now, and new ones are cancelled until you
-              resume. Workflows stay deployed and keep evaluating. Commands already dispatched may
-              still reach devices.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
-            <Button
-              variant="destructive"
-              disabled={busy}
-              onClick={async () => {
-                if (await change({ stopped: true })) setConfirming(false);
-              }}
-            >
-              Stop all actions
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        title="Stop all automation actions?"
+        description="Every automation in this organization stops sending alerts, integration events and device commands. Queued actions are cancelled now, and new ones are cancelled until you resume. Workflows stay deployed and keep evaluating. Commands already dispatched may still reach devices."
+        action="Stop all actions"
+        onClose={() => setConfirming(false)}
+        onConfirm={() => change({ stopped: true })}
+      />
     </CollectionPage>
   );
 }

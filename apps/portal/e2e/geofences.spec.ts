@@ -16,7 +16,40 @@ async function setup(page: Page, devices: Record<string, boolean> = { view: true
     assignments: [{ uuid: "a1", status: "applied", policy, device: { uuid: deviceId, name: "Tracker" } }],
   }
   const made = "32222222-2222-4222-8222-222222222222"
-  const state = { fence, created: undefined as typeof fence | undefined, puts: [] as { expected_revision: number; name: string }[], errors: [] as string[] }
+  type Sent = { operation_uuid: string; expected_revision: number; name: string; assignments: { device_uuid: string; policy: typeof policy }[] }
+  /** `made` is each new fence the API stored, with the request that made it; `versions` every name it stored. */
+  const state = {
+    fence, created: undefined as typeof fence | undefined, made: [] as Sent[], versions: [] as string[], refuseRemovals: false,
+    posts: [] as Sent[], puts: [] as Sent[], errors: [] as string[], activation: undefined as unknown,
+    create(body: Sent) {
+      state.made.push(body)
+      state.versions.push(body.name)
+      state.created = { ...fence, uuid: made, name: body.name }
+    },
+    /** As the API: a device left out stays on the fence until the runtime has turned its rule off, or has refused to. */
+    change(of: typeof fence, body: Sent) {
+      state.versions.push(body.name)
+      const kept = (device: string) => body.assignments.find((assignment) => assignment.device_uuid === device)
+      const left = state.refuseRemovals ? "failed" : "removing"
+      const added = body.assignments.filter((one) => !of.assignments.some((assignment) => assignment.device.uuid === one.device_uuid))
+      const next = {
+        ...of, name: body.name, revision: of.revision + 1,
+        assignments: [
+          ...of.assignments.map((assignment) => ({ ...assignment, status: kept(assignment.device.uuid) ? "pending" : left, policy: kept(assignment.device.uuid)?.policy ?? assignment.policy })),
+          ...added.map((one, index) => ({ uuid: `n${index}`, status: "pending", policy: one.policy, device: { uuid: one.device_uuid, name: "Added" } })),
+        ],
+      }
+      state.activation = {
+        uuid: "b1", geofence_revision: next.revision, status: state.refuseRemovals ? "partial_failure" : "succeeded", created_at: stamp, updated_at: stamp,
+        items: next.assignments.map((assignment, index) => ({
+          id: index + 1, assignment_uuid: assignment.uuid, device_uuid: assignment.device.uuid, operation_uuid: `o${index}`,
+          target: kept(assignment.device.uuid) ? "active" : "inactive", status: assignment.status === "failed" ? "failed" : "succeeded",
+          diagnostic: assignment.status === "failed" ? "Wait for the pending deployment." : null,
+        })),
+      }
+      return next
+    },
+  }
   page.on("pageerror", (error) => state.errors.push(error.message))
   const organization = { uuid: org, name: "Acme", slug: "acme", capabilities: { devices } }
   // No tiles: the map only needs to hold a view.
@@ -30,20 +63,35 @@ async function setup(page: Page, devices: Record<string, boolean> = { view: true
     if (url.endsWith("/location-bindings")) return json({ data: [{ device_uuid: deviceId, device_name: "Tracker" }] })
     if (url.endsWith("/geofences") && request.method() === "POST") {
       const body = request.postDataJSON()
-      state.created = { ...fence, uuid: made, name: body.name, geometry: body.geometry }
+      state.posts.push(body)
+      // As the API: an ID it knows is answered with the fence it made, or refused when it made it of something else.
+      const known = state.made.find((one) => one.operation_uuid === body.operation_uuid)
+      if (known && JSON.stringify(known) !== JSON.stringify(body)) return json({ message: "The operation UUID was already used for a different geofence activation." }, 409)
+      if (!known) state.create(body)
       return json({ data: state.created, activation: { uuid: "b1", geofence_revision: 1, status: "succeeded", items: [], created_at: stamp, updated_at: stamp } })
+    }
+    if (url.endsWith(`/geofences/${made}`) && request.method() === "PUT") {
+      const body = request.postDataJSON()
+      const known = state.puts.some((put) => put.operation_uuid === body.operation_uuid)
+      state.puts.push(body)
+      if (!known && body.expected_revision !== state.created!.revision) return json({ message: "The geofence changed. Reload before saving." }, 409)
+      if (!known) state.created = state.change(state.created!, body)
+      return json({ data: state.created, activation: state.activation })
     }
     if (url.endsWith(`/geofences/${made}`)) return json({ data: state.created })
     if (url.endsWith(`/geofences/${fenceId}`) && request.method() === "PUT") {
       const body = request.postDataJSON()
+      // As the API: an ID it knows is answered with what was made, and nothing more is.
+      const known = state.puts.some((put) => put.operation_uuid === body.operation_uuid)
       state.puts.push(body)
+      if (known) return json({ data: state.fence, activation: { uuid: "b1", geofence_revision: state.fence.revision, status: "succeeded", items: [], created_at: stamp, updated_at: stamp } })
       if (body.expected_revision !== state.fence.revision) return json({ message: "The geofence changed. Reload before saving." }, 409)
-      state.fence = { ...state.fence, name: body.name, revision: state.fence.revision + 1 }
-      return json({ data: state.fence, activation: { uuid: "b1", geofence_revision: state.fence.revision, status: "succeeded", items: [], created_at: stamp, updated_at: stamp } })
+      state.fence = state.change(state.fence, body)
+      return json({ data: state.fence, activation: state.activation })
     }
     if (url.endsWith(`/geofences/${fenceId}`)) return json({ data: state.fence })
     if (url.endsWith("/geofences")) return json({ data: [state.fence], meta: { current_page: 1, last_page: 1, total: 1 } })
-    if (url.includes("/activations/")) return json({ data: { uuid: "b1", geofence_revision: state.fence.revision, status: "succeeded", items: [], created_at: stamp, updated_at: stamp } })
+    if (url.includes("/activations/")) return json({ data: state.activation ?? { uuid: "b1", geofence_revision: state.fence.revision, status: "succeeded", items: [], created_at: stamp, updated_at: stamp } })
     return json({ data: [], meta: { current_page: 1, last_page: 1, total: 0 } })
   })
   return state
@@ -83,6 +131,32 @@ test("unsaved edits are not saved over a newer revision, and can be reloaded", a
   await expect(name(page)).toHaveValue("Their yard")
   await expect(page.getByText("This geofence was changed since you opened it")).toHaveCount(0)
   await expect(page.getByText("The geofence changed. Reload before saving.")).toHaveCount(0)
+  expect(state.errors).toEqual([])
+})
+
+test("a fence is on the map before the map's own pictures are", async ({ page }) => {
+  const state = await setup(page)
+  // A map server that is slow, or never answers.
+  await page.route("https://tile.openstreetmap.org/**", () => {})
+  await page.goto(`${path}/${fenceId}`)
+  await expect(page.getByRole("button", { name: "Geofence point 1" })).toBeVisible()
+  await page.getByRole("button", { name: "Add point" }).click()
+  await expect(page.getByRole("button", { name: "Geofence point 4" })).toBeVisible()
+  expect(state.errors).toEqual([])
+})
+
+test("a map made anew, when the person may no longer change the fence, shows the fence", async ({ page }) => {
+  const may: Record<string, boolean> = { view: true, manage: true, activate: true }
+  const state = await setup(page, may)
+  await page.goto(`${path}/${fenceId}`)
+  await expect(page.getByRole("button", { name: "Geofence point 1" })).toBeVisible()
+  may.manage = false
+  // What the person may do is asked again when the connection comes back, once the last answer is old.
+  await page.clock.setFixedTime(Date.now() + 60_000)
+  await page.context().setOffline(true)
+  await page.context().setOffline(false)
+  await expect(page.getByLabel("GPS location map")).toBeVisible()
+  await expect(page.getByRole("button", { name: "Geofence point 1" })).toHaveCount(0)
   expect(state.errors).toEqual([])
 })
 
@@ -157,6 +231,249 @@ test("a new fence is saved without a question, and Back gives an empty form", as
   await expect(page).toHaveURL(`${path}/new`)
   await expect(name(page)).toHaveValue("")
   await expect(page.getByText("Add at least three points.")).toBeVisible()
+  expect(state.errors).toEqual([])
+})
+
+/** The connection drops before the answer of the next save arrives: the API stored it, or never got it. */
+async function loseAnswer(page: Page, method: "POST" | "PUT", state: Awaited<ReturnType<typeof setup>>, arrived = true) {
+  let lost = false
+  await page.route(method === "POST" ? "**/geofences" : "**/geofences/*", async (route) => {
+    if (lost || route.request().method() !== method) return route.fallback()
+    lost = true
+    const body = route.request().postDataJSON()
+    if (method === "POST") {
+      state.posts.push(body)
+      if (arrived && !state.made.some((one) => one.operation_uuid === body.operation_uuid)) state.create(body)
+    } else {
+      state.puts.push(body)
+      if (state.created) state.created = state.change(state.created, body)
+      else state.fence = state.change(state.fence, body)
+    }
+    await route.abort("connectionreset")
+  })
+}
+const dropped = (page: Page) => page.getByText("The connection dropped before the server answered.")
+
+test("a new fence saved again after a lost answer is the same request, not a second fence", async ({ page }) => {
+  const state = await setup(page)
+  await drawDock(page)
+  await loseAnswer(page, "POST", state)
+  await save(page).click()
+  await expect(page.getByText("The connection dropped before the server answered.")).toBeVisible()
+  await expect(name(page)).toHaveValue("Dock")
+  await save(page).click()
+  await expect(page).toHaveURL(/\/geofences\/32222222-2222-4222-8222-222222222222\?activation=b1$/)
+  expect(state.posts).toHaveLength(2)
+  // The API answers a repeated ID with the activation it already made.
+  expect(state.posts[1]).toEqual(state.posts[0])
+  expect(state.made).toHaveLength(1)
+  expect(state.errors).toEqual([])
+})
+
+for (const [what, arrived, versions] of [
+  ["was stored", true, ["Dock", "Dock east"]],
+  // Never made as it was first: nothing of the old version is turned on.
+  ["never arrived", false, ["Dock east"]],
+] as const) {
+  test(`a new fence renamed after a lost answer is one fence with the new name, when the first request ${what}`, async ({ page }) => {
+    const state = await setup(page)
+    await drawDock(page)
+    await loseAnswer(page, "POST", state, arrived)
+    await save(page).click()
+    await expect(dropped(page)).toBeVisible()
+    await name(page).fill("Dock east")
+    await save(page).click()
+    await expect(page).toHaveURL(/\/geofences\/32222222-2222-4222-8222-222222222222\?activation=b1$/)
+    await expect(page.getByText("Event history")).toBeVisible()
+    await expect(name(page)).toHaveValue("Dock east")
+    await expect(page.getByText("Unsaved changes")).toHaveCount(0)
+    expect(state.made).toHaveLength(1)
+    expect(state.created?.name).toBe("Dock east")
+    expect(state.versions).toEqual(versions)
+    expect(state.errors).toEqual([])
+  })
+}
+
+test("a new fence edited after each of several lost answers is still one fence, with the last edit", async ({ page }) => {
+  const state = await setup(page)
+  await drawDock(page)
+  // The first never arrives, the second makes the fence, and neither is answered.
+  for (const [arrived, next] of [[false, "Dock east"], [true, "Dock west"]] as const) {
+    await loseAnswer(page, "POST", state, arrived)
+    await save(page).click()
+    await expect(dropped(page)).toBeVisible()
+    await name(page).fill(next)
+  }
+  // Found, but the change to it is not answered either: the form goes on as that fence.
+  await loseAnswer(page, "PUT", state)
+  await save(page).click()
+  await expect(page).toHaveURL(/\/geofences\/32222222-2222-4222-8222-222222222222\?activation=b1$/)
+  await expect(dropped(page)).toBeVisible()
+  await expect(name(page)).toHaveValue("Dock west")
+  await expect(page.getByText("Unsaved changes")).toBeVisible()
+  await expect(page.getByRole("alertdialog")).toHaveCount(0)
+  await save(page).click()
+  await expect(page.getByText("Unsaved changes")).toHaveCount(0)
+  await expect(page.getByText("Revision 2", { exact: true })).toBeVisible()
+  expect(state.made.map((made) => made.name)).toEqual(["Dock east"])
+  expect(state.versions).toEqual(["Dock east", "Dock west"])
+  expect(state.puts).toHaveLength(2)
+  expect(state.puts[1]).toEqual(state.puts[0])
+  expect(state.errors).toEqual([])
+})
+
+test("a changed fence saved again after a lost answer is saved, not refused as someone else's change", async ({ page }) => {
+  const state = await setup(page)
+  await page.goto(`${path}/${fenceId}`)
+  await name(page).fill("Yard east")
+  await loseAnswer(page, "PUT", state)
+  await save(page).click()
+  await expect(page.getByText("The connection dropped before the server answered.")).toBeVisible()
+  await save(page).click()
+  await expect(page).toHaveURL(/activation=b1$/)
+  expect(state.puts).toHaveLength(2)
+  expect(state.puts[1]).toEqual(state.puts[0])
+  await expect(page.getByText("Unsaved changes")).toHaveCount(0)
+  await expect(page.getByText("This geofence was changed since you opened it")).toHaveCount(0)
+  expect(state.errors).toEqual([])
+})
+
+test("other edits after a lost answer are a request of their own", async ({ page }) => {
+  const state = await setup(page)
+  await page.goto(`${path}/${fenceId}`)
+  await name(page).fill("Yard east")
+  await loseAnswer(page, "PUT", state)
+  await save(page).click()
+  await expect(page.getByText("The connection dropped before the server answered.")).toBeVisible()
+  // The API refuses an ID it knows with other content.
+  await name(page).fill("Yard west")
+  await save(page).click()
+  await expect.poll(() => state.puts.length).toBe(2)
+  expect(state.puts[1].operation_uuid).not.toBe(state.puts[0].operation_uuid)
+  expect(state.puts[1].name).toBe("Yard west")
+  expect(state.errors).toEqual([])
+})
+
+const spareId = "22222222-1111-4111-8111-111111111111"
+const spareRule = { outside_for_seconds: 600, max_gap_seconds: 300, minimum_samples: 5, uncertainty_metres: 12.5 }
+
+/** Two devices, each with a rule of its own, as the integration API can save them. */
+function ownRules(state: Awaited<ReturnType<typeof setup>>) {
+  state.fence.assignments = [
+    state.fence.assignments[0],
+    { uuid: "a2", status: "applied", policy: spareRule, device: { uuid: spareId, name: "Spare" } },
+  ]
+}
+const rulesSent = (put: { assignments: { device_uuid: string; policy: typeof policy }[] }) => put.assignments.map((assignment) => [assignment.device_uuid, assignment.policy])
+
+test("renaming a fence whose devices have rules of their own keeps each rule", async ({ page }) => {
+  const state = await setup(page)
+  ownRules(state)
+  await page.route("**/location-bindings", (route) => route.fulfill({ json: { data: [
+    { device_uuid: deviceId, device_name: "Tracker" }, { device_uuid: spareId, device_name: "Spare" }, { device_uuid: "23333333-1111-4111-8111-111111111111", device_name: "New one" },
+  ] } }))
+  await page.goto(`${path}/${fenceId}`)
+  await name(page).fill("Yard east")
+  await save(page).click()
+  await expect.poll(() => state.puts.length).toBe(1)
+  expect(rulesSent(state.puts[0])).toEqual([[deviceId, policy], [spareId, spareRule]])
+
+  const rules = page.getByRole("list", { name: "Rules by device" })
+  await expect(rules.getByRole("listitem").filter({ hasText: "Tracker" })).toContainText("60 s")
+  await expect(rules.getByRole("listitem").filter({ hasText: "Spare" })).toContainText("600 s")
+  await expect(page.getByLabel("Outside duration")).toHaveCount(0)
+  await expect(page.getByText("Unsaved changes")).toHaveCount(0)
+  await accessible(page)
+
+  // A device added here says which rule it gets before it is saved.
+  await page.getByRole("combobox", { name: /Assigned GPS devices/ }).click()
+  await page.getByRole("option", { name: "New one" }).click()
+  await page.keyboard.press("Escape")
+  await expect(rules.getByRole("listitem").filter({ hasText: "New one" })).toContainText("60 s")
+  expect(state.errors).toEqual([])
+})
+
+test("a fence whose devices have rules of their own gets one rule only when someone asks for it", async ({ page }) => {
+  const state = await setup(page)
+  ownRules(state)
+  await page.goto(`${path}/${fenceId}`)
+  await page.getByRole("button", { name: "Use one rule for all" }).click()
+  await expect(page.getByRole("list", { name: "Rules by device" })).toHaveCount(0)
+  await expect(page.getByText("Unsaved changes")).toBeVisible()
+  await page.getByLabel("Outside duration").fill("90")
+  await save(page).click()
+  await expect.poll(() => state.puts.length).toBe(1)
+  const one = { ...policy, outside_for_seconds: 90 }
+  expect(rulesSent(state.puts[0])).toEqual([[deviceId, one], [spareId, one]])
+  expect(state.errors).toEqual([])
+})
+
+test("someone who may only read a fence sees each device's own rule", async ({ page }) => {
+  const state = await setup(page, { view: true, manage: false, activate: false })
+  ownRules(state)
+  await page.goto(`${path}/${fenceId}`)
+  const rules = page.getByRole("list", { name: "Rules by device" })
+  await expect(rules.getByRole("listitem").filter({ hasText: "Tracker" })).toContainText("60 s")
+  await expect(rules.getByRole("listitem").filter({ hasText: "Spare" })).toContainText("600 s")
+  await expect(page.getByText("Outside duration")).toHaveCount(0)
+  await accessible(page)
+  expect(state.errors).toEqual([])
+})
+
+/** Takes a device off the fence in the picker. */
+async function takeOff(page: Page, device: string) {
+  await page.getByRole("combobox", { name: /Assigned GPS devices/ }).click()
+  await page.getByRole("option", { name: device }).click()
+  await page.keyboard.press("Escape")
+}
+const bothDevices = (page: Page) =>
+  page.route("**/location-bindings", (route) => route.fulfill({ json: { data: [{ device_uuid: deviceId, device_name: "Tracker" }, { device_uuid: spareId, device_name: "Spare" }] } }))
+
+for (const refused of [false, true]) {
+  test(`a device taken off a fence stays off the form ${refused ? "when the runtime refused to turn its rule off" : "while its rule is turned off"}`, async ({ page }) => {
+    const state = await setup(page)
+    ownRules(state)
+    state.refuseRemovals = refused
+    await bothDevices(page)
+    await page.goto(`${path}/${fenceId}`)
+    await takeOff(page, "Spare")
+    await save(page).click()
+    await expect(page).toHaveURL(/activation=b1$/)
+    const picker = page.getByRole("combobox", { name: /Assigned GPS devices/ })
+    const removal = page.getByRole("region", { name: "Activation status" }).getByRole("row", { name: /Spare/ })
+    const isOff = async () => {
+      await expect(picker).toContainText("1 selected")
+      // One device is left, so one rule is: the other's does not count any more.
+      await expect(page.getByRole("list", { name: "Rules by device" })).toHaveCount(0)
+      await expect(page.getByLabel("Outside duration")).toHaveValue("60")
+      await expect(page.getByText("Unsaved changes")).toHaveCount(0)
+      await expect(removal).toContainText("Turn the rule off")
+      await expect(removal).toContainText(refused ? "Failed" : "Succeeded")
+    }
+    await isOff()
+    // Opened again at this address, too.
+    await page.reload()
+    await isOff()
+    await name(page).fill("Yard east")
+    await save(page).click()
+    await expect.poll(() => state.puts.length).toBe(2)
+    expect(rulesSent(state.puts[1])).toEqual([[deviceId, policy]])
+    expect(state.errors).toEqual([])
+  })
+}
+
+test("a device whose rule could not be turned on stays on the form", async ({ page }) => {
+  const state = await setup(page)
+  ownRules(state)
+  state.fence.assignments[1].status = "failed"
+  state.activation = {
+    uuid: "b1", geofence_revision: 1, status: "partial_failure", created_at: stamp, updated_at: stamp,
+    items: [{ id: 2, assignment_uuid: "a2", device_uuid: spareId, operation_uuid: "o2", target: "active", status: "failed", diagnostic: "binding_changed" }],
+  }
+  await bothDevices(page)
+  await page.goto(`${path}/${fenceId}?activation=b1`)
+  await expect(page.getByRole("combobox", { name: /Assigned GPS devices/ })).toContainText("2 selected")
+  await expect(page.getByRole("list", { name: "Rules by device" }).getByRole("listitem")).toHaveCount(2)
   expect(state.errors).toEqual([])
 })
 

@@ -66,6 +66,9 @@ export function StatLayoutSection({
     }
   }
   const comparison = preset?.comparison
+  // The limit as typed: "0" and "0." come before "0.5", and off is the switch's word, not a typed 0.
+  const [typed, setTyped] = useState("")
+  const typedLimit = Number(typed) || NaN
   const limit = config.compare_limit ?? comparison?.limit ?? 0
   const setLimit = (next: number) =>
     onChange((current) => {
@@ -163,11 +166,14 @@ export function StatLayoutSection({
                 <Input
                   id="compare-limit"
                   type="number"
-                  min={1}
+                  min={0}
                   max={100}
                   step="any"
-                  value={Number.isFinite(limit) ? limit : ""}
-                  onChange={(event) => setLimit(event.target.value === "" ? NaN : Number(event.target.value))}
+                  value={Object.is(typedLimit, limit) ? typed : Number.isFinite(limit) ? limit : ""}
+                  onChange={(event) => {
+                    setTyped(event.target.value)
+                    setLimit(Number(event.target.value) || NaN)
+                  }}
                 />
                 <FieldDescription>It is said once it has lasted {comparison.after} minutes.</FieldDescription>
               </Field>

@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/Elwids-tech/iot-os/services/runtime/internal/sparkplug"
 	"github.com/Elwids-tech/iot-os/services/runtime/internal/storage"
 )
@@ -77,5 +79,52 @@ func TestRangeReadsOutliveTheServersWriteTimeout(t *testing.T) {
 		if response.StatusCode != 200 || err != nil {
 			t.Errorf("%s answered %d %v: %s", strings.Split(route.path, "?")[0], response.StatusCode, err, body)
 		}
+	}
+}
+
+// A page of records cut off at its statement limit says so, as the other reads over a
+// range do: a shorter range answers it, and trying again later does not.
+func TestARecordsPageCutOffAtItsStatementLimitAsksForAShorterRange(t *testing.T) {
+	database := os.Getenv("DEVICE_TEST_DATABASE_URL")
+	if database == "" {
+		t.Skip("Requires isolated Devices database")
+	}
+	if !strings.Contains(database, "/iot_devices_test?") {
+		t.Fatal("Refusing non-test database")
+	}
+	ctx := context.Background()
+	store, err := storage.Open(ctx, database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Pool.Close()
+	config, err := pgxpool.ParseConfig(database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	config.ConnConfig.RuntimeParams["statement_timeout"] = "100"
+	impatient, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer impatient.Close()
+	a := &Application{Store: &storage.Store{Pool: impatient}, Control: &ControlClient{Token: "range-test-token"}, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+
+	// Hold the readings so that the query cannot finish.
+	tx, err := store.Pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, "LOCK TABLE device_runtime.observations IN ACCESS EXCLUSIVE MODE"); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	query := url.Values{"organization_uuid": {storage.UUID()}, "device_uuid": {storage.UUID()}, "parameter_uuid": {storage.UUID()},
+		"from": {now.Add(-time.Hour).Format(time.RFC3339)}, "to": {now.Format(time.RFC3339)}, "retention_days": {"30"}}
+	response := httptest.NewRecorder()
+	a.historyRecordsHTTP(response, httptest.NewRequest(http.MethodGet, "/internal/measurements/records?"+query.Encode(), nil))
+	if response.Code != http.StatusGatewayTimeout || !strings.Contains(response.Body.String(), rangeTooSlow) {
+		t.Fatalf("answered %d: %s", response.Code, response.Body.String())
 	}
 }

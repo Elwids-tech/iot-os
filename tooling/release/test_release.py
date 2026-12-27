@@ -6,12 +6,15 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import threading
+import traceback
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from types import SimpleNamespace
 
 import yaml
@@ -485,6 +488,19 @@ class ReleaseTests(unittest.TestCase):
                     deployment.restore(None, "snapshot", root/"restored")
                 compose.assert_not_called()
 
+    def test_restore_accepts_the_host_the_playbook_prepares_and_no_used_one(self):
+        # deploy/ansible/host.yml mounts a new filesystem for the logs in the state directory.
+        playbook = yaml.safe_load((release.ROOT/'deploy/ansible/host.yml').read_text())[0]['tasks']
+        self.assertIn('/srv/iot/state/loki', [task.get('ansible.builtin.file', {}).get('path') for task in playbook])
+        for logs, others, accepted in (([], [], True), (['lost+found'], [], True), (['lost+found', 'chunks'], [], False), (['lost+found'], ['postgres'], False)):
+            with self.subTest(logs=logs, others=others), tempfile.TemporaryDirectory() as temp:
+                deployment = self.deployment(temp)
+                for name in ('loki', *('loki/'+name for name in logs), *others):
+                    (deployment.state/name).mkdir(parents=True)
+                with patch.object(deployment, 'restic', side_effect=RuntimeError('reached the backup')):
+                    with self.assertRaisesRegex(*((RuntimeError, 'reached the backup') if accepted else (ValueError, 'empty'))):
+                        deployment.restore(None, 'snapshot', Path(temp)/'restored')
+
     def test_passport_keys_are_added_once_and_survive_quoting(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp)/"env"
@@ -578,6 +594,40 @@ class ReleaseTests(unittest.TestCase):
             deployment.env.update(keys)
             with self.assertRaisesRegex(ValueError, 'release manifest'):
                 deployment.validate()
+
+    def test_what_a_failed_command_said_is_kept_privately_and_never_printed(self):
+        with tempfile.TemporaryDirectory() as temp:
+            deployment = self.deployment(temp)
+            secret = 'f'*64
+            def migrate(_deployment, _args):
+                release.run(['sh', '-c', 'echo "applying 7"; echo "ERROR: password \'$1\' is refused" >&2; exit 3', 'sh', secret], stdout=subprocess.DEVNULL)
+            with patch.object(release, 'operate', side_effect=migrate), patch.object(release.sys, 'argv', ['manage.py', 'deploy', '--env', str(deployment.env_path)]):
+                with self.assertRaises(RuntimeError) as raised:
+                    release.main()
+            kept = deployment.config/'failed-deploy.log'
+            self.assertIn(str(kept), str(raised.exception))
+            self.assertIn('sh failed (exit 3)', str(raised.exception))
+            self.assertNotIn(secret, ''.join(traceback.format_exception(raised.exception)))
+            self.assertEqual(kept.stat().st_mode & 0o777, 0o600)
+            self.assertIn("applying 7", kept.read_text())
+            self.assertIn("password '"+secret+"' is refused", kept.read_text())
+
+    def test_every_failure_of_a_backup_is_kept(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with self.assertRaisesRegex(RuntimeError, r'sh failed \(exit 2\); .*failed-backup.log'):
+                with release.keeping_output(Path(temp), 'backup'):
+                    try:
+                        release.run(['sh', '-c', 'echo the dump has no space left >&2; exit 1'])
+                    finally:
+                        release.run(['sh', '-c', 'echo NATS is not healthy >&2; exit 2'])
+            kept = (Path(temp)/'failed-backup.log').read_text()
+            self.assertLess(kept.index('the dump has no space left'), kept.index('NATS is not healthy'))
+
+    def test_a_failure_that_cannot_be_kept_is_still_the_one_reported(self):
+        with tempfile.TemporaryDirectory() as temp, patch.object(release, 'private_write', side_effect=OSError('No space left on device')):
+            with self.assertRaisesRegex(RuntimeError, r'^sh failed \(exit 1\)$'):
+                with release.keeping_output(Path(temp), 'backup'):
+                    release.run(['sh', '-c', 'exit 1'])
 
     def test_passkeys_secret_is_64_random_bytes(self):
         secret = release.passkeys_secret()
@@ -688,6 +738,56 @@ class ReleaseTests(unittest.TestCase):
                 deployment.env['IOT_AGENTS_ENABLED'] = 'true'
                 deployment.smoke()
                 self.assertIn(discovery, [call.args[0] for call in opened.call_args_list])
+
+    def smoke(self, answers):
+        """Runs the smoke check on a clock of its own; `answers` says what each request meets:
+        an error to raise, or a page's status and body. The last one repeats."""
+        now = [0.0]
+        def urlopen(url, timeout):
+            now[0] += 1
+            answer = answers.pop(0) if len(answers) > 1 else answers[0]
+            if isinstance(answer, Exception):
+                raise answer
+            response = MagicMock(status=answer[0])
+            response.__enter__.return_value = response
+            response.read.return_value = answer[1]
+            return response
+        with tempfile.TemporaryDirectory() as temp:
+            deployment = self.deployment(temp)
+            with patch.object(release.urllib.request, 'urlopen', side_effect=urlopen), patch.object(release.time, 'monotonic', side_effect=lambda: now[0]), patch.object(release.time, 'sleep', side_effect=lambda seconds: now.__setitem__(0, now[0]+seconds)):
+                deployment.smoke()
+
+    def test_smoke_waits_for_a_proxy_that_is_still_starting(self):
+        # The deploy has just recreated it, and a first one has yet to get its certificates.
+        manifest = (200, b'{"name": "IoT OS"}')
+        for early in (release.urllib.error.URLError(ConnectionRefusedError(111, 'Connection refused')), release.urllib.error.HTTPError('https://app.staging.example.test/', 502, 'Bad Gateway', {}, None), TimeoutError('timed out')):
+            with self.subTest(type(early).__name__):
+                self.smoke([early, early, manifest])
+
+    def test_smoke_says_what_is_broken_when_it_stays_broken(self):
+        for answer, said in ((release.urllib.error.URLError(ConnectionRefusedError(111, 'Connection refused')), 'Connection refused'), (release.urllib.error.HTTPError('https://app.staging.example.test/', 502, 'Bad Gateway', {}, None), '502')):
+            with self.subTest(said):
+                with self.assertRaisesRegex(RuntimeError, 'https://app.staging.example.test/: .*'+said):
+                    self.smoke([answer])
+        # The portal answering its page for the manifest.
+        with self.assertRaisesRegex(RuntimeError, 'the portal manifest'):
+            self.smoke([(200, b'<!doctype html>')])
+
+    def test_a_deployment_the_public_cannot_reach_stays_incomplete(self):
+        with tempfile.TemporaryDirectory() as temp:
+            deployment = self.deployment(temp)
+            deployment.release_text = '{}'
+            (deployment.state/'mqtt-certs').mkdir(parents=True)
+            (deployment.state/'mqtt-certs/fullchain.pem').write_text('certificate')
+            deployment.config.mkdir()
+            with contextlib.ExitStack() as patches:
+                for name in ('validate', 'render', 'layout', 'restic', 'compose', 'broker_init', 'database_ready', 'database_command', 'claim', 'wait'):
+                    patches.enter_context(patch.object(deployment, name))
+                patches.enter_context(patch.object(deployment, 'smoke', side_effect=RuntimeError('Public HTTPS smoke check failed')))
+                with self.assertRaisesRegex(RuntimeError, 'smoke check failed'):
+                    deployment.deploy('backup-env')
+            self.assertTrue((deployment.config/'DEPLOYMENT_INCOMPLETE').exists())
+            self.assertFalse((deployment.config/'current-release.json').exists())
 
     def test_production_refuses_demo_configuration(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -882,6 +982,69 @@ class ReleaseTests(unittest.TestCase):
             (deployment.state/'mosquitto').mkdir()
             (deployment.state/'mosquitto/dynamic-security.json').write_text('{}')
             deployment.refuse_emqx()
+
+
+class RestoreDrillTests(unittest.TestCase):
+    """pilot/verify_checkpoint_restore.py, with the host's private directory moved to a temporary one."""
+
+    def drill(self, private, failing=None, terminated=None):
+        """Runs a drill and returns the directories and Docker commands it left behind.
+        `failing` names the step that fails, `terminated` the one during which it is told to stop."""
+        script = Path(__file__).with_name('pilot')/'verify_checkpoint_restore.py'
+        docker = self.docker = []
+        def step(name):
+            if name == terminated:
+                signal.raise_signal(signal.SIGTERM)
+            if name == failing:
+                raise RuntimeError(name+' failed')
+        def restic(_backup_env, command, *args, stdout=None, **kwargs):
+            if command == 'snapshots':
+                return SimpleNamespace(stdout=json.dumps([{'id': 'newest', 'time': '2026-01-01', 'paths': ['/checkpoint']}]))
+            name = args[-1].rsplit('/', 1)[1]
+            stdout.write(b'{"images": {"API_IMAGE": "api"}}' if name == 'release.json' else b'APP_KEY=secret')
+            step(name)
+        def run(args, **kwargs):
+            docker.append(' '.join(args[1:3]))
+            step(docker[-1])
+            return SimpleNamespace(returncode=0)
+        def check_output(args, **kwargs):
+            return '30' if 'psql' in args else '[{"RepoDigests": ["timescaledb@sha256:0"]}]'
+        manage = SimpleNamespace(Deployment=lambda *_: SimpleNamespace(restic=restic, state=private), docker_run_environment=release.docker_run_environment, read_env=release.read_env,
+                                 private_write=release.private_write, restore_roles_sql=release.restore_roles_sql, stops_cleanly=release.stops_cleanly, STOP_SIGNALS=release.STOP_SIGNALS)
+        rmtree = shutil.rmtree
+        def remove(path):
+            (path/'environment').unlink(missing_ok=True)
+            step('cleanup')
+            rmtree(path)
+        source = script.read_text().replace('/srv/elwids/private', str(private))
+        with patch.dict(sys.modules, manage=manage), patch.object(sys, 'path', list(sys.path)), patch.object(subprocess, 'run', side_effect=run), patch.object(subprocess, 'check_output', side_effect=check_output), patch.object(shutil, 'rmtree', side_effect=remove), contextlib.redirect_stdout(io.StringIO()):
+            exec(compile(source, str(script), 'exec'), {'__name__': '__main__', '__file__': str(script)})
+        return docker
+
+    def test_a_drill_that_fails_leaves_no_secrets_and_does_not_block_the_next(self):
+        for failing in ('database.dump', 'environment', 'release.json', 'network create', 'run -d'):
+            with self.subTest(failing), tempfile.TemporaryDirectory() as temp:
+                private = Path(temp)
+                with self.assertRaisesRegex(RuntimeError, failing+' failed'):
+                    self.drill(private, failing=failing)
+                self.assertFalse((private/'restore-test').exists())
+                self.assertFalse((private/'metrics/restore.prom').exists())
+                self.assertEqual(self.drill(private)[-2:], ['rm -f', 'network rm'])
+                self.assertFalse((private/'restore-test').exists())
+                self.assertTrue((private/'metrics/restore.prom').exists())
+
+    def test_a_drill_told_to_stop_leaves_no_secrets(self):
+        # Without the drill's own handling SIGTERM would end the test run.
+        previous = signal.signal(signal.SIGTERM, lambda *_: None)
+        try:
+            for terminated in ('environment', 'exec elwids-restore-database', 'cleanup', 'rm -f'):
+                with self.subTest(terminated), tempfile.TemporaryDirectory() as temp:
+                    with self.assertRaisesRegex(SystemExit, 'Stopped by SIGTERM'):
+                        self.drill(Path(temp), terminated=terminated)
+                    self.assertFalse((Path(temp)/'restore-test').exists())
+                    self.assertEqual(self.docker[-2:], ['rm -f', 'network rm'])
+        finally:
+            signal.signal(signal.SIGTERM, previous)
 
 
 if __name__ == "__main__":

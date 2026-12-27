@@ -163,6 +163,80 @@ describe("collecting through the runtime's connections", live(), () => {
     assert.equal(sources.shared.size, 0);
   });
 
+  test("a collection that could not start is tried again while the session is open", async () => {
+    const map = fixture();
+    const handlers = (results, events) => ({ result: (r) => results.push(r), event: (e) => events.push(e), health: () => {} });
+    const first = [];
+    const stopFirst = sources.register("30000000-0000-4000-8000-000000000004", body(), map, profileOf(map), handlers(first, []));
+    await until(() => first.length);
+    // A busy server: it keeps the session and refuses the next two subscriptions.
+    const { session } = sources.live(body());
+    const create = session.createSubscription2;
+    let asked = 0;
+    session.createSubscription2 = async (...options) => {
+      if (++asked <= 2) throw Error("BadTooManySubscriptions");
+      return create.apply(session, options);
+    };
+    const results = [];
+    const events = [];
+    const stop = sources.register("30000000-0000-4000-8000-000000000005", body(), map, profileOf(map), handlers(results, events));
+    try {
+      await until(() => results.length);
+      assert.ok(events.some((e) => e.kind === "diagnostic" && /could not be collected: BadTooManySubscriptions/.test(e.message)));
+      assert.equal(sources.live(body())?.session, session, "the session was never lost");
+      // One that was stopped meanwhile stays stopped.
+      await stop();
+      asked = 0;
+      const gone = [];
+      const stopGone = sources.register("30000000-0000-4000-8000-000000000006", body(), map, profileOf(map), handlers([], gone));
+      await until(() => gone.some((e) => e.kind === "diagnostic"));
+      await stopGone();
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      assert.equal(asked, 1);
+    } finally {
+      delete session.createSubscription2;
+      await stop();
+      await stopFirst();
+    }
+  });
+
+  test("a source stopped while its collection starts leaves no subscription on the shared session", async () => {
+    const map = fixture();
+    const quiet = { result: () => {}, event: () => {}, health: () => {} };
+    const first = [];
+    const stopFirst = sources.register("30000000-0000-4000-8000-000000000007", body(), map, profileOf(map), { ...quiet, result: (r) => first.push(r) });
+    await until(() => first.length);
+    const { session } = sources.live(body());
+    const create = session.createSubscription2;
+    let release;
+    const released = new Promise((resolve) => (release = resolve));
+    let made;
+    let asked = 0;
+    let ended = false;
+    session.createSubscription2 = async (...options) => {
+      if (++asked === 2) throw Error("BadTooManySubscriptions");
+      made = await create.apply(session, options);
+      made.once("terminated", () => (ended = true));
+      await released;
+      return made;
+    };
+    // Two sampling intervals: a subscription each.
+    const two = fixture();
+    two.readings[0].report.sample_ms = 2000;
+    try {
+      const stop = sources.register("30000000-0000-4000-8000-000000000008", body(), two, profileOf(two), quiet);
+      await until(() => made);
+      await stop();
+      release();
+      await until(() => asked === 2);
+      await until(() => ended, 3000);
+      assert.equal(sources.live(body())?.session, session, "the other source keeps the session");
+    } finally {
+      delete session.createSubscription2;
+      await stopFirst();
+    }
+  });
+
   test("a source clock out of bounds is stored at receipt and labelled so", async () => {
     await sim.scenario("clock_wrong", true, 600);
     const results = [];

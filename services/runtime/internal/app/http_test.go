@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -141,6 +142,62 @@ func TestLatestBatchMarksInactiveDevicesAndDowngradesActiveOnes(t *testing.T) {
 	}
 }
 
+// The API lists a stale value that is off automatic as overridden at the building, which
+// one its source doubted never says. Only the batch tells the two apart: the API passes
+// the single read on as it is, and its contract has no such field.
+func TestLatestBatchSaysWhichStaleReadingsTheirSourceDoubted(t *testing.T) {
+	a := driftApplication(t)
+	good, doubted := storage.UUID(), storage.UUID()
+	profile := devices.Profile{SchemaVersion: "device-profile.v1", Parameters: []devices.Parameter{{UUID: good, Key: "mode", Label: "Mode", Kind: "measurement", DataType: "number"}, {UUID: doubted, Key: "fan", Label: "Fan", Kind: "measurement", DataType: "number"}}}
+	canonical, _ := json.Marshal(profile)
+	sum := sha256.Sum256(canonical)
+	d := devices.Definition{SchemaVersion: "device-configuration.v1", DeviceUUID: storage.UUID(), OrganizationUUID: storage.UUID(), ConfigurationUUID: storage.UUID(), ProfileCanonicalJSON: string(canonical), ProfileHash: hex.EncodeToString(sum[:])}
+	t.Cleanup(func() { purgeDevice(t, a.Store, d.DeviceUUID) })
+	if err := a.Store.Apply(a.ctx, d, 1, "device.applied.v1"); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	if err := a.Store.Persist(a.ctx, devices.Telemetry{Generation: 1, UUID: storage.UUID(), Definition: d, SessionID: "s", Readings: []devices.Reading{
+		{ParameterUUID: good, Key: "mode", Label: "Mode", DataType: "number", Value: 2, Quality: "good", ObservedAt: now, ReceivedAt: now},
+		{ParameterUUID: doubted, Key: "fan", Label: "Fan", DataType: "number", Value: 2, Quality: "uncertain", ObservedAt: now, ReceivedAt: now},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	a.definitions[d.DeviceUUID] = d
+	a.compatible[d.DeviceUUID] = true
+	a.activeSince = map[string]time.Time{d.DeviceUUID: now.Add(-time.Minute)}
+
+	// The engine has no session for the source, so both retained values are stale.
+	said := func(handler http.HandlerFunc, path string, readings func(body []byte) []map[string]any) map[string]string {
+		t.Helper()
+		response := httptest.NewRecorder()
+		handler(response, httptest.NewRequest(http.MethodGet, "/internal/measurements/"+path+"organization_uuid="+d.OrganizationUUID, nil))
+		found := map[string]string{}
+		for _, reading := range readings(response.Body.Bytes()) {
+			found[fmt.Sprint(reading["parameter_uuid"])] = fmt.Sprint(reading["quality"], " ", reading["uncertain"])
+		}
+		return found
+	}
+	batch := said(a.latestBatchHTTP, "latest-batch?devices="+d.DeviceUUID+"&", func(body []byte) []map[string]any {
+		var answer struct {
+			Data map[string]struct{ Data []map[string]any }
+		}
+		_ = json.Unmarshal(body, &answer)
+		return answer.Data[d.DeviceUUID].Data
+	})
+	if want := map[string]string{good: "stale <nil>", doubted: "stale true"}; !maps.Equal(batch, want) {
+		t.Errorf("the batch says %v, want %v", batch, want)
+	}
+	single := said(a.latestHTTP, "latest?device_uuid="+d.DeviceUUID+"&", func(body []byte) []map[string]any {
+		var answer struct{ Data []map[string]any }
+		_ = json.Unmarshal(body, &answer)
+		return answer.Data
+	})
+	if want := map[string]string{good: "stale <nil>", doubted: "stale <nil>"}; !maps.Equal(single, want) {
+		t.Errorf("the single read says %v, want %v", single, want)
+	}
+}
+
 // The status report carries the telemetry stream counters (spec 030, T056) and
 // degrades each subsystem separately when nothing is connected.
 func TestStatusReportsStreamCounters(t *testing.T) {
@@ -184,6 +241,43 @@ func TestAStandbyIsAliveNotReadyAndHasNoInternalAPI(t *testing.T) {
 		}
 		if want == 503 && !strings.Contains(response.Body.String(), `"role":"standby"`) {
 			t.Errorf("%s does not say it is a standby: %s", path, response.Body.String())
+		}
+	}
+}
+
+// An uncertain value is no more current than a good one once its device is away, so it
+// becomes stale on the same three conditions. It keeps its source's own words, or the
+// reader would take a value nobody vouched for as the last good one.
+func TestAnUncertainLatestValueGoesStaleLikeAGoodOne(t *testing.T) {
+	parameter, earlier := storage.UUID(), storage.UUID()
+	profile := devices.Profile{SchemaVersion: "device-profile.v1", Parameters: []devices.Parameter{{UUID: parameter, Key: "temperature", Label: "Temperature", Kind: "measurement", DataType: "number", Reporting: &struct {
+		StaleAfterSeconds int `json:"stale_after_seconds"`
+	}{StaleAfterSeconds: 60}}}}
+	canonical, _ := json.Marshal(profile)
+	sum := sha256.Sum256(canonical)
+	d := devices.Definition{SchemaVersion: "device-configuration.v1", DeviceUUID: storage.UUID(), OrganizationUUID: storage.UUID(), ConfigurationUUID: storage.UUID(), ProfileCanonicalJSON: string(canonical), ProfileHash: hex.EncodeToString(sum[:])}
+	now := time.Now().UTC()
+	const reason = "Uncertain value (UncertainLastUsableValue)"
+	for name, c := range map[string]struct {
+		configuration       string
+		received, activated time.Time
+		online, compatible  bool
+		quality, diagnostic string
+	}{
+		"current":                {d.ConfigurationUUID, now, now.Add(-time.Hour), true, true, "uncertain", reason},
+		"offline":                {d.ConfigurationUUID, now, now.Add(-time.Hour), false, true, "stale", "Waiting for a current compatible source session. " + reason},
+		"incompatible":           {d.ConfigurationUUID, now, now.Add(-time.Hour), true, false, "stale", "Waiting for a current compatible source session. " + reason},
+		"too old":                {d.ConfigurationUUID, now.Add(-2 * time.Minute), now.Add(-time.Hour), true, true, "stale", "The parameter’s freshness interval has elapsed. " + reason},
+		"before activation":      {d.ConfigurationUUID, now.Add(-2 * time.Minute), now.Add(-time.Minute), true, true, "stale", "Retained reading; waiting for telemetry after activation. " + reason},
+		"previous configuration": {earlier, now, now.Add(-time.Hour), true, true, "stale", "Retained from the previous configuration; waiting for telemetry. " + reason},
+	} {
+		carried := []storage.CarriedReading{{ConfigurationUUID: c.configuration, Reading: devices.Reading{ParameterUUID: parameter, Key: "temperature", DataType: "number", Value: 21.5, Quality: "uncertain", Diagnostic: reason, ObservedAt: c.received, ReceivedAt: c.received}}}
+		readings, err := latestReadings(latestState{definition: d, exists: true, compatible: c.compatible, activeSince: c.activated}, c.online, carried)
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		if len(readings) != 1 || readings[0].Value != 21.5 || readings[0].Quality != c.quality || readings[0].Diagnostic != c.diagnostic {
+			t.Errorf("%s: %+v", name, readings)
 		}
 	}
 }

@@ -246,8 +246,12 @@ Things that have cost time before. Add to this list when something surprises you
   `STRIPE_WEBHOOK_SECRET` and rebuild when it changes ([card payments](../ops/billing-payments.md)).
 - **A job dispatched inside a transaction can be lost without an error.** `queue.Dispatch`
   pushes after the commit, and `db.Transaction` only reports a push that fails then: it
-  returns nil. Where the change records that the job is owed (a `billing_notices` row,
-  an issued invoice), queue it with `apps/api-go/support/outbox` instead.
+  returns nil. A stop between the two loses the job with no report at all, and a push
+  after `db.Transaction` has the same gap. Where the change records that the job is owed
+  (a `billing_notices` row, a pending delivery, a queued run), queue it inside the
+  transaction with `apps/api-go/support/outbox`, which also takes a delay and a named
+  connection. `tests/feature/direct_dispatches_test.go` lists the dispatches that don't,
+  and why.
 
 ## NATS JetStream
 
@@ -723,6 +727,11 @@ Things that have cost time before. Add to this list when something surprises you
   the callback, which is how adapter sources apply backpressure instead of dropping.
   Never call the callback of a client you have ended: a queued PUBACK can acknowledge
   the wrong message on the next connection.
+- **mqtt.js resends before it emits `connect`.** QoS 1 messages without a PUBACK stay in
+  its store, `clean: true` or not, and go out first on the next connection, ahead of
+  anything a `connect` handler publishes. For Sparkplug that is data before its birth,
+  which the runtime refuses. The adapter publisher takes them back on `reconnect`
+  (`removeOutgoingMessage`) and sends them again after its births.
 - **Activating an adapter device sees a birth from the old flow.** The runtime hands
   on the source's live birth when the device's configuration activates, or asks the
   edge node to rebirth when it has none. Either birth comes from the flow still

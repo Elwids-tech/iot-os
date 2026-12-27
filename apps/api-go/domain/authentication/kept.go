@@ -161,7 +161,8 @@ func completeSignIn(r *web.Request, user *User, remember bool, res func() *web.R
 
 		return branding.Refused()
 	}
-	if current := Current(r); current == nil || current.ID != user.ID {
+	acting, person := impersonationOf(r), Current(r)
+	if person == nil || person.ID != user.ID {
 		if err := auth.Login(r, user, false); err != nil {
 			return web.Fail(err)
 		}
@@ -178,11 +179,17 @@ func completeSignIn(r *web.Request, user *User, remember bool, res func() *web.R
 		}
 	}
 	session := r.Session()
-	session.Forget(keptSessionKey)
+	// It ends an impersonation too: whoever signs in is not the super administrator.
+	session.Forget(keptSessionKey, impersonationKey)
 	session.Put(signedInAtKey, date.Now(r).Unix())
 	session.Regenerate()
 	// A session started on a custom domain works only there (spec 036, research R6).
 	bind(r)
+	if acting != nil {
+		if err := acting.ended(r, person); err != nil {
+			return web.Fail(err)
+		}
+	}
 
 	var kept *http.Cookie
 	switch {
@@ -255,37 +262,45 @@ func endKept(r *web.Request) (sessionKept int64, forget bool, err error) {
 
 // ResumeKept is ResumeKeptSignIn, in the session stack after the session's sign-in: a
 // session that a kept sign-in started ends once that kept sign-in has, and a browser
-// with no session but a live kept sign-in of this build's is signed back in.
+// with no session but a live kept sign-in of this build's is signed back in. An
+// impersonation ends here too, once the super administrator may no longer act as anyone.
 type ResumeKept struct{}
 
 func (ResumeKept) Handle(r *web.Request, next web.Next) *web.Response {
-	if bearer := r.Header.Get("Authorization"); len(bearer) >= 7 && strings.EqualFold(bearer[:7], "Bearer ") {
+	session := r.Session()
+	acting := impersonationOf(r)
+	// Leaving an impersonation looks at it itself, and says where to go.
+	if acting != nil && r.Method == http.MethodDelete && r.URL.Path == "/api/v1/auth/impersonation" {
 		return next(r)
 	}
-
-	session := r.Session()
-	user := Current(r)
-	if keptID, kept := session.Value[int64](keptSessionKey); kept && user != nil {
-		record, err := findKept(r, keptID)
+	if Current(r) != nil {
+		holds, err := signInHolds(r)
 		if err != nil {
 			return web.Fail(err)
 		}
-		if record != nil && record.live(r) && record.UserID == user.ID {
-			if err := touchKept(r, record); err != nil {
-				return web.Fail(err)
-			}
-
+		if holds {
 			return next(r)
 		}
 		// A sign-out elsewhere, a password reset or a removed device takes effect here.
-		if err := auth.Logout(r); err != nil {
+		forget := true
+		if acting != nil {
+			forget, err = endActing(r, acting)
+		} else {
+			err = auth.Logout(r)
+		}
+		if err != nil {
 			return web.Fail(err)
 		}
+		answer := next(r)
+		if forget {
+			answer.WithCookie(forgetKept())
+		}
 
-		return next(r).WithCookie(forgetKept())
+		return answer
 	}
 
-	if user != nil || !keptPresent(r) {
+	bearer := r.Header.Get("Authorization")
+	if len(bearer) >= 7 && strings.EqualFold(bearer[:7], "Bearer ") || !keptPresent(r) {
 		return next(r)
 	}
 
@@ -328,6 +343,28 @@ func (ResumeKept) Handle(r *web.Request, next web.Next) *web.Response {
 	}
 
 	return next(r)
+}
+
+// signInHolds is whether the sign-in this session came from still holds: the kept one it
+// resumed, if any, is live. While a super administrator acts as someone, both are theirs.
+func signInHolds(r *web.Request) (bool, error) {
+	owner := Current(r).ID
+	if acting := impersonationOf(r); acting != nil {
+		if stands, err := acting.stands(r); err != nil || !stands {
+			return false, err
+		}
+		owner = acting.ImpersonatorID
+	}
+	id, kept := r.Session().Value[int64](keptSessionKey)
+	if !kept {
+		return true, nil
+	}
+	record, err := findKept(r, id)
+	if err != nil || record == nil || !record.live(r) || record.UserID != owner {
+		return false, err
+	}
+
+	return true, touchKept(r, record)
 }
 
 // keptLabel is "Chrome on Android" and the like, from the sign-in's user agent.
@@ -393,11 +430,12 @@ func keptLabel(userAgent string) string {
 	return label
 }
 
-// KeptSignInOf is the kept sign-in this browser's session came from, or nil: what a
-// push device registered here is tied to, so ending one ends the other.
+// KeptSignInOf is the person's kept sign-in this browser's session came from, or nil:
+// what a push device registered here is tied to, so ending one ends the other. The one
+// of a super administrator acting as them is not theirs to end.
 func KeptSignInOf(r *web.Request) *int64 {
 	id, _ := r.Session().Value[int64](keptSessionKey)
-	if id == 0 {
+	if id == 0 || impersonationOf(r) != nil {
 		return nil
 	}
 

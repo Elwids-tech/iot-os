@@ -132,7 +132,8 @@ describe columns, and the component draws, from the top:
 `bulkActions` returns menu items (`DropdownMenuItem`), as `rowActions` does; when a limit
 turns one off, say so in a `DropdownMenuLabel` under it. When a selection has one
 action only, pass it as `bulkAction`, a button in place of the menu (Alerts: Acknowledge
-selected). A server table groups only the
+selected). `exportName` adds Export CSV, which writes every selected row, those of other
+pages as they were last loaded. A server table groups only the
 page it received, and the footer says so. A filter with too many choices to list passes
 its own picker as `control` (Devices: Place). A status that has a tab is left out of the
 filters, so the same choice never shows twice.

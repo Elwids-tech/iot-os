@@ -1,15 +1,22 @@
 package authentication
 
 import (
+	"context"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
 	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"go.laravel.com/auth"
+	"go.laravel.com/cache"
 	"go.laravel.com/date"
+	"go.laravel.com/db"
 	"go.laravel.com/web"
 
 	"app/domain/audit"
@@ -33,6 +40,10 @@ type impersonation struct {
 	ImpersonatorID int64   `json:"impersonator_id"`
 	ReturnURL      *string `json:"return_url"`
 	StartedAt      string  `json:"started_at"`
+	// Credentials is the super administrator's credentialsOf when it started.
+	Credentials string `json:"credentials"`
+	// session is the id of the session it was read from, before that one is replaced.
+	session string
 }
 
 // impersonationOf is the session's impersonation, or nil.
@@ -44,8 +55,77 @@ func impersonationOf(r *web.Request) *impersonation {
 	if !ok || state.ImpersonatorID == 0 {
 		return nil
 	}
+	state.session = r.Session().ID()
 
 	return &state
+}
+
+// credentialsOf is a fingerprint of what the person's sign-ins depend on: their password,
+// and the last change to their two-step sign-in that ended the others. The framework and
+// EndSignIns end the sessions of the person who changed them, but this one is the
+// impersonated person's.
+func credentialsOf(ctx context.Context, user *User) (string, error) {
+	change, err := db.SelectOne[int64](ctx, `select coalesce(max(id), 0) from public.activity_log where subject_type = ? and subject_id = ? and event in (?, ?, ?, ?)`,
+		php.User, user.ID, TwoStepEnabled, TwoStepDisabled, TwoStepReset, RecoveryCodesRegenerated)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256([]byte(user.Password + "|" + strconv.FormatInt(change, 10)))
+
+	return hex.EncodeToString(sum[:]), nil
+}
+
+// stands is whether the super administrator who is acting may still be signed in here:
+// they exist, have the role, and no password reset or change to their two-step sign-in
+// ended their sign-ins since it started.
+func (i impersonation) stands(ctx context.Context) (bool, error) {
+	impersonator, err := Users{}.Find(ctx, strconv.FormatInt(i.ImpersonatorID, 10))
+	if err != nil || impersonator == nil || !impersonator.IsSuperAdmin {
+		return false, err
+	}
+	credentials, err := credentialsOf(ctx, impersonator)
+
+	return err == nil && subtle.ConstantTimeCompare([]byte(credentials), []byte(i.Credentials)) == 1, err
+}
+
+// endActing signs the browser out of an impersonation that no longer stands, with what it
+// kept of the super administrator's and their push here. It answers whether the browser
+// is to drop its cookie.
+func endActing(r *web.Request, acting *impersonation) (forget bool, err error) {
+	person := Current(r)
+	kept, forget, err := endKept(r)
+	if err != nil {
+		return false, err
+	}
+	if err := acting.forgetPush(r, kept); err != nil {
+		return false, err
+	}
+	if err := auth.Logout(r); err != nil {
+		return false, err
+	}
+
+	return forget, acting.ended(r, person)
+}
+
+// forgetPush deletes the super administrator's push devices of the browser with that kept
+// sign-in.
+func (i impersonation) forgetPush(ctx context.Context, kept int64) error {
+	return deletePushDevices(ctx, i.ImpersonatorID, func(device browserDevice) bool { return device.of("", kept) })
+}
+
+// ended records that the super administrator stopped acting as the person.
+func (i impersonation) ended(ctx context.Context, person *User) error {
+	// Requests of the same moment each come here: the first records it.
+	first, err := cache.Add(ctx, "impersonation.ended:"+i.session, true, time.Minute)
+	if err != nil || !first {
+		return err
+	}
+
+	return audit.Record(ctx, audit.Entry{
+		Action:  "user.impersonation_ended",
+		Actor:   &i.ImpersonatorID,
+		Details: map[string]any{"user_id": person.ID, "email": person.Email},
+	})
 }
 
 // Personal refuses a super administrator acting as someone (spec 034): that person's own
@@ -137,6 +217,10 @@ func Impersonate(r *web.Request) *web.Response {
 		return api.Refused("user", "Super administrators cannot be impersonated.")
 	}
 
+	credentials, err := credentialsOf(r, impersonator)
+	if err != nil {
+		return web.Fail(err)
+	}
 	// Recorded first: the session is kept whatever this answers, so one that could not be
 	// recorded must not have become the person yet.
 	if err := audit.Record(r, audit.Entry{
@@ -155,6 +239,7 @@ func Impersonate(r *web.Request) *web.Response {
 		ImpersonatorID: impersonator.ID,
 		ReturnURL:      safeReturnURL(settings.From(r), returnURL),
 		StartedAt:      date.Now(r).UTC().Format("2006-01-02T15:04:05-07:00"),
+		Credentials:    credentials,
 	})
 
 	return web.NoContent()
@@ -162,39 +247,41 @@ func Impersonate(r *web.Request) *web.Response {
 
 // LeaveImpersonation becomes the super administrator again (`v1.auth.impersonation.destroy`)
 // and answers where to send them: the admin page they started from, or the admin's
-// home. One whose super administrator access went while they were away is signed out.
+// home. One who may no longer act as anyone is signed out instead.
 func LeaveImpersonation(r *web.Request) *web.Response {
 	state := impersonationOf(r)
 	if state == nil {
 		return api.Refused("impersonation", "You are not impersonating anyone.")
 	}
 	person := Current(r)
-	impersonator, err := Users{}.Find(r, strconv.FormatInt(state.ImpersonatorID, 10))
-	if err != nil {
-		return web.Fail(err)
-	}
-	session := r.Session()
-	session.Forget(impersonationKey, confirmedAtKey)
 	admin := settings.From(r).Admin
 	answer := func(to string) *web.Response {
 		return web.JSON(map[string]any{"data": map[string]string{"return_url": to}})
 	}
-
-	if impersonator == nil || !impersonator.IsSuperAdmin {
-		if err := auth.Logout(r); err != nil {
+	holds, err := signInHolds(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	impersonator, err := Users{}.Find(r, strconv.FormatInt(state.ImpersonatorID, 10))
+	if err != nil {
+		return web.Fail(err)
+	}
+	if !holds || impersonator == nil {
+		forget, err := endActing(r, state)
+		if err != nil {
 			return web.Fail(err)
+		}
+		if forget {
+			return answer(admin).WithCookie(forgetKept())
 		}
 
 		return answer(admin)
 	}
+	r.Session().Forget(impersonationKey, confirmedAtKey)
 	if err := auth.Login(r, impersonator, false); err != nil {
 		return web.Fail(err)
 	}
-	if err := audit.Record(r, audit.Entry{
-		Action:  "user.impersonation_ended",
-		Actor:   &impersonator.ID,
-		Details: map[string]any{"user_id": person.ID, "email": person.Email},
-	}); err != nil {
+	if err := state.ended(r, person); err != nil {
 		return web.Fail(err)
 	}
 	if state.ReturnURL != nil {

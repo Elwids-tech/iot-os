@@ -37,7 +37,7 @@ func RedeployOnce(ctx context.Context, adapterIDs []int64, actor int64) error {
 		if adapter.Status == "paused" {
 			action = "pause"
 		}
-		made, err := operation(ctx, adapter.ID, action, actor, adapter.Applied, "")
+		_, err := operation(ctx, adapter.ID, action, actor, adapter.Applied, "")
 		var refusal *answer
 		if errors.As(err, &refusal) {
 			slog.WarnContext(ctx, "An adapter was not redeployed.", "adapter_uuid", adapter.UUID, "reason", err.Error())
@@ -45,9 +45,6 @@ func RedeployOnce(ctx context.Context, adapterIDs []int64, actor int64) error {
 			continue
 		}
 		if err != nil {
-			return err
-		}
-		if err := queueDeployment(ctx, made); err != nil {
 			return err
 		}
 	}

@@ -261,7 +261,7 @@ func (a *Application) latestBatchHTTP(w http.ResponseWriter, r *http.Request) {
 			for _, c := range carried[id] {
 				readings = append(readings, c.Reading)
 			}
-			data[id] = map[string]any{"data": inactiveReadings(readings), "presence": "unknown", "processing": "inactive"}
+			data[id] = map[string]any{"data": batchReadings(inactiveReadings(readings), carried[id]), "presence": "unknown", "processing": "inactive"}
 			continue
 		}
 		_, _, online := a.Engine.Snapshot(state.definition.Source)
@@ -270,9 +270,30 @@ func (a *Application) latestBatchHTTP(w http.ResponseWriter, r *http.Request) {
 			respond(w, 503, map[string]string{"message": "profile unavailable"})
 			return
 		}
-		data[id] = map[string]any{"data": readings, "presence": presenceWord(online), "configuration_uuid": state.definition.ConfigurationUUID}
+		data[id] = map[string]any{"data": batchReadings(readings, carried[id]), "presence": presenceWord(online), "configuration_uuid": state.definition.ConfigurationUUID}
 	}
 	respond(w, 200, map[string]any{"data": data})
+}
+
+// batchReading adds to a latest reading what its quality no longer says once it is stale:
+// that its source called the value uncertain. The API's list of points overridden at the
+// building needs it, since such a value confirms nothing. The single read leaves it out:
+// the API passes that one on as it is, and its contract has no such field.
+type batchReading struct {
+	devices.Reading
+	Uncertain bool `json:"uncertain,omitempty"`
+}
+
+func batchReadings(readings []devices.Reading, carried []storage.CarriedReading) []batchReading {
+	uncertain := map[string]bool{}
+	for _, c := range carried {
+		uncertain[c.Reading.ParameterUUID] = c.Reading.Quality == "uncertain"
+	}
+	answer := make([]batchReading, len(readings))
+	for i, r := range readings {
+		answer[i] = batchReading{Reading: r, Uncertain: uncertain[r.ParameterUUID]}
+	}
+	return answer
 }
 
 var uuidShape = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
@@ -337,8 +358,8 @@ func inactiveReadings(readings []devices.Reading) []devices.Reading {
 // readings. A new configuration starts with no latest rows, so the previous
 // configuration's value is kept, marked stale, while the parameter keeps its data
 // type and unit, and parameters the new configuration no longer has are dropped. A
-// good value is stale until a compatible source session has reported since
-// activation, and once the parameter's freshness interval has elapsed.
+// good or uncertain value is stale until a compatible source session has reported
+// since activation, and once the parameter's freshness interval has elapsed.
 func latestReadings(state latestState, online bool, carried []storage.CarriedReading) ([]devices.Reading, error) {
 	d := state.definition
 	profile, e := devices.ParseProfile(d)
@@ -356,29 +377,37 @@ func latestReadings(state latestState, online bool, carried []storage.CarriedRea
 			if !ok || p.DataType != c.Reading.DataType || !sameUnit(p.Unit, c.Reading.Unit) {
 				continue
 			}
-			if c.Reading.Quality == "good" {
-				c.Reading.Quality = "stale"
-				c.Reading.Diagnostic = "Retained from the previous configuration; waiting for telemetry."
+			if current(c.Reading) {
+				markStale(&c.Reading, "Retained from the previous configuration; waiting for telemetry.")
 			}
 		}
 		readings = append(readings, c.Reading)
 	}
 	for i := range readings {
 		p := params[readings[i].ParameterUUID]
-		if readings[i].Quality == "good" {
+		if current(readings[i]) {
 			if readings[i].ReceivedAt.Before(state.activeSince) {
-				readings[i].Quality = "stale"
-				readings[i].Diagnostic = "Retained reading; waiting for telemetry after activation."
+				markStale(&readings[i], "Retained reading; waiting for telemetry after activation.")
 			} else if !online || !state.compatible {
-				readings[i].Quality = "stale"
-				readings[i].Diagnostic = "Waiting for a current compatible source session."
+				markStale(&readings[i], "Waiting for a current compatible source session.")
 			} else if p.Reporting != nil && p.Reporting.StaleAfterSeconds > 0 && time.Since(readings[i].ReceivedAt) > time.Duration(p.Reporting.StaleAfterSeconds)*time.Second {
-				readings[i].Quality = "stale"
-				readings[i].Diagnostic = "The parameter’s freshness interval has elapsed."
+				markStale(&readings[i], "The parameter’s freshness interval has elapsed.")
 			}
 		}
 	}
 	return readings, nil
+}
+
+// current reports whether a stored reading stands for the present until markStale says not.
+func current(r devices.Reading) bool { return r.Quality == "good" || r.Quality == "uncertain" }
+
+// markStale says why a reading is no longer current. One its source called uncertain
+// keeps the source's reason, so it does not read as the last good value.
+func markStale(r *devices.Reading, why string) {
+	if r.Quality == "uncertain" && r.Diagnostic != "" {
+		why += " " + r.Diagnostic
+	}
+	r.Quality, r.Diagnostic = "stale", why
 }
 func (a *Application) historyHTTP(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
@@ -515,6 +544,10 @@ func (a *Application) historyRecordsHTTP(w http.ResponseWriter, r *http.Request)
 	page, err := a.Store.HistoryRecords(r.Context(), q.Get("organization_uuid"), q.Get("device_uuid"), q.Get("parameter_uuid"), from, to, limit, pageSize, cursor)
 	if err != nil {
 		a.Logger.Warn("history records query failed", "error", err)
+		if storage.IsQueryTimeout(err) {
+			respond(w, 504, map[string]string{"message": rangeTooSlow})
+			return
+		}
 		respond(w, 503, map[string]string{"message": "measurement records are unavailable"})
 		return
 	}

@@ -7,6 +7,7 @@ const path = require("node:path");
 const http = require("node:http");
 const zlib = require("node:zlib");
 const { EventEmitter } = require("node:events");
+const { Readable } = require("node:stream");
 const { createReceiver } = require("../receiver.cjs");
 const { hashToken } = require("../lib/webhook.cjs");
 
@@ -248,5 +249,29 @@ test("samples of many adapters go in several reports the API can take", async ()
   assert.deepEqual(entries.map((e) => e.adapter_uuid).sort(), sources.map(([, adapter]) => adapter).sort());
   assert.ok(entries.every((e) => e.samples.length === 20));
   assert.equal(new Set(received.map((r) => r.report_id)).size, received.length);
+  await receiver.stop();
+});
+
+// A Prometheus counter that falls reads as a restart, and the rate over it is wrong.
+test("the handoff histogram only ever grows", async () => {
+  const { receiver, close } = await start({ [ID]: route(ADAPTER, "running", [{ uuid: "s1", key: KEY }]) }, fakeBroker(), { adapterBurst: 1e6, organizationRate: 1e6 });
+  // Handed to the server without a socket each: 10,001 deliveries in a second or two.
+  const deliver = () =>
+    new Promise((resolve) => {
+      const req = Object.assign(Readable.from([Buffer.from("{}")]), { method: "POST", url: `/w/${ID}`, headers: signed("{}"), socket: { remoteAddress: "192.0.2.10" } });
+      receiver.server.emit("request", req, { writeHead: (status) => (req.status = status), end: () => resolve(req.status) });
+    });
+  const handoff = () => receiver.metricsText().split("\n").filter((line) => line.startsWith("iot_webhook_handoff_seconds")).map((line) => Number(line.split(" ")[1]));
+  assert.ok(handoff().every((value) => value === 0));
+  for (let i = 0; i < 100; i++) assert.ok((await Promise.all(Array.from({ length: 100 }, deliver))).every((status) => status === 202));
+  const before = handoff();
+  assert.equal(await deliver(), 202);
+  const after = handoff();
+  close();
+  assert.equal(after.length, 12); // nine bounds, +Inf, count and sum
+  after.forEach((value, i) => assert.ok(value >= before[i], `line ${i} fell from ${before[i]} to ${value}`));
+  assert.deepEqual(after.slice(9, 11), [10001, 10001]);
+  // A bucket holds what the smaller ones hold.
+  after.slice(1, 10).forEach((value, i) => assert.ok(value >= after[i]));
   await receiver.stop();
 });

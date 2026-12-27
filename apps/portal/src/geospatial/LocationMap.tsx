@@ -57,7 +57,8 @@ export function LocationMap({ devices, polygon, selected, onSelect, showLabels =
   fenceLabel?: string
   className?: string
 }) {
-  const [ready, setReady] = useState(false)
+  /** The map whose style has loaded: only that one can be drawn on. */
+  const [ready, setReady] = useState<MapLibreMap | null>(null)
   const container = useRef<HTMLDivElement>(null)
   const map = useRef<MapLibreMap | null>(null)
   const markers = useRef<Marker[]>([])
@@ -75,8 +76,9 @@ export function LocationMap({ devices, polygon, selected, onSelect, showLabels =
     if (!container.current) return
     const instance = new maplibregl.Map({ container: container.current, style: runtimeConfig("VITE_MAP_STYLE_URL", import.meta.env.VITE_MAP_STYLE_URL) || FALLBACK_STYLE,
       center: [-114, 51], zoom: 12, attributionControl: bare ? false : {} })
-    instance.once("load", () => {
-      setReady(true)
+    // Not "load": that waits for every tile, and with a slow tile server the fence would too.
+    instance.once("style.load", () => {
+      setReady(instance)
       if (!bare) return
       // The page shows the sources' attribution itself, as plain text.
       const text = Object.values(instance.getStyle().sources)
@@ -108,12 +110,13 @@ export function LocationMap({ devices, polygon, selected, onSelect, showLabels =
     }
     map.current = instance
     values.current.onMap?.(instance)
-    return () => { setReady(false); values.current.onMap?.(null); observer.disconnect(); markers.current.forEach((marker) => marker.remove()); vertexMarkers.current.forEach((marker) => marker.remove()); labelMarker.current?.remove(); labelMarker.current = null; instance.remove(); map.current = null }
+    return () => { setReady(null); values.current.onMap?.(null); observer.disconnect(); markers.current.forEach((marker) => marker.remove()); vertexMarkers.current.forEach((marker) => marker.remove()); labelMarker.current?.remove(); labelMarker.current = null; instance.remove(); map.current = null }
   }, [editable, picking, bare])
 
   useEffect(() => {
     const instance = map.current
-    if (!instance || !ready) return
+    // A map made anew comes before the state says that the last one is gone.
+    if (!instance || ready !== instance) return
     const render = () => {
       const ring = editable ? closeRing(vertices) : polygon?.[0] ?? []
       setSource(instance, "geofence", { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: ring.length >= 4 ? [ring] : [] } })

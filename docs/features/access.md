@@ -301,14 +301,22 @@ A super administrator can sign in as someone else to see the portal as they do.
   has **Leave impersonation**. `DELETE /api/v1/auth/impersonation` signs the super
   administrator back in and answers `return_url`, which the app opens. A return address
   outside the platform's own apps (`ADMIN_FRONTEND_URL` and `SANCTUM_STATEFUL_DOMAINS`) falls
-  back to the admin home. A super administrator who lost the role meanwhile is signed
-  out instead.
+  back to the admin home.
+- **Only while they may be signed in.** When the super administrator loses the role, or
+  something ends their own sign-ins elsewhere (a password reset; two-step sign-in turned on,
+  turned off or reset; new recovery codes), the browser's next request is signed out, along
+  with what it kept and their push notifications there. It acts as neither of them any more.
+- **Keep me signed in** stays the super administrator's while they act as someone: it
+  never signs the browser in as that person. When the session lapses, or they leave, the
+  browser is theirs again, and ending it ends the impersonation too. A sign-in in that
+  browser ends the impersonation.
 - **The person's security stays theirs.** Their two-step setup is not required, and a
   password the super administrator confirmed earlier does not carry over. Two-step,
   passkeys, password confirmation and agent consent answer `403 impersonating`
   (`authentication.Personal`). The browser does not sync push subscriptions for them.
 - **Audit.** `user.impersonation_started` and `user.impersonation_ended` are recorded
-  against the super administrator. Events recorded as the person meanwhile carry
+  against the super administrator, however it ends. Only a session that lapses by itself,
+  or that a reset of the person's own password ends, leaves no end. Events recorded as the person meanwhile carry
   `impersonated_by` with the super administrator's id.
 - `GET /api/v1/me` carries `impersonation` (`impersonator` and `started_at`), or null.
 

@@ -536,8 +536,7 @@ export function DeviceDirectory() {
       {quickEdit && (
         <QuickEditDialog
           org={org}
-          // The list refreshes every few seconds, so the latest row carries the current revision.
-          device={query.data?.data.find((row) => row.uuid === quickEdit.uuid) ?? quickEdit}
+          device={quickEdit}
           onClose={() => setQuickEdit(undefined)}
         />
       )}
@@ -584,6 +583,11 @@ function DeviceActions({
 }
 
 type QuickEditForm = { name: string; description: string; tags: string }
+const quickEditForm = (device: Device): QuickEditForm => ({
+  name: device.name,
+  description: device.description ?? "",
+  tags: (device.tags ?? []).join(", "),
+})
 
 /** Name, description and tags from the list; everything else stays as saved. */
 function QuickEditDialog({
@@ -596,15 +600,14 @@ function QuickEditDialog({
   onClose: () => void
 }) {
   const cache = useQueryClient()
-  const form = useForm<QuickEditForm>({
-    defaultValues: {
-      name: device.name,
-      description: device.description ?? "",
-      tags: (device.tags ?? []).join(", "),
-    },
-  })
+  // What the form was filled from. Its revision is the one sent, never the refreshing list's:
+  // that would pass off values nobody has seen here as read.
+  const [filledFrom, setFilledFrom] = useState(device)
+  const form = useForm<QuickEditForm>({ defaultValues: quickEditForm(device) })
   const [error, setError] = useState<unknown>(null)
-  const busy = form.formState.isSubmitting
+  const [refilled, setRefilled] = useState(false)
+  // Reading dirtyFields keeps them tracked, for keepDirtyValues below.
+  const { isSubmitting: busy, dirtyFields: _tracked } = form.formState
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
       <DialogContent>
@@ -616,23 +619,33 @@ function QuickEditDialog({
           className="flex min-w-0 flex-col gap-4"
           onSubmit={form.handleSubmit(async (values) => {
             setError(null)
+            setRefilled(false)
             try {
               const saved = await api.updateDevice(org, device.uuid, {
                 name: values.name.trim(),
-                code: device.code,
+                code: filledFrom.code,
                 description: values.description.trim() || null,
                 tags: values.tags.split(",").map((tag) => tag.trim()).filter(Boolean),
-                draft_revision: device.draft_revision,
+                draft_revision: filledFrom.draft_revision,
               })
               cache.setQueryData(["device", org, device.uuid], saved)
               await cache.invalidateQueries({ queryKey: ["devices", org] })
               toast.success("Device updated")
               onClose()
             } catch (reason) {
-              setError(reason)
-              // Fetch the newer revision so saving again applies these values on top of it.
-              if (reason instanceof ApiError && reason.status === 409)
+              if (reason instanceof ApiError && reason.status === 409) {
                 void cache.invalidateQueries({ queryKey: ["devices", org] })
+                const latest = await api.device(org, device.uuid).catch(() => null)
+                // Someone saved it since: what was not edited here takes their values, so saving
+                // again changes only what was.
+                if (latest && latest.draft_revision !== filledFrom.draft_revision) {
+                  form.reset(quickEditForm(latest), { keepDirtyValues: true })
+                  setFilledFrom(latest)
+                  setRefilled(true)
+                  return
+                }
+              }
+              setError(reason)
             }
           })}
         >
@@ -658,11 +671,11 @@ function QuickEditDialog({
               {...form.register("tags")}
             />
           </FieldGroup>
-          {error instanceof ApiError && error.status === 409 ? (
+          {refilled ? (
             <Alert>
               <AlertDescription>
-                This device changed since the list loaded. Save again to apply your changes to the
-                latest version.
+                This device changed since you opened it. The fields you did not edit show the latest
+                version; save again to apply your changes to it.
               </AlertDescription>
             </Alert>
           ) : (

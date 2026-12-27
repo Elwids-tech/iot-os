@@ -233,3 +233,52 @@ func Test_v1_organizations_tickets_search_TakesItsTextLiterally(t *testing.T) {
 	people := vik.Send(http.MethodGet, acmeManagedPath+"/tickets/00000000-0000-4000-8000-0000000c0010/people?search=_", nil, nil)
 	answers(t, people, http.StatusOK, `"data":[]`)
 }
+
+// A ticket the team deletes while somebody acts on it is not found, as it is a moment later.
+func Test_tickets_ATicketDeletedMeanwhileIsNotFound(t *testing.T) {
+	between := &interruption{}
+	client := tests.New(t, between)
+	const ticket, client1 = "00000000-0000-4000-8000-0000000c0101", "00000000-0000-4000-8000-0000000c0102"
+	vik, chief := signedInPerson(t, client, "viewer@example.test"), signedInPerson(t, client, "chief@example.test")
+	viewer := value[string](t, client, `select id::text from public.users where email = 'viewer@example.test'`)
+	colleague := value[string](t, client, `select id::text from public.users where email = 'manager@example.test'`)
+	ours, teams := acmeManagedPath+"/tickets/"+ticket, "/api/v1/admin/tickets/"+ticket
+	for _, one := range []struct {
+		browser      *tests.Browser
+		method, path string
+		body         any
+	}{
+		{vik, http.MethodPatch, ours, map[string]any{"title": "Another title"}},
+		{vik, http.MethodPost, ours + "/messages", map[string]any{"client_id": client1, "body": "Still blank"}},
+		{vik, http.MethodPost, ours + "/read", map[string]any{}},
+		{vik, http.MethodPut, ours + "/participants/" + colleague, nil},
+		{vik, http.MethodDelete, ours + "/participants/" + viewer, nil},
+		{chief, http.MethodPatch, teams, map[string]any{"revision": 1, "priority": "high"}},
+		{chief, http.MethodPost, teams + "/messages", map[string]any{"client_id": client1, "body": "Which page?"}},
+		{chief, http.MethodPost, teams + "/read", map[string]any{}},
+		{chief, http.MethodPut, teams + "/participants/" + colleague, nil},
+		{chief, http.MethodDelete, teams + "/participants/" + colleague, nil},
+		{chief, http.MethodDelete, teams, nil},
+	} {
+		exec(t, client, `insert into public.support_tickets (uuid, organization_id, reporter_id, client_id, type, title, last_activity_at, last_public_activity_at, created_at, updated_at)
+			select ?, 1, id, ?, 'bug', 'The pump page is blank', now(), now(), now(), now() from public.users where email = 'viewer@example.test'`, ticket, ticket)
+		between.next("updated_at from public.support_tickets where id", func() {
+			exec(t, client, `delete from public.support_tickets where uuid = ?`, ticket)
+		})
+		if res := one.browser.Send(one.method, one.path, one.body, nil); res.Status != http.StatusNotFound {
+			t.Errorf("%s %s answers %d %s", one.method, one.path, res.Status, res.Body)
+		}
+	}
+	// Marking it read can find it and lose it before the mark is stored.
+	for path, browser := range map[string]*tests.Browser{ours: vik, teams: chief} {
+		exec(t, client, `insert into public.support_tickets (uuid, organization_id, reporter_id, client_id, type, title, last_activity_at, last_public_activity_at, sequence, public_sequence, created_at, updated_at)
+			select ?, 1, id, ?, 'bug', 'The pump page is blank', now(), now(), 1, 1, now(), now() from public.users where email = 'viewer@example.test'`, ticket, ticket)
+		between.next("public_sequence from public.support_ticket_reads", func() {
+			exec(t, client, `delete from public.support_tickets where uuid = ?`, ticket)
+		})
+		answers(t, browser.Send(http.MethodPost, path+"/read", map[string]any{}, nil), http.StatusNotFound)
+	}
+	if left := value[int64](t, client, `select count(*) from public.activity_log where subject_uuid = ?`, ticket); left != 0 {
+		t.Errorf("%d deletions of a ticket already gone were recorded", left)
+	}
+}

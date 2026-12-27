@@ -10,13 +10,13 @@ import (
 
 	"go.laravel.com/date"
 	"go.laravel.com/db"
-	"go.laravel.com/queue"
 	"go.laravel.com/web"
 
 	"app/domain/access"
 	"app/domain/audit"
 	"app/domain/authorization"
 	"app/support/api"
+	"app/support/outbox"
 	"app/support/php"
 	"app/support/rules"
 )
@@ -1261,7 +1261,7 @@ func RetryAlertDelivery(r *web.Request) *web.Response {
 		if delivery.Channel == pushChannel {
 			job = DeliverAlertPush{Delivery: delivery.UUID, Generation: generation}
 		}
-		if _, err := queue.Dispatch(ctx, job); err != nil {
+		if err := outbox.Dispatch(ctx, job); err != nil {
 			return err
 		}
 		alert, err := db.SelectOne[string](ctx, `select uuid::text from public.automation_alerts where id = ?`, in.Alert.ID)

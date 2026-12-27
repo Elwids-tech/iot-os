@@ -168,6 +168,9 @@ export function CommandsSection({
                         idempotency_key: request.current!.key,
                       }),
                     )
+                    // The key is for asking again when no answer came. Kept longer, it would bring
+                    // back this same request, even after it expired.
+                    request.current = null
                     await remember(command)
                     setReview(command)
                   } catch (reason) {
