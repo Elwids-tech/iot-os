@@ -131,7 +131,9 @@ test("a change report behind the last rhythm read is still the current value", a
   const types = nodes();
   const publisher = new types["iot-adapter-publisher"]({ ...config, adapter_uuid: "30000000-0000-4000-8000-000000000021" });
   await tick();
-  const at = (seconds, extra = {}) => ({ ...record("temperature"), observedAt: new Date(Date.UTC(2026, 10, 27, 9, 0, seconds)).toISOString(), ...extra });
+  // An hour ago: readings older than the retention (30 days here) are not published.
+  const start = Date.now() - 3_600_000;
+  const at = (seconds, extra = {}) => ({ ...record("temperature"), observedAt: new Date(start + seconds * 1000).toISOString(), ...extra });
   const data = (from) => published.slice(from).filter((p) => p.topic.includes("/DDATA/")).map((p) => p.historical);
   const from = published.length;
   await feed(publisher, at(51, { timestampSource: "server" }));
