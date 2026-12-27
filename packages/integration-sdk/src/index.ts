@@ -94,7 +94,9 @@ export interface GeofencePolicy { outside_for_seconds: number; max_gap_seconds: 
 export interface GeofenceEvent { uuid: string; geofence_uuid: string; geofence_name: string; assignment_uuid: string; device_uuid: string;
   type: "entered" | "exited" | "wandering_started" | "wandering_resolved"; source_event_uuid: string | null; occurred_at: string }
 export interface GeofenceAssignment { uuid: string; device: { uuid: string; name: string; code: string }; workflow_uuid: string; policy: GeofencePolicy;
-  desired_geofence_revision: number; applied_geofence_revision: number | null; status: string; diagnostic: string | null; deployment_status: string }
+  desired_geofence_revision: number; applied_geofence_revision: number | null; status: string;
+  /** What was last asked of the rule: `inactive` with the status `failed` could not be taken off. */
+  target?: "active" | "inactive"; diagnostic: string | null; deployment_status: string }
 export interface Geofence { uuid: string; name: string; geometry: { type: "Polygon"; coordinates: number[][][] }; revision: number;
   assignments: GeofenceAssignment[]; created_at: string; updated_at: string }
 export interface GeofenceInput { operation_uuid: string; expected_revision: number; name: string; geometry: Geofence["geometry"];

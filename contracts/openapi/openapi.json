@@ -2141,6 +2141,7 @@
                           "desired_geofence_revision": 2,
                           "applied_geofence_revision": 2,
                           "status": "active",
+                          "target": "active",
                           "diagnostic": null,
                           "device": {
                             "uuid": "3f8a1c2e-5b6d-4e7f-8a9b-0c1d2e3f4a5b",
@@ -2273,6 +2274,7 @@
                         "desired_geofence_revision": 1,
                         "applied_geofence_revision": null,
                         "status": "pending",
+                        "target": "active",
                         "diagnostic": null,
                         "device": {
                           "uuid": "3f8a1c2e-5b6d-4e7f-8a9b-0c1d2e3f4a5b",
@@ -2632,6 +2634,7 @@
                         "desired_geofence_revision": 2,
                         "applied_geofence_revision": 1,
                         "status": "pending",
+                        "target": "active",
                         "diagnostic": null,
                         "device": {
                           "uuid": "3f8a1c2e-5b6d-4e7f-8a9b-0c1d2e3f4a5b",
@@ -58563,6 +58566,7 @@
           "desired_geofence_revision",
           "applied_geofence_revision",
           "status",
+          "target",
           "diagnostic",
           "device",
           "workflow_uuid",
@@ -58590,6 +58594,14 @@
           "status": {
             "type": "string",
             "description": "`pending`, `active`, `failed` or `removing`."
+          },
+          "target": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive"
+            ],
+            "description": "What was last asked of the rule. `inactive` with the status `failed` is a device that could not be taken off the geofence."
           },
           "diagnostic": {
             "type": [

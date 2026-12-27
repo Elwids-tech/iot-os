@@ -99,6 +99,9 @@ func TestInboxDeliversEventsInOrderAndRetriesABatchInPlace(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = js.DeleteStream(eventsStream)
+	// A letter is known by its event's place in the stream, which starts again with each run,
+	// and the broker drops one that it knows from the last two minutes.
+	_ = js.DeleteStream(DeadLetterStream)
 	if _, err = js.AddStream(&nats.StreamConfig{Name: eventsStream, Subjects: []string{"iot.runtime.>"}, Storage: nats.MemoryStorage}); err != nil {
 		t.Fatal(err)
 	}

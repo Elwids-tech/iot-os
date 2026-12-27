@@ -328,7 +328,9 @@ itself, the request returns 422 and nothing is saved. After the save, an item th
 runtime rejects, or that cannot be requested (its device or assignment is gone, or
 the runtime is unreachable), is `failed` with a `diagnostic`; the other items are
 still requested. Items and the batch settle when the runtime answers, whether or not
-the activation is read. Retry a failed item with `POST .../items/{item}/retry`; a
+the activation is read. Each assignment's `target` says whether its rule is to be on
+(`active`) or off (`inactive`): a `failed` one with `inactive` is a device that could not
+be taken off yet. Retry a failed item with `POST .../items/{item}/retry`; a
 pending item cannot be retried, nor one whose device a later activation turned the
 other way (409). Coordinates and policy values may be sent as numeric
 strings; they are stored and returned as numbers.

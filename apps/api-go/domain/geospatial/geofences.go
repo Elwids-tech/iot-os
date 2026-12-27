@@ -1035,6 +1035,7 @@ func View(ctx context.Context, fence *Fence) (*php.Object, error) {
 		Desired      int64   `db:"desired_geofence_revision"`
 		Applied      *int64  `db:"applied_geofence_revision"`
 		Status       string  `db:"status"`
+		Target       string  `db:"target"`
 		Diagnostic   *string `db:"diagnostic"`
 		DeviceUUID   string  `db:"device_uuid"`
 		DeviceName   string  `db:"device_name"`
@@ -1042,6 +1043,9 @@ func View(ctx context.Context, fence *Fence) (*php.Object, error) {
 		WorkflowUUID string  `db:"workflow_uuid"`
 		Deployment   string  `db:"deployment_status"`
 	}](ctx, `select a.uuid::text as uuid, a.policy::text as policy, a.desired_geofence_revision, a.applied_geofence_revision, a.status, a.diagnostic,
+			-- A rule that failed was being turned on or off: what was last asked of it says which.
+			case a.status when 'removing' then 'inactive' when 'failed' then coalesce((select i.target from public.geofence_activation_items i
+				where i.geofence_assignment_id = a.id order by i.id desc limit 1), 'active') else 'active' end as target,
 			d.uuid::text as device_uuid, d.name as device_name, d.code as device_code, w.uuid::text as workflow_uuid, w.deployment_status
 		from public.geofence_assignments a
 		join public.device_location_bindings b on b.id = a.device_location_binding_id
@@ -1064,6 +1068,7 @@ func View(ctx context.Context, fence *Fence) (*php.Object, error) {
 			one.Set("applied_geofence_revision", nil)
 		}
 		one.Set("status", row.Status)
+		one.Set("target", row.Target)
 		one.Set("diagnostic", textOrNull(row.Diagnostic))
 		device := php.NewObject()
 		device.Set("uuid", row.DeviceUUID)

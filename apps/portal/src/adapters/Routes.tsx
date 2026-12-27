@@ -110,6 +110,7 @@ import {
   defaultSource,
   isMqtt,
   localInput,
+  said,
   secretsForSave,
   sourceForSave,
   sourceLabel,
@@ -409,7 +410,11 @@ function Workbench({ adapter, onBecoming }: { adapter?: DeviceAdapter; onBecomin
   const requestId = useRef(clientId());
   // A new adapter was sent and no answer said whether it was made. It then exists under the request's id, or not at all.
   const unanswered = useRef(false);
+  // Drafts that were sent and not answered: one of them may be what is stored now.
+  const unansweredDrafts = useRef<{ draft_revision: number; says: string }[]>([]);
+  // The draft this form's edits are over: the next save replaces that one alone.
   const revision = useRef(adapter?.draft_revision);
+  const under = useRef(adapter && said(adapter));
   const profiles = useQuery({
     queryKey: ["adapter-profiles", org],
     queryFn: () => api.adapterProfiles(org),
@@ -443,6 +448,7 @@ function Workbench({ adapter, onBecoming }: { adapter?: DeviceAdapter; onBecomin
       if (!kept) sourceMemory.current = {};
       setDirty(kept);
       revision.current = next.draft_revision;
+      under.current = said(next);
       cache.setQueryData(["adapter", org, next.uuid], next);
       return kept;
     },
@@ -487,28 +493,53 @@ function Workbench({ adapter, onBecoming }: { adapter?: DeviceAdapter; onBecomin
         ),
         secrets: secretsForSave(draft.source, draft.secrets),
       };
+      // The API refuses this when another draft was saved since: a colleague's, or this form's own
+      // whose answer was lost.
+      const put = async (uuid: string, draft_revision: number): Promise<DeviceAdapter> => {
+        try {
+          const saved = await api.saveDeviceAdapter(org, uuid, { ...values, draft_revision });
+          unansweredDrafts.current = [];
+          return saved;
+        } catch (reason) {
+          const lost = unansweredDrafts.current;
+          if (!isRefusal(reason)) {
+            // Secrets are never read back, so a draft that changes nothing else cannot be told from
+            // what was there, nor from one in which someone else set other secrets.
+            if (!values.secrets || said(values) !== under.current) unansweredDrafts.current = [...lost, { draft_revision, says: said(values) }];
+          } else if (reason.status === 409 && lost.length) {
+            const stored = await api.deviceAdapter(org, uuid);
+            // They are dealt with either way: what is stored now is one of them, or someone else's.
+            unansweredDrafts.current = [];
+            if (stored.draft_revision > draft_revision && lost.some((one) => stored.draft_revision === one.draft_revision + 1 && said(stored) === one.says)) {
+              revision.current = stored.draft_revision;
+              under.current = said(stored);
+              return await put(uuid, stored.draft_revision);
+            }
+          }
+          throw reason;
+        }
+      };
       const create = async () => {
         if (unanswered.current) {
           const made = await api.deviceAdapter(org, requestId.current).catch((reason) => {
             if (reason instanceof ApiError && reason.status === 404) return null;
             throw reason;
           });
-          // The form's own first save made it, so this is its next draft. The API refuses this when
-          // someone has saved another draft since.
-          if (made) return await api.saveDeviceAdapter(org, made.uuid, { ...values, draft_revision: 1 });
+          // The form's own first save made it, so this is its next draft.
+          if (made) {
+            if (made.draft_revision === 1) under.current = said(made);
+            return await put(made.uuid, revision.current ?? 1);
+          }
         }
         try {
           return await api.createDeviceAdapter(org, { ...values, request_uuid: requestId.current });
         } catch (reason) {
-          if (!(reason instanceof ApiError && reason.status >= 400 && reason.status < 500)) unanswered.current = true;
+          if (!isRefusal(reason)) unanswered.current = true;
           throw reason;
         }
       };
       const next = adapter
-        ? await api.saveDeviceAdapter(org, adapter.uuid, {
-            ...values,
-            draft_revision: revision.current!,
-          })
+        ? await put(adapter.uuid, revision.current!)
         : await create();
       const kept = adopt(next, { draft, fixtureText, topicText });
       // A command point can give the device type a new revision (spec 040); list it.
@@ -1434,6 +1465,8 @@ function starter(
   };
 }
 
+/** The API answered, and stored nothing. */
+const isRefusal = (reason: unknown): reason is ApiError => reason instanceof ApiError && reason.status >= 400 && reason.status < 500;
 function topicsOf(source: AdapterSource) {
   return isMqtt(source) ? source.topics.join("\n") : "";
 }

@@ -85,6 +85,8 @@ export interface GeofenceAssignment {
   desired_geofence_revision: number
   applied_geofence_revision: number | null
   status: string
+  /** What was last asked of the rule: `inactive` for a device being taken off, also when that failed. */
+  target: "active" | "inactive"
   diagnostic: string | null
   deployment_status: string
 }

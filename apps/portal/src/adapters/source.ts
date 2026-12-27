@@ -4,6 +4,7 @@ import type {
   AdapterSource,
   AdapterSourceType,
   ChecklistStep,
+  DeviceAdapter,
   PollParam,
   PollSettings,
   WebhookAuth,
@@ -131,6 +132,23 @@ export function sourceForSave(source: AdapterSource, topics: string[]): AdapterS
     return { type: "webhook", auth: authForSave(source.auth) };
   if (source.type === "opcua") return { type: "opcua", connection_uuid: source.connection_uuid ?? null, point_map: source.point_map };
   return pollForSave(source);
+}
+
+/** A value as the API stores it: text is trimmed, blank text and what is left out are nothing, and an empty object is an empty list. */
+function stored(value: unknown): unknown {
+  if (typeof value === "string") return value.trim() || null;
+  if (Array.isArray(value)) return value.map(stored);
+  if (!value || typeof value !== "object") return value;
+  const parts = Object.entries(value)
+    .map(([key, part]) => [key, stored(part)] as const)
+    .filter(([, part]) => part !== null && part !== undefined)
+    .sort(([a], [b]) => (a < b ? -1 : 1));
+  return parts.length ? Object.fromEntries(parts) : [];
+}
+
+/** What a draft says, as one text: the same whether it was sent or read back. Its secrets are never read back. */
+export function said({ name, artifact_uuid, code, fixtures, source }: Pick<DeviceAdapter, "name" | "artifact_uuid" | "code" | "fixtures" | "source">): string {
+  return JSON.stringify(stored([name, artifact_uuid, code, fixtures, sourceForSave(source, isMqtt(source) ? source.topics : [])]));
 }
 
 /** The secret fields the chosen source and credential placement use. */

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -300,6 +301,49 @@ func Test_geofence_older_activation_retried(t *testing.T) {
 }
 
 const fenceWaits = "Wait for the pending deployment."
+
+// Someone who reads the geofence can tell a device that could not be taken off from one
+// whose rule could not be turned on: both are failed.
+func Test_geofence_says_what_was_asked_of_a_failed_assignment(t *testing.T) {
+	f := newFencing(t)
+	targets := func(when, want string) {
+		t.Helper()
+		var read struct {
+			Data struct {
+				Assignments []struct {
+					Status, Target string
+					Device         struct{ UUID string }
+				}
+			}
+		}
+		res := f.asha.Send(http.MethodGet, "/api/v1/organizations/"+f.acme+"/geofences/"+f.fence, nil, nil)
+		if err := json.Unmarshal([]byte(res.Body), &read); err != nil {
+			t.Fatal(err)
+		}
+		got := []string{}
+		for _, one := range read.Data.Assignments {
+			name := map[string]string{fencedPump: "pump", fencedMeter: "meter"}[one.Device.UUID]
+			got = append(got, name+" "+one.Status+" "+one.Target)
+		}
+		if strings.Join(got, ", ") != want {
+			t.Errorf("%s the assignments are %q, not %q", when, strings.Join(got, ", "), want)
+		}
+	}
+	first := f.save(fencedPump, fencedMeter)
+	targets("once saved", "pump pending active, meter pending active")
+	f.answered(first, fencedPump, "succeeded", "")
+	f.answered(first, fencedMeter, "failed", "binding_changed")
+	targets("when a rule was refused", "pump active active, meter failed active")
+	f.retry(first, fencedMeter, http.StatusOK)
+	f.answered(first, fencedMeter, "succeeded", "")
+	removal := f.save(fencedPump)
+	targets("while it is taken off", "pump pending active, meter removing inactive")
+	f.answered(removal, fencedPump, "succeeded", "")
+	f.answered(removal, fencedMeter, "failed", "definition refused")
+	targets("when its removal was refused", "pump active active, meter failed inactive")
+	f.save(fencedPump, fencedMeter)
+	targets("once it is added back", "pump pending active, meter pending active")
+}
 
 // A removal the runtime confirms is over, though the geofence was saved without the
 // device again meanwhile and that second removal was refused.
