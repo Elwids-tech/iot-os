@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from "react"
+import { useCallback, useEffect, useId, useState, type ReactNode } from "react"
 import { ApiError, type PlatformSetting, type PlatformSettingKey } from "@iot-os/api-client"
 import { Alert, AlertDescription, AlertTitle } from "@iot-os/ui/components/alert"
 import {
@@ -18,6 +18,7 @@ import { Panel, PanelContent, PanelDescription, PanelHeader, PanelTitle } from "
 import { Skeleton } from "@iot-os/ui/components/skeleton"
 import { StatusMark } from "@iot-os/ui/components/status-mark"
 import { Switch } from "@iot-os/ui/components/switch"
+import { Link } from "react-router-dom"
 import { toast } from "sonner"
 import { apiClient } from "../lib/api-client"
 import { errorMessage } from "../lib/errors"
@@ -27,8 +28,8 @@ const counted = (count: number, one: string, many: string) => (count === 1 ? `1 
 const connectionsStop = (count = 0) =>
   count ? `${counted(count, "connection stops", "connections stop")} working. Connections are kept, and work again when you turn this on.` : "There are no connections now."
 
-/** What each feature is, and what turning it off stops. */
-const features: Record<PlatformSettingKey, { name: string; description: string; off: (setting: PlatformSetting) => string }> = {
+/** What each feature is, and what turning it off stops; one without `off` is turned off without asking. */
+const features: Record<PlatformSettingKey, { name: string; description: string; off?: (setting: PlatformSetting) => string }> = {
   agents: {
     name: "AI agents",
     description: "People connect assistants such as Claude or ChatGPT to their organization's devices and data. Each organization also has its own switch.",
@@ -49,11 +50,31 @@ const features: Record<PlatformSettingKey, { name: string; description: string; 
         ? `Nobody can sign in to ${counted(effects.applications, "application", "applications")} with their account here. People already signed in stay so until the application asks again. Applications and approvals are kept, and work again when you turn this on.`
         : "Nobody can sign in to another application with their account here, and none can be added. There are none now.",
   },
+  assistant: {
+    name: "Assistant",
+    description: "The portal's own assistant helps people set up devices, dashboards and automations.",
+    off: () =>
+      "Nobody can start a new reply in any organization. Conversations are kept, and can go on when you turn this on. Everything else in the portal works without the assistant.",
+  },
+  assistant_help: {
+    name: "Answers about the portal",
+    description: "The assistant also answers questions about using the portal, from its guides.",
+  },
 }
 
 /** What a missing prerequisite asks of the person. */
-const missing: Record<NonNullable<PlatformSetting["unavailable_reason"]>, string> = {
+const missing: Record<NonNullable<PlatformSetting["unavailable_reason"]>, ReactNode> = {
   no_signing_keys: "The platform has no signing keys. Deploying the platform creates them.",
+  no_provider_key: (
+    <>
+      The assistant&apos;s provider has no key. Add one on the{" "}
+      <Link to="/settings/assistant" className="underline underline-offset-4">
+        AI assistant
+      </Link>{" "}
+      page.
+    </>
+  ),
+  assistant_off: "The assistant is off.",
 }
 
 /** A change waiting for the person: a value to save, or null to follow the server. */
@@ -85,6 +106,8 @@ export function PlatformFeaturesPage({ onChanged }: { onChanged: () => void }) {
     try {
       const saved = value === null ? await apiClient.resetPlatformSetting(setting) : await apiClient.savePlatformSetting(setting, value)
       setSettings((current) => current?.map((each) => (each.key === saved.key ? saved : each)) ?? null)
+      // Whether the assistant is on decides what can be said of its answers.
+      if (saved.key === "assistant") void load()
       const { name } = features[saved.key]
       toast.success(value === null ? `${name} follows the server: ${saved.value ? "on" : "off"}` : `${name} turned ${saved.value ? "on" : "off"}`)
       onChanged()
@@ -96,10 +119,10 @@ export function PlatformFeaturesPage({ onChanged }: { onChanged: () => void }) {
     }
   }
 
-  /** Turning a feature off is asked about first; nothing else is. */
+  /** Turning a feature off is asked about first, where it stops something; nothing else is. */
   function change(next: Change) {
     const becomes = next.value ?? next.setting.server_value
-    if (next.setting.value && !becomes) setAsking(next)
+    if (next.setting.value && !becomes && features[next.setting.key].off) setAsking(next)
     else void apply(next)
   }
 
@@ -150,7 +173,7 @@ export function PlatformFeaturesPage({ onChanged }: { onChanged: () => void }) {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{asking && `Turn off ${features[asking.setting.key].name}?`}</AlertDialogTitle>
-            <AlertDialogDescription>{asking && features[asking.setting.key].off(asking.setting)}</AlertDialogDescription>
+            <AlertDialogDescription>{asking && features[asking.setting.key].off?.(asking.setting)}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>

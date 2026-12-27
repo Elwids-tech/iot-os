@@ -82,12 +82,12 @@ app; an organization turns on its own switch and a person connects an applicatio
 **Independent Test**: with a saved provider key and the server value off, switch the
 assistant on and ask it a question.
 
-- [ ] T027 [P] [US2] Tests in apps/api-go/tests/feature/platform_settings_assistant_test.go: a reply can start after saving `assistant` with no restart; turning on without a key for the chosen provider is 422; `assistant_help` cannot be turned on while the assistant is off, and works only while it is on; off refuses new replies and keeps conversations
-- [ ] T028 [US2] Add `assistant` and `assistant_help` with the prerequisites `no_provider_key` and `assistant_off` to apps/api-go/domain/platformsettings/, using the assistant's own key resolution; reasons in contracts/openapi/openapi.json and apps/api-go/conformance/ported.json
-- [ ] T029 [US2] The two rows on apps/admin/src/pages/PlatformFeaturesPage.tsx, with a link to the AI assistant page where a key is missing, and a confirmation before turning the assistant off
-- [ ] T030 [US2] In apps/admin/src/pages/AssistantPage.tsx, say the assistant is off and link to Platform features; extend apps/admin/e2e/platform-features.spec.ts
-- [ ] T031 [P] [US2] Update docs/features/assistant.md: remove "stay in the environment"
-- [ ] T032 [US2] Rebuild the API family and admin and run quickstart scenario 7
+- [X] T027 [P] [US2] Tests in apps/api-go/tests/feature/platform_settings_assistant_test.go: a reply can start after saving `assistant` with no restart; turning on without a key for the chosen provider is 422; `assistant_help` cannot be turned on while the assistant is off, and works only while it is on; off refuses new replies and keeps conversations
+- [X] T028 [US2] Add `assistant` and `assistant_help` with the prerequisites `no_provider_key` and `assistant_off` to apps/api-go/domain/platformsettings/, using the assistant's own key resolution; reasons in contracts/openapi/openapi.json and apps/api-go/conformance/ported.json
+- [X] T029 [US2] The two rows on apps/admin/src/pages/PlatformFeaturesPage.tsx, with a link to the AI assistant page where a key is missing, and a confirmation before turning the assistant off
+- [X] T030 [US2] In apps/admin/src/pages/AssistantPage.tsx, say the assistant is off and link to Platform features; extend apps/admin/e2e/platform-features.spec.ts
+- [X] T031 [P] [US2] Update docs/features/assistant.md: remove "stay in the environment"
+- [X] T032 [US2] Rebuild the API family and admin and run quickstart scenario 7
 
 ## Phase 5: User Story 3 - Writing to building equipment (P2, PR 4)
 

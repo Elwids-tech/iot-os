@@ -62550,7 +62550,9 @@
             "enum": [
               "agents",
               "partner_connections",
-              "sign_in_apps"
+              "sign_in_apps",
+              "assistant",
+              "assistant_help"
             ]
           },
           "value": {
@@ -62617,6 +62619,8 @@
             ],
             "enum": [
               "no_signing_keys",
+              "no_provider_key",
+              "assistant_off",
               null
             ]
           },
@@ -62626,7 +62630,7 @@
           },
           "effects": {
             "type": "object",
-            "description": "What turning it off would stop: `connections` of people for `agents` and `partner_connections`, `applications` that are turned on for `sign_in_apps`.",
+            "description": "What turning it off would stop: `connections` of people for `agents` and `partner_connections`, `applications` that are turned on for `sign_in_apps`, nothing for the others.",
             "properties": {
               "connections": {
                 "type": "integer",

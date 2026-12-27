@@ -3,6 +3,7 @@ package assistant
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
 	"strings"
@@ -58,6 +59,9 @@ type savedKey struct {
 	UpdatedAt *time.Time
 }
 
+// errUnreadable is a saved key that this server's application key does not open.
+var errUnreadable = errors.New("a saved provider key cannot be decrypted")
+
 func savedKeys(ctx context.Context) (map[string]savedKey, error) {
 	rows, err := db.Select[savedKey](ctx, `select provider, api_key, updated_at from public.assistant_provider_keys order by id`)
 	if err != nil {
@@ -67,7 +71,7 @@ func savedKeys(ctx context.Context) (map[string]savedKey, error) {
 	for _, row := range rows {
 		opened, err := crypt.DecryptString(ctx, row.APIKey)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("%w (%s): %w", errUnreadable, row.Provider, err)
 		}
 		row.APIKey = opened
 		keys[row.Provider] = row
@@ -170,6 +174,20 @@ func (r *Resolved) Key(provider string) string {
 // Configured is whether the assistant is on and its provider has a key.
 func (r *Resolved) Configured() bool {
 	return r.on && r.Key(r.Provider()) != ""
+}
+
+// HasKey is whether the provider in effect has a key this server can use, whether the
+// assistant is on or not.
+func HasKey(ctx context.Context) (bool, error) {
+	resolved, err := Resolve(ctx)
+	if errors.Is(err, errUnreadable) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+
+	return resolved.Key(resolved.Provider()) != "", nil
 }
 
 // Redact takes every saved and environment key out of a provider's message before it

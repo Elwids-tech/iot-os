@@ -88,7 +88,7 @@ func Test_v1_admin_platformSetting_saves_and_follows_the_server_again(t *testing
 	client := tests.NewWithEnv(t, signingOnly(t, map[string]string{"IOT_AGENTS_ENABLED": "true"}))
 	mona := superIn(t, client)
 	before := settingsOf(t, mona)
-	if len(before) != 3 {
+	if len(before) != 5 {
 		t.Fatalf("listed %v", before)
 	}
 	for key, on := range map[string]bool{"agents": true, "partner_connections": false, "sign_in_apps": false} {
@@ -214,7 +214,8 @@ func Test_v1_admin_platformSetting_needs_signing_keys(t *testing.T) {
 			client := tests.NewWithEnv(t, map[string]string{"IOT_AGENTS_ENABLED": "true", "PASSPORT_PRIVATE_KEY": pair[0], "PASSPORT_PUBLIC_KEY": pair[1]})
 			mona := superIn(t, client)
 			got := settingsOf(t, mona)
-			for _, each := range got {
+			for _, key := range []string{"agents", "partner_connections", "sign_in_apps"} {
+				each := got[key]
 				if each.Available || each.Reason == nil || *each.Reason != "no_signing_keys" || each.Working == each.Value {
 					t.Errorf("%+v", each)
 				}

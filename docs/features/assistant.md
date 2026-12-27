@@ -246,7 +246,7 @@ offered: the assistant sends the person to the device's or gateway's Firmware.
 
 The telemetry viewer's **AI troubleshoot** starts a conversation about one captured sample
 ([devices](devices.md#telemetry-viewer)). It needs no guides, so it answers with
-`IOT_HELP_AI_ENABLED` off too.
+answers about the portal switched off too.
 
 ### Device onboarding
 
@@ -392,11 +392,12 @@ that explains it, with an `id` that starts with the month, a `title`, a `text`, 
 where it shows, an `until` date, and a `tour` if there is one. Keep it to what a person can now
 do. Bump the revision for either.
 
-AI answers (`IOT_HELP_AI_ENABLED=true`, plus the assistant settings below) come from the
+AI answers (**Answers about the portal** on the admin app's
+[Platform features](platform-settings.md) page, plus the assistant settings below) come from the
 general assistant. It searches the approved excerpts, filtered by the viewer's
 capabilities, and writes the ones it used into its answer as marks the server takes out and
 returns as citations. An answer that names only excerpts it was not given is not shown.
-With `IOT_HELP_AI_ENABLED` off, questions about the portal are not answered; other work is.
+With that switch off, questions about the portal are not answered; other work is.
 
 ## Configuration and cost
 
@@ -425,9 +426,11 @@ IOT_ASSISTANT_RUN_BUDGET_USD=0.25
 IOT_HELP_AI_ENABLED=false
 ```
 
-`IOT_ASSISTANT_ENABLED` and `IOT_HELP_AI_ENABLED` stay in the environment; the admin
-page says when the assistant is switched off. Saved keys fall back to the
-environment key when removed, and the active provider's only key cannot be removed.
+A super administrator turns the assistant, and its answers about the portal, on or off in
+the admin app under [Platform features](platform-settings.md). `IOT_ASSISTANT_ENABLED` and
+`IOT_HELP_AI_ENABLED` are the starting values, used until one is saved there. Saved keys
+fall back to the environment key when removed, and the active provider's only key cannot be
+removed.
 
 - The selectable models and their prices per million tokens are listed in
   [`catalogue.go`](../../apps/api-go/domain/assistant/catalogue.go): OpenAI GPT-5.4 mini,
