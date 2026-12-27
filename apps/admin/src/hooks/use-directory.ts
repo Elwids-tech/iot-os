@@ -36,7 +36,9 @@ export function useDirectory<T>(
   useEffect(() => {
     let active = true
 
-    setState({ error: false })
+    // Rows stay while the next answer is on its way. "No rows" does not: under the
+    // new query it is not yet known.
+    setState((current) => ({ data: current.data?.data.length ? current.data : undefined, error: false }))
     load(query)
       .then((data) => {
         if (active) setState({ data, error: false })

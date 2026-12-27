@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from "react"
+import { FormEvent, useEffect, useRef, useState } from "react"
 import type { InvoiceDetail } from "@iot-os/api-client"
 import { Alert, AlertDescription } from "@iot-os/ui/components/alert"
 import { Button } from "@iot-os/ui/components/button"
@@ -18,6 +18,8 @@ import { toast } from "sonner"
 import { useDiscardGuard } from "../hooks/use-discard-guard"
 import { apiClient } from "../lib/api-client"
 import { errorMessage, fieldMessages, validationErrors } from "../lib/errors"
+import { answerLost, appearedSince, type Entry, type Sent } from "../lib/lost-answer"
+import { AppearedSince } from "./AppearedSince"
 
 /**
  * A payment made another way, such as a bank transfer (spec 029 FR-044), up to what is
@@ -39,17 +41,48 @@ export function RecordPaymentDialog({
   const [errors, setErrors] = useState<Record<string, string[]> | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  // Set while an answer is lost, with what had appeared on the invoice to show for it.
+  const lost = useRef<Sent | null>(null)
+  const [appeared, setAppeared] = useState<Entry[]>([])
   const dirty = open && (values.amount !== baseline.amount || values.note !== baseline.note)
   const { guard, dialog: discardDialog } = useDiscardGuard(dirty, {
     title: "Discard this payment?",
-    description: "Nothing is recorded.",
+    description: lost.current ? "Nothing more is sent." : "Nothing is recorded.",
   })
   const money = (amount: number) => formatMoney(amount, invoice.currency)
+
+  /**
+   * Reads the invoice again after a lost answer. Closes when the payment sent is clearly
+   * there; otherwise shows what has appeared, for the person to decide on. False when
+   * nothing has.
+   */
+  async function readAgain(sent: Sent, form: { amount: number; text: string }): Promise<boolean> {
+    const fresh = await apiClient.adminInvoice(invoice.uuid)
+    onSaved(fresh)
+    const { found, mine } = appearedSince(
+      fresh.payments
+        .filter((payment) => payment.method === "outside")
+        .map((payment) => ({ uuid: payment.uuid, amount: payment.amount, text: payment.note ?? "", at: payment.at })),
+      sent,
+    )
+    // A form changed since is another payment than the one found.
+    if (mine && form.amount === sent.amount && form.text === sent.text) {
+      lost.current = null
+      toast.success(`A payment of ${money(mine.amount)} is on the invoice. Nothing more was sent.`)
+      onClose()
+      return true
+    }
+    // Shown now, so sending again is their decision, unless something newer turns up.
+    for (const entry of found) sent.known.add(entry.uuid)
+    setAppeared(found)
+    return found.length > 0
+  }
 
   useEffect(() => {
     setValues(baseline)
     setErrors(null)
     setFormError(null)
+    setAppeared([])
   }, [open])
 
   function cancel() {
@@ -69,16 +102,29 @@ export function RecordPaymentDialog({
     }
     setErrors(null)
     setFormError(null)
+    setAppeared([])
     setIsSubmitting(true)
+    const form = { amount, text: values.note.trim() }
+    let sent = lost.current
     try {
-      const saved = await apiClient.recordInvoicePayment(invoice.uuid, { amount, note: values.note.trim() })
+      if (sent && (await readAgain(sent, form))) return
+      sent = { ...form, at: Date.now(), known: sent?.known ?? new Set(invoice.payments.map((payment) => payment.uuid)) }
+      const saved = await apiClient.recordInvoicePayment(invoice.uuid, { amount, note: form.text })
+      lost.current = null
       toast.success(`Payment of ${money(amount)} recorded`)
       onSaved(saved)
       onClose()
     } catch (error) {
       const fields = validationErrors(error)
       setErrors(fields)
-      if (!fields) setFormError(errorMessage(error))
+      if (fields) return
+      if (!sent || !answerLost(error)) {
+        setFormError(errorMessage(error))
+        return
+      }
+      lost.current = sent
+      if (!(await readAgain(sent, form).catch(() => false)))
+        setFormError("The answer was lost, so the payment may or may not have been recorded. Check the invoice's payments before you try again.")
     } finally {
       setIsSubmitting(false)
     }
@@ -118,6 +164,7 @@ export function RecordPaymentDialog({
                 error={field("note")}
                 onChange={(event) => setValues((current) => ({ ...current, note: event.target.value }))}
               />
+              {appeared.length ? <AppearedSince entries={appeared} currency={invoice.currency} again="record it again" /> : null}
               {formError ? (
                 <Alert variant="destructive">
                   <AlertCircleIcon />
