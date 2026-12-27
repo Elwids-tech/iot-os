@@ -25,8 +25,10 @@ async function setup(page: Page, { manage = true, signedIn = true, refusal, orga
     // A mocked redirect's target would not be intercepted, so the page goes there itself.
     return route.fulfill({ status: 200, contentType: "text/html", body: `<script>location.replace(${JSON.stringify(`${back}?code=abc&state=s`)})</script>` })
   })
-  await page.route("**/oauth/logout**", (route) => {
+  await page.route("**/oauth/logout**", async (route) => {
     calls.push({ method: "GET", path: "/oauth/logout", body: new URL(route.request().url()).search })
+    // A slow answer leaves the page up long enough to go there twice.
+    await new Promise((resolve) => setTimeout(resolve, 400))
     return route.fulfill({ status: 200, contentType: "text/html", body: `<script>location.replace("https://shifts.example.com/signed-out")</script>` })
   })
   await page.route("**/sanctum/csrf-cookie", (route) => route.fulfill({ status: 204 }))

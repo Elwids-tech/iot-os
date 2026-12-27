@@ -423,8 +423,10 @@ function Session() {
   // no sign-in page. The API says where they go.
   const signOutAt = location.pathname === SIGN_OUT_PATH && lapsed ? new URLSearchParams(location.search).get("return") : null
   const leavingTo = signOutAt && isSignOutUrl(signOutAt, apiBaseUrl) ? signOutAt : undefined
+  // The page that asks goes there itself once the person has agreed.
+  const agreedToSignOut = useRef(false)
   useEffect(() => {
-    if (leavingTo) window.location.replace(leavingTo)
+    if (leavingTo && !agreedToSignOut.current) window.location.replace(leavingTo)
   }, [leavingTo])
   // Nor when impersonating: the administrator has no password of this person's to restore it with.
   const keepWorkspace = lapsed && query.data !== undefined && !query.data.impersonation && !refusedHere
@@ -548,6 +550,7 @@ function Session() {
                   await api.logout().catch((error) => {
                     if (!(error instanceof ApiError && error.status === 401)) throw error
                   })
+                  agreedToSignOut.current = true
                   await signedOut()
                 }}
               />

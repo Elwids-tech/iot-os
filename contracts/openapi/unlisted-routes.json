@@ -370,7 +370,18 @@
       "id": "sign-in.logout",
       "name": "sign-in.logout",
       "methods": [
-        "GET",
+        "GET"
+      ],
+      "path": "/oauth/logout",
+      "where": {},
+      "middleware": [
+        "web"
+      ]
+    },
+    {
+      "id": "sign-in.logout.posted",
+      "name": "sign-in.logout.posted",
+      "methods": [
         "POST"
       ],
       "path": "/oauth/logout",

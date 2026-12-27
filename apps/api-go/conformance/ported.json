@@ -2334,7 +2334,11 @@
       "ported_in": "052"
     },
     "sign-in.logout": {
-      "contract": "sha256:6484d2d18abdc4c1d37252c497d0e9d346b7619fad49ba031ba197d168a632a0",
+      "contract": "sha256:b113a79215d810a92ed1c8dd16d8d19393d6942685bfbd4be7177d4d8a9bba0c",
+      "ported_in": "052"
+    },
+    "sign-in.logout.posted": {
+      "contract": "sha256:f4ea9c9926f1c2f5f8d825208ae3dbd4b4b23f30067e108ea670904faab1c10d",
       "ported_in": "052"
     },
     "sign-in.identity": {
