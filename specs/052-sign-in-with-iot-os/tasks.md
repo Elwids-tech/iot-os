@@ -67,14 +67,14 @@ follow [the API's rules](../../apps/api-go/AGENTS.md#adding-or-changing-an-opera
 
 **Independent test**: quickstart scenarios 6 to 10.
 
-- [ ] T026 [US2] Describe update, delete, secret, sign-ins and the person's approvals in `contracts/openapi/openapi.json`
-- [ ] T027 [US2] Add to `apps/api-go/domain/signin/applications.go`: rename and change addresses (with `revision`), turn off and on, replace the secret (same client id, approvals kept), remove, and the sign-in list
-- [ ] T028 [P] [US2] Write `apps/api-go/domain/signin/approvals.go`: the person's list and disconnect, and the 90-day lapse
-- [ ] T029 [US2] End a removed member's approvals and sign-ins for that organization's applications beside `revokeConnections` in `apps/api-go/domain/administration/membership.go`
-- [ ] T030 [US2] Record the actions of data-model "Activity log actions" and add their words to `apps/api-go/domain/audit/catalogue_list.go`; no secret, code or token in any entry
-- [ ] T031 [US2] Add the pruning of ended sign-ins older than 90 days to the `agents:prune` command in `apps/api-go/commands/prune.go`
-- [ ] T032 [US2] Add the controls and the sign-in list to `apps/portal/src/sign-in-apps/ApplicationsPage.tsx`, and "Apps you sign in to" to `apps/portal/src/account/SecurityPage.tsx`
-- [ ] T033 [US2] Add tests to `apps/api-go/tests/feature/sign_in_control_test.go` (each way of withdrawing stops renewal and identity on the next request; two organizations cannot touch each other's) and extend `apps/portal/e2e/sign-in-apps.spec.ts`
+- [x] T026 [US2] Describe update, delete, secret, sign-ins and the person's approvals in `contracts/openapi/openapi.json`
+- [x] T027 [US2] Add to `apps/api-go/domain/signin/applications.go`: rename and change addresses (with `revision`), turn off and on, replace the secret (same client id, approvals kept), remove, and the sign-in list
+- [x] T028 [P] [US2] Write `apps/api-go/domain/signin/approvals.go`: the person's list and disconnect, and the 90-day lapse
+- [x] T029 [US2] End a removed member's approvals and sign-ins for that organization's applications beside `revokeConnections` in `apps/api-go/domain/administration/membership.go`
+- [x] T030 [US2] Record the actions of data-model "Activity log actions" and add their words to `apps/api-go/domain/audit/catalogue_list.go`; no secret, code or token in any entry
+- [x] T031 [US2] Add the pruning of ended sign-ins older than 90 days to the `agents:prune` command in `apps/api-go/commands/prune.go`
+- [x] T032 [US2] Add the controls and the sign-in list to `apps/portal/src/sign-in-apps/ApplicationsPage.tsx`, and "Apps you sign in to" to `apps/portal/src/account/SecurityPage.tsx`
+- [x] T033 [US2] Add tests to `apps/api-go/tests/feature/sign_in_control_test.go` (each way of withdrawing stops renewal and identity on the next request; two organizations cannot touch each other's) and extend `apps/portal/e2e/sign-in-apps.spec.ts`
 
 **Checkpoint**: the switch may now be turned on for a live deployment.
 

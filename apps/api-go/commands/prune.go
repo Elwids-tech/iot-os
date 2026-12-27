@@ -15,6 +15,7 @@ import (
 	"app/domain/authentication"
 	"app/domain/devices"
 	"app/domain/integrations"
+	"app/domain/signin"
 	"app/domain/signup"
 )
 
@@ -86,17 +87,28 @@ type PruneAgents struct{}
 
 func (*PruneAgents) Name() string { return "agents:prune" }
 func (*PruneAgents) Description() string {
-	return "Remove unused agent clients and old agent activity, and expire stale proposals"
+	return "Remove unused agent clients, old agent activity and old sign-ins to other applications, and expire stale proposals"
 }
 
 func (*PruneAgents) Run(ctx context.Context, c *console.Console) error {
-	clients, activity, proposals, err := agents.Prune(ctx)
+	clients, activity, proposals, signIns, err := pruneAgents(ctx)
 	if err != nil {
 		return err
+	}
+	if signIns > 0 {
+		c.Info("Removed " + count(signIns) + " old sign-ins to other applications.")
 	}
 	c.Info("Removed " + count(clients) + " unused agent clients and " + count(activity) + " activity records; expired " + count(proposals) + " proposals.")
 
 	return nil
+}
+
+func pruneAgents(ctx context.Context) (clients, activity, proposals, signIns int64, err error) {
+	if clients, activity, proposals, err = agents.Prune(ctx); err == nil {
+		signIns, err = signin.Prune(ctx)
+	}
+
+	return
 }
 
 // PruneAdapterRecords is the PHP application's `adapters:prune`.

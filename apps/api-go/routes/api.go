@@ -707,6 +707,12 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/v1/agent-authorizations/approve", Handler: agents.ConsentApprove, SignedIn: true, Agents: true},
 	{Method: http.MethodPost, Path: "/v1/agent-authorizations/approve-all", Handler: agents.ConsentApproveAll, SignedIn: true, Agents: true},
 	{Method: http.MethodPost, Path: "/v1/agent-authorizations/deny", Handler: agents.ConsentDeny, SignedIn: true, Agents: true},
+	{Method: http.MethodPatch, Path: "/v1/organizations/{organization}/sign-in-applications/{signInApplication}", Handler: signin.Update, SignedIn: true, Organization: true, Throttle: &personLimit},
+	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/sign-in-applications/{signInApplication}", Handler: signin.Destroy, SignedIn: true, Organization: true, Throttle: &personLimit},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/sign-in-applications/{signInApplication}/secret", Handler: signin.Secret, SignedIn: true, Organization: true, Throttle: &personLimit},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/sign-in-applications/{signInApplication}/sign-ins", Handler: signin.SignIns, SignedIn: true, Organization: true, Throttle: &personLimit},
+	{Method: http.MethodGet, Path: "/v1/me/sign-in-approvals", Handler: signin.Mine, SignedIn: true},
+	{Method: http.MethodDelete, Path: "/v1/me/sign-in-approvals/{approval}", Handler: signin.Disconnect, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/sign-in-authorizations/current", Handler: agents.SignInCurrent, SignedIn: true},
 	{Method: http.MethodPost, Path: "/v1/sign-in-authorizations/approve", Handler: agents.SignInApprove, SignedIn: true},
 	{Method: http.MethodPost, Path: "/v1/sign-in-authorizations/deny", Handler: agents.SignInDeny, SignedIn: true},
@@ -895,7 +901,7 @@ func personal(path string) bool {
 	case path == "/v1/auth/confirm-password", strings.HasPrefix(path, "/v1/auth/confirm-passkey"),
 		path == "/v1/me/two-step", strings.HasPrefix(path, "/v1/me/two-step/"),
 		strings.HasPrefix(path, "/v1/me/passkeys"), strings.HasPrefix(path, "/v1/agent-authorizations/approve"),
-		strings.HasPrefix(path, "/v1/sign-in-authorizations/"):
+		strings.HasPrefix(path, "/v1/sign-in-authorizations/"), strings.HasPrefix(path, "/v1/me/sign-in-approvals"):
 		return true
 	}
 
@@ -981,7 +987,7 @@ var uuids = map[string]bool{
 	"{ticket}": true, "{attachment}": true, "{geofence}": true, "{type}": true, "{entity}": true, "{taxRate}": true, "{billingPlan}": true, "{billingAccount}": true,
 	"{adapter}": true, "{adapterProposal}": true, "{credential}": true, "{proposal}": true, "{secret}": true, "{conversation}": true, "{source}": true,
 	"{profile}": true, "{group}": true, "{parameter}": true, "{address}": true, "{invoice}": true, "{creditNote}": true,
-	"{binding}": true, "{scenario}": true, "{migration}": true, "{set}": true,
+	"{binding}": true, "{scenario}": true, "{migration}": true, "{set}": true, "{signInApplication}": true, "{approval}": true,
 }
 
 // numbers are the path parameters the PHP routes constrained to numbers (`whereNumber`),

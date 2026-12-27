@@ -19,6 +19,7 @@ import (
 	"app/domain/audit"
 	"app/domain/authentication"
 	"app/domain/authorization"
+	"app/domain/signin"
 	"app/support/api"
 	"app/support/php"
 	"app/support/settings"
@@ -232,6 +233,9 @@ func RemoveMember(r *web.Request) *web.Response {
 			return err
 		}
 		if err := revokeConnections(ctx, memberID, organization.ID, user.ID); err != nil {
+			return err
+		}
+		if err := signin.EndMember(ctx, memberID, organization.ID); err != nil {
 			return err
 		}
 		subject, err := memberSubject(ctx, memberID)

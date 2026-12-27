@@ -110,6 +110,9 @@ func Token(r *web.Request) *web.Response {
 	switch {
 	case request.signIn && !on.SignInApps:
 		return signin.NotOffered()
+	case !request.signIn && !on.Agents && !on.Partners && on.SignInApps:
+		// Nobody's here, such as an application that was removed.
+		return invalidClient(request.header).response()
 	case !request.signIn && !on.Agents && !on.Partners:
 		return notAvailable()
 	}

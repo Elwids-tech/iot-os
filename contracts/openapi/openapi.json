@@ -15237,6 +15237,156 @@
         "description": "The signed-in person's sign-in security (spec 034): whether two-step is on, how\nmany recovery codes remain, whether two-step is required for them, and their\npasskeys with whether passkeys can be used on this deployment."
       }
     },
+    "/v1/me/sign-in-approvals": {
+      "get": {
+        "operationId": "signInApproval.index",
+        "summary": "The applications the signed-in person signs in to",
+        "description": "The last used first. One not used for 90 days is not here: it asks again. 403 while acting as somebody else.",
+        "tags": [
+          "Sign-in approval"
+        ],
+        "responses": {
+          "200": {
+            "description": "The applications.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "uuid",
+                          "application",
+                          "scopes",
+                          "approved_at",
+                          "last_used_at"
+                        ],
+                        "properties": {
+                          "uuid": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "application": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "organization",
+                              "enabled"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "organization": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "Who registered it; null for the platform."
+                              },
+                              "enabled": {
+                                "type": "boolean",
+                                "description": "False while nobody can sign in to it."
+                              }
+                            }
+                          },
+                          "scopes": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "openid",
+                                "profile",
+                                "email"
+                              ]
+                            },
+                            "description": "What it may learn."
+                          },
+                          "approved_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "last_used_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "account"
+      }
+    },
+    "/v1/me/sign-in-approvals/{approval}": {
+      "delete": {
+        "operationId": "signInApproval.destroy",
+        "summary": "Disconnects an application the person signs in to",
+        "description": "It can renew nothing and learns nothing more, at once. Signing in to it again asks again.",
+        "tags": [
+          "Sign-in approval"
+        ],
+        "parameters": [
+          {
+            "name": "approval",
+            "in": "path",
+            "required": true,
+            "description": "The approval UUID.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Disconnected."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "account"
+      }
+    },
     "/v1/me/two-step": {
       "post": {
         "operationId": "v1.me.two-step.store",
@@ -43315,6 +43465,470 @@
           },
           "422": {
             "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "x-rate-limits": [
+          {
+            "limit": 30,
+            "per": "minute",
+            "key": "user"
+          }
+        ]
+      }
+    },
+    "/v1/organizations/{organization}/sign-in-applications/{signInApplication}": {
+      "delete": {
+        "operationId": "signInApplication.destroy",
+        "summary": "Removes a sign-in application",
+        "description": "Nobody can sign in to it again, and every sign-in to it ends at once. The activity log keeps its name.",
+        "tags": [
+          "Sign-in application"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "signInApplication",
+            "in": "path",
+            "required": true,
+            "description": "The sign-in application UUID.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "x-rate-limits": [
+          {
+            "limit": 30,
+            "per": "minute",
+            "key": "user"
+          }
+        ]
+      },
+      "patch": {
+        "operationId": "signInApplication.update",
+        "summary": "Changes a sign-in application, or turns it on or off",
+        "description": "Only the fields given change. Turning it off ends every sign-in to it at once; what people approved is kept. 409 when somebody changed it since `revision`.",
+        "tags": [
+          "Sign-in application"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "signInApplication",
+            "in": "path",
+            "required": true,
+            "description": "The sign-in application UUID.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "revision"
+                ],
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "name": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "redirect_uris": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 5,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "maxLength": 2000,
+                      "description": "`https`, or `http` on the person's own machine (`localhost`, `127.0.0.1`, `[::1]`), with no fragment."
+                    }
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The application.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/SignInApplication"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "x-rate-limits": [
+          {
+            "limit": 30,
+            "per": "minute",
+            "key": "user"
+          }
+        ]
+      }
+    },
+    "/v1/organizations/{organization}/sign-in-applications/{signInApplication}/secret": {
+      "post": {
+        "operationId": "signInApplication.secret",
+        "summary": "Gives a sign-in application another secret",
+        "description": "The old secret stops working at once. People stay signed in. 422 for an application that keeps no secret.",
+        "tags": [
+          "Sign-in application"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "signInApplication",
+            "in": "path",
+            "required": true,
+            "description": "The sign-in application UUID.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The application, with its new secret shown this once.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/SignInApplication"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "client_secret": {
+                              "type": "string",
+                              "description": "Absent when `confidential` is false."
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                "example": {
+                  "data": {
+                    "uuid": "5a6b7c8d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
+                    "name": "Shift log",
+                    "issuer": "https://api.example.com",
+                    "client_id": "0f8e7d6c-5b4a-4c3d-9e2f-1a0b9c8d7e6f",
+                    "confidential": true,
+                    "redirect_uris": [
+                      "https://shifts.example.com/oauth/callback"
+                    ],
+                    "enabled": true,
+                    "revision": 1,
+                    "created_at": "2026-12-27T08:00:00.000000Z",
+                    "client_secret": "example-secret-shown-once"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "x-rate-limits": [
+          {
+            "limit": 30,
+            "per": "minute",
+            "key": "user"
+          }
+        ]
+      }
+    },
+    "/v1/organizations/{organization}/sign-in-applications/{signInApplication}/sign-ins": {
+      "get": {
+        "operationId": "signInApplication.signIns",
+        "summary": "Who signed in to a sign-in application",
+        "description": "The latest first, 25 on a page. A sign-in that ended is kept for 90 days.",
+        "tags": [
+          "Sign-in application"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "signInApplication",
+            "in": "path",
+            "required": true,
+            "description": "The sign-in application UUID.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The sign-ins.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "user",
+                          "signed_in_at",
+                          "ended_at",
+                          "ended_reason"
+                        ],
+                        "properties": {
+                          "user": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "name",
+                              "email"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "integer"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "email": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "signed_in_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "ended_at": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time",
+                            "description": "Null while the application may still renew it."
+                          },
+                          "ended_reason": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "enum": [
+                              "signed_out",
+                              "disconnected",
+                              "member_removed",
+                              "application_off",
+                              null
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "current_page",
+                        "last_page",
+                        "total"
+                      ],
+                      "properties": {
+                        "current_page": {
+                          "type": "integer"
+                        },
+                        "last_page": {
+                          "type": "integer"
+                        },
+                        "total": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"

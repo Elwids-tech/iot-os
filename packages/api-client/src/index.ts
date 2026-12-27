@@ -2518,6 +2518,27 @@ export class ApiClient {
   registerSignInApplication(org: string, values: import("./sign-in-apps").SignInApplicationInput) {
     return this.data<import("./sign-in-apps").RegisteredSignInApplication>(`/api/v1/organizations/${encodeURIComponent(org)}/sign-in-applications`, "POST", values)
   }
+  changeSignInApplication(org: string, application: string, values: import("./sign-in-apps").SignInApplicationChange) {
+    return this.data<import("./sign-in-apps").SignInApplication>(`/api/v1/organizations/${encodeURIComponent(org)}/sign-in-applications/${encodeURIComponent(application)}`, "PATCH", values)
+  }
+  removeSignInApplication(org: string, application: string) {
+    return this.request<null>(`/api/v1/organizations/${encodeURIComponent(org)}/sign-in-applications/${encodeURIComponent(application)}`, { method: "DELETE" })
+  }
+  /** Another secret; the old one stops working at once. */
+  replaceSignInSecret(org: string, application: string) {
+    return this.data<import("./sign-in-apps").RegisteredSignInApplication>(`/api/v1/organizations/${encodeURIComponent(org)}/sign-in-applications/${encodeURIComponent(application)}/secret`, "POST")
+  }
+  /** Who signed in to it, the latest first. */
+  signInsTo(org: string, application: string, page = 1) {
+    return this.request<import("./sign-in-apps").SignInRecordPage>(`/api/v1/organizations/${encodeURIComponent(org)}/sign-in-applications/${encodeURIComponent(application)}/sign-ins?page=${page}`)
+  }
+  /** The applications the signed-in person signs in to (404 while the platform offers none). */
+  mySignInApprovals() {
+    return this.data<import("./sign-in-apps").SignInApproval[]>("/api/v1/me/sign-in-approvals")
+  }
+  disconnectSignIn(approval: string) {
+    return this.request<null>(`/api/v1/me/sign-in-approvals/${encodeURIComponent(approval)}`, { method: "DELETE" })
+  }
   /** The sign-in to another application waiting for the person's approval (404 when none). */
   currentSignInAuthorization() {
     return this.data<import("./sign-in-apps").SignInAuthorization>("/api/v1/sign-in-authorizations/current")

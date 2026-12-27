@@ -1055,7 +1055,7 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
                                 // The value truncates on its own, so a long code keeps its start beside the label.
                                 return (
                                   <span key={column.id} className="flex max-w-full min-w-0 items-baseline gap-1">
-                                    <span className="shrink-0">{column.header}</span>{" "}
+                                    <span className={column.headerHidden ? "sr-only" : "shrink-0"}>{column.header}</span>{" "}
                                     <span className="min-w-0 truncate">{column.cell(row.original)}</span>
                                   </span>
                                 )
