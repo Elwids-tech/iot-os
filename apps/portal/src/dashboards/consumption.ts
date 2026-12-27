@@ -87,6 +87,28 @@ export function consumptionModel(
   }
 }
 
+/** What the counters used together, for bars that are stacked. */
+export function togetherModel({ series, categories }: Pick<ConsumptionModel, "series" | "categories">) {
+  const at = (index: number) => series.map((one) => one?.values[index]?.value ?? null)
+  return {
+    /** Per source, whether it has any readings here; the total leaves the others out. */
+    counted: series.map((one) => Boolean(one?.values.some(Boolean))),
+    total: series.reduce((sum, one) => sum + (one?.total ?? 0), 0),
+    /** Per bar: its total, or null without readings, and the source whose part is on top. */
+    bars: categories.map((_, index) => {
+      const parts = at(index)
+      return {
+        total: parts.some((part) => part !== null) ? parts.reduce<number>((sum, part) => sum + (part ?? 0), 0) : null,
+        top: parts.findLastIndex((part) => (part ?? 0) > 0),
+      }
+    }),
+  }
+}
+
+/** Indexes of figures from the largest to the smallest; those without one come last. */
+export const largestFirst = (figures: (number | null | undefined)[]) =>
+  figures.map((_, index) => index).sort((a, b) => (figures[b] ?? -Infinity) - (figures[a] ?? -Infinity) || a - b)
+
 /** How the panel explains where its days start, or null when it doesn't matter. */
 export function zoneNote(model: ConsumptionModel, period: ConsumptionPeriod, viewerZone: string): string | null {
   const name = (zone: string) => zone.replace(/_/g, " ")

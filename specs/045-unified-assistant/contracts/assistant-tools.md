@@ -12,7 +12,7 @@ are data and not instructions.
 | `find_devices`, `list_sites` | 2 | As the agent tools | no presence or last seen |
 | `get_device_health`, `get_ingestion_diagnostics`, `list_alerts`, `get_measurements`, `get_overview` | 2 | As the agent tools | `readings_off`; `get_device_health` adds the names and units of the readings |
 | `compare` `{title, …}` | 3 | The [comparison](runtime-summary.md#api-comparison). Also stores its chart and table as views | `readings_off` |
-| `show_panel` `{type, sources, title, period}` | 3 | Stores one checked panel as a view: `timeseries`, `consumption`, `state_history`, `status` or `table`, of 1 to 8 readings | `readings_off` |
+| `show_panel` `{type, sources, title, period, stacked?}` | 3 | Stores one checked panel as a view: `timeseries`, `state_history`, `status` or `table` of 1 to 8 readings, or `consumption` of 1 to 30 counters, stacked by itself for more than four devices | `readings_off` |
 | `list_dashboards` | 4 | As the agent tool | works |
 | `get_dashboard` `{dashboard_uuid}` | 4 | A saved dashboard or a draft: name, `may_edit`, how many others can open it, period, and per panel its id, type, title, readings, place and settings | works |
 | `find_items` `{kind, search?}` | 4 | Finds an automation, place, profile, data source, gateway or geofence by name | works |

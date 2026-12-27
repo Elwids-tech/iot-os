@@ -2623,6 +2623,10 @@
       ],
       "expected": [
         {
+          "type": "consumption",
+          "reason": "Compares usage per period, with meter resets handled."
+        },
+        {
           "type": "timeseries",
           "reason": "One unit, so a single chart compares them."
         },
@@ -2639,7 +2643,7 @@
         "status": null,
         "gauge": "Shows up to 4 parameters.",
         "timeseries": null,
-        "consumption": "Shows up to 4 counters.",
+        "consumption": null,
         "table": null,
         "controls": "Needs writable parameters.",
         "state_history": "Needs boolean or enum parameters.",
@@ -2723,6 +2727,215 @@
           "parameter_uuid": "00000000-0000-4000-8000-000000000043",
           "device_name": "Meter A",
           "label": "Energy 5",
+          "unit": "kWh",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#d55181",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        }
+      ]
+    },
+    {
+      "id": "five_meters",
+      "candidates": [
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000039",
+            "label": "Energy",
+            "kind": "counter",
+            "data_type": "number",
+            "unit": "kWh",
+            "format": null,
+            "display": {},
+            "validation": {}
+          },
+          "writable": false
+        },
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000002",
+            "name": "Meter B"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000039",
+            "label": "Energy",
+            "kind": "counter",
+            "data_type": "number",
+            "unit": "kWh",
+            "format": null,
+            "display": {},
+            "validation": {}
+          },
+          "writable": false
+        },
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000003",
+            "name": "Meter C"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000039",
+            "label": "Energy",
+            "kind": "counter",
+            "data_type": "number",
+            "unit": "kWh",
+            "format": null,
+            "display": {},
+            "validation": {}
+          },
+          "writable": false
+        },
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000004",
+            "name": "Meter D"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000039",
+            "label": "Energy",
+            "kind": "counter",
+            "data_type": "number",
+            "unit": "kWh",
+            "format": null,
+            "display": {},
+            "validation": {}
+          },
+          "writable": false
+        },
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000005",
+            "name": "Meter E"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000039",
+            "label": "Energy",
+            "kind": "counter",
+            "data_type": "number",
+            "unit": "kWh",
+            "format": null,
+            "display": {},
+            "validation": {}
+          },
+          "writable": false
+        }
+      ],
+      "expected": [
+        {
+          "type": "consumption",
+          "reason": "Adds up usage per period and lists each counter’s, with meter resets handled."
+        },
+        {
+          "type": "timeseries",
+          "reason": "One unit, so a single chart compares them."
+        },
+        {
+          "type": "status",
+          "reason": "Shows each current value."
+        },
+        {
+          "type": "table",
+          "reason": "Lists every value in rows."
+        }
+      ],
+      "incompatible": {
+        "status": null,
+        "gauge": "Shows up to 4 parameters.",
+        "timeseries": null,
+        "consumption": null,
+        "table": null,
+        "controls": "Needs writable parameters.",
+        "state_history": "Needs boolean or enum parameters.",
+        "color_history": "Needs colour parameters.",
+        "device_health": "Configured without device parameters.",
+        "location": "Configured without device parameters.",
+        "alerts": "Configured without device parameters.",
+        "text": "Configured without device parameters."
+      },
+      "sources": [
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000039",
+          "device_name": "Meter A",
+          "label": "Energy",
+          "unit": "kWh",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#3987e5",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        },
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000002",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000039",
+          "device_name": "Meter B",
+          "label": "Energy",
+          "unit": "kWh",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#d95926",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        },
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000003",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000039",
+          "device_name": "Meter C",
+          "label": "Energy",
+          "unit": "kWh",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#199e70",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        },
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000004",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000039",
+          "device_name": "Meter D",
+          "label": "Energy",
+          "unit": "kWh",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#c98500",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        },
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000005",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000039",
+          "device_name": "Meter E",
+          "label": "Energy",
           "unit": "kWh",
           "data_type": "number",
           "format": null,

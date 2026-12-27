@@ -62,6 +62,7 @@ import { PERIOD_LABELS } from "./calendar"
 import {
   appliedParameters,
   LEVEL_COLORS,
+  MAX_COUNTERS,
   NEUTRAL,
   newWidget,
   numeric,
@@ -69,6 +70,7 @@ import {
   PRESET_LABELS,
   profilePrecision,
   sourceKey,
+  stacksUsage,
   thresholdError,
   widgetError,
 } from "./model"
@@ -93,7 +95,7 @@ import { PanelThresholds } from "../thresholds/PanelThresholds"
 import { LEVEL_PRESETS, ThresholdList } from "../thresholds/ThresholdList"
 import { StatLayoutSection } from "./StatLayoutSection"
 import { StatLookSection } from "./StatLookSection"
-import { StateLayoutSection, StateNamesSection } from "./StateLayoutSection"
+import { Segments, StateLayoutSection, StateNamesSection } from "./StateLayoutSection"
 import { runningError } from "./stateBoard"
 import { LAYOUT_NAMES, MAX_BOARD_READINGS, runningValues, withStateLayout } from "./stateWords"
 import { breakRow, moveInRows, removeFromRows, startsRow, withLayout } from "./statRows"
@@ -511,6 +513,23 @@ export function PanelEditor({
                       help="Automatic picks a bar size from the dashboard time range."
                     />
                   )}
+                  {widget.config.sources.length > 1 && (
+                    <Segments
+                      label="Counters"
+                      value={widget.config.stacked ? "stacked" : "side"}
+                      options={{ side: "Side by side", stacked: "Stacked" }}
+                      onChange={(next) => {
+                        // Side by side is the absent key.
+                        const { stacked: _was, ...config } = widget.config
+                        setWidget({ ...widget, config: next === "stacked" ? { ...config, stacked: true } : config })
+                      }}
+                      help={
+                        widget.config.stacked
+                          ? "A bar is what the counters used together, with their total above. For counters that add up, not energy in and out."
+                          : "Compares what each counter used."
+                      }
+                    />
+                  )}
                 </FieldGroup>
               )}
               {widget.type === "timeseries" && (
@@ -786,7 +805,7 @@ function DataSection({
           (parameter) => controlSpec(parameter).kind !== "unsupported",
         )
       : appliedParameters(device.data)
-  const limit = widget.type === "gauge" || widget.type === "consumption" ? 4 : widget.type === "state_history" && widget.config.layout ? MAX_BOARD_READINGS : 100
+  const limit = widget.type === "gauge" ? 4 : widget.type === "consumption" ? MAX_COUNTERS : widget.type === "state_history" && widget.config.layout ? MAX_BOARD_READINGS : 100
   const chosenThresholds = useEffectiveThresholds(org, deviceId ? [deviceId] : [])
   const rows = widget.type === "status" && widget.config.layout === "rows"
   function addSource() {
@@ -802,9 +821,11 @@ function DataSection({
     onSelect(widget.config.sources.length)
     // A reading with thresholds is followed from the start.
     const [added] = followNewSources({ ...widget, config: { ...widget.config, sources: [next] } }, chosenThresholds).config.sources
+    // One more counter than is easy to compare side by side: they are added up, as in a new panel.
+    const stacks = widget.type === "consumption" && !stacksUsage(widget.config.sources) && stacksUsage([...widget.config.sources, added])
     update((current) => ({
       ...current,
-      config: { ...current.config, sources: [...current.config.sources, rows ? { ...added, row: current.config.sources.at(-1)?.row ?? 1 } : added] },
+      config: { ...current.config, ...(stacks && { stacked: true }), sources: [...current.config.sources, rows ? { ...added, row: current.config.sources.at(-1)?.row ?? 1 } : added] },
     }))
     setParameterId("")
     setParameterSearch("")
@@ -887,7 +908,7 @@ function DataSection({
       <FieldDescription>
         Parameters come from the applied profile, even before their first reading.
         {widget.type === "gauge" && " A gauge shows up to 4."}
-        {widget.type === "consumption" && " Consumption uses counters, up to 4 with one unit."}
+        {widget.type === "consumption" && ` Consumption uses counters, up to ${MAX_COUNTERS} with one unit.`}
       </FieldDescription>
       <RequestError error={devices.error ?? device.error} />
       {widget.config.sources.length > 0 && (

@@ -7,7 +7,7 @@ import type {
 } from "@iot-os/api-client"
 import { writableParameters } from "../controls/model"
 import { isColorParameter } from "../history/model"
-import { appliedParameters, COLORS, NEUTRAL, PANEL_LABELS, newWidget } from "./model"
+import { appliedParameters, COLORS, MAX_COUNTERS, NEUTRAL, PANEL_LABELS, newWidget, stacksUsage } from "./model"
 import { displayRange, visualizationHint } from "./profileDisplay"
 import { LAYOUT_NAMES, MAX_BOARD_READINGS, usualRunning } from "./stateWords"
 import { findReadings, listed, offered, PRESETS, PRESET_KEYS, type Preset } from "./presets"
@@ -84,7 +84,7 @@ export function incompatibility(type: PanelType, candidates: Candidate[]): strin
       return new Set(parameters.map(unitOf)).size > 1 ? "Needs parameters with one unit." : null
     case "consumption":
       if (!parameters.every(counter)) return "Needs counter parameters."
-      if (parameters.length > 4) return "Shows up to 4 counters."
+      if (parameters.length > MAX_COUNTERS) return `Shows up to ${MAX_COUNTERS} counters.`
       return new Set(parameters.map(unitOf)).size > 1 ? "Needs parameters with one unit." : null
     case "state_history":
       return parameters.every(stateful) ? null : "Needs boolean or enum parameters."
@@ -134,7 +134,14 @@ export function suggestPanels(candidates: Candidate[]): Suggestion[] {
     const counters = parameters.every(counter)
     // Running totals read best as usage per period, with meter resets handled.
     if (counters)
-      add("consumption", single ? "Usage per hour, day or month, with meter resets handled." : "Compares usage per period, with meter resets handled.")
+      add(
+        "consumption",
+        single
+          ? "Usage per hour, day or month, with meter resets handled."
+          : stacksUsage(candidates.map((c) => ({ device_uuid: c.device.uuid })))
+            ? "Adds up usage per period and lists each counter’s, with meter resets handled."
+            : "Compares usage per period, with meter resets handled.",
+      )
     if (single) {
       if (ranged && !counters) {
         const range = ranges[0]!
@@ -191,6 +198,7 @@ export function panelFor(type: PanelType, candidates: Candidate[], preset?: Pres
     return { ...widget, title: candidates[0]?.device.name ?? PRESETS[preset].name, description: PRESETS[preset].name, config: { sources, preset } }
   const config = { ...widget.config, sources }
   if (type === "state_history" && layout) return { ...widget, title: devices.size === 1 ? title.replace(PANEL_LABELS[type], LAYOUT_NAMES[layout]) : LAYOUT_NAMES[layout], config: { ...config, layout } }
+  if (type === "consumption" && stacksUsage(sources)) config.stacked = true
   if (type === "gauge") {
     const ranges = candidates.map((c) => displayRange(c.parameter)).filter((r) => r !== null)
     if (ranges.length) {

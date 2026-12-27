@@ -31,7 +31,10 @@ const (
 	compareTool   = "compare"
 	showPanelTool = "show_panel"
 	// maxViews is how many charts and tables one reply may show.
-	maxViews       = 6
+	maxViews = 6
+	// maxShown is how many readings a chart in an answer shows; a consumption panel shows
+	// as many as on a dashboard.
+	maxShown       = 8
 	panelView      = "panel"
 	comparisonView = "comparison"
 )
@@ -39,7 +42,7 @@ const (
 const (
 	compareExtra  = " Call it for one reading too, for its figures over a period. difference_in_words says which is higher and by how much: use it as it stands. The person sees its chart and its table below your answer, so do not repeat every figure."
 	titleText     = "What the chart and the table show, in a few words of the person's language, without figures."
-	showPanelText = "Show the person a chart of up to 8 readings below your answer. It reads the stored values itself, so call get_measurements or compare when you need the figures. compare shows its own chart: do not add the same one."
+	showPanelText = "Show the person a chart below your answer: of up to 8 readings, or of what up to 30 counters used. It reads the stored values itself, so call get_measurements or compare when you need the figures. compare shows its own chart: do not add the same one."
 )
 
 // shownPanels are the panels a reply may show: the ones that only show readings.
@@ -70,8 +73,9 @@ func viewToolsOf(a *workspaceReply) []tool {
 			Handle: a.reading(compareTool, a.compare)},
 		{Name: showPanelTool, Description: showPanelText, Required: php.List{"type", "sources", "title", "period"},
 			Properties: object("type", object("type", "string", "enum", kinds,
-				"description", "timeseries: numbers of one unit over time. consumption: how much up to 4 counters used in each bucket. state_history: on/off or named states over time. status: the latest values. table: values in rows."),
-				"sources", object("type", "array", "minItems", 1, "maxItems", 8, "items", source), "title", object("description", titleText, "type", "string"), "period", period),
+				"description", "timeseries: numbers of one unit over time. consumption: how much up to 30 counters used in each bucket, and in the whole period. state_history: on/off or named states over time. status: the latest values. table: values in rows."),
+				"sources", object("type", "array", "minItems", 1, "maxItems", dashboards.MaxCounters, "items", source), "title", object("description", titleText, "type", "string"), "period", period,
+				"stacked", object("type", "boolean", "description", "consumption: put the counters on top of each other, for what they used together: the chart gives their total and what each used. Usual for more than four devices. Not for counters that do not add up, such as energy in and out, or a main meter with the meters behind it.")),
 			Handle: a.reading(showPanelTool, a.showPanel)},
 	}
 }
@@ -135,11 +139,21 @@ func (a *workspaceReply) showPanel(ctx context.Context, in *access.Context, argu
 	}
 	invalid := rules.Validate(arguments, [][2]string{
 		{"type", "required|in:" + strings.Join(shownPanels, ",")}, {"title", "required|string|max:120"},
-		{"sources", "required|array|min:1|max:8"}, {"sources.*", "array:device_uuid,parameter_uuid"},
+		{"sources", "required|array|min:1|max:" + strconv.Itoa(dashboards.MaxCounters)}, {"sources.*", "array:device_uuid,parameter_uuid"},
 		{"sources.*.device_uuid", "required|uuid"}, {"sources.*.parameter_uuid", "required|uuid"},
 		{"period", "required|array:from,to,preset"}, {"period.preset", "nullable|in:1h,6h,24h,7d,30d"},
 		{"period.from", "required_without:period.preset|nullable|date"}, {"period.to", "required_without:period.preset|nullable|date"},
+		{"stacked", "nullable|boolean"},
 	})
+	kind := rules.String(arguments.Values["type"])
+	if !invalid.Any() && kind != "consumption" {
+		if len(values(arguments.Values["sources"])) > maxShown {
+			invalid.Add("sources", "Show up to "+strconv.Itoa(maxShown)+" readings in one chart. Only consumption shows more.")
+		}
+		if rules.Truthy(arguments.Values["stacked"]) {
+			invalid.Add("stacked", "Only consumption is stacked.")
+		}
+	}
 	if invalid.Any() {
 		return nil, &devices.AgentRefusal{Invalid: invalid}, nil
 	}
@@ -165,7 +179,15 @@ func (a *workspaceReply) showPanel(ctx context.Context, in *access.Context, argu
 		readings, targets = append(readings, reading), append(targets, strings.ToLower(reading.Device))
 	}
 	title := strings.TrimSpace(rules.String(arguments.Values["title"]))
-	panel, problems, err := dashboards.Build(ctx, in.OrganizationID, rules.String(arguments.Values["type"]), title, readings, nil)
+	settings := php.NewObject()
+	if kind == "consumption" {
+		stacked := arguments.Values["stacked"]
+		if stacked == nil {
+			stacked = dashboards.Stacks(readings)
+		}
+		settings.Set("stacked", stacked)
+	}
+	panel, problems, err := dashboards.Build(ctx, in.OrganizationID, kind, title, readings, settings)
 	if err != nil {
 		return nil, nil, err
 	}

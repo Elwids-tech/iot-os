@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { CounterIncrease } from "@iot-os/api-client"
-import { consumptionModel, zoneNote } from "./consumption"
+import { consumptionModel, largestFirst, togetherModel, zoneNote } from "./consumption"
 import type { ConsumptionData } from "./panelData"
 
 const data = (
@@ -64,5 +64,34 @@ describe("consumption model", () => {
     expect(hourly.categories).toHaveLength(24)
     expect(zoneNote(hourly, "today", "UTC")).toBe("Hours in America/Regina time.")
     expect(zoneNote(hourly, "dashboard", "UTC")).toBeNull()
+  })
+})
+
+describe("counters added up", () => {
+  const day = (at: string, increase: number) => ({ at, increase })
+  const model = consumptionModel(
+    [
+      data("UTC", "2026-10-07T00:00:00Z", "2026-10-10T00:00:00Z", "1d", [day("2026-10-07T00:00:00Z", 12), day("2026-10-09T00:00:00Z", 5)]),
+      data("UTC", "2026-10-07T00:00:00Z", "2026-10-10T00:00:00Z", "1d", [day("2026-10-07T00:00:00Z", 3), day("2026-10-09T00:00:00Z", 0)]),
+      data("UTC", "2026-10-07T00:00:00Z", "2026-10-10T00:00:00Z", "1d", []),
+      undefined,
+    ],
+    { period: "dashboard", viewerZone: "UTC" },
+  )!
+
+  it("totals each bar and the whole range, and says which counters are in it", () => {
+    const together = togetherModel(model)
+    expect(together.total).toBe(20)
+    // A day without any reading has no total: it is not zero.
+    expect(together.bars.map((bar) => bar.total)).toEqual([15, null, 5])
+    expect(together.counted).toEqual([true, true, false, false])
+  })
+
+  it("rounds the part that is drawn on top, past a counter that used nothing", () => {
+    expect(togetherModel(model).bars.map((bar) => bar.top)).toEqual([1, -1, 0])
+  })
+
+  it("lists the largest first and those without a figure last", () => {
+    expect(largestFirst([3, null, 12, 3, undefined, 0])).toEqual([2, 0, 3, 5, 1, 4])
   })
 })

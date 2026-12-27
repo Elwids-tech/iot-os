@@ -45,6 +45,9 @@ const (
 	panelsSection = "dashboard_panels"
 	// maxPanelsAtOnce is how many panels one call may add or change.
 	maxPanelsAtOnce = 20
+	// maxPanelReadings is how many readings a panel is given at once: a full board of
+	// machines, or a consumption panel of every meter.
+	maxPanelReadings = 30
 )
 
 // dashboardPeriods are the time ranges a dashboard may open with, all of which end now.

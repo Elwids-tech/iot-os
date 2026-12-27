@@ -43,7 +43,7 @@ func Test_v1_dashboards_saving(t *testing.T) {
 		"alerts-none", "alerts-foreign", "alerts-sources", "parameter-none", "parameter-workflow", "columns",
 		"source-twice", "source-unknown", "source-foreign", "source-case",
 		"controls-unapplied", "controls-derived", "controls-unmapped", "controls-reading",
-		"consumption-reading", "consumption-many", "consumption-bucket", "consumption-units",
+		"consumption-reading", "consumption-bucket", "consumption-units",
 		"state-number", "colour-plain", "thresholds-text", "timeseries-boolean", "state-colours", "state-text", "state-twice",
 		"thresholds-twice", "thresholds-infinite", "layout-missing", "layout-outside", "layout-extra", "layout-twice"} {
 		asha.Replay("boards.store.check." + check)
