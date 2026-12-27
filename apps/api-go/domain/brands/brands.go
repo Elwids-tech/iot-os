@@ -218,8 +218,8 @@ func PlatformDestroyImage(r *web.Request) *web.Response {
 	return swapBrandImage(r, found, r.PathValue("role"), nil)
 }
 
-// owned is an account the signed-in person owns; another answers 404. A change needs
-// the account's `branding` allowance.
+// owned is an account the signed-in person owns and can reach at the request's address;
+// another answers 404. A change needs the account's `branding` allowance.
 func owned(r *web.Request, changing bool) (*account, *web.Response) {
 	user := authentication.Current(r)
 	found, err := db.Select[account](r, `select account.id, account.uuid::text as uuid, account.name from public.billing_accounts account
@@ -228,7 +228,7 @@ func owned(r *web.Request, changing bool) (*account, *web.Response) {
 	if err != nil {
 		return nil, web.Fail(err)
 	}
-	if len(found) == 0 {
+	if len(found) == 0 || !branding.Reaches(r, &found[0].ID) {
 		return nil, api.Message(http.StatusNotFound, "")
 	}
 	if changing {

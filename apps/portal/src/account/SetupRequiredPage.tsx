@@ -12,7 +12,7 @@ import { Skeleton } from "@iot-os/ui/components/skeleton"
 import { ThemePicker } from "@iot-os/ui/components/theme-picker"
 import { ShieldCheckIcon } from "lucide-react"
 import { toast } from "sonner"
-import { LoadError } from "../components/forms"
+import { LoadError, RequestError } from "../components/forms"
 import { api, apiBaseUrl } from "../lib/api"
 import { adminUrl } from "../lib/admin"
 import { announceSession, sessionEnded } from "../lib/session-signal"
@@ -37,6 +37,7 @@ export default function SetupRequiredPage() {
   const [setup, setSetup] = useState<Setup | null>(null)
   const [starting, setStarting] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
+  const [signOutError, setSignOutError] = useState<unknown>(null)
   const [addingPasskey, setAddingPasskey] = useState(false)
 
   async function start() {
@@ -61,7 +62,15 @@ export default function SetupRequiredPage() {
 
   async function signOut() {
     setSigningOut(true)
-    if (await sessionEnded(api.logout())) announceSession("signed-out")
+    setSignOutError(null)
+    try {
+      await sessionEnded(api.logout())
+    } catch (error) {
+      setSignOutError(error)
+      setSigningOut(false)
+      return
+    }
+    announceSession("signed-out")
     api.setSelectedOrganizationUuid(null)
     // As every sign-out does: push stops here and nothing kept for this person stays (spec 033).
     await unsubscribeHere()
@@ -94,7 +103,7 @@ export default function SetupRequiredPage() {
               : `${why ?? "Your account needs two-step sign-in."} Set it up to continue: after your password, signing in will also ask for a code from your phone.`}
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="flex flex-col gap-4">
           {security.isPending ? (
             <Skeleton className="h-24 w-full" />
           ) : security.error ? (
@@ -118,6 +127,7 @@ export default function SetupRequiredPage() {
               1Password. It takes about a minute.{passkeyOffered && " Or add a passkey: your fingerprint, face or screen lock."}
             </p>
           )}
+          <RequestError error={signOutError} />
         </CardContent>
         {!setup && (
           <CardFooter className="flex flex-col-reverse items-stretch gap-3 sm:flex-row sm:justify-between">

@@ -28,7 +28,7 @@ class WireCodecTest(unittest.TestCase):
     def setUpClass(cls):
         cls.directory = tempfile.TemporaryDirectory()
         library = Path(cls.directory.name) / "codec.so"
-        subprocess.run(["rtk", "proxy", "cc", "-std=c11", "-Wall", "-Wextra", "-Werror",
+        subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror",
                         "-shared", "-fPIC", str(ROOT / "firmware/waveshare-audio/main/sparkplug_wire.c"),
                         "-o", str(library)], check=True)
         cls.lib = c.CDLL(str(library))

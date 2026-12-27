@@ -12,6 +12,11 @@ with that person's permissions and never performs a live action. Design and deci
 Code: API [`domain/agents`](../../apps/api-go/domain/agents); portal
 [`src/agents`](../../apps/portal/src/agents).
 
+The same OAuth endpoints serve [partner connections](integrations.md) and
+[sign-in apps](sign-in-apps.md). Each is its own kind of client: an application people
+only sign in to never appears here, is refused by `/mcp`, and cannot be approved on the
+**Connect** page.
+
 ## Switches
 
 Agent access is off twice by default:

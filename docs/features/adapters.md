@@ -10,7 +10,9 @@ by [ADR-022](../adr/ADR-022-webhook-receiver.md); later protocols follow
 [ADR-023](../adr/ADR-023-protocol-connectors.md).
 
 Code: API [`domain/adapters`](../../apps/api-go/domain/adapters);
-manager, webhook receiver and runtime [`services/adapters`](../../services/adapters); portal
+manager ([`lib/manager`](../../services/adapters/lib/manager): tenants, certificates,
+brokers, webhook routes, deployments and its HTTP server), webhook receiver and runtime
+[`services/adapters`](../../services/adapters); portal
 [`src/adapters`](../../apps/portal/src/adapters). Simulators:
 [`vendor_water_meter.py`, `vendor_env_sensor.py`](../dev/simulators-and-fixtures.md#vendor-mqtt-simulators-adapter-path),
 and for HTTP sources `vendor_webhook_cloud.py` and `vendor_tracker_api.py`
@@ -504,7 +506,8 @@ family ([gotchas](../dev/gotchas.md#local-stack)). The `webhook-receiver` servic
 mounts `${IOT_ADAPTER_HOST_STATE_DIR}/webhooks` read-only and listens on
 `127.0.0.1:8095`.
 
-Tests: `npm test --prefix services/adapters` (sandbox and flows). The integration
+Tests: `npm test --prefix services/adapters` (sandbox, flows, and the manager against a
+stand-in for Docker and the tenants' brokers). The integration
 test (`npm run test:integration`) needs Node-RED 4.1.13 installed into
 `.local/adapter-tests` and Mosquitto on `PATH` (`MOSQUITTO_BIN` to override); it
 starts temporary brokers and Node-RED processes, checks both source paths and

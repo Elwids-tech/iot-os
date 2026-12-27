@@ -5,7 +5,6 @@ import {
   ApiError,
   type Dashboard,
   type DashboardInput,
-  type Device,
 } from "@iot-os/api-client"
 import { Alert, AlertDescription, AlertTitle } from "@iot-os/ui/components/alert"
 import { Button } from "@iot-os/ui/components/button"
@@ -20,6 +19,7 @@ import {
 } from "@iot-os/ui/components/dialog"
 import {
   Field,
+  FieldDescription,
   FieldGroup,
   FieldLabel,
   FieldLegend,
@@ -30,6 +30,7 @@ import { Skeleton } from "@iot-os/ui/components/skeleton"
 import { CircleAlertIcon } from "lucide-react"
 import { api } from "../lib/api"
 import { Choice, fieldError, RequestError, TextField } from "../components/forms"
+import { everyPage } from "../devices/shared"
 import { DEFAULT_VIEW } from "./model"
 import {
   definition,
@@ -471,21 +472,6 @@ export function ImportDialog({
   )
 }
 
-type ListedDevice = Device & {
-  profile?: { uuid: string; name: string; revision: number } | null
-}
-
-async function allDevices(org: string) {
-  const devices: ListedDevice[] = []
-  // ponytail: reads up to 20 pages of 25; add a profile filter to the device list API when orgs outgrow it.
-  for (let page = 1; page <= 20; page++) {
-    const result = await api.devices(org, { page })
-    devices.push(...result.data)
-    if (page >= result.meta.last_page) break
-  }
-  return devices
-}
-
 /** Template or device profile: pick devices, preview the generated panels, create. */
 /** Pick a starting point; the next dialog asks for devices, a name and a folder. */
 export function TemplatesDialog({
@@ -526,6 +512,9 @@ export function TemplatesDialog({
   )
 }
 
+/** Matching devices drawn at once: a profile can have thousands, and every key typed here redraws them. */
+const LISTED_DEVICES = 100
+
 export function GenerateDialog({
   org,
   template,
@@ -541,7 +530,7 @@ export function GenerateDialog({
 }) {
   const devices = useQuery({
     queryKey: ["dashboard-library-devices", org],
-    queryFn: () => allDevices(org),
+    queryFn: () => everyPage((page) => api.devices(org, { page, per_page: 100 })),
     staleTime: 30000,
   })
   const [profile, setProfile] = useState("")
@@ -559,12 +548,15 @@ export function GenerateDialog({
     (d) => template || (profile && d.profile?.uuid === profile),
   )
   const needle = search.trim().toLowerCase()
-  const shown = candidates.filter(
+  const matching = candidates.filter(
     (d) =>
       !needle ||
       d.name.toLowerCase().includes(needle) ||
       d.code.toLowerCase().includes(needle),
   )
+  // A chosen device stays listed, wherever it is, so it can be taken out again.
+  const shown = matching.filter((d, index) => index < LISTED_DEVICES || picked.includes(d.uuid))
+  const unlisted = matching.length - shown.length
   const details = useQueries({
     queries: picked.map((id) => ({
       queryKey: ["dashboard-device", org, id],
@@ -680,6 +672,13 @@ export function GenerateDialog({
                 </li>
               )}
             </ul>
+          )}
+          {unlisted > 0 && (
+            <FieldDescription>
+              {unlisted.toLocaleString()} more {unlisted === 1 ? "device" : "devices"}
+              {needle ? ` ${unlisted === 1 ? "matches" : "match"}. Search for more of the name to find ` : ". Search to find "}
+              {unlisted === 1 ? "it" : "them"}.
+            </FieldDescription>
           )}
         </FieldSet>
       )}

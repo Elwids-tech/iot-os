@@ -367,6 +367,28 @@
       "middleware": []
     },
     {
+      "id": "sign-in.logout",
+      "name": "sign-in.logout",
+      "methods": [
+        "GET"
+      ],
+      "path": "/oauth/logout",
+      "where": {},
+      "middleware": [
+        "web"
+      ]
+    },
+    {
+      "id": "sign-in.logout.posted",
+      "name": "sign-in.logout.posted",
+      "methods": [
+        "POST"
+      ],
+      "path": "/oauth/logout",
+      "where": {},
+      "middleware": []
+    },
+    {
       "id": "mcp.oauth.register",
       "name": "mcp.oauth.register",
       "methods": [

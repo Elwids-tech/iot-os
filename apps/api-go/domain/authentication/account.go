@@ -90,14 +90,14 @@ func accountOf(r *web.Request, user *User, more ...map[string]any) *web.Response
 		},
 	}
 
-	owned, err := db.Select[int](r, `select 1
+	owned, err := db.Select[int64](r, `select account.id
 		from public.billing_account_owners owner
 		join public.billing_accounts account on account.id = owner.billing_account_id
-		where owner.user_id = ? and account.deleted_at is null limit 1`, user.ID)
+		where owner.user_id = ? and account.deleted_at is null`, user.ID)
 	if err != nil {
 		return web.Fail(err)
 	}
-	body.Capabilities.BillingAccounts = len(owned) > 0
+	body.Capabilities.BillingAccounts = slices.ContainsFunc(owned, func(account int64) bool { return branding.Reaches(r.Context(), &account) })
 
 	// A super administrator sees every organization; anyone else, their own.
 	var list []organizations.Organization

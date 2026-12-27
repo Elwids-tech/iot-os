@@ -297,27 +297,36 @@ func SignClaims(kind string, claims []byte, key *rsa.PrivateKey) (string, error)
 	return signing + "." + base64.RawURLEncoding.EncodeToString(signature), nil
 }
 
-// Verify parses and checks a JWT as lcobucci/jwt does for league/oauth2-server: three
-// parts, an RS256 signature by the key, issued and usable by now and not yet expired.
-func Verify(token string, key *rsa.PublicKey, now time.Time) (map[string]any, bool) {
+// Signed parses a JWT and checks its RS256 signature by the key, and nothing else: it may
+// be long past its time.
+func Signed(token string, key *rsa.PublicKey) (header, claims map[string]any, ok bool) {
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 {
-		return nil, false
+		return nil, nil, false
 	}
-	var header map[string]any
 	if !decodePart(parts[0], &header) || header["enc"] != nil || header["alg"] != "RS256" {
-		return nil, false
+		return nil, nil, false
 	}
-	var claims map[string]any
 	if !decodePart(parts[1], &claims) {
-		return nil, false
+		return nil, nil, false
 	}
 	signature, err := base64.RawURLEncoding.DecodeString(parts[2])
 	if err != nil {
-		return nil, false
+		return nil, nil, false
 	}
 	digest := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
 	if rsa.VerifyPKCS1v15(key, crypto.SHA256, digest[:], signature) != nil {
+		return nil, nil, false
+	}
+
+	return header, claims, true
+}
+
+// Verify parses and checks a JWT as lcobucci/jwt does for league/oauth2-server: three
+// parts, an RS256 signature by the key, issued and usable by now and not yet expired.
+func Verify(token string, key *rsa.PublicKey, now time.Time) (map[string]any, bool) {
+	_, claims, ok := Signed(token, key)
+	if !ok {
 		return nil, false
 	}
 	at := func(name string) (time.Time, bool, bool) {

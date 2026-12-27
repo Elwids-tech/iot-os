@@ -313,6 +313,13 @@ const domains = {
     stale: { tone: "muted", label: "Stale" },
     unknown: { tone: "muted", label: "Unknown" },
   },
+  /** What a geofence recorded, in the colours its states have on the map. */
+  geofence_event: {
+    entered: { tone: "good", label: "Entered" },
+    exited: { tone: "critical", label: "Exited" },
+    wandering_started: { tone: "warning", label: "Wandering started" },
+    wandering_resolved: { tone: "good", label: "Wandering resolved" },
+  },
   priority: {
     low: { tone: "muted", label: "Low" },
     normal: { tone: "muted", label: "Normal" },

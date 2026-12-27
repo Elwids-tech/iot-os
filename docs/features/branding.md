@@ -223,6 +223,9 @@ On an account's address ([`address.go`](../../apps/api-go/domain/authentication/
   several accounts and for super administrators alike. A link to another account's
   organization answers `404 not_available_here` and the portal says *Not available at
   this address*.
+- An owner of several billing accounts finds only that account under **Billing
+  accounts** there; another account's usage, invoices, branding and new organizations
+  answer `404`.
 - The rule is checked on every request, so a person who loses their last organization
   under the account is refused on their next one (`403 not_available_here`). On a
   custom domain that request also ends the session, which exists only there. On a name

@@ -46,6 +46,15 @@ const loopback = new Set(["localhost", "127.0.0.1", "[::1]"])
  * Only the API's own authorize endpoint qualifies, so the link cannot redirect elsewhere.
  */
 export function isAuthorizeUrl(candidate: string, apiBase: string) {
+  return isApiPage(candidate, apiBase, "/oauth/authorize")
+}
+
+/** The same for the API's sign-out endpoint, which an application sends a person to (spec 052). */
+export function isSignOutUrl(candidate: string, apiBase: string) {
+  return isApiPage(candidate, apiBase, "/oauth/logout")
+}
+
+function isApiPage(candidate: string, apiBase: string, path: string) {
   let url: URL
   let api: URL
   try {
@@ -59,7 +68,7 @@ export function isAuthorizeUrl(candidate: string, apiBase: string) {
     url.protocol === api.protocol &&
     sameHost &&
     url.port === api.port &&
-    url.pathname === "/oauth/authorize" &&
+    url.pathname === path &&
     url.username === "" &&
     url.password === ""
   )

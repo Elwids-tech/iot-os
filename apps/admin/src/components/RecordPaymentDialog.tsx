@@ -19,7 +19,7 @@ import { useDiscardGuard } from "../hooks/use-discard-guard"
 import { apiClient } from "../lib/api-client"
 import { errorMessage, fieldMessages, validationErrors } from "../lib/errors"
 import { answerLost, appearedSince, type Entry, type Sent } from "../lib/lost-answer"
-import { AppearedSince } from "./AppearedSince"
+import { AppearedSince, SentBefore } from "./AppearedSince"
 
 /**
  * A payment made another way, such as a bank transfer (spec 029 FR-044), up to what is
@@ -44,10 +44,12 @@ export function RecordPaymentDialog({
   // Set while an answer is lost, with what had appeared on the invoice to show for it.
   const lost = useRef<Sent | null>(null)
   const [appeared, setAppeared] = useState<Entry[]>([])
+  // The payment sent before the form changed, once it is known to be on the invoice.
+  const [before, setBefore] = useState<Entry | null>(null)
   const dirty = open && (values.amount !== baseline.amount || values.note !== baseline.note)
   const { guard, dialog: discardDialog } = useDiscardGuard(dirty, {
     title: "Discard this payment?",
-    description: lost.current ? "Nothing more is sent." : "Nothing is recorded.",
+    description: lost.current || before ? "Nothing more is sent." : "Nothing is recorded.",
   })
   const money = (amount: number) => formatMoney(amount, invoice.currency)
 
@@ -65,9 +67,13 @@ export function RecordPaymentDialog({
         .map((payment) => ({ uuid: payment.uuid, amount: payment.amount, text: payment.note ?? "", at: payment.at })),
       sent,
     )
-    // A form changed since is another payment than the one found.
-    if (mine && form.amount === sent.amount && form.text === sent.text) {
+    if (mine) {
       lost.current = null
+      // A form changed since is another payment: whether to send it too is their decision.
+      if (form.amount !== sent.amount || form.text !== sent.text) {
+        setBefore(mine)
+        return true
+      }
       toast.success(`A payment of ${money(mine.amount)} is on the invoice. Nothing more was sent.`)
       onClose()
       return true
@@ -83,6 +89,7 @@ export function RecordPaymentDialog({
     setErrors(null)
     setFormError(null)
     setAppeared([])
+    setBefore(null)
   }, [open])
 
   function cancel() {
@@ -103,6 +110,7 @@ export function RecordPaymentDialog({
     setErrors(null)
     setFormError(null)
     setAppeared([])
+    setBefore(null)
     setIsSubmitting(true)
     const form = { amount, text: values.note.trim() }
     let sent = lost.current
@@ -131,6 +139,9 @@ export function RecordPaymentDialog({
   }
 
   const field = (key: string) => fieldMessages(errors, key)?.join(" ")
+  // Read again after a lost answer, the invoice may be paid by now: then there is nothing to invite.
+  const settled = invoice.outstanding <= 0
+  const nothingOwed = "Nothing is owed any more, so there is no other payment to record."
 
   return (
     <>
@@ -164,7 +175,16 @@ export function RecordPaymentDialog({
                 error={field("note")}
                 onChange={(event) => setValues((current) => ({ ...current, note: event.target.value }))}
               />
-              {appeared.length ? <AppearedSince entries={appeared} currency={invoice.currency} again="record it again" /> : null}
+              {appeared.length ? (
+                <AppearedSince entries={appeared} currency={invoice.currency}>
+                  {settled ? nothingOwed : "If yours is not there, record it again. If it is, cancel."}
+                </AppearedSince>
+              ) : null}
+              {before ? (
+                <SentBefore entry={before} currency={invoice.currency}>
+                  {settled ? nothingOwed : "If this is another payment, record it too. If it is the same one, cancel."}
+                </SentBefore>
+              ) : null}
               {formError ? (
                 <Alert variant="destructive">
                   <AlertCircleIcon />
@@ -176,7 +196,7 @@ export function RecordPaymentDialog({
               <Button type="button" variant="outline" onClick={cancel} disabled={isSubmitting}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={isSubmitting}>
+              <Button type="submit" disabled={isSubmitting || settled}>
                 {isSubmitting ? "Recording…" : "Record payment"}
               </Button>
             </DialogFooter>

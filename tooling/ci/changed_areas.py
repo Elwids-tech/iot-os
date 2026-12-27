@@ -50,7 +50,8 @@ RULES: list[tuple[re.Pattern[str], tuple[str, ...]]] = [
     (re.compile(r"^apps/api-go/resources/help/"), ("docs",)),
     # The API's tests read firmware headers and starter targets, and the runtime's schema.
     (re.compile(r"^firmware/(sdk|starters)/"), ("api",)),
-    (re.compile(r"^firmware/"), ("starters",)),
+    # No starter uses the Waveshare board's own project.
+    (re.compile(r"^firmware/(?!waveshare-audio/)"), ("starters",)),
     (re.compile(r"^firmware/sdk/"), ("sdk",)),
     (re.compile(r"^services/runtime/internal/storage/schema\.sql$"), ("api",)),
     (re.compile(r"^services/runtime/"), ("runtime",)),
@@ -67,12 +68,13 @@ RULES: list[tuple[re.Pattern[str], tuple[str, ...]]] = [
 ]
 
 # Paths no job above reads. The Tooling job runs on every pull request anyway (links,
-# release and contract tooling), and the NXP firmware and the other workflows have filters
-# of their own.
+# release and contract tooling), and the NXP and Waveshare firmware and the other workflows
+# have filters of their own.
 NEUTRAL = re.compile(
     r"^("
     r"docs/|specs/|plan/|\.specify/|\.agents/|\.claude/"
     r"|deploy/|tooling/"
+    r"|firmware/waveshare-audio/"
     r"|Taskfile\.yml$|taskw$"
     r"|\.github/"
     r"|[^/]+\.md$"

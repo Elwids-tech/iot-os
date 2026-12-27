@@ -79,6 +79,7 @@ export function DeviceControls({
   // (spec 040 US2 scenario 5): take it out of automatic and set it, or set it only.
   const [waiting, setWaiting] = useState<Record<string, ControlValue>>({})
   const [bothError, setBothError] = useState<Record<string, string>>({})
+  const [sendingBoth, setSendingBoth] = useState<Record<string, boolean>>({})
   useUnsavedContribution(Object.values(dirty).some(Boolean))
   // Device metadata (profile, lifecycle, deployment) changes slowly and is
   // shared with dashboard panels; commands and reported state poll every
@@ -199,12 +200,15 @@ export function DeviceControls({
   async function sendBoth(parameterUuid: string, value: ControlValue) {
     const automatic = automaticFor(parameterUuid)
     setBothError(({ [parameterUuid]: _gone, ...rest }) => rest)
+    setSendingBoth((current) => ({ ...current, [parameterUuid]: true }))
     try {
       if (automatic) await send(automatic.parameter.uuid, outOfAutomatic({ ...automatic.parameter, override: { automatic: automatic.point.automatic } }) as ControlValue)
       await send(parameterUuid, value)
       setWaiting(({ [parameterUuid]: _sent, ...rest }) => rest)
     } catch (reason) {
       setBothError((current) => ({ ...current, [parameterUuid]: reason instanceof Error ? reason.message : "Could not send." }))
+    } finally {
+      setSendingBoth((current) => ({ ...current, [parameterUuid]: false }))
     }
   }
   async function release(override: DeviceOverride) {
@@ -445,6 +449,7 @@ export function DeviceControls({
                   return mode ? durations[mode] ?? device.override_default_duration ?? "four_hours" : undefined
                 })()}
                 disabled={!ready}
+                busy={sendingBoth[parameter.uuid] ?? false}
                 onBoth={() => void sendBoth(parameter.uuid, waiting[parameter.uuid])}
                 onOnly={() => {
                   const value = waiting[parameter.uuid]
@@ -505,6 +510,7 @@ function AutomaticQuestion({
   value,
   duration,
   disabled,
+  busy,
   onBoth,
   onOnly,
   onCancel,
@@ -516,6 +522,8 @@ function AutomaticQuestion({
   value: React.ReactNode
   duration?: OverrideDuration
   disabled: boolean
+  /** Its two commands are on their way: a second press would send them again. */
+  busy: boolean
   onBoth: () => void
   onOnly: () => void
   onCancel: () => void
@@ -530,15 +538,15 @@ function AutomaticQuestion({
           : `${equipment} is no longer in automatic.`}
       </p>
       {mode && duration && (
-        <Button type="button" size="sm" className={wrap} disabled={disabled} onClick={onBoth}>
+        <Button type="button" size="sm" className={wrap} disabled={disabled || busy} onClick={onBoth}>
           <span>Take out of automatic for {durationLabel(duration).toLowerCase()} and set {value}</span>
         </Button>
       )}
       <div className="flex flex-wrap gap-1">
-        <Button type="button" variant="outline" size="sm" className={wrap} disabled={disabled} onClick={onOnly}>
+        <Button type="button" variant="outline" size="sm" className={wrap} disabled={disabled || busy} onClick={onOnly}>
           <span>Set {value} only</span>
         </Button>
-        <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+        <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onCancel}>
           Cancel
         </Button>
       </div>

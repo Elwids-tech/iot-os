@@ -4,9 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strconv"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
+	"go.laravel.com/laraveltest"
+	"go.laravel.com/webtest"
 
 	"app/tests"
 )
@@ -126,4 +131,108 @@ func recordedRoleID(t *testing.T, name string) int64 {
 	}
 
 	return made.Data.ID
+}
+
+// A member given the role while it is being deleted keeps it: the deletion waits for the
+// organization, as every change to its members does, and only then looks who holds it.
+func Test_v1_organizations_roles_destroy_WaitsForAMemberBeingGivenTheRole(t *testing.T) {
+	deletion := newRoleDeletion(t)
+	deletion.meanwhile(`select id from public.organizations where id = 1 for update`)
+	deletion.meanwhile(`insert into public.model_has_roles (role_id, model_type, model_id, organization_id)
+		select $1, 'App\Domain\Shared\Models\User', id, 1 from public.users where email = 'viewer@example.test'`, deletion.role)
+	answered := deletion.send()
+	deletion.commit()
+	if res := <-answered; res.Status != http.StatusUnprocessableEntity || !strings.Contains(res.Body, "Remove this role from members before deleting it.") {
+		t.Errorf("deleting a role just given to a member answered %d %s", res.Status, res.Body)
+	}
+	if held := value[int](t, deletion.client, `select count(*) from public.model_has_roles where role_id = ?`, deletion.role); held != 1 {
+		t.Error("the member lost the role")
+	}
+}
+
+// Somebody shares a dashboard with a role while it is deleted. Each holds what the other
+// waits for, so PostgreSQL ends the deletion, which starts again.
+func Test_v1_organizations_roles_destroy_OutlivesADashboardBeingSharedWithTheRole(t *testing.T) {
+	deletion := newRoleDeletion(t)
+	deletion.meanwhile(`insert into public.dashboard_shares (dashboard_id, role_id, level, created_at, updated_at)
+		select min(id), $1, 'view', now(), now() from public.dashboards where organization_id = 1`, deletion.role)
+	answered := deletion.send()
+	deletion.meanwhile(`insert into public.activity_log (log_name, description, event, organization_id, properties, created_at, updated_at)
+		values ('audit', 'dashboard.shared', 'dashboard.shared', 1, '{}', now(), now())`)
+	deletion.commit()
+	if res := <-answered; res.Status != http.StatusNoContent {
+		t.Errorf("deleting a role a dashboard was just shared with answered %d %s", res.Status, res.Body)
+	}
+	if left := value[int](t, deletion.client, `select count(*) from public.roles where id = ?`, deletion.role); left != 0 {
+		t.Error("the role is still there")
+	}
+}
+
+// roleDeletion deletes a role while somebody else's transaction is open.
+type roleDeletion struct {
+	t       *testing.T
+	client  *laraveltest.Client
+	browser *tests.Browser
+	role    int64
+	other   pgx.Tx
+	watcher *pgx.Conn
+}
+
+func newRoleDeletion(t *testing.T) *roleDeletion {
+	t.Helper()
+	client, owner := tests.NewCommitted(t, nil)
+	d := &roleDeletion{t: t, client: client, browser: tests.NewBrowser(t, client.Client)}
+	d.role = value[int64](t, client, `insert into public.roles (name, display_name, guard_name, organization_id, created_at, updated_at) values ('night-shift', 'Night shift', 'web', 1, now(), now()) returning id`)
+	d.browser.SignIn("admin@example.test")
+	connect := func() *pgx.Conn {
+		conn, err := pgx.Connect(context.Background(), owner)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = conn.Close(context.Background()) })
+
+		return conn
+	}
+	d.watcher = connect()
+	var err error
+	if d.other, err = connect().Begin(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	return d
+}
+
+// meanwhile is a statement of the other transaction.
+func (d *roleDeletion) meanwhile(statement string, args ...any) {
+	d.t.Helper()
+	if _, err := d.other.Exec(context.Background(), statement, args...); err != nil {
+		d.t.Fatal(err)
+	}
+}
+
+func (d *roleDeletion) commit() {
+	d.t.Helper()
+	if err := d.other.Commit(context.Background()); err != nil {
+		d.t.Fatal(err)
+	}
+}
+
+// send asks for the deletion, and returns once it waits for the other transaction.
+func (d *roleDeletion) send() <-chan *webtest.Response {
+	d.t.Helper()
+	answered := make(chan *webtest.Response, 1)
+	go func() {
+		answered <- d.browser.Send(http.MethodDelete, acmeManagedPath+"/roles/"+strconv.FormatInt(d.role, 10), nil, nil)
+	}()
+	for tries, waiting := 0, 0; waiting == 0; tries++ {
+		if err := d.watcher.QueryRow(context.Background(), `select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`).Scan(&waiting); err != nil {
+			d.t.Fatal(err)
+		}
+		if tries == 500 {
+			d.t.Fatal("the deletion never waited")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	return answered
 }

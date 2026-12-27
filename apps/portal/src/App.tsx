@@ -44,6 +44,7 @@ import {
   ThemePicker,
 } from "@iot-os/ui/components/theme-picker"
 import { PageHeader } from "@iot-os/ui/components/page-header"
+import { ColorMark } from "@iot-os/ui/components/color-mark"
 import { ConnectionNotice } from "@iot-os/ui/components/connection-notice"
 import { OfflineScreen } from "@iot-os/ui/components/offline-screen"
 import { PageHelpContext } from "@iot-os/ui/components/page-help"
@@ -117,7 +118,8 @@ import {
   WorkflowIcon,
   type LucideIcon,
 } from "lucide-react"
-import { api } from "./lib/api"
+import { api, apiBaseUrl } from "./lib/api"
+import { isSignOutUrl } from "./agents/model"
 import { adminUrl } from "./lib/admin"
 import { useSupportUnread } from "./support/model"
 import { OrganizationSwitcher } from "./components/OrganizationSwitcher"
@@ -135,7 +137,7 @@ import { useConnection } from "./pwa/connection"
 import { useInstallApp } from "./pwa/useInstallApp"
 import { clearPersonalState, clearPersonalStorage, dropPersonalData } from "./pwa/personal-state"
 import { isConsentPath } from "./pwa/consent-path"
-import { announceSession, onSessionChange, sessionEnded } from "./lib/session-signal"
+import { announceSession, heardLate, onSessionChange, sessionEnded, type SessionChange } from "./lib/session-signal"
 import { SIGNED_OUT_HERE, unsubscribeHere } from "./pwa/push"
 import { PushNavigation, PushSync } from "./pwa/PushSync"
 import { standalone } from "./pwa/install"
@@ -152,6 +154,7 @@ const AlertRoutes = lazy(() => import("./alerts/Alerts"))
 const SettingsRoutes = lazy(() => import("./settings/Settings"))
 const ConnectPage = lazy(() => import("./agents/ConnectPage"))
 const ApprovePage = lazy(() => import("./sign-in-apps/ApprovePage"))
+const SignOutPage = lazy(() => import("./sign-in-apps/SignOutPage"))
 const SignInProblem = lazy(() => import("./sign-in-apps/ApprovePage").then(module => ({ default: module.SignInProblem })))
 const AgentReviewPage = lazy(() => import("./agents/ReviewPage"))
 const NotificationCenter = lazy(() => import("./notifications/NotificationCenter"))
@@ -213,6 +216,8 @@ const SECURITY_PATH = "/account/security"
 const SETUP_PATH = "/account/security/setup"
 /** Signing in to another application with this account (spec 052). */
 const AUTHORIZE_PATH = "/authorize"
+/** Where an application sends a person to sign out here. */
+const SIGN_OUT_PATH = "/sign-out"
 
 function Login({ recovered = false, notAvailableHere = false }: { recovered?: boolean; notAvailableHere?: boolean }) {
   const cache = useQueryClient()
@@ -415,6 +420,15 @@ function Session() {
   // A session that ends under an open workspace keeps it: unsaved work stays behind the
   // recovery dialog. The sign-in page is for when there is no workspace to keep.
   const lapsed = query.error instanceof ApiError && query.error.status === 401
+  // An application sent somebody to sign out who is signed out already: nothing to ask, and
+  // no sign-in page. The API says where they go.
+  const signOutAt = location.pathname === SIGN_OUT_PATH && lapsed ? new URLSearchParams(location.search).get("return") : null
+  const leavingTo = signOutAt && isSignOutUrl(signOutAt, apiBaseUrl) ? signOutAt : undefined
+  // The page that asks goes there itself once the person has agreed.
+  const agreedToSignOut = useRef(false)
+  useEffect(() => {
+    if (leavingTo && !agreedToSignOut.current) window.location.replace(leavingTo)
+  }, [leavingTo])
   // Nor when impersonating: the administrator has no password of this person's to restore it with.
   const keepWorkspace = lapsed && query.data !== undefined && !query.data.impersonation && !refusedHere
   const signedOutNow = lapsed && !keepWorkspace
@@ -452,22 +466,39 @@ function Session() {
     await cache.invalidateQueries({ queryKey: ["profile"] })
     await cache.invalidateQueries({ predicate: query => String(query.queryKey[0]).startsWith("device") || ["discovery", "gateways", "connections"].includes(String(query.queryKey[0])) })
   }
+  const dialogUp = useRef(asking)
+  dialogUp.current = asking
   // Another tab signed out or in. A tab showing nobody's page has nothing to replace.
-  useEffect(
-    () =>
-      onSessionChange((change) => {
-        if (cache.getQueryData(["session"]) === undefined) return
-        if (change === "signed-out") return void forget()
-        void cache.invalidateQueries({ queryKey: ["session"] }).then(() => {
-          // Signed in again elsewhere as this page's person: its dialog has nothing left to ask.
-          const session = cache.getQueryState<AuthenticatedUser>(["session"])
-          if (asking && !session?.error && session?.data?.id === person) return recover()
-        })
-      }),
-    [cache, forget, asking, person],
-  )
+  useEffect(() => {
+    async function hear(change: SessionChange) {
+      if (cache.getQueryData(["session"]) === undefined) return
+      if (change === "signed-out") {
+        // Someone may be signed in again since a message this tab slept through. It asks, but not for long.
+        const now = heardLate() ? await Promise.race([api.me(), new Promise<undefined>((resolve) => setTimeout(resolve, 3_000))]).catch(() => undefined) : undefined
+        // Signed out here, or signed in as someone else, while it asked: that answer is out of date.
+        if (cache.getQueryData<AuthenticatedUser>(["session"])?.id !== person) return
+        if (!now) return forget()
+        cache.setQueryData(["session"], now)
+      } else await cache.invalidateQueries({ queryKey: ["session"] })
+      const session = cache.getQueryState<AuthenticatedUser>(["session"])
+      if (session?.error || session?.data?.id !== person) return
+      // Signed in as this page's person: a dialog here has nothing left to ask, nor has a
+      // request of the ended session that is refused only now.
+      if (dialogUp.current) return recover()
+      api.sessionRestored()
+    }
+    return onSessionChange((change) => void hear(change))
+  }, [cache, forget, person])
   // Leaving impersonation changes the person too, and already goes to its own page.
   const departing = useRef(false)
+  // Back to a page the browser kept in memory from before leaving: it belongs to nobody now.
+  useEffect(() => {
+    const shown = (event: PageTransitionEvent) => {
+      if (event.persisted && departing.current) window.location.reload()
+    }
+    window.addEventListener("pageshow", shown)
+    return () => window.removeEventListener("pageshow", shown)
+  }, [])
   useEffect(() => {
     if (!switched || departing.current) return
     clearPersonalStorage()
@@ -475,7 +506,7 @@ function Session() {
     if (isConsentPath(window.location.pathname)) window.location.reload()
     else window.location.replace("/")
   }, [switched])
-  if (query.isPending || switched)
+  if (query.isPending || switched || leavingTo)
     return (
       <main
         className="mx-auto flex max-w-4xl flex-col gap-5 p-8"
@@ -503,7 +534,7 @@ function Session() {
     )
   const user = query.data!
   // Straight after the password, before any page is refused (spec 034, FR-022).
-  if (user.two_step_setup_required && location.pathname !== SETUP_PATH)
+  if (user.two_step_setup_required && location.pathname !== SETUP_PATH && location.pathname !== SIGN_OUT_PATH)
     return <Navigate to={`${SETUP_PATH}?${new URLSearchParams({ return: location.pathname + location.search + location.hash })}`} replace />
   return (
     <>
@@ -522,6 +553,23 @@ function Session() {
                   await api.logout()
                   await signedOut()
                   window.location.assign(url)
+                }}
+              />
+            </Suspense>
+          }
+        />
+        <Route
+          path="sign-out"
+          element={
+            <Suspense fallback={<PageFallback />}>
+              <SignOutPage
+                email={user.email}
+                onSignOut={async () => {
+                  await api.logout().catch((error) => {
+                    if (!(error instanceof ApiError && error.status === 401)) throw error
+                  })
+                  agreedToSignOut.current = true
+                  await signedOut()
                 }}
               />
             </Suspense>
@@ -587,10 +635,10 @@ function Session() {
             await recover()
           }}
           onSignOut={async () => {
-            // The session is already gone; logout only clears what the server still holds.
-            const ended = await sessionEnded(api.logout())
+            // Refused, the person may still be signed in: what is kept here stays, and the dialog says why.
+            await sessionEnded(api.logout())
             setExpired(false)
-            await (ended ? signedOut() : forget())
+            await signedOut()
           }}
         />
       )}
@@ -999,7 +1047,7 @@ function ShellStatus({ organization }: { organization: Organization }) {
             active ? "text-destructive" : "font-normal text-muted-foreground",
           )}
         >
-          <span aria-hidden="true" className={cn("size-1.5 rounded-full", active ? "bg-destructive" : "bg-success")} />
+          <ColorMark className={active ? "bg-destructive" : "bg-success"} />
           <span>
             {active ? active.toLocaleString() : "No"}
             <span className="@max-4xl/bar:sr-only"> active {active === 1 ? "alert" : "alerts"}</span>
@@ -1277,12 +1325,10 @@ function PortalShellContent({ user, departing }: ShellProps) {
   const [logoutError, setLogoutError] = useState<unknown>(null)
   async function logout() {
     try {
-      await api.logout()
+      await sessionEnded(api.logout())
     } catch (error) {
-      if (!(error instanceof ApiError && error.status === 401)) {
-        setLogoutError(error)
-        throw error
-      }
+      setLogoutError(error)
+      throw error
     }
     await signedOut()
   }
@@ -1607,7 +1653,11 @@ function SessionRecovery({
               onClick={() => {
                 if (dirty && !confirmDiscard) return setConfirmDiscard(true)
                 setSigningOut(true)
-                void onSignOut()
+                setError(null)
+                onSignOut().catch((reason: unknown) => {
+                  setSigningOut(false)
+                  setError(reason)
+                })
               }}
             >
               {confirmDiscard ? "Discard and sign out" : "Sign out"}

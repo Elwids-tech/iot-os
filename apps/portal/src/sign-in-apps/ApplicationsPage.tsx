@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { KeyRoundIcon, PlusIcon } from "lucide-react"
-import { addressesIn, returnAddressProblem, type RegisteredSignInApplication, type SignInApplication, type SignInRecord } from "@iot-os/api-client"
+import { addressesIn, noticeAddressProblem, noticeFailureText, returnAddressProblem, type RegisteredSignInApplication, type SignInApplication, type SignInRecord } from "@iot-os/api-client"
 import { Button } from "@iot-os/ui/components/button"
 import { ChoiceCard } from "@iot-os/ui/components/choice-card"
 import { CopyText } from "@iot-os/ui/components/copy-text"
@@ -14,6 +14,7 @@ import { RelativeTime } from "@iot-os/ui/components/freshness"
 import { RadioGroup } from "@iot-os/ui/components/radio-group"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@iot-os/ui/components/sheet"
 import { SignInCredentials } from "@iot-os/ui/components/sign-in-credentials"
+import { SignOutAddresses } from "@iot-os/ui/components/sign-out-addresses"
 import { Skeleton } from "@iot-os/ui/components/skeleton"
 import { StatusMark } from "@iot-os/ui/components/status-mark"
 import { CollectionPage } from "@iot-os/ui/templates/collection-page"
@@ -72,7 +73,10 @@ function Directory({ org, organization }: { org: string; organization: string })
         value: (app) => (app.enabled ? "On" : "Off"),
         cell: (app) =>
           app.enabled ? (
-            <StatusMark tone="good">On</StatusMark>
+            <span className="flex flex-col">
+              <StatusMark tone="good">On</StatusMark>
+              {app.sign_out_notice_failure && <span className="text-meta text-destructive">Sign-out notice failed</span>}
+            </span>
           ) : (
             <StatusMark tone="muted">{app.stopped_by_platform ? "Off, by the platform" : "Off"}</StatusMark>
           ),
@@ -234,22 +238,35 @@ function Editor({
   const [name, setName] = useState(app?.name ?? "")
   const [kind, setKind] = useState<"server" | "device">("server")
   const [returns, setReturns] = useState(before)
+  const afterBefore = app?.post_logout_redirect_uris?.join("\n") ?? ""
+  const noticeBefore = app?.backchannel_logout_uri ?? ""
+  const [after, setAfter] = useState(afterBefore)
+  const [notice, setNotice] = useState(noticeBefore)
   const [checked, setChecked] = useState(false)
   const addresses = addressesIn(returns)
   const problem = returnAddressProblem(addresses)
-  const dirty = name !== (app?.name ?? "") || returns !== before || kind !== "server"
+  const afterProblem = returnAddressProblem(addressesIn(after), { optional: true })
+  const noticeProblem = noticeAddressProblem(notice.trim(), addresses)
+  const dirty = name !== (app?.name ?? "") || returns !== before || kind !== "server" || after !== afterBefore || notice !== noticeBefore
+  const signingOut = {
+    ...(after !== afterBefore ? { post_logout_redirect_uris: addressesIn(after) } : {}),
+    ...(notice !== noticeBefore ? { backchannel_logout_uri: notice.trim() || null } : {}),
+  }
   const save = useMutation({
     mutationFn: (): Promise<RegisteredSignInApplication> =>
       app
-        ? api.changeSignInApplication(org, app.uuid, { revision: app.revision, name: name.trim(), redirect_uris: addresses })
-        : api.registerSignInApplication(org, { name: name.trim(), confidential: kind === "server", redirect_uris: addresses }),
+        ? api.changeSignInApplication(org, app.uuid, { revision: app.revision, name: name.trim(), redirect_uris: addresses, ...signingOut })
+        : api.registerSignInApplication(org, { name: name.trim(), confidential: kind === "server", redirect_uris: addresses, ...signingOut }),
     onSuccess: onSaved,
     // Somebody else may have changed it: the list, and so the next try, has theirs.
     onError: () => void onRefresh(),
   })
   useUnsavedContribution(dirty || save.isPending)
-  const refused = addresses.map((_, index) => fieldError(save.error, `redirect_uris.${index}`)).find(Boolean) ?? fieldError(save.error, "redirect_uris")
-  const known = refused ?? fieldError(save.error, "name")
+  const refusedIn = (field: string) => [0, 1, 2, 3, 4].map((index) => fieldError(save.error, `${field}.${index}`)).find(Boolean) ?? fieldError(save.error, field)
+  const refused = refusedIn("redirect_uris")
+  const afterRefused = refusedIn("post_logout_redirect_uris")
+  const noticeRefused = fieldError(save.error, "backchannel_logout_uri")
+  const known = refused ?? afterRefused ?? noticeRefused ?? fieldError(save.error, "name")
   return (
     <EditorSheet
       title={app ? `Edit ${app.name}` : "Add a sign-in app"}
@@ -264,7 +281,7 @@ function Editor({
         onSubmit={(event) => {
           event.preventDefault()
           setChecked(true)
-          if (name.trim() && !problem) save.mutate()
+          if (name.trim() && !problem && !afterProblem && !noticeProblem) save.mutate()
         }}
       >
         <FieldGroup className="flex-1 overflow-y-auto p-6">
@@ -293,6 +310,15 @@ function Editor({
             help="One on each line, up to 5, exactly as the app gives them. It may call them redirect or callback URLs."
             error={(checked ? problem : undefined) ?? refused}
             onChange={(event) => setReturns(event.target.value)}
+          />
+          <SignOutAddresses
+            returns={after}
+            onReturnsChange={setAfter}
+            returnsError={(checked ? afterProblem : undefined) ?? afterRefused}
+            notice={notice}
+            onNoticeChange={setNotice}
+            noticeError={(checked ? noticeProblem : undefined) ?? noticeRefused}
+            failure={app?.sign_out_notice_failure ? noticeFailureText(app.sign_out_notice_failure) : undefined}
           />
           {app && <ValueField label="Issuer" value={app.issuer} mono copy />}
           {app && <ValueField label="Client ID" value={app.client_id} mono copy />}

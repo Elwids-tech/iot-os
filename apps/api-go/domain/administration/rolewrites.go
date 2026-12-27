@@ -328,23 +328,28 @@ func DestroyRole(r *web.Request) *web.Response {
 	if err := ensureManageable(r, actor, *organization, role.ID); err != nil {
 		return answered(err)
 	}
-	held, err := db.SelectOne[bool](r, `select exists (select 1 from public.model_has_roles where role_id = ?)`, role.ID)
-	if err != nil {
-		return web.Fail(err)
-	}
-	if held {
-		return api.Refused("role", "Remove this role from members before deleting it.")
-	}
-	offered, err := db.SelectOne[bool](r, `select exists (select 1 from public.organization_invitations
-		where accepted_at is null and revoked_at is null and (role_ids)::jsonb @> to_jsonb(?::bigint))`, role.ID)
-	if err != nil {
-		return web.Fail(err)
-	}
-	if offered {
-		return api.Refused("role", "Revoke pending invitations that use this role before deleting it.")
-	}
-
-	err = db.Transaction(r, func(ctx context.Context) error {
+	// A change to the role, or a dashboard shared with it, holds the role before its audit
+	// entry waits for the organization: PostgreSQL then ends one of the two, to be asked again.
+	err := db.TransactionWithAttempts(r, 3, func(ctx context.Context) error {
+		// As a change to a member's roles does, so nobody is given the role meanwhile.
+		if err := lockOrganization(ctx, organization.ID); err != nil {
+			return err
+		}
+		held, err := db.SelectOne[bool](ctx, `select exists (select 1 from public.model_has_roles where role_id = ?)`, role.ID)
+		if err != nil {
+			return err
+		}
+		if held {
+			return refuse("role", "Remove this role from members before deleting it.")
+		}
+		offered, err := db.SelectOne[bool](ctx, `select exists (select 1 from public.organization_invitations
+			where accepted_at is null and revoked_at is null and (role_ids)::jsonb @> to_jsonb(?::bigint))`, role.ID)
+		if err != nil {
+			return err
+		}
+		if offered {
+			return refuse("role", "Revoke pending invitations that use this role before deleting it.")
+		}
 		if _, err := db.Exec(ctx, `delete from public.roles where id = ?`, role.ID); err != nil {
 			return err
 		}
@@ -355,7 +360,7 @@ func DestroyRole(r *web.Request) *web.Response {
 		})
 	})
 	if err != nil {
-		return web.Fail(err)
+		return answered(err)
 	}
 
 	return web.NoContent()

@@ -15,6 +15,7 @@ import (
 	"rsc.io/qr"
 
 	"app/domain/authorization"
+	"app/domain/signin/ending"
 	"app/support/api"
 	"app/support/settings"
 )
@@ -249,6 +250,9 @@ func endSignInsElsewhere(r *web.Request, ctx context.Context, user *User, reason
 	var keptID int64
 	if kept != nil {
 		keptID = *kept
+	}
+	if err := ending.Person(ctx, user.ID, SignInsOf(r), keptID); err != nil {
+		return err
 	}
 	if err := deletePushDevices(ctx, user.ID, func(device browserDevice) bool { return !device.of(r.Session().ID(), keptID) }); err != nil {
 		return err

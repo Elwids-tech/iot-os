@@ -289,6 +289,18 @@ describe("writing to the simulated building", live(), () => {
     assert.equal(await setpoint(), 23.5);
   });
 
+  test("a deployment that changes the write rate changes it for the session already open", async () => {
+    const at = (rate) => ({ ...operator(), write: { identity: "username", rate } });
+    await stop();
+    await register(at({ per_second: 0.001, burst: 1 }));
+    const write = () => sources.command(ADAPTER, id(), BOX, "temperature_setpoint", 23.5);
+    assert.deepEqual([(await write()).outcome, (await write()).reason], ["accepted", "rate_limited"]);
+    // A redeploy replaces the data source without closing the connection.
+    await register(at({ per_second: 1000, burst: 5 }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.deepEqual([(await write()).outcome, (await write()).outcome], ["accepted", "accepted"]);
+  });
+
   test("a connection that is down refuses at once and queues nothing", async () => {
     await stop();
     await register(operator());

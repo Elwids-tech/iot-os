@@ -1,0 +1,52 @@
+name: Firmware Waveshare
+# The Waveshare audio board (docs/hardware/waveshare-audio-board.md): its USB-only and its
+# Wi-Fi build, in the ESP-IDF image that the ESP32 starters use, without warnings in its own
+# files. Its two pinned components come from Espressif's registry, so this runs only when
+# the board's firmware changes. CI's Tooling job tests its wire codec on every pull request.
+on:
+  pull_request:
+    paths:
+      - firmware/waveshare-audio/**
+      - tooling/hardware/prepare-waveshare-wifi.py
+      - .github/workflows/firmware-waveshare.yml
+  push:
+    branches: [main]
+    paths:
+      - firmware/waveshare-audio/**
+      - tooling/hardware/prepare-waveshare-wifi.py
+      - .github/workflows/firmware-waveshare.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: firmware-waveshare-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  waveshare:
+    name: Waveshare audio board
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Placeholder Wi-Fi and broker settings
+        run: |
+          mkdir -p .local/waveshare
+          echo '{"ssid": "example-network", "password": "placeholder"}' > .local/waveshare/wifi.json
+          echo '{"broker_url": "ssl://mqtt.example.com:8883", "username": "board", "password": "placeholder", "group_id": "example", "edge_node_id": "board", "host_id": "host"}' > .local/waveshare/gateway.json
+          python3 tooling/hardware/prepare-waveshare-wifi.py --wifi .local/waveshare/wifi.json \
+            --gateway .local/waveshare/gateway.json --output .local/waveshare/config/wave_credentials.h
+      - name: The firmware builds, USB only and with Wi-Fi
+        run: |
+          # A failed build must not be hidden by tee.
+          set -o pipefail
+          build() {
+            docker run --rm -v "$PWD:/work" -w /work -e WAVE_CONFIG_DIR espressif/idf:v5.4.1 bash -c \
+              'git config --global --add safe.directory "*" && idf.py -C firmware/waveshare-audio -B "$0" -DSDKCONFIG="$0/sdkconfig" build' \
+              "/work/.local/waveshare/$1" 2>&1 | tee ".local/waveshare/$1.log"
+            if grep -E '/waveshare-audio/main/[^:]+:[0-9]+:[0-9]+: warning: ' ".local/waveshare/$1.log"; then
+              echo "The $1 build warned about the board's own files"
+              exit 1
+            fi
+          }
+          build usb
+          WAVE_CONFIG_DIR=/work/.local/waveshare/config build wifi

@@ -538,3 +538,55 @@ test("a first save with nothing to arrange keeps the same editor", async ({ page
   await expect(title(page)).toHaveAttribute("data-mark", "kept")
   expect(state.errors).toEqual([])
 })
+
+test("a first read answered after the save finished is not taken for someone else's change", async ({ page }) => {
+  const state = await setup(page)
+  const api = await firstSave(page)
+  let asked = () => {}
+  let written = () => {}
+  const reading = new Promise<void>((resolve) => { asked = resolve })
+  const layout = new Promise<void>((resolve) => { written = resolve })
+  let reads = 0
+  await page.route(`**/workflows/${api.made}`, async (route) => {
+    // The first read finds the workflow without its layout, and its answer is slow.
+    const found = api.server
+    if (++reads === 1) {
+      asked()
+      await layout
+      await new Promise((resolve) => setTimeout(resolve, 500))
+    }
+    await route.fulfill({ json: { data: found } }).catch(() => {})
+  })
+  await page.route(`**/workflows/${api.made}/layout`, async (route) => {
+    await reading
+    api.server = { ...api.server, layout: route.request().postDataJSON().layout, layout_revision: 1 }
+    await route.fulfill({ json: { data: api.server } })
+    written()
+  })
+  await page.goto(`${base}/new`)
+  await page.locator(".workflow-palette").getByRole("button", { name: /^Schedule/ }).click()
+  await page.locator('[data-guide="automation.save"]').click()
+  await expect.poll(() => reads).toBe(2)
+  await expect(page.locator('[data-guide="automation.save"]')).toBeEnabled()
+  await page.waitForTimeout(1000)
+  await expect(page.getByText("A newer revision was saved elsewhere")).toHaveCount(0, { timeout: 1 })
+  expect(state.errors).toEqual([])
+})
+
+test("test scenarios say why they could not be loaded or saved", async ({ page }) => {
+  await setup(page)
+  await page.route(`**/workflows/${flow}/scenarios`, (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({ status: 422, json: { message: "Name the scenario.", errors: { name: ["Name the scenario."] } } })
+      : route.fulfill({ status: 503, json: { message: "Scenarios are not available now." } }),
+  )
+  await page.goto(`${base}/${flow}`)
+  await page.getByRole("tab", { name: "Simulation" }).click()
+  await expect(page.getByText("Scenarios are not available now.", { exact: true })).toBeVisible()
+
+  await page.getByRole("button", { name: "New scenario" }).click()
+  await page.getByRole("textbox", { name: "Scenario name" }).fill("")
+  await page.getByRole("button", { name: "Save scenario" }).click()
+  await expect(page.getByText("Name the scenario.", { exact: true })).toBeVisible()
+  await expect(page.getByText("The API request failed.")).toHaveCount(0)
+})

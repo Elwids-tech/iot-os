@@ -135,6 +135,31 @@ test("an invited new person sets up two-step before reaching the app", async ({ 
   expect(errors).toEqual([])
 })
 
+test("an invitation that could not be read is not called invalid", async ({ page }) => {
+  const organization = fakeOrganization()
+  const invited = fakeAccount({ organization, user: { ...me, id: 4, name: "Nia New", email: "nia@example.test" } })
+  const { errors } = await serve(page, invited, "phone")
+  let answer: number | "none" = "none"
+  await page.route("**/api/v1/invitations/invite-token", (route) =>
+    answer === "none"
+      ? route.abort()
+      : answer === 200
+        ? route.fallback()
+        : route.fulfill({ status: answer, json: { message: "Server Error" } }),
+  )
+
+  await page.goto("/accept-invitation?token=invite-token")
+  await expect(page.getByRole("heading", { name: "Invitation not loaded" })).toBeVisible()
+  await expect(page.getByText(/invalid, expired/)).toHaveCount(0)
+  answer = 500
+  await page.getByRole("button", { name: "Try again" }).click()
+  await expect(page.getByRole("heading", { name: "Invitation not loaded" })).toBeVisible()
+  answer = 200
+  await page.getByRole("button", { name: "Try again" }).click()
+  await expect(page.getByRole("button", { name: "Create account and accept" })).toBeVisible()
+  expect(errors).toEqual([])
+})
+
 test("sign out from the setup page", async ({ page }) => {
   const account = fakeAccount({ platform: true })
   await serve(page, account, "laptop", { signedIn: true })

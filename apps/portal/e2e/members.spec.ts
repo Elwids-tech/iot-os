@@ -87,8 +87,14 @@ async function setup(page: Page, administration: Record<string, boolean> = every
       return route.fulfill({ status: 204 })
     }
     if (path === `${prefix}/role-permissions`) return reply({ data: catalogue })
-    if (path === `${prefix}/invitations` && method === "GET")
-      return reply(page1(state.invitations.filter((invitation) => invitation.status === (url.searchParams.get("status") ?? "pending"))))
+    if (path === `${prefix}/invitations` && method === "GET") {
+      const listed = state.invitations.filter((invitation) => invitation.status === (url.searchParams.get("status") ?? "pending"))
+      // As the API does: 25 a page unless asked for more, and never more than 100.
+      const size = Math.min(Number(url.searchParams.get("per_page") ?? 25), 100)
+      const current = Number(url.searchParams.get("page") ?? 1)
+      const data = listed.slice((current - 1) * size, current * size)
+      return reply({ data, meta: { current_page: current, last_page: Math.max(1, Math.ceil(listed.length / size)), per_page: size, from: 1, to: data.length, total: listed.length } })
+    }
     if (path === `${prefix}/invitations` && method === "POST") {
       const invitation = {
         uuid: "08b842d4-dbe9-44b7-a82f-8409bf314099",
@@ -150,6 +156,26 @@ test("administrators invite people, send the link again and revoke it", async ({
   await page.getByRole("menuitem", { name: "Revoke" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "Revoke invitation" }).click()
   await expect(page.getByText("No open invitations")).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test("every open invitation is listed, past the first hundred too", async ({ page }) => {
+  const { state, errors } = await setup(page)
+  state.invitations = Array.from({ length: 130 }, (_, index) => ({
+    uuid: `08b842d4-dbe9-44b7-a82f-${String(index).padStart(12, "0")}`,
+    email: `person-${String(index + 1).padStart(3, "0")}@example.test`,
+    role_ids: [2],
+    roles: [{ id: 2, display_name: "Member" }],
+    invited_by: { id: 10, name: "People Lead" },
+    manageable: true,
+    expires_at: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+    accepted_at: null,
+    revoked_at: null,
+    status: "pending",
+  }))
+  await page.goto(`${base}/members`)
+  await page.getByRole("tab", { name: "Invitations" }).click()
+  await expect(page.getByText("130 invitations")).toBeVisible()
   expect(errors).toEqual([])
 })
 

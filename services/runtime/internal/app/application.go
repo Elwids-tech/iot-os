@@ -255,10 +255,15 @@ func (a *Application) syncState() error {
 		a.mu.Unlock()
 
 		if d.DeploymentStatus == "pending" && d.Generation >= generation {
+			var e error
 			if d.Desired != nil {
-				_ = a.activate(*d.Desired, d.Generation, d.BirthMetrics, d.OperationUUID)
+				e = a.activate(*d.Desired, d.Generation, d.BirthMetrics, d.OperationUUID)
 			} else {
-				_ = a.deactivate(d.UUID, d.OrganizationUUID, d.Generation, d.OperationUUID)
+				e = a.deactivate(d.UUID, d.OrganizationUUID, d.Generation, d.OperationUUID)
+			}
+			if e != nil {
+				// The next snapshot tries it again.
+				a.Logger.Warn("device change pending", "device", d.UUID, "generation", d.Generation, "error", e)
 			}
 		}
 	}

@@ -193,8 +193,10 @@ test("a marked meter offers its card first, and the editor sets its limit", asyn
   await dialog.getByRole("article").first().getByRole("button", { name: "Customize", exact: true }).click()
 
   await expect(page.getByRole("radio", { name: "Energy meter", exact: true })).toBeChecked()
-  await page.getByRole("spinbutton", { name: /^From/ }).fill("15")
+  const limit = page.getByRole("spinbutton", { name: /^From/ })
+  await limit.fill("15")
   await settled(page)
+  await expect(limit).toHaveValue("15")
   await page.screenshot({ path: info.outputPath("editor.png") })
   expect(await violations(page)).toEqual([])
   await page.getByRole("button", { name: "Apply to dashboard", exact: true }).click()

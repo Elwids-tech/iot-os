@@ -4,9 +4,12 @@ import { ApiError } from "@iot-os/api-client"
 // carries out the same request again. So after a lost answer the invoice is read
 // before anything more is sent.
 
-/** No answer, or a server failure: the request may have been carried out all the same. */
+/**
+ * No answer, a server failure, or a successful answer that could not be read (a status under
+ * 400): the request may have been carried out all the same. Only a 4xx says it was not.
+ */
 export function answerLost(error: unknown): boolean {
-  return !(error instanceof ApiError) || error.status === 0 || error.status >= 500
+  return !(error instanceof ApiError) || error.status < 400 || error.status >= 500
 }
 
 /** A payment or a credit note on an invoice. `text` is the payment's note or the note's reason. */

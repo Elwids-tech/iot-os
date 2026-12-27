@@ -276,11 +276,34 @@ function pointer(document, path) {
   return value;
 }
 
-function redact(text, secrets = {}) {
-  let result = String(text);
-  for (const value of Object.values(secrets))
-    if (typeof value === "string" && value.length >= 4) result = result.split(value).join("[redacted]");
-  return result;
+// Makes the function that hides credentials in a text, however an answer may repeat one: as
+// it is, as JSON writes it (PHP escapes slashes and accents too), as an address writes it,
+// or as the Basic header it was sent in. Made once for an answer, which can hold a million
+// values, all read in the one process every tenant shares.
+function redactor(secrets = {}) {
+  const values = Object.values(secrets).filter((value) => typeof value === "string" && value.length >= 4);
+  const found = values.flatMap((value) => {
+    const json = JSON.stringify(value).slice(1, -1);
+    const slashes = json.replaceAll("/", "\\/");
+    const ascii = (text) => text.replace(/[\u0080-\uffff]/g, (unit) => "\\u" + unit.charCodeAt(0).toString(16).padStart(4, "0"));
+    return [value, json, slashes, ascii(json), ascii(slashes), new URLSearchParams([["", value]]).toString().slice(1), encodeURIComponent(value.toWellFormed())];
+  });
+  if (secrets.username || secrets.password) found.push(Buffer.from(`${secrets.username ?? ""}:${secrets.password ?? ""}`).toString("base64"));
+  if (!found.length) return String;
+  const longestFirst = [...new Set(found)].sort((a, b) => b.length - a.length);
+  const any = new RegExp(longestFirst.map((spelling) => spelling.replace(/[\\^$.*+?()[\]{}|/-]/g, "\\$&")).join("|"), "g");
+  return (text) => String(text).replace(any, "[redacted]");
+}
+
+const redact = (text, secrets) => redactor(secrets)(text);
+
+// The same for a parsed answer. A number or a word of JSON that holds a credential is
+// replaced whole.
+function redactValue(value, hide) {
+  if (typeof value === "string") return hide(value);
+  if (Array.isArray(value)) return value.map((item) => redactValue(item, hide));
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, item]) => [hide(key), redactValue(item, hide)]));
+  return hide(value) === String(value) ? value : "[redacted]";
 }
 
 function retryAfterSeconds(headers) {
@@ -376,10 +399,11 @@ async function fetchPage(source, secrets, cursor, { allowPrivate = false, now = 
 
 // The Fetch now view: what the portal and the onboarding assistant may see.
 function fetchResult(page, secrets, { excerptBytes = 256 * 1024, recordLimit = 20 } = {}) {
-  const text = page.body ? redact(page.body.toString("utf8"), secrets) : "";
+  const hide = redactor(secrets);
+  const text = page.body ? hide(page.body.toString("utf8")) : "";
   const headers = {};
   for (const [name, value] of Object.entries(page.headers || {}))
-    if (!["set-cookie", "authorization"].includes(name)) headers[name] = redact(Array.isArray(value) ? value.join(", ") : value, secrets);
+    if (!["set-cookie", "authorization"].includes(name)) headers[name] = hide(Array.isArray(value) ? value.join(", ") : value);
   return {
     status: page.status ?? null,
     duration_ms: page.durationMs ?? null,
@@ -387,7 +411,7 @@ function fetchResult(page, secrets, { excerptBytes = 256 * 1024, recordLimit = 2
     excerpt: text.slice(0, excerptBytes),
     truncated: text.length > excerptBytes,
     record_count: page.records?.length ?? 0,
-    records: (page.records || []).slice(0, recordLimit).map((record) => JSON.parse(redact(JSON.stringify(record), secrets))),
+    records: (page.records || []).slice(0, recordLimit).map((record) => redactValue(record, hide)),
     next_cursor: page.nextCursor ?? null,
     more: !!page.more,
     error: page.error ?? null,

@@ -375,6 +375,17 @@ class ReleaseTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError): deployment.monitoring_heartbeat()
                 ping.assert_not_called()
 
+    def test_a_host_without_an_outside_monitor_has_no_failing_heartbeat_timer(self):
+        # The timer is on from the first installation, and the setting is empty until then.
+        with tempfile.TemporaryDirectory() as temp:
+            deployment = self.deployment(temp)
+            deployment.env['MONITORING_HEARTBEAT_URL'] = ''
+            with patch.object(deployment, 'compose') as compose, patch.object(release.urllib.request, 'urlopen') as urlopen, patch('sys.stderr', new_callable=io.StringIO) as said:
+                deployment.monitoring_heartbeat()
+            compose.assert_not_called()
+            urlopen.assert_not_called()
+            self.assertIn('MONITORING_HEARTBEAT_URL is not set', said.getvalue())
+
     def test_automation_worker_is_stopped_and_resumed_during_backup(self):
         compose = yaml.safe_load((release.RELEASE/'compose.yml').read_text())
         worker = compose['services']['automation-worker']

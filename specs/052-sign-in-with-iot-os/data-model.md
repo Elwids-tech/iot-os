@@ -54,7 +54,9 @@ One person in one application from one browser session.
 | `auth_time` | when the person signed in |
 | `created_at`, `ended_at`, `ended_reason` | `signed_out`, `disconnected`, `member_removed`, `application_off` |
 
-The portal session holds the `sid`s it made, so signing out ends exactly those. Ended
+The portal session holds the `sid`s it made, so signing out ends exactly those. Resetting
+a password ends all of the person's; signing out everywhere else ends all but this
+session's. Both are `signed_out`. Ended
 rows older than the refresh lifetime (90 days) are pruned.
 
 ## `public.sign_in_notices`
@@ -64,7 +66,7 @@ rows older than the refresh lifetime (90 days) are pruned.
 | `id`, `uuid` | the uuid is the logout token's `jti` |
 | `sign_in_application_id`, `user_id`, `sid` | `sid` null when every session of the person ends |
 | `status` | `pending`, `delivered`, `failed` |
-| `attempts`, `next_attempt_at`, `last_status` | at most 5 attempts |
+| `attempts`, `next_attempt_at`, `last_status` | at most 5 attempts, none more than 24 hours after the sign-out |
 | `created_at` | pruned after 30 days |
 
 ## Changes to existing data

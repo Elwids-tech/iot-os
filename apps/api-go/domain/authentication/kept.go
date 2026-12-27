@@ -20,6 +20,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/domain/branding"
+	"app/domain/signin/ending"
 )
 
 // Keeping a browser signed in for 30 days when it asked to be (spec 033, ADR-047), as
@@ -101,12 +102,15 @@ func findKept(ctx context.Context, id int64) (*keptSignIn, error) {
 	return &rows[0], nil
 }
 
-// endKeptRecord ends one kept sign-in; one already ended keeps its first reason.
+// endKeptRecord ends one kept sign-in, and the sign-ins to other applications made from
+// it; one already ended keeps its first reason.
 func endKeptRecord(ctx context.Context, id int64, reason string) error {
-	_, err := db.Exec(ctx, `update public.kept_sign_ins set ended_at = ?, end_reason = ? where id = ? and ended_at is null`,
-		date.Now(ctx).UTC().Truncate(time.Second), reason, id)
+	if _, err := db.Exec(ctx, `update public.kept_sign_ins set ended_at = ?, end_reason = ? where id = ? and ended_at is null`,
+		date.Now(ctx).UTC().Truncate(time.Second), reason, id); err != nil {
+		return err
+	}
 
-	return err
+	return ending.Browser(ctx, nil, id)
 }
 
 // touchKept writes down a use, at most once a minute.

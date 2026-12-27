@@ -1,0 +1,101 @@
+---
+title: Sign people in with their account
+description: Let members of your organization sign in to another application with the account they already have, using OpenID Connect.
+draft: true
+---
+
+import { Code } from '@astrojs/starlight/components'
+import Config from '../../../../components/docs/Config.astro'
+import { docsConfig } from '../../../../../docs.config'
+
+Your team's other tools, such as a dashboard server or a wiki, can sign people in with their <Config key="productName" /> account instead of a password of their own. The platform is an OpenID Connect provider: most tools need four values and no code.
+
+The application learns who the person is, and nothing else. It cannot read devices or data. To read data, use an [integration application's token](/docs/developers/events/) as well.
+
+## Register the application
+
+Someone who may manage sign-in apps opens **Settings → Sign-in apps** in the portal and selects **Add app**.
+
+1. **Name.** People see it when they are asked to approve the sign-in.
+2. **Where it runs.** On a server, it gets a secret. In a browser or on a phone it cannot keep one, and must use PKCE with S256.
+3. **Return addresses.** Where people are sent back to, exactly as the application gives them. They must be `https`, except on `localhost`.
+
+You then see the values to paste into the application. The secret is shown only this once.
+
+| Setting | Value |
+| --- | --- |
+| Issuer | <code><Config key="apiBaseUrl" /></code> |
+| Discovery address | <code><Config key="apiBaseUrl" />/.well-known/openid-configuration</code> |
+| Client ID, client secret | From the portal |
+| Scopes | `openid profile email` |
+
+Only current members of your organization can sign in to it.
+
+## Grafana
+
+Add `https://grafana.example.com/login/generic_oauth` as a return address, and set:
+
+<Code lang="ini" code={`[server]
+root_url = https://grafana.example.com
+
+[auth.generic_oauth]
+enabled = true
+name = Company account
+client_id = CLIENT_ID
+client_secret = CLIENT_SECRET
+scopes = openid profile email
+auth_url = ${docsConfig.apiBaseUrl}/oauth/authorize
+token_url = ${docsConfig.apiBaseUrl}/oauth/token
+api_url = ${docsConfig.apiBaseUrl}/oauth/userinfo
+use_pkce = true
+use_refresh_token = true`} />
+
+To sign people out of the platform too when they sign out of Grafana, add `https://grafana.example.com/login` as a **sign-out return address** and set:
+
+<Code lang="ini" code={`signout_redirect_url = ${docsConfig.apiBaseUrl}/oauth/logout?post_logout_redirect_uri=https%3A%2F%2Fgrafana.example.com%2Flogin`} />
+
+## A tool with no sign-in of its own
+
+A proxy such as `oauth2-proxy` can ask people to sign in before they reach it. Add `https://tool.example.com/oauth2/callback` as a return address, and set:
+
+<Code lang="toml" code={`provider = "oidc"
+oidc_issuer_url = "${docsConfig.apiBaseUrl}"
+client_id = "CLIENT_ID"
+client_secret = "CLIENT_SECRET"
+redirect_url = "https://tool.example.com/oauth2/callback"
+scope = "openid profile email"
+code_challenge_method = "S256"
+email_domains = ["*"]`} />
+
+Every member of your organization may then pass; `email_domains` narrows it further.
+
+## Your own application
+
+Use an OpenID Connect library for your language and give it the issuer and the client ID. It should use the authorization code flow, with PKCE.
+
+- **Identify people by `sub`**, never by email. It is text, stays the same for a person and is never given to someone else. An email address can change.
+- **The ID token** lasts an hour and is signed with RS256. Its keys are at the address discovery names; look a new `kid` up there rather than keeping a copy.
+- **`email_verified`** says whether the person proved the address is theirs. Do not match people by an address that is not verified.
+- **Renewing.** The answer also has a refresh token, which changes at every use. Renewal fails with `invalid_grant` once the person signs out, leaves the organization or disconnects your application. Treat that as signed out.
+- **The access token** only reads who the person is, at the identity address. Nothing else accepts it.
+
+To ask for the password or passkey again before something important, send `prompt=login` or `max_age` and check `auth_time`. To learn whether someone is signed in without showing a page, send `prompt=none`; the answer is `login_required` or `consent_required` when a page would be needed.
+
+## Signing out
+
+**From your application.** Send the person to <code><Config key="apiBaseUrl" />/oauth/logout</code> with `id_token_hint` (the ID token you hold, expired or not), `post_logout_redirect_uri` and an optional `state`. They are signed out of the platform and sent back. The address must be one of the application's **sign-out return addresses**. Without the hint, the person is asked first.
+
+**From the platform.** Give a **sign-out notice address**, and your server gets a `POST` with a `logout_token` when somebody's sign-in ends. It must be `https`, on the same host as a return address and reachable from the internet. Check the token as you check an ID token, and also that:
+
+- its header's `typ` is `logout+jwt`, and `events` has `http://schemas.openid.net/event/backchannel-logout`
+- you have not seen its `jti` before
+
+Then end the session with that `sid`, or every session of `sub` when there is no `sid`. Answer with a 2xx status within five seconds. Anything else is tried again up to four times, over about thirteen minutes.
+
+## When it does not work
+
+- **"This app is not set up correctly"**: the return address the application sent is not registered. Compare them letter by letter, with the port and any slash at the end.
+- **"You cannot sign in to…"**: the person is signed in with an account that is not a member of your organization. They can choose **Use another account**.
+- **`invalid_client`**: the secret is wrong or was replaced.
+- **`invalid_grant`**: the code was used already or is older than ten minutes, or the sign-in has ended.
+- **`invalid_scope`**: `openid` is missing from the scopes.

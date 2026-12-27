@@ -49,8 +49,11 @@ A session that ends under an open portal page keeps the page behind **Restore yo
 session**, so unsaved work survives. The session is the browser's, so tabs tell each
 other about sign-ins and sign-outs:
 
-- Signing out in one tab shows sign-in in the others, with nothing left behind it. A
-  sign-out the server did not accept changes nothing in other tabs.
+- Signing out in one tab shows sign-in in the others, with nothing left behind it. A tab
+  the browser had put to sleep hears of it late, so it first asks who is signed in now:
+  the same person keeps the page as it was, and no answer within three seconds clears it.
+- A sign-out the server did not accept says why and changes nothing, there or in other
+  tabs: push and the remembered organization stay.
 - Restoring the session in one tab closes the dialog in the others.
 - Someone else signing in reloads the others as that person.
 

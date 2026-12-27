@@ -483,6 +483,11 @@ module.exports = function (RED) {
           node.status({ fill: "green", shape: "dot", text: "Payload decoded" });
         } else settle(msg, { failed: failures.length });
         done();
+      }).catch((error) => {
+        // One message must not stop the ones waiting behind it.
+        node.error("A payload was not decoded: " + error.message);
+        settle(msg, { failed: (msg.inputs || [msg]).length });
+        done();
       });
     });
   }

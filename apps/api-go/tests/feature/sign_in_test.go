@@ -211,6 +211,13 @@ func signInAs(t *testing.T, client *laraveltest.Client, browser *tests.Browser, 
 // identityIn checks an ID token against the published keys, and gives its claims.
 func identityIn(t *testing.T, client *laraveltest.Client, token string) map[string]any {
 	t.Helper()
+
+	return signedAs(t, client, token, "JWT")
+}
+
+// signedAs checks what the platform signed, of the given type, against the published keys.
+func signedAs(t *testing.T, client *laraveltest.Client, token, typ string) map[string]any {
+	t.Helper()
 	var set struct {
 		Keys []struct{ Kty, Use, Alg, Kid, N, E string }
 	}
@@ -223,7 +230,7 @@ func identityIn(t *testing.T, client *laraveltest.Client, token string) map[stri
 	}
 	part := func(i int) (raw []byte) { raw, _ = base64.RawURLEncoding.DecodeString(parts[i]); return }
 	var header struct{ Typ, Alg, Kid string }
-	if err := json.Unmarshal(part(0), &header); err != nil || header.Alg != "RS256" || header.Typ != "JWT" || header.Kid == "" || header.Kid != set.Keys[0].Kid {
+	if err := json.Unmarshal(part(0), &header); err != nil || header.Alg != "RS256" || header.Typ != typ || header.Kid == "" || header.Kid != set.Keys[0].Kid {
 		t.Fatalf("the header %+v is not of the key %+v", header, set.Keys[0])
 	}
 	n, _ := base64.RawURLEncoding.DecodeString(set.Keys[0].N)

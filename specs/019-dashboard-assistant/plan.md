@@ -233,7 +233,7 @@ apps/portal/src/
 └── support/NewTicketPage.tsx
 apps/portal/e2e/dashboard-assistant.spec.ts                                      # new
 contracts/openapi/supplements/assistant.yaml, supplements/dashboards.yaml
-deploy/release/monitoring/grafana/dashboards/platform.json
+deploy/monitoring/local/grafana/dashboards/local.json
 docs/features/assistant.md, docs/features/dashboards.md, docs/roadmap.md, docs/ops/monitoring.md
 ```
 

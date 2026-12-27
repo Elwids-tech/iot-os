@@ -96,18 +96,18 @@ follow [the API's rules](../../apps/api-go/AGENTS.md#adding-or-changing-an-opera
 
 **Independent test**: quickstart scenario 13.
 
-- [ ] T039 [US4] Write `GET` and `POST /oauth/logout` in `apps/api-go/domain/signin/logout.go` as the contract says, list it in `contracts/openapi/unlisted-routes.json`, add `end_session_endpoint` to discovery, and a confirmation page in `apps/portal/src/sign-in-apps/SignOutPage.tsx`
-- [ ] T040 [US4] End the session's sign-ins from `Logout` in `apps/api-go/domain/authentication/session.go` and those of a kept sign-in from `endKeptRecord` in `kept.go`, refusing their renewal
-- [ ] T041 [US4] Write `apps/api-go/domain/signin/notices.go`: rows on sign-out, member removal, disconnect and turning off; the logout token of the contract; delivery only to `https` on a return address's host, resolving to public addresses, connected at the address checked, no redirect; tries after 10, 30, 120 and 600 seconds; pruned after 30 days
-- [ ] T042 [US4] Run the notice delivery in the loop of `apps/api-go/commands/webhooks.go`, and show the address field and last failure in `apps/portal/src/sign-in-apps/ApplicationsPage.tsx`
-- [ ] T043 [US4] Add `apps/api-go/tests/feature/sign_in_logout_test.go`: hints, unregistered return addresses, renewal after sign-out, private and unrelated notice hosts refused, retries, and that an unreachable application never blocks sign-out
+- [X] T039 [US4] Write `GET` and `POST /oauth/logout` in `apps/api-go/domain/agents/signout.go` as the contract says, list it in `contracts/openapi/unlisted-routes.json`, add `end_session_endpoint` to discovery, and a confirmation page in `apps/portal/src/sign-in-apps/SignOutPage.tsx`
+- [X] T040 [US4] End the session's sign-ins from `Logout` in `apps/api-go/domain/authentication/session.go` and those of a kept sign-in from `endKeptRecord` in `kept.go`, refusing their renewal
+- [X] T041 [US4] Write `apps/api-go/domain/signin/ending/` and `notices.go`: rows on sign-out, member removal, disconnect and turning off; the logout token of the contract; delivery only to `https` on a return address's host, resolving to public addresses, connected at the address checked, no redirect; tries after 10, 30, 120 and 600 seconds; pruned after 30 days
+- [X] T042 [US4] Run the notice delivery in the loop of `apps/api-go/commands/webhooks.go`, and show the address field and last failure in `apps/portal/src/sign-in-apps/ApplicationsPage.tsx`
+- [X] T043 [US4] Add `apps/api-go/tests/feature/sign_in_logout_test.go`: hints, unregistered return addresses, renewal after sign-out, private and unrelated notice hosts refused, retries, and that an unreachable application never blocks sign-out
 
 ## Phase 7: Polish (PR 7)
 
-- [ ] T044 [P] Write `docs/features/sign-in-apps.md`, link it from `docs/README.md`, and note identity in `docs/features/integrations.md` and `agents.md`
-- [ ] T045 [P] Write the connecting guide `apps/docs/src/content/docs/docs/developers/sign-in.mdx` (values to paste, Grafana and `oauth2-proxy` examples with `example.com` hosts)
-- [ ] T046 [P] Add `apps/api-go/resources/help/sign-in-apps.md` and its contexts in `contexts.json`, so the assistant can explain it
-- [ ] T047 Run every scenario of [quickstart.md](quickstart.md) with Grafana, `oauth2-proxy` and `openid-client` on the rebuilt stack
+- [X] T044 [P] Write `docs/features/sign-in-apps.md`, link it from `docs/README.md`, and note identity in `docs/features/integrations.md` and `agents.md`
+- [X] T045 [P] Write the connecting guide `apps/docs/src/content/docs/docs/developers/sign-in.mdx` (values to paste, Grafana and `oauth2-proxy` examples with `example.com` hosts)
+- [X] T046 [P] Add `apps/api-go/resources/help/sign-in-apps.md` and its contexts in `contexts.json`, so the assistant can explain it
+- [ ] T047 Run every scenario of [quickstart.md](quickstart.md) with Grafana, `oauth2-proxy` and `openid-client` on the rebuilt stack. Done with Grafana 12.2 and with a browser application of our own whose tokens the `jose` library checked; delivery of a notice was tested with a stand-in receiver. Left: `oauth2-proxy` and `openid-client`, which have to be downloaded first
 - [ ] T048 With the owner's approval to download it, run the OpenID Foundation Basic OP conformance plan and record the result; mark ADR-079 Accepted
 
 ## Dependencies and order

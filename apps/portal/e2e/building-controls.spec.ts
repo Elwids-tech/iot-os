@@ -109,6 +109,20 @@ test("a setpoint set in automatic offers to take the equipment out of automatic 
   expect(errors).toEqual([])
 })
 
+test("a double click takes the equipment out of automatic and sets it once", async ({ page }) => {
+  const { sent } = await setup(page)
+  await page.goto(`/organizations/${org}/devices/${deviceId}/control`)
+  const setpoint = page.getByRole("spinbutton", { name: "Position setpoint" })
+  await setpoint.fill("60")
+  await setpoint.press("Enter")
+  await page.getByRole("button", { name: "Take out of automatic for 1 hour and set 60" }).dblclick()
+  await expect.poll(() => sent.length).toBe(2)
+  await expect(page.getByText("already being sent")).toHaveCount(0)
+  // Both observed, and nothing more follows.
+  await expect(page.getByText("Position is at 0 %, still moving to 60 %.")).toBeVisible()
+  expect(sent.map((command) => command.value)).toEqual([1, 60])
+})
+
 test("set only sends the value alone, and out of automatic nothing is asked", async ({ page }) => {
   const { state, sent } = await setup(page)
   const profile = blindProfile

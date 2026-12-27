@@ -187,8 +187,17 @@ func (Required) Handle(r *web.Request, next web.Next) *web.Response {
 // Logout signs the person out of this browser (`v1.auth.logout`), and ends the kept
 // sign-in it holds; the person's other devices stay signed in.
 func Logout(r *web.Request) *web.Response {
+	return SignOut(r, func() *web.Response { return web.JSON(map[string]string{"message": "Logged out."}) })
+}
+
+// SignOut signs the person out of this browser and answers: the session, its kept
+// sign-in and its push go, and so do the sign-ins to other applications made in it.
+func SignOut(r *web.Request, res func() *web.Response) *web.Response {
 	user := Current(r)
 	sessionID := r.Session().ID()
+	if err := endSignIns(r); err != nil {
+		return web.Fail(err)
+	}
 	sessionKept, forget, err := endKept(r)
 	if err != nil {
 		return web.Fail(err)
@@ -202,12 +211,12 @@ func Logout(r *web.Request) *web.Response {
 	if err := auth.Logout(r); err != nil {
 		return web.Fail(err)
 	}
-	res := web.JSON(map[string]string{"message": "Logged out."})
+	answer := res()
 	if forget {
-		res.WithCookie(forgetKept())
+		answer.WithCookie(forgetKept())
 	}
 
-	return res
+	return answer
 }
 
 // browserDevice is a push device and the browser it was turned on in.

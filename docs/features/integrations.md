@@ -380,6 +380,10 @@ application. An application token never can, whatever its abilities.
   when they hold `Device.command`. The connection is listed with the person's AI apps and
   revoked there, by the person or an administrator. Tokens last as agents' do: one-hour
   access tokens and 90-day rotating refresh tokens; 90 idle days end the connection.
+- **Who the person is.** With `openid` (and `profile`, `email`) among the scopes, and
+  sign-in apps switched on for the deployment, the answer also has an ID token and the
+  access token reads `/oauth/userinfo`. An application that needs only that, and no
+  access, is a [sign-in app](sign-in-apps.md) instead.
 - **What `operate` permits**, on the integration API with the person's token
   (`partnerToken` in the OpenAPI description):
 

@@ -438,6 +438,8 @@ function Editor({ org, id, onCreated }: { org: string; id: string; onCreated: (u
       setLayoutSaved(JSON.stringify(layout));
     }
     // Read again once everything is written: a new automation is first read between its two writes.
+    // That first read is dropped if it is still on its way, or reading again would only wait for it.
+    await queryClient.cancelQueries({ queryKey: ["automation", org, w.uuid] });
     await queryClient.invalidateQueries({ queryKey: ["automation", org, w.uuid] });
     return w;
   }

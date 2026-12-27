@@ -29,6 +29,7 @@ import {
   AccordionTrigger,
   AccordionContent,
 } from "@iot-os/ui/components/accordion";
+import { errorMessage } from "../components/forms";
 import { api } from "../lib/api";
 import { useUnsavedContribution } from "../lib/unsaved";
 import { rewritesText } from "./scalar";
@@ -162,7 +163,7 @@ export function Scenarios({
     try {
       await fn();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Request failed");
+      setError(errorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -202,7 +203,7 @@ export function Scenarios({
         {(error || list.error || history.error) && (
           <Alert variant="destructive">
             <AlertDescription>
-              {error || String(list.error || history.error)}
+              {error || errorMessage(list.error || history.error)}
             </AlertDescription>
           </Alert>
         )}

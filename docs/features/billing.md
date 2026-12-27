@@ -527,8 +527,9 @@ Setting up Stripe is in [card payments](../ops/billing-payments.md).
   `invoice:{uuid}:{attempt}` and the payment's uuid in the PaymentIntent's metadata:
   attempt 1 at issue, 2 on the due date, 3 seven days after. A retried job sends the same
   request, so Stripe charges once. When every try loses Stripe's answer (a timeout, a
-  rate limit or Stripe's own error), the pending payment blocks the next attempt and the
-  Checkout page until Stripe's event arrives or an administrator checks with Stripe. A
+  rate limit, a 409 while an earlier try is still being done, or Stripe's own error), the
+  pending payment blocks the next attempt and the Checkout page until Stripe's event
+  arrives or an administrator checks with Stripe. A
   request Stripe refuses outright (any other 4xx, such as a card detached meanwhile)
   charged nothing, so the payment fails at once with Stripe's reason, and the owner is
   emailed. Less than the smallest card payment (`BILLING_CARD_MINIMUM`, 50 minor units

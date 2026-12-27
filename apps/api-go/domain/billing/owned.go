@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"app/domain/administration"
 	"app/domain/audit"
 	"app/domain/authentication"
+	"app/domain/branding"
 	"app/domain/organizations"
 	"app/support/api"
 	"app/support/input"
@@ -62,7 +64,8 @@ type OwnedAccount struct {
 }
 
 // OwnedAccounts lists the accounts the signed-in person owns, by name
-// (`v1.billing-accounts.index`). Not paginated: one person owns few.
+// (`v1.billing-accounts.index`); at an account's own address, that account alone (spec
+// 036, FR-021). Not paginated: one person owns few.
 func OwnedAccounts(r *web.Request) *web.Response {
 	user := authentication.Current(r).ID
 	accounts, err := db.Select[accountRow](r, `select `+accountColumns+` from public.billing_accounts account
@@ -71,6 +74,7 @@ func OwnedAccounts(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	accounts = slices.DeleteFunc(accounts, func(account accountRow) bool { return !branding.Reaches(r, &account.ID) })
 	ids := make([]int64, len(accounts))
 	for i, account := range accounts {
 		ids[i] = account.ID
@@ -309,7 +313,7 @@ func StoreOwnedOrganization(r *web.Request) *web.Response {
 			if err != nil {
 				return err
 			}
-			if len(rows) > 0 {
+			if len(rows) > 0 && branding.Reaches(ctx, &rows[0].ID) {
 				account = &rows[0]
 			}
 		}

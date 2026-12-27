@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
-import { useQuery } from "@tanstack/react-query"
+import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { Link } from "react-router-dom"
 import { ChevronDownIcon, MinusIcon, PlusIcon, XIcon } from "lucide-react"
 import type { Map as MapLibreMap } from "maplibre-gl"
@@ -74,6 +74,8 @@ export function LocationDashboardPanel({ org, widget, view }: PanelProps) {
       geofence_uuid: widget.config.geofence_uuid, include_trails: showTrails,
       trail_window: trailWindow }, signal)),
     enabled: devices.length > 0,
+    // Other trails load over the map in view, which would otherwise start over.
+    placeholderData: keepPreviousData,
     refetchInterval: view.refresh ? view.refresh * 1000 : false,
     refetchIntervalInBackground: false,
   })

@@ -34,7 +34,7 @@ def initialize():
 
 
 def compose(*args, **kwargs):
-    command = ['rtk', 'proxy', 'docker', 'compose']
+    command = ['docker', 'compose']
     for path in ['.env', '.local/devices/devices.env', '.local/monitoring/monitoring.env']:
         command += ['--env-file', str(ROOT / path)]
     for name in ['dev', 'app', 'devices', 'monitoring']:

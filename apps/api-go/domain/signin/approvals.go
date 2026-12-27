@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/domain/authentication"
+	"app/domain/signin/ending"
 	"app/support/api"
 	"app/support/settings"
 )
@@ -75,7 +76,7 @@ func Disconnect(r *web.Request) *web.Response {
 		if err != nil || app == nil {
 			return err
 		}
-		if err := end(ctx, app.ID, client[0], &user.ID, "disconnected"); err != nil {
+		if err := end(ctx, app.ID, client[0], &user.ID, ending.Disconnected); err != nil {
 			return err
 		}
 
@@ -107,7 +108,7 @@ func EndMember(ctx context.Context, user, organization int64) error {
 			where sign_in_application_id = ? and user_id = ? and revoked_at is null`, now(ctx), app.ID, user); err != nil {
 			return err
 		}
-		if err := end(ctx, app.ID, app.Client, &user, "member_removed"); err != nil {
+		if err := end(ctx, app.ID, app.Client, &user, ending.MemberRemoved); err != nil {
 			return err
 		}
 	}
@@ -118,8 +119,7 @@ func EndMember(ctx context.Context, user, organization int64) error {
 // end stops the sign-ins to an application, of one person or everybody: each is marked
 // with why, and no code, token or renewal given in it works any more.
 func end(ctx context.Context, application int64, client string, user *int64, why string) error {
-	if _, err := db.Exec(ctx, `update public.sign_in_sessions set ended_at = ?, ended_reason = ?
-		where sign_in_application_id = ? and ended_at is null and (?::bigint is null or user_id = ?::bigint)`, now(ctx), why, application, user, user); err != nil {
+	if err := ending.Application(ctx, application, user, why); err != nil {
 		return err
 	}
 	for _, statement := range []string{

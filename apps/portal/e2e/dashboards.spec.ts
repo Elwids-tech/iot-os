@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test"
 import AxeBuilder from "@axe-core/playwright"
 import { mockAssistant, openAssistant } from "./assistant-mock"
+import { mockMapTiles } from "./support/map-tiles"
 import type {
   Dashboard,
   DashboardSource,
@@ -133,6 +134,7 @@ async function setup(
     )
       errors.push(message.text())
   })
+  await mockMapTiles(page)
   await page.route("**/api/**", async (route) => {
     const url = new URL(route.request().url()),
       method = route.request().method(),
@@ -1782,6 +1784,31 @@ test("editor links open saved panels and drop unknown ones", async ({
   expect(errors).toEqual([])
 })
 
+test("a save that failed on leaving is not brought up the next time a person leaves", async ({ page }) => {
+  const { calls, errors } = await setup(page)
+  await page.goto(basePath + "/first")
+  const devices = page.getByRole("navigation", { name: "Workspace" }).getByRole("link", { name: "Devices", exact: true })
+  const ask = page.getByRole("alertdialog", { name: "Leave without saving?" })
+  async function rename() {
+    await page.getByRole("button", { name: "Edit dashboard", exact: true }).click()
+    await page.getByRole("button", { name: "Dashboard settings", exact: true }).click()
+    await page.getByLabel("Dashboard name", { exact: true }).fill("Local draft")
+    await page.getByRole("button", { name: "Close", exact: true }).click()
+    await devices.click()
+  }
+  await rename()
+  calls.conflict = true
+  await ask.getByRole("button", { name: "Save and leave" }).click()
+  await expect(ask.getByText("Saving did not complete.", { exact: false })).toBeVisible()
+  await ask.getByRole("button", { name: "Discard and leave" }).click()
+  await expect(page.getByRole("heading", { name: "Devices", exact: true, level: 1 })).toBeVisible()
+  await page.goBack()
+  await rename()
+  await expect(ask).toBeVisible()
+  await expect(ask.getByText("Saving did not complete.", { exact: false })).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
 test("panel exports, kiosk, new panel types, editor back and undo", async ({
   page,
 }) => {
@@ -2096,6 +2123,72 @@ test("library views, filters, stars and row actions", async ({ page }) => {
   expect(errors).toEqual([])
 })
 
+test("a dashboard from a device profile finds devices past the first five hundred", async ({ page }) => {
+  const { errors } = await library(page)
+  const devices = Array.from({ length: 510 }, (_, index) => ({
+    uuid: `device-${index + 1}`,
+    code: `device-${index + 1}`,
+    name: `Device ${index + 1}`,
+    profile: index < 509 ? { uuid: "common", name: "Common profile", revision: 1 } : { uuid: "last", name: "Last device's profile", revision: 1 },
+  }))
+  await page.route("**/devices?*", (route) => {
+    const query = new URL(route.request().url()).searchParams
+    // As the API does: 25 a page unless asked for more, and never more than 100.
+    const size = Math.min(Number(query.get("per_page") ?? 25), 100)
+    const current = Number(query.get("page") ?? 1)
+    return route.fulfill({ json: { data: devices.slice((current - 1) * size, current * size), meta: { current_page: current, last_page: Math.ceil(devices.length / size), total: devices.length } } })
+  })
+  await page.goto(basePath)
+  await page.getByRole("button", { name: "More ways to create a dashboard" }).click()
+  await page.getByRole("menuitem", { name: "From device profile" }).click()
+  await page.getByRole("dialog").getByRole("combobox", { name: "Device profile" }).click()
+  await expect(page.getByRole("option", { name: "Last device's profile" })).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test("the devices to choose for a dashboard stop at a hundred rows, and the search finds the rest", async ({ page }) => {
+  const { errors } = await library(page)
+  const devices = Array.from({ length: 250 }, (_, index) => ({
+    uuid: `device-${index + 1}`,
+    code: `code-${index + 1}`,
+    name: `Meter ${index + 1}`,
+    profile: { uuid: "common", name: "Common profile", revision: 1 },
+  }))
+  await page.route("**/devices?*", (route) => {
+    const query = new URL(route.request().url()).searchParams
+    const size = Math.min(Number(query.get("per_page") ?? 25), 100)
+    const current = Number(query.get("page") ?? 1)
+    return route.fulfill({ json: { data: devices.slice((current - 1) * size, current * size), meta: { current_page: current, last_page: Math.ceil(devices.length / size), total: devices.length } } })
+  })
+  await page.route("**/devices/device-*", (route) => {
+    const device = devices.find((one) => route.request().url().endsWith(`/${one.uuid}`))
+    return route.fulfill({ json: { data: { ...device, configurations: [], tags: [] } } })
+  })
+  await page.goto(basePath)
+  await page.getByRole("button", { name: "More ways to create a dashboard" }).click()
+  await page.getByRole("menuitem", { name: "From device profile" }).click()
+  const dialog = page.getByRole("dialog")
+  await dialog.getByRole("combobox", { name: "Device profile" }).click()
+  await page.getByRole("option", { name: "Common profile" }).click()
+
+  const rows = dialog.getByRole("group", { name: /^Devices/ }).getByRole("checkbox")
+  await expect(rows).toHaveCount(100)
+  await expect(dialog.getByText("150 more devices. Search to find them.")).toBeVisible()
+  const search = dialog.getByRole("searchbox", { name: "Search devices" })
+  await search.fill("Meter 1")
+  // Meter 1, 10 to 19 and 100 to 199.
+  await expect(dialog.getByText("11 more devices match. Search for more of the name to find them.")).toBeVisible()
+  await search.fill("code-250")
+  await expect(rows).toHaveCount(1)
+  await expect(dialog.getByText(/more devices/)).toHaveCount(0)
+  await dialog.getByRole("checkbox", { name: /Meter 250/ }).click()
+  await search.fill("")
+  await expect(dialog.getByRole("group", { name: "Devices 2" })).toBeVisible()
+  // Chosen ones stay in sight, so they can be taken out again.
+  await expect(dialog.getByRole("checkbox", { name: /Meter 250/ })).toBeChecked()
+  expect(errors).toEqual([])
+})
+
 test("new dashboards from a device profile, a template and imported JSON", async ({ page }) => {
   const { dashboards, writes, errors } = await library(page)
   await page.goto(basePath)
@@ -2370,6 +2463,83 @@ test("GPS map loads its worker, colours membership, and queries selectable dashe
   await expect(page.getByRole("switch", { name: "Movement trails", exact: true })).toBeVisible()
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
   await page.screenshot({ path: info.outputPath("gps-trails-mobile.png"), fullPage: true })
+  expect(errors).toEqual([])
+})
+
+test("GPS map keeps the person's zoom when new positions arrive", async ({ page }) => {
+  const { dashboards, errors } = await setup(page)
+  const ids = [deviceId, "11111111-1111-4111-8111-111111111112"]
+  dashboards[0].widgets = [{ id: "gps", schema_version: 2, type: "location", title: "GPS monitoring", description: "", config: {
+    sources: [], location_device_uuids: ids, show_trails: false, trail_window: "24h"
+  } }]
+  dashboards[0].layouts = { lg: [{ i: "gps", x: 0, y: 0, w: 12, h: 28 }] }
+  let reads = 0
+  await page.route("**/location-map/query", route => {
+    reads++
+    return route.fulfill({ json: { data: {
+      schema_version: "location-map.v1", trail_window: "24h", geofence: null,
+      devices: ids.map((id, index) => ({ device_uuid: id, device_name: `Tracker ${index + 1}`, binding_uuid: id,
+        condition: "unknown", wandering: false, active_alert: null, deployment_status: null,
+        // The second one has moved a little each time it is read.
+        latest: { point: { longitude: -114 + index * (0.012 + reads * 0.0001), latitude: 51, accuracy_metres: 5 }, live_eligible: true,
+          received_at: new Date().toISOString(), observed_at: new Date().toISOString(), reason: "eligible" },
+        trail: { sampled: false, segments: [] } })),
+    } } })
+  })
+  await page.goto(basePath + "/first")
+  const marker = (index: number) => page.getByRole("button", { name: `Tracker ${index}: unknown`, exact: true })
+  const apart = async () => {
+    const [first, second] = [await marker(1).boundingBox(), await marker(2).boundingBox()]
+    return Math.round(second!.x - first!.x)
+  }
+  await expect(marker(2)).toBeVisible()
+  const fitted = await apart()
+  // One level out halves the distance on screen.
+  await page.getByRole("button", { name: "Zoom out" }).click()
+  await expect.poll(async () => Math.abs((await apart()) - fitted / 2)).toBeLessThan(5)
+
+  // Turning the trails on reads the positions again.
+  await page.getByRole("switch", { name: "Movement trails", exact: true }).click()
+  await expect.poll(() => reads).toBe(2)
+  await page.waitForTimeout(500)
+  expect(Math.abs((await apart()) - fitted / 2)).toBeLessThan(15)
+  expect(errors).toEqual([])
+})
+
+test("GPS map stays where the arrow keys moved it when new positions arrive", async ({ page }) => {
+  const { dashboards, errors } = await setup(page)
+  dashboards[0].widgets = [{ id: "gps", schema_version: 2, type: "location", title: "GPS monitoring", description: "", config: {
+    sources: [], location_device_uuids: [deviceId], show_trails: false, trail_window: "24h"
+  } }]
+  dashboards[0].layouts = { lg: [{ i: "gps", x: 0, y: 0, w: 12, h: 28 }] }
+  let reads = 0
+  await page.route("**/location-map/query", route => {
+    reads++
+    return route.fulfill({ json: { data: {
+      schema_version: "location-map.v1", trail_window: "24h", geofence: null,
+      devices: [{ device_uuid: deviceId, device_name: "Tracker", binding_uuid: deviceId,
+        condition: "unknown", wandering: false, active_alert: null, deployment_status: null,
+        latest: { point: { longitude: -114 + reads * 0.00001, latitude: 51, accuracy_metres: 5 }, live_eligible: true,
+          received_at: new Date().toISOString(), observed_at: new Date().toISOString(), reason: "eligible" },
+        trail: { sampled: false, segments: [] } }],
+    } } })
+  })
+  await page.goto(basePath + "/first")
+  const marker = page.getByRole("button", { name: "Tracker: unknown", exact: true })
+  await expect(marker).toBeVisible()
+  const left = async () => (await marker.boundingBox())!.x
+  const fitted = await left()
+  await page.locator(".maplibregl-canvas").focus()
+  await page.keyboard.press("ArrowRight")
+  await expect.poll(async () => fitted - (await left())).toBeGreaterThan(80)
+  await page.waitForTimeout(500)
+  const panned = await left()
+
+  // Turning the trails on reads the positions again.
+  await page.getByRole("switch", { name: "Movement trails", exact: true }).click()
+  await expect.poll(() => reads).toBe(2)
+  await page.waitForTimeout(500)
+  expect(Math.abs((await left()) - panned)).toBeLessThan(10)
   expect(errors).toEqual([])
 })
 

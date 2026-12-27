@@ -18,7 +18,7 @@ import { useRuntimeStatus } from "../components/RuntimeStatus"
 export default function HomePage({ organizationName }: { organizationName: string }) {
   const org = useParams().organizationUuid!
   const overview = useQuery({ queryKey: ["overview", org], queryFn: () => api.overview(org), refetchInterval: 30000 })
-  const canViewDashboards = useDashboardCapabilities(org).view
+  const { view: canViewDashboards, create: canCreateDashboards } = useDashboardCapabilities(org)
   const dashboards = useQuery({ queryKey: ["dashboards", org], queryFn: () => api.dashboards(org), enabled: canViewDashboards })
   const path = (section: string) => `/organizations/${encodeURIComponent(org)}/${section}`
   const data = overview.data
@@ -85,7 +85,7 @@ export default function HomePage({ organizationName }: { organizationName: strin
                         ))}
                     </ul>
                   ) : (
-                    <p className="text-sm text-muted-foreground">No dashboards yet. <Link className="text-primary underline underline-offset-4" to={path("dashboards")}>Create one</Link> to watch devices together.</p>
+                    <p className="text-sm text-muted-foreground">No dashboards yet.{canCreateDashboards && <> <Link className="text-primary underline underline-offset-4" to={path("dashboards")}>Create one</Link> to watch devices together.</>}</p>
                   )
                 ) : dashboards.error ? (
                   <LoadError error={dashboards.error} what="dashboards" onRetry={() => dashboards.refetch()} busy={dashboards.isFetching} />
