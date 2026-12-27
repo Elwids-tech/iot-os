@@ -27,6 +27,7 @@ import { EmptyState } from "@iot-os/ui/components/empty-state"
 import { Freshness, RelativeTime } from "@iot-os/ui/components/freshness"
 import { Panel, PanelContent, PanelDescription, PanelHeader, PanelTitle } from "@iot-os/ui/components/panel"
 import { SegmentedControl, SegmentedControlItem } from "@iot-os/ui/components/segmented-control"
+import { Skeleton } from "@iot-os/ui/components/skeleton"
 import { Status, StatusMark } from "@iot-os/ui/components/status-mark"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@iot-os/ui/components/tabs"
 import { EntityPage as EntityTemplate, PropertyList } from "@iot-os/ui/templates/entity-page"
@@ -73,7 +74,7 @@ export default function EntityRecord() {
   if (!entity)
     return (
       <EntityTemplate title="Entity" icon={<NetworkIcon />} back={{ to: hierarchyPath(org), label: "Hierarchy" }}>
-        {query.error ? loadError : <p className="text-body text-muted-foreground">Loading…</p>}
+        {query.error ? loadError : <Skeleton className="h-96 w-full" />}
       </EntityTemplate>
     )
 

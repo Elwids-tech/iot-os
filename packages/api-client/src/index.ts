@@ -584,6 +584,34 @@ export class ApiError extends Error {
 }
 
 /**
+ * An answer's JSON; null for an empty body. A successful answer that is anything else did
+ * not come from the API, and one cut off half way is a lost connection: both fail, since a
+ * caller would read them as "nothing there". A change (`changes`) may have gone through all
+ * the same, so its message never asks to repeat it. A refusal keeps its status whatever its body.
+ */
+async function readBody(response: Response, changes: boolean): Promise<unknown> {
+  let text: string
+  try {
+    text = await response.text()
+  } catch (error) {
+    if (!response.ok) return null
+    if (!(error instanceof TypeError)) throw error
+    throw new ApiError(0, { message: "Unable to reach the server. Check your connection and try again.", offline: false })
+  }
+  if (!text.trim()) return null
+  try {
+    return JSON.parse(text)
+  } catch {
+    if (!response.ok) return null
+    throw new ApiError(response.status, {
+      message: changes
+        ? "The server's answer could not be read, so this may have gone through all the same. Check before you do it again."
+        : "The server sent an answer that could not be read. Try again.",
+    })
+  }
+}
+
+/**
  * The password was right and a second step is due (spec 034): finish with
  * `twoStepChallenge` within `expiresIn` seconds. No session exists yet.
  */
@@ -3702,9 +3730,8 @@ export class ApiClient {
       headers.set("X-Organization-UUID", this.selectedOrganizationUuid)
     }
 
-    if (
-      !["GET", "HEAD", "OPTIONS"].includes((init.method ?? "GET").toUpperCase())
-    ) {
+    const changes = !["GET", "HEAD", "OPTIONS"].includes((init.method ?? "GET").toUpperCase())
+    if (changes) {
       const token = readCookie("XSRF-TOKEN")
 
       if (token) {
@@ -3722,7 +3749,7 @@ export class ApiClient {
       credentials: "include",
       headers,
     })
-    const payload = await response.json().catch(() => null)
+    const payload = await readBody(response, changes)
 
     if (!response.ok) {
       // The refused request never ran, so it is sent once more with the renewed token.

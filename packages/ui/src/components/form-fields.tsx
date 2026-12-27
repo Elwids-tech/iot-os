@@ -38,9 +38,9 @@ type FieldChrome = {
   optional?: boolean
 }
 
-function describedBy(id: string, help: unknown, error: unknown) {
+function describedBy(id: string, help: unknown, error: unknown, unit?: unknown) {
   return (
-    [help && id + "-help", error && id + "-error"].filter(Boolean).join(" ") ||
+    [unit && id + "-unit", help && id + "-help", error && id + "-error"].filter(Boolean).join(" ") ||
     undefined
   )
 }
@@ -55,7 +55,7 @@ function TextField({
   className,
   ...props
 }: React.ComponentProps<typeof Input> & FieldChrome & {
-  /** Shown inside the field after the value: "seconds", "°C". */
+  /** Shown inside the field after the value, and read out with it: "seconds", "°C". */
   unit?: string
 }) {
   const generated = React.useId()
@@ -64,7 +64,7 @@ function TextField({
     ...props,
     id,
     "aria-invalid": Boolean(error),
-    "aria-describedby": describedBy(id, help, error),
+    "aria-describedby": describedBy(id, help, error, unit),
   }
   return (
     <Field data-invalid={Boolean(error)} data-disabled={props.disabled}>
@@ -74,7 +74,7 @@ function TextField({
       {unit ? (
         <InputGroup className={className}>
           <InputGroupInput {...control} />
-          <InputGroupAddon align="inline-end" className="font-normal">{unit}</InputGroupAddon>
+          <InputGroupAddon id={id + "-unit"} align="inline-end" className="font-normal">{unit}</InputGroupAddon>
         </InputGroup>
       ) : (
         <Input {...control} className={className} />

@@ -332,6 +332,108 @@ test("panels for a dashboard being edited join its draft, which Undo takes back"
   expect(errors).toEqual([])
 })
 
+test("a panel that joins the draft while it is being saved stays in it, unsaved", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const late = panel("p-4", "status", "Power later")
+  const waiting = [now, late].map((one, n) => kept(`four-${n}`, "pending", { panels: [did("added", one)], widgets: [one] }, null, "dashboard_panels"))
+  const { dashboard, writes, errors } = await setup(page, {
+    proposals: waiting,
+    decide: (path) => {
+      const n = waiting.findIndex((one) => path.includes(one.id))
+      Object.assign(waiting[n], { status: "applied", result: { dashboard_uuid: board, panels: [[now, late][n]] } })
+      return { result: waiting[n].result, run: null, notice: null }
+    },
+  })
+  Object.assign(dashboard, { widgets: [trend], layouts: { lg: dashboard.layouts.lg!.slice(0, 1) } })
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route(`**/dashboards/${board}`, async (route) => {
+    if (route.request().method() !== "PUT") return route.fallback()
+    await held
+    const { revision, ...body } = route.request().postDataJSON()
+    Object.assign(dashboard, body, { revision: revision + 1 })
+    return route.fallback()
+  })
+  await page.goto(`${base}/dashboards/${board}`)
+  await openConversation(page, "The pumps")
+  const main = page.getByRole("main")
+  await page.getByRole("button", { name: "Add to your draft" }).first().click()
+  await expect(main.getByRole("heading", { name: "Power now" })).toBeVisible()
+  const save = page.getByRole("button", { name: "Save dashboard" })
+  await save.click()
+  await page.getByRole("button", { name: "Add to your draft" }).click()
+  await expect(main.getByRole("heading", { name: "Power later" })).toBeVisible()
+  release()
+  await expect(page.getByText("Dashboard saved")).toBeVisible()
+
+  await expect(main.getByRole("heading", { name: "Power later" })).toBeVisible()
+  await expect(save).toBeEnabled()
+  await save.click()
+  await expect.poll(() => writes.map(({ body }) => [body.revision, body.widgets.map((one: DashboardWidget) => one.title)])).toEqual([
+    [1, ["Power of Pump 1", "Power now"]],
+    [2, ["Power of Pump 1", "Power now", "Power later"]],
+  ])
+  await expect(save).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
+test("Save and leave stays when a panel joined the draft during that save", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const late = panel("p-4", "status", "Power later")
+  const waiting = [now, late].map((one, n) => kept(`five-${n}`, "pending", { panels: [did("added", one)], widgets: [one] }, null, "dashboard_panels"))
+  const { dashboard, writes, errors } = await setup(page, {
+    proposals: waiting,
+    decide: (path) => {
+      const n = waiting.findIndex((one) => path.includes(one.id))
+      Object.assign(waiting[n], { status: "applied", result: { dashboard_uuid: board, panels: [[now, late][n]] } })
+      return { result: waiting[n].result, run: null, notice: null }
+    },
+  })
+  Object.assign(dashboard, { widgets: [trend], layouts: { lg: dashboard.layouts.lg!.slice(0, 1) } })
+  let decided = () => {}
+  let saved = () => {}
+  const deciding = new Promise<void>((resolve) => (decided = resolve))
+  const saving = new Promise<void>((resolve) => (saved = resolve))
+  await page.goto(`${base}/dashboards/${board}`)
+  await openConversation(page, "The pumps")
+  const main = page.getByRole("main")
+  await page.getByRole("button", { name: "Add to your draft" }).first().click()
+  await expect(main.getByRole("heading", { name: "Power now" })).toBeVisible()
+
+  // The second panel is on its way when the person leaves, and arrives while the dashboard is saved.
+  await page.route("**/proposals/five-1/**", async (route) => {
+    await deciding
+    return route.fallback()
+  })
+  await page.route(`**/dashboards/${board}`, async (route) => {
+    if (route.request().method() !== "PUT") return route.fallback()
+    await saving
+    const { revision, ...body } = route.request().postDataJSON()
+    Object.assign(dashboard, body, { revision: revision + 1 })
+    return route.fallback()
+  }, { times: 2 })
+  await page.getByRole("button", { name: "Add to your draft" }).click()
+  await page.getByRole("navigation", { name: "Workspace" }).getByRole("link", { name: "Devices", exact: true }).click()
+  const ask = page.getByRole("alertdialog", { name: "Leave without saving?" })
+  await ask.getByRole("button", { name: "Save and leave" }).click()
+  await expect(ask.getByRole("button", { name: "Saving…" })).toBeVisible()
+  decided()
+  // Behind the question, so hidden from everyone but the draft.
+  await expect(page.getByRole("heading", { name: "Power later", includeHidden: true })).toHaveCount(1)
+  saved()
+
+  await expect(ask.getByText("Your changes were saved, but more was added meanwhile.", { exact: false })).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`/dashboards/${board}$`))
+  // Asked again, that is saved too.
+  await ask.getByRole("button", { name: "Save and leave" }).click()
+  await expect(page).toHaveURL(/\/devices$/)
+  expect(writes.filter(({ path }) => path === `/${board}`).map(({ body }) => body.widgets.map((one: DashboardWidget) => one.title))).toEqual([
+    ["Power of Pump 1", "Power now"],
+    ["Power of Pump 1", "Power now", "Power later"],
+  ])
+  expect(errors).toEqual([])
+})
+
 test("a panel changed in the editor keeps what the person set, and saving elsewhere waits for them", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   const hour = { ...trend, title: "Power by the hour" }

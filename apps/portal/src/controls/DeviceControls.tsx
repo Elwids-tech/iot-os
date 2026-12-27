@@ -64,6 +64,7 @@ export function DeviceControls({
   // (spec 040 US2 scenario 5): take it out of automatic and set it, or set it only.
   const [waiting, setWaiting] = useState<Record<string, ControlValue>>({})
   const [bothError, setBothError] = useState<Record<string, string>>({})
+  const [sendingBoth, setSendingBoth] = useState<Record<string, boolean>>({})
   useUnsavedContribution(Object.values(dirty).some(Boolean))
   // Device metadata (profile, lifecycle, deployment) changes slowly and is
   // shared with dashboard panels; commands and reported state poll every
@@ -184,12 +185,15 @@ export function DeviceControls({
   async function sendBoth(parameterUuid: string, value: ControlValue) {
     const automatic = automaticFor(parameterUuid)
     setBothError(({ [parameterUuid]: _gone, ...rest }) => rest)
+    setSendingBoth((current) => ({ ...current, [parameterUuid]: true }))
     try {
       if (automatic) await send(automatic.parameter.uuid, outOfAutomatic({ ...automatic.parameter, override: { automatic: automatic.point.automatic } }) as ControlValue)
       await send(parameterUuid, value)
       setWaiting(({ [parameterUuid]: _sent, ...rest }) => rest)
     } catch (reason) {
       setBothError((current) => ({ ...current, [parameterUuid]: reason instanceof Error ? reason.message : "Could not send." }))
+    } finally {
+      setSendingBoth((current) => ({ ...current, [parameterUuid]: false }))
     }
   }
   async function release(override: DeviceOverride) {
@@ -383,6 +387,7 @@ export function DeviceControls({
                 const automatic = automaticFor(parameter.uuid)
                 const value = waiting[parameter.uuid]
                 const name = device?.name ?? "This equipment"
+                const busy = sendingBoth[parameter.uuid] ?? false
                 const duration = automatic ? durations[automatic.parameter.uuid] ?? device?.override_default_duration ?? "four_hours" : null
                 return (
                   <Alert>
@@ -394,17 +399,17 @@ export function DeviceControls({
                       </p>
                       <div className="mt-2 flex flex-wrap gap-2">
                         {automatic && duration && (
-                          <Button type="button" size="sm" disabled={!ready} onClick={() => void sendBoth(parameter.uuid, value)}>
+                          <Button type="button" size="sm" disabled={!ready || busy} onClick={() => void sendBoth(parameter.uuid, value)}>
                             Take out of automatic for {durationLabel(duration).toLowerCase()} and set {stateLabel(parameter, value, formatValue)}
                           </Button>
                         )}
-                        <Button type="button" variant="outline" size="sm" disabled={!ready} onClick={() => {
+                        <Button type="button" variant="outline" size="sm" disabled={!ready || busy} onClick={() => {
                           setWaiting(({ [parameter.uuid]: _sent, ...rest }) => rest)
                           void send(parameter.uuid, value).catch((reason) => setBothError((current) => ({ ...current, [parameter.uuid]: reason instanceof Error ? reason.message : "Could not send." })))
                         }}>
                           Set {stateLabel(parameter, value, formatValue)} only
                         </Button>
-                        <Button type="button" variant="ghost" size="sm" onClick={() => setWaiting(({ [parameter.uuid]: _gone, ...rest }) => rest)}>
+                        <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => setWaiting(({ [parameter.uuid]: _gone, ...rest }) => rest)}>
                           Cancel
                         </Button>
                       </div>

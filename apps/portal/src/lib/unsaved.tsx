@@ -20,10 +20,12 @@ import {
   AlertDialogCancel,
   AlertDialogAction,
 } from "@iot-os/ui/components/alert-dialog"
+/** Saves what is unsaved: false when that failed, "changed" when it was saved but more was added meanwhile. */
+type Save = () => Promise<boolean | "changed">
 const DirtyContext = createContext({
   dirty: false,
   setDirty: (_dirty: boolean) => {},
-  setSaveHandler: (_save?: () => Promise<boolean>) => {},
+  setSaveHandler: (_save?: Save) => {},
   setContribution: (_id: string, _dirty: boolean) => {},
 })
 export function UnsavedProvider({ children }: { children: ReactNode }) {
@@ -31,10 +33,11 @@ export function UnsavedProvider({ children }: { children: ReactNode }) {
   const dirtyRef = useRef(false)
   const primaryDirty = useRef(false)
   const contributions = useRef(new Set<string>())
-  const saveRef = useRef<(() => Promise<boolean>) | undefined>(undefined)
+  const saveRef = useRef<Save | undefined>(undefined)
   const [saving, setSaving] = useState(false)
-  const [saveFailed, setSaveFailed] = useState(false)
-  const setSaveHandler = useCallback((save?: () => Promise<boolean>) => {
+  // Why "Save and leave" stayed.
+  const [stayed, setStayed] = useState<"failed" | "changed" | null>(null)
+  const setSaveHandler = useCallback((save?: Save) => {
     saveRef.current = save
   }, [])
   const setDirty = useCallback((value: boolean) => {
@@ -81,17 +84,23 @@ export function UnsavedProvider({ children }: { children: ReactNode }) {
               them to continue.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {saveFailed && (
+          {stayed === "failed" && (
             <p role="alert" className="text-sm text-destructive">
               Saving did not complete. Keep editing to review the error; your
               draft is preserved.
+            </p>
+          )}
+          {stayed === "changed" && (
+            <p role="alert" className="text-sm">
+              Your changes were saved, but more was added meanwhile. Save again
+              to leave with it, or keep editing to look at it first.
             </p>
           )}
           <AlertDialogFooter>
             <AlertDialogCancel
               disabled={saving}
               onClick={() => {
-                setSaveFailed(false)
+                setStayed(null)
                 blocker.reset?.()
               }}
             >
@@ -100,6 +109,7 @@ export function UnsavedProvider({ children }: { children: ReactNode }) {
             <AlertDialogAction
               disabled={saving}
               onClick={() => {
+                setStayed(null)
                 setDirty(false)
                 blocker.proceed?.()
               }}
@@ -111,14 +121,15 @@ export function UnsavedProvider({ children }: { children: ReactNode }) {
                 disabled={saving}
                 onClick={async () => {
                   setSaving(true)
-                  setSaveFailed(false)
+                  setStayed(null)
                   try {
-                    if (await saveRef.current?.()) {
+                    const saved = await saveRef.current?.()
+                    if (saved === true) {
                       setDirty(false)
                       blocker.proceed?.()
-                    } else setSaveFailed(true)
+                    } else setStayed(saved || "failed")
                   } catch {
-                    setSaveFailed(true)
+                    setStayed("failed")
                   } finally {
                     setSaving(false)
                   }
@@ -133,7 +144,7 @@ export function UnsavedProvider({ children }: { children: ReactNode }) {
     </DirtyContext.Provider>
   )
 }
-export function useUnsaved(dirty: boolean, save?: () => Promise<boolean>) {
+export function useUnsaved(dirty: boolean, save?: Save) {
   const { setDirty, setSaveHandler } = useContext(DirtyContext)
   useEffect(() => {
     setSaveHandler(save)

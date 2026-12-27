@@ -1,6 +1,7 @@
 import { test, expect, type Locator, type Page } from "@playwright/test"
 import AxeBuilder from "@axe-core/playwright"
 import { mockAssistant, openAssistant } from "./assistant-mock"
+import { mockMapTiles } from "./support/map-tiles"
 import profile from "../../../contracts/definitions/device-profiles/three-phase-energy-meter.v1.json" with { type: "json" }
 import gpsProfile from "../../../contracts/definitions/device-profiles/gps-tracker.v1.json" with { type: "json" }
 
@@ -232,6 +233,7 @@ async function setup(page: Page, options: Options = {}) {
       devices: { view: true, manage: true, connections: true, activate: true, command: true },
     },
   }
+  await mockMapTiles(page)
   await page.route("**/api/**", async (route) => {
     const request = route.request(),
       url = new URL(request.url()),
@@ -1494,5 +1496,24 @@ test("an adapter device's connectivity is locked to connects to report and shows
   await expect(connectivity.getByText("Locked: a device adapter feeds this device, so only silence counts.")).toBeVisible()
   await expect(connectivity.getByText("5 min", { exact: true })).toBeVisible()
   await axe(page)
+  expect(state.errors).toEqual([])
+})
+
+test("a reading's thresholds that do not load say so and offer to try again", async ({ page }) => {
+  const state = await setup(page)
+  let refused = true
+  await page.route(`**/api/v1/organizations/${org}/context`, (route) =>
+    route.fulfill({ json: { data: { uuid: org, name: "Acme", slug: "acme", capabilities: { devices: { view: true, manage: true }, thresholds: { manage: true } } } } }),
+  )
+  await page.route(`**/api/v1/organizations/${org}/thresholds?*`, (route) =>
+    refused ? route.fulfill({ status: 500, json: { message: "Server Error" } }) : route.fulfill({ json: { data: [] } }),
+  )
+  await page.goto(`${base}/devices/${meterId}`)
+  await page.getByRole("button", { name: /^Use different values for / }).first().click()
+  const sheet = page.getByRole("dialog")
+  await expect(sheet.getByText("Could not load the thresholds")).toBeVisible({ timeout: 15_000 })
+  refused = false
+  await sheet.getByRole("button", { name: "Try again" }).click()
+  await expect(sheet.getByRole("button", { name: "Save thresholds" })).toBeVisible()
   expect(state.errors).toEqual([])
 })

@@ -246,6 +246,54 @@ async function refusedSignOut(page: Page) {
   await page.route("**/api/v1/auth/logout", (route) => route.fulfill({ status: 503, json: { message: "Try later." } }))
 }
 
+/** What the portal keeps here for the person: signing out removes it, and nothing else may. */
+const keep = (page: Page) => page.evaluate(() => window.localStorage.setItem("iot-os.push-device", "kept"))
+const kept = (page: Page) =>
+  page.evaluate(() => ["iot-os.push-device", "iot-os:last-organization:1", "iot-os.selected-organization"].filter((key) => window.localStorage.getItem(key) !== null).length)
+
+test("a tab that had not noticed the session end does not ask once it is restored in another", async ({ context, page }) => {
+  await setup(context, first)
+  let late: Route | undefined
+  await page.route("**/api/**/dashboards", (route) => {
+    if (late) return route.fallback()
+    late = route
+  })
+  await open(page, first)
+  await expect.poll(() => late !== undefined).toBe(true)
+  const other = await context.newPage()
+  await open(other, first)
+  await expire(other)
+  const read = page.waitForResponse("**/api/v1/me")
+  await recovery(other).getByLabel("Session password").fill("correct-horse")
+  await recovery(other).getByRole("button", { name: "Restore session" }).click()
+  await expect(recovery(other)).toBeHidden()
+  await read
+
+  // Sent while the session was over, refused only now.
+  await late!.fulfill({ status: 401, json: { message: "Unauthenticated." } })
+  await expect(page.getByText("No dashboards yet.")).toBeVisible()
+  await expect(recovery(page)).toHaveCount(0)
+})
+
+test("Back to a page the browser kept from before leaving impersonation loads the administrator's", async ({ context, page }) => {
+  const session = await setup(context, { ...first, impersonation: { impersonator: { id: 9, name: "Administrator" }, started_at: "2026-10-09T00:00:00Z" } })
+  await context.route("**/api/v1/auth/impersonation", (route) => {
+    session.person = second
+    return route.fulfill({ json: { data: { return_url: "/left" } } })
+  })
+  // An answer without a page: this one stays in memory, as the back/forward cache keeps it.
+  await context.route("**/left", (route) => route.fulfill({ status: 204 }))
+  await open(page, first)
+  const gone = page.waitForRequest("**/left")
+  await page.getByRole("button", { name: "Leave impersonation" }).click()
+  await gone
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("visibilitychange"))
+    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))
+  })
+  await expect(pageOf(page, second)).toBeVisible()
+})
+
 test("a sign-out the server refused leaves the other tabs alone", async ({ context, page }) => {
   await setup(context, first)
   await open(page, first)
@@ -254,10 +302,17 @@ test("a sign-out the server refused leaves the other tabs alone", async ({ conte
   const untouched = await mark(other)
   await refusedSignOut(page)
   await expire(page)
-  const answered = page.waitForResponse("**/api/v1/auth/logout")
+  await keep(page)
   await recovery(page).getByRole("button", { name: "Sign out" }).click()
-  await answered
+  // Still signed in as far as anyone knows: it says so, and nothing kept here is gone.
+  await expect(recovery(page).getByText("Try later.")).toBeVisible()
   await untouched()
+  expect(await kept(page)).toBe(3)
+
+  await page.unroute("**/api/v1/auth/logout")
+  await recovery(page).getByRole("button", { name: "Sign out" }).click()
+  await expect(signInHeading(page)).toBeVisible()
+  expect(await kept(page)).toBe(0)
 })
 
 test("a sign-out refused on the setup page leaves the other tabs alone", async ({ context, page }) => {
@@ -266,11 +321,104 @@ test("a sign-out refused on the setup page leaves the other tabs alone", async (
   await open(other, first)
   const untouched = await mark(other)
   await page.route("**/api/v1/me", (route) => route.fulfill({ json: { data: { ...first, two_step_setup_required: true } } }))
-  await page.route("**/api/v1/me/security", (route) => route.fulfill({ status: 500, json: { message: "Try later." } }))
+  await page.route("**/api/v1/me/security", (route) => route.fulfill({ status: 500, json: { message: "No settings." } }))
   await refusedSignOut(page)
   await page.goto(home)
-  const answered = page.waitForResponse("**/api/v1/auth/logout")
+  await keep(page)
   await page.getByRole("button", { name: "Sign out" }).click()
-  await answered
+  await expect(page.getByText("Try later.")).toBeVisible()
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeEnabled()
   await untouched()
+  expect(await kept(page)).toBe(3)
+
+  // The next try is accepted.
+  await page.unroute("**/api/v1/auth/logout")
+  await page.unroute("**/api/v1/me")
+  await page.getByRole("button", { name: "Sign out" }).click()
+  await expect(signInHeading(page)).toBeVisible()
+  expect(await kept(page)).toBe(0)
+})
+
+/** What this tab hears once it wakes: another tab signed out a minute ago. */
+const hearLate = (page: Page) =>
+  page.evaluate(() => {
+    window.localStorage.setItem("iot-os.signed-out-at", String(Date.now() - 60_000))
+    new BroadcastChannel("iot-os.session").postMessage("signed-out")
+  })
+
+test("a sign-out heard late, after signing in again, clears nothing", async ({ context, page }) => {
+  await setup(context, first)
+  await open(page, first)
+  const untouched = await mark(page)
+  await keep(page)
+  await hearLate(page)
+  await untouched()
+  expect(await kept(page)).toBe(3)
+})
+
+test("a sign-out heard late clears the page when the API does not say who is signed in", async ({ context, page }) => {
+  await setup(context, first)
+  await open(page, first)
+  await page.route("**/api/v1/me", () => {})
+  await hearLate(page)
+  await expect(pageOf(page, first)).toHaveCount(0)
+})
+
+test("a sign-out heard late, with someone else signed in, never brings this page back", async ({ context, page }) => {
+  const session = await setup(context, first)
+  await open(page, first)
+  // It answers once, then the server is busy.
+  let asked = 0
+  await page.route("**/api/v1/me", (route) => (asked++ ? route.fulfill({ status: 503, json: { message: "Try later." } }) : route.fallback()))
+  session.person = second
+  await hearLate(page)
+  await expect(pageOf(page, first)).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Retry connection" })).toBeVisible()
+  await expect(page.getByText(first.organizations[0].name)).toHaveCount(0)
+})
+
+test("an answer that is out of date by the time it comes does not bring a signed-out page back", async ({ context, page }) => {
+  await setup(context, first)
+  await open(page, first)
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route("**/api/v1/me", async (route) => {
+    await held
+    await route.fulfill({ json: { data: first } })
+  }, { times: 1 })
+  await hearLate(page)
+  // The person signs out here before the API has said who is signed in.
+  await page.getByRole("button", { name: /First/ }).first().click()
+  await page.getByRole("menuitem", { name: "Sign out" }).click()
+  await expect(signInHeading(page)).toBeVisible()
+  release()
+  await page.waitForTimeout(500)
+  await expect(signInHeading(page)).toBeVisible()
+  await expect(page.getByText(first.email)).toHaveCount(0)
+})
+
+test("signing out in another tab clears this page before the API says who is signed in", async ({ context, page }) => {
+  await setup(context, first)
+  await open(page, first)
+  // An open dialog is the person's too.
+  await page.keyboard.press("ControlOrMeta+k")
+  const palette = page.getByRole("dialog").getByRole("combobox")
+  await palette.fill("Pump of the first person")
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route("**/api/v1/me", async (route) => {
+    await held
+    await route.fallback()
+  })
+  const other = await context.newPage()
+  await open(other, first)
+  await other.getByRole("button", { name: /First/ }).first().click()
+  await other.getByRole("menuitem", { name: "Sign out" }).click()
+  await expect(signInHeading(other)).toBeVisible()
+
+  await expect(pageOf(page, first)).toHaveCount(0)
+  await expect(palette).toHaveCount(0)
+  release()
+  await expect(signInHeading(page)).toBeVisible()
+  await expect(page.getByText(first.organizations[0].name)).toHaveCount(0)
 })

@@ -37,6 +37,8 @@ export const PER_BROWSER_KEYS: readonly (string | RegExp)[] = [
   /^iot-table:/,
   // pwa/PushSync.tsx: who was already told that push must be turned on again at this address.
   "iot-os.push-elsewhere-notice",
+  // lib/session-signal.ts: when a tab here last signed out.
+  "iot-os.signed-out-at",
 ]
 
 const matches = (patterns: readonly (string | RegExp)[], key: string) =>

@@ -67,6 +67,9 @@ export function LocationMap({ devices, polygon, selected, onSelect, showLabels =
   values.current = { vertices, onVerticesChange, onSelectedVertex, onPick, onMap, onAttribution }
   const picking = Boolean(onPick)
   const fitted = useRef<string | null>(null)
+  /** The person moved the view since the last fit; `framing` marks the map's own moves. */
+  const moved = useRef(false)
+  const framing = useRef(false)
 
   useEffect(() => {
     if (!container.current) return
@@ -83,6 +86,11 @@ export function LocationMap({ devices, polygon, selected, onSelect, showLabels =
       values.current.onAttribution?.([...new Set(text)].filter(Boolean).join(" · "))
     })
     if (!bare) instance.addControl(new maplibregl.NavigationControl(), "top-right")
+    moved.current = false
+    // A drag, the wheel, the arrow keys, turning or tilting: each carries the event that asked for it.
+    instance.on("movestart", (event) => { if (event.originalEvent) moved.current = true })
+    // The page's own zoom buttons carry none.
+    instance.on("zoomstart", () => { if (!framing.current) moved.current = true })
     const observer = new ResizeObserver(() => instance.resize())
     observer.observe(container.current)
     instance.on("contextmenu", (event: MapMouseEvent) => {
@@ -175,18 +183,22 @@ export function LocationMap({ devices, polygon, selected, onSelect, showLabels =
       devices.forEach((device) => device.trail.segments.forEach((segment) => segment.forEach(({ point }) => bounds.extend([point.longitude, point.latitude]))))
       // A picker keeps the user's zoom after the first fit; it only pans to an off-screen pick.
       // An editor fits once, when the fence first appears; refitting would undo the person's pan and zoom.
-      const fitKey = editable ? "editor" : JSON.stringify(ring)
+      // A map to look at follows its devices until the person moves it; then only another fence or other devices do.
+      const fitKey = editable ? "editor" : JSON.stringify(picking ? ring : [ring, devices.map((device) => device.device_uuid)])
       if (picking && fitted.current === fitKey) {
         const point = devices[0]?.latest?.point
         if (point && !instance.getBounds().contains([point.longitude, point.latitude])) instance.easeTo({ center: [point.longitude, point.latitude], duration: 200 })
-      } else if (!(editable && fitted.current) && !bounds.isEmpty()) {
+      } else if (!(editable && fitted.current) && !(moved.current && fitted.current === fitKey) && !bounds.isEmpty()) {
         fitted.current = fitKey
+        moved.current = false
         // Padding larger than a small map can't fit; scale it down to leave the map a third.
         const { clientWidth: width, clientHeight: height } = instance.getContainer()
         const across = Math.min(1, (width * 2) / 3 / Math.max(1, padding.left + padding.right))
         const down = Math.min(1, (height * 2) / 3 / Math.max(1, padding.top + padding.bottom))
+        framing.current = true
         instance.fitBounds(bounds, { padding: { top: padding.top * down, bottom: padding.bottom * down,
           left: padding.left * across, right: padding.right * across }, maxZoom: 16, duration: 0 })
+        framing.current = false
       }
     }
     render()

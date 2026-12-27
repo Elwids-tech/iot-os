@@ -168,6 +168,9 @@ function writeStorage(key: string, value: unknown) {
   }
 }
 
+/** What a person puts in a dashboard, to tell whether a draft changed; the grid may restate layouts by itself. */
+const content = ({ name, widgets, defaults }: Dashboard) => JSON.stringify([name, widgets, defaults])
+
 export function DashboardWorkspace({
   org,
   saved,
@@ -194,6 +197,8 @@ export function DashboardWorkspace({
     location.state?.edit && canEdit && !phone ? structuredClone(saved) : null,
   )
   const [base, setBase] = useState(saved)
+  const latestDraft = useRef(draft)
+  latestDraft.current = draft
   const dashboard = draft ?? saved
   const [editor, setEditor] = useState<DashboardWidget | null>(null)
   const [editorDirty, setEditorDirty] = useState(false)
@@ -300,11 +305,18 @@ export function DashboardWorkspace({
       cache.setQueryData(["dashboard", org, saved.uuid], next)
       void cache.invalidateQueries({ queryKey: ["dashboards", org] })
       setBase(withCompactLayouts(next))
-      setDraft(null)
-      setSettingsOpen(false)
-      setDirty(false)
+      // Panels the assistant added meanwhile, or an Undo, were not in what was sent: the draft keeps them.
+      const now = latestDraft.current
+      const kept = Boolean(now) && content(now!) !== content(draft)
+      if (kept)
+        setDraft({ ...next, name: now!.name, widgets: now!.widgets, layouts: now!.layouts, defaults: now!.defaults })
+      else {
+        setDraft(null)
+        setSettingsOpen(false)
+        setDirty(false)
+      }
       toast.success("Dashboard saved")
-      return true
+      return kept ? "changed" : true
     } catch (issue) {
       // Name the panel behind a server validation error and highlight it.
       const field =
