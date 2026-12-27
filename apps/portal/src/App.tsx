@@ -545,7 +545,9 @@ function Session() {
               <SignOutPage
                 email={user.email}
                 onSignOut={async () => {
-                  await api.logout()
+                  await api.logout().catch((error) => {
+                    if (!(error instanceof ApiError && error.status === 401)) throw error
+                  })
                   await signedOut()
                 }}
               />

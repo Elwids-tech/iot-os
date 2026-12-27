@@ -781,7 +781,7 @@ func Test_integration_webhooks_AFailedLookupAfterASendStaysUncertain(t *testing.
 		}
 	}
 	tick()
-	integrations.Resolve = func(context.Context, string) ([]string, error) { return nil, errors.New("i/o timeout") }
+	outbound.Resolve = func(context.Context, string) ([]string, error) { return nil, errors.New("i/o timeout") }
 	client.Travel(11 * time.Second)
 	tick()
 	got := value[string](t, client, `select d.attempts || ' ' || string_agg(a.outcome, ',' order by a.attempt) || ': ' || d.diagnostic
