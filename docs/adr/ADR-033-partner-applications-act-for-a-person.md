@@ -1,6 +1,6 @@
 # ADR-033: Partner Applications Act for a Person
 
-**Status:** Accepted (spec 040 pull request 5)
+**Status:** Accepted (spec 040 pull request 5); amended by [ADR-079](ADR-079-sign-in-with-iot-os.md) (proposed)
 **Date:** 2026-11-07
 **Amends:** [ADR-018](ADR-018-agent-access-oauth.md), [ADR-008](ADR-008-laravel-sanctum-authentication.md)
 **Relates to:** [ADR-028](ADR-028-activity-log.md), [ADR-032](ADR-032-applications-follow-a-plant.md), spec 030
