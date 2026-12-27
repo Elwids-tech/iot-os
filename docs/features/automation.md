@@ -454,9 +454,10 @@ earlier request had made it, which the page then finds and updates. A change to 
 geofence whose answer was lost is found the same way, and never overwrites what someone
 else saved since. Coordinates and policy values sent as numeric
 strings are stored as numbers. Writes need `Device.manage` and
-`Device.activate`; reads need `Device.view`. Map style: set `IOT_MAP_STYLE_URL`
-(Docker) or `VITE_MAP_STYLE_URL`; without it development uses the OpenStreetMap
-raster fallback with attribution.
+`Device.activate`; reads need `Device.view`. The map's style is a
+[platform setting](platform-settings.md#name-links-and-map); without one the map is the
+OpenStreetMap raster fallback with attribution. In development `IOT_MAP_STYLE_URL` (Docker)
+or `VITE_MAP_STYLE_URL` (Vite) gives its starting value.
 
 Polygon rules (`geofence-rule.v1`): GeoJSON `[longitude, latitude]`, one closed
 simple ring of 3–256 vertices, no holes or self-intersections, at least 1 m² and

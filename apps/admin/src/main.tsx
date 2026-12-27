@@ -5,10 +5,14 @@ import { ThemeProvider } from "next-themes"
 import { SkinProvider } from "@iot-os/ui/components/skin"
 import { PaletteProvider } from "@iot-os/ui/components/palette"
 import { reloadOnStaleChunks } from "@iot-os/ui/lib/stale-chunks"
+import { loadPlatform } from "@iot-os/api-client"
 import { App } from "./App"
+import { apiUrl } from "./lib/api-client"
 
 reloadOnStaleChunks()
-createRoot(document.getElementById("root")!).render(
+const root = createRoot(document.getElementById("root")!)
+// The platform's name first, so that the sign-in page never shows an old one (spec 049).
+void loadPlatform(apiUrl).then(() => root.render(
   <StrictMode>
     <ThemeProvider attribute="class" defaultTheme="dark" enableSystem disableTransitionOnChange>
       <SkinProvider>
@@ -18,4 +22,4 @@ createRoot(document.getElementById("root")!).render(
       </SkinProvider>
     </ThemeProvider>
   </StrictMode>,
-)
+))

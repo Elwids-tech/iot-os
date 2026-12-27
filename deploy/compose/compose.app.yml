@@ -267,8 +267,8 @@ services:
       args:
         VITE_API_URL: ${IOT_API_URL:-http://127.0.0.1:8001}
         VITE_ADMIN_URL: ${IOT_ADMIN_URL:-http://127.0.0.1:5174}
-        VITE_MAP_STYLE_URL: ${IOT_MAP_STYLE_URL:-}
     environment:
+      PUBLIC_MAP_STYLE_URL: ${IOT_MAP_STYLE_URL:-}
       # Portal addresses (spec 036): for `*.localhost` hosts nginx asks the API for
       # runtime-config.js and serves the API on the same host.
       PORTAL_ADDRESSES: ${PORTAL_ADDRESSES:-off}

@@ -248,10 +248,8 @@ test("capture, filtering, stage evidence, AI review, suspension and export", asy
   await expect(
     page.getByRole("heading", { name: "Telemetry viewer", exact: true }),
   ).toBeVisible()
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth,
-    ),
-  ).toBe(true)
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+    .toBe(true)
   expect(errors).toEqual([])
 })

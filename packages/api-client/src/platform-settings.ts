@@ -1,15 +1,13 @@
-/** The platform's features, turned on or off in the admin app (spec 049, ADR-075). */
+/** The platform's features and preferences, changed in the admin app (spec 049, ADR-075). */
 
-export type PlatformSettingKey = "agents" | "partner_connections" | "sign_in_apps" | "assistant" | "assistant_help" | "building_writes"
-
-export type PlatformSetting = {
-  key: PlatformSettingKey
+type Held<Key, Value> = {
+  key: Key
   /** What is in effect. */
-  value: boolean
+  value: Value
   /** Whether the value was saved in the admin app, or is the one the server was started with. */
   source: "saved" | "server"
-  server_value: boolean
-  saved_value: boolean | null
+  server_value: Value
+  saved_value: Value | null
   /** 0 until it is first saved; sent back with a change. */
   revision: number
   updated_at: string | null
@@ -22,3 +20,11 @@ export type PlatformSetting = {
   /** What turning it off would stop. */
   effects: { connections?: number; applications?: number; overrides_in_force?: number }
 }
+
+/** A feature, on or off. */
+export type PlatformSwitch = Held<"agents" | "partner_connections" | "sign_in_apps" | "assistant" | "assistant_help" | "building_writes", boolean>
+
+/** Text, where empty is none, or the addresses agents may return to, where `*` alone is any. */
+export type PlatformPreference = Held<"platform_name" | "platform_url" | "map_style_url", string> | Held<"agent_redirect_domains", string[]>
+
+export type PlatformSetting = PlatformSwitch | PlatformPreference

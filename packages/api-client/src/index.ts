@@ -1552,8 +1552,8 @@ export class ApiClient {
     return this.data<import("./platform-settings").PlatformSetting[]>("/api/v1/admin/platform-settings")
   }
 
-  /** Turns a feature on or off; a stale `revision` answers 409. */
-  savePlatformSetting({ key, revision }: Pick<import("./platform-settings").PlatformSetting, "key" | "revision">, value: boolean) {
+  /** Turns a feature on or off, or changes a preference; a stale `revision` answers 409. */
+  savePlatformSetting({ key, revision }: Pick<import("./platform-settings").PlatformSetting, "key" | "revision">, value: import("./platform-settings").PlatformSetting["value"]) {
     return this.data<import("./platform-settings").PlatformSetting>(`/api/v1/admin/platform-settings/${key}`, "PUT", { value, revision })
   }
 
@@ -3816,5 +3816,5 @@ export const apiClient = new ApiClient()
 
 export type { DeviceOnboarding, OnboardingInput, DeviceConnectionKit } from './onboarding'
 
-export { PLATFORM_NAME, platformName, productName, runtimeAddress, runtimeApiUrl, runtimeBrand, runtimeConfig, type RuntimeAddress, type RuntimeBrand, type RuntimeConfig } from "./runtime-config"
+export { PLATFORM_NAME, loadPlatform, platformName, productName, runtimeAddress, runtimeApiUrl, runtimeBrand, runtimeConfig, type RuntimeAddress, type RuntimeBrand, type RuntimeConfig } from "./runtime-config"
 export * from "./connection"

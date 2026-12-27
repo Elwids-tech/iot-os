@@ -271,7 +271,10 @@ left, or has not been readable for an hour. **Portal addresses** marks the domai
 2. Get images: the `single-node-release` artifact, or the offline transfer.
 3. `python3 tooling/release/manage.py init --env <private>/environment` generates
    secrets once from [`environment.example`](../../deploy/release/environment.example).
-   Fill in the inputs above. Keep every generated key.
+   Fill in the inputs above. Keep every generated key. The feature switches, the
+   platform's name and links and the map style are only starting values: once a super
+   administrator saves one in the admin app, the environment's no longer applies
+   ([platform features](../features/platform-settings.md)).
 4. Save Restic settings in a mode-0600 `backup.env` and initialize the repository.
 5. Validate, issue MQTT certificates and deploy:
 

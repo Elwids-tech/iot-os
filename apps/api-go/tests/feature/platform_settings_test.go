@@ -48,6 +48,7 @@ func signingOnly(t *testing.T, more map[string]string) map[string]string {
 	return env
 }
 
+// settingsOf is the page's switches; its preferences are not true or false.
 func settingsOf(t *testing.T, super *tests.Browser) map[string]platformSetting {
 	t.Helper()
 	res := super.Send(http.MethodGet, platformSettings, nil, nil)
@@ -55,8 +56,11 @@ func settingsOf(t *testing.T, super *tests.Browser) map[string]platformSetting {
 		t.Fatalf("not listed: %d %s", res.Status, res.Body)
 	}
 	found := map[string]platformSetting{}
-	for _, each := range dataOf[[]platformSetting](t, res) {
-		found[each.Key] = each
+	for _, raw := range dataOf[[]json.RawMessage](t, res) {
+		var each platformSetting
+		if json.Unmarshal(raw, &each) == nil {
+			found[each.Key] = each
+		}
 	}
 
 	return found
@@ -175,7 +179,7 @@ func Test_v1_admin_platformSetting_refuses(t *testing.T) {
 		status int
 	}{
 		"unknown":                     {"nothing", good, 404},
-		"known, not offered yet":      {"platform_name", good, 404},
+		"a switch's value for a name": {"platform_name", good, 422},
 		"stale":                       {"agents", map[string]any{"value": false, "revision": 0}, 409},
 		"from the future":             {"agents", map[string]any{"value": false, "revision": 2}, 409},
 		"stale, never saved":          {"sign_in_apps", map[string]any{"value": true, "revision": 1}, 409},

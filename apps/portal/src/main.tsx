@@ -9,7 +9,9 @@ import { PaletteProvider } from "@iot-os/ui/components/palette"
 import { RouteError } from "@iot-os/ui/components/error-boundary"
 import { reloadOnStaleChunks } from "@iot-os/ui/lib/stale-chunks"
 import "@iot-os/ui/globals.css"
+import { loadPlatform } from "@iot-os/api-client"
 import { App } from "./App"
+import { apiBaseUrl } from "./lib/api"
 import { watchConnection } from "./pwa/connection"
 import "./pwa/install"
 import { UpdatePrompt } from "./pwa/UpdatePrompt"
@@ -28,8 +30,9 @@ document.querySelector('meta[name="build-id"]')?.setAttribute("content", __BUILD
 const installable = import.meta.env.PROD && "serviceWorker" in navigator
 const router = createBrowserRouter([{ path: "*", element: <App />, errorElement: <RouteError /> }])
 // An address that is not in use, or one that moved, shows the bootstrap's message and
-// starts nothing (spec 036, src/lib/brand-bootstrap.js).
-if (!(window as { __IOT_HALT__?: boolean }).__IOT_HALT__) createRoot(document.getElementById("root")!).render(
+// starts nothing (spec 036, src/lib/brand-bootstrap.js). The platform's name and map come
+// first, so that no page shows an old one (spec 049).
+if (!(window as { __IOT_HALT__?: boolean }).__IOT_HALT__) void loadPlatform(apiBaseUrl).then(() => createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ThemeProvider
       attribute="class"
@@ -48,4 +51,4 @@ if (!(window as { __IOT_HALT__?: boolean }).__IOT_HALT__) createRoot(document.ge
       </SkinProvider>
     </ThemeProvider>
   </StrictMode>,
-)
+))

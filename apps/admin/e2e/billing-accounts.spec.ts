@@ -200,6 +200,7 @@ async function mockApi(page: Page) {
     const moveMatch = path.match(/^\/api\/v1\/admin\/organizations\/([^/]+)\/billing-account$/)
     const usageMatch = path.match(/^\/api\/v1\/admin\/billing-accounts\/([^/]+)\/usage$/)
 
+    if (path === "/api/v1/platform") return json(route, { data: { name: "IoT OS", url: null, map_style_url: null } })
     if (path === "/api/v1/me") return json(route, { data: superAdmin })
     if (path === "/api/v1/admin/tickets/summary") return json(route, { data: { awaiting_team: 0 } })
 

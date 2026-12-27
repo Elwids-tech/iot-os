@@ -110,20 +110,20 @@ switch off and confirm a command is refused; turn it on and the command is carri
 **Independent Test**: change the name and website, then load a sign-in page and a branded
 portal address.
 
-- [ ] T038 [P] [US4] Tests in apps/api-go/tests/feature/platform_settings_preferences_test.go: `platform_name` is 1 to 60 characters; `platform_url` and `map_style_url` are an `https://` address or empty; `agent_redirect_domains` is a list of URL prefixes or `["*"]`; an empty string is saved and differs from following the server; a narrowed list refuses a new agent and leaves registered ones; `GET /api/v1/platform` needs no sign-in, holds only `name`, `url` and `map_style_url`, sends `Cache-Control: no-store` and is limited to 240 a minute for each address
-- [ ] T039 [P] [US4] Unit tests in packages/api-client/src/runtime-config.test.ts: the answer lays over the container's values; no answer in 2 seconds, or an error, keeps them; a portal address does not ask
-- [ ] T040 [US4] `GET /api/v1/platform` in apps/api-go/domain/branding/, contracts/openapi/openapi.json, apps/api-go/routes/api.go and apps/api-go/conformance/ported.json
-- [ ] T041 [US4] Add the four preferences, with their rules, to apps/api-go/domain/platformsettings/
-- [ ] T042 [US4] `loadPlatform()` in packages/api-client/src/runtime-config.ts, awaited before the first render in apps/portal/src/main.tsx and apps/admin/src/main.tsx; check the mocked browser suites of both apps still pass with and without the answer
-- [ ] T043 [US4] A second panel on apps/admin/src/pages/PlatformFeaturesPage.tsx for the four preferences
-- [ ] T044 [P] [US4] Update docs/features/branding.md and docs/features/agents.md, and say in docs/features/platform-settings.md that account emails keep `APP_NAME`
-- [ ] T045 [US4] Rebuild the API and both web apps and run quickstart scenarios 10 and 11
+- [X] T038 [P] [US4] Tests in apps/api-go/tests/feature/platform_settings_preferences_test.go: `platform_name` is 1 to 60 characters; `platform_url` and `map_style_url` are an `https://` address or empty; `agent_redirect_domains` is a list of URL prefixes or `["*"]`; an empty string is saved and differs from following the server; a narrowed list refuses a new agent and leaves registered ones; `GET /api/v1/platform` needs no sign-in, holds only `name`, `url` and `map_style_url`, sends `Cache-Control: no-store` and is limited to 240 a minute for each address
+- [X] T039 [P] [US4] Unit tests in packages/api-client/src/runtime-config.test.ts: the answer lays over the container's values; no answer in 2 seconds, or an error, keeps them; a portal address does not ask
+- [X] T040 [US4] `GET /api/v1/platform` in apps/api-go/domain/branding/, contracts/openapi/openapi.json, apps/api-go/routes/api.go and apps/api-go/conformance/ported.json
+- [X] T041 [US4] Add the four preferences, with their rules, to apps/api-go/domain/platformsettings/
+- [X] T042 [US4] `loadPlatform()` in packages/api-client/src/runtime-config.ts, awaited before the first render in apps/portal/src/main.tsx and apps/admin/src/main.tsx; check the mocked browser suites of both apps still pass with and without the answer
+- [X] T043 [US4] A second panel on apps/admin/src/pages/PlatformFeaturesPage.tsx for the four preferences
+- [X] T044 [P] [US4] Update docs/features/branding.md and docs/features/agents.md, and say in docs/features/platform-settings.md that account emails keep `APP_NAME`
+- [X] T045 [US4] Rebuild the API and both web apps and run quickstart scenarios 10 and 11
 
 ## Phase 7: Polish (with PR 5)
 
-- [ ] T046 [P] In deploy/release/environment.example and docs/ops/release.md, say these ten values are starting values once the admin app can save them
-- [ ] T047 [P] Search apps/api-go/resources/help/ and apps/docs/ for guidance that tells someone to edit these variables and correct it; a help change needs its SQL file in apps/api-go/tests/template/changes/
-- [ ] T048 Mark ADR-075 Accepted in docs/adr/ADR-075-platform-settings-in-the-admin-app.md and docs/adr/README.md, run `python3 tooling/docs/check_links.py`, and freeze specs/049-admin-feature-switches/
+- [X] T046 [P] In deploy/release/environment.example and docs/ops/release.md, say these ten values are starting values once the admin app can save them
+- [X] T047 [P] Search apps/api-go/resources/help/ and apps/docs/ for guidance that tells someone to edit these variables and correct it; a help change needs its SQL file in apps/api-go/tests/template/changes/
+- [X] T048 Mark ADR-075 Accepted in docs/adr/ADR-075-platform-settings-in-the-admin-app.md and docs/adr/README.md, run `python3 tooling/docs/check_links.py`, and freeze specs/049-admin-feature-switches/
 
 ## Dependencies
 

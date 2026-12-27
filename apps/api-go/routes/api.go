@@ -142,6 +142,10 @@ var comparisonLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(30, "user", f
 // its own: other work must not keep someone from turning a feature off.
 var platformSettingsLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(30, "user", func(r *web.Request) string { return "platform-settings:" + personKey(r) })}}
 
+// platformLimit is asking for the platform's name, which each page load does before anyone
+// signs in: 240 a minute for each address, on a counter of its own.
+var platformLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(240, "ip", func(r *web.Request) string { return "platform:" + r.IP() })}}
+
 // Operations is every operation this build has a route for. A route here is open only
 // once its operation is on the gate list (conformance/ported.json); everything else
 // in the contract is answered by the gate before a route is looked for.
@@ -188,6 +192,7 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/logo/dark", Handler: administration.StoreDarkLogo, SignedIn: true, Organization: true, Throttle: &personLimit, Uploads: true},
 	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/logo/dark", Handler: administration.DestroyDarkLogo, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/brand-assets/{asset}/{variant}", Handler: branding.ServeImage},
+	{Method: http.MethodGet, Path: "/v1/platform", Handler: branding.Platform, Throttle: &platformLimit},
 	{Method: http.MethodGet, Path: "/v1/portal/runtime-config.js", Handler: branding.RuntimeConfig},
 	{Method: http.MethodGet, Path: "/v1/portal/manifest.webmanifest", Handler: branding.Manifest},
 	{Method: http.MethodGet, Path: "/v1/portal/icons/{name}", Handler: branding.Icon},

@@ -1,7 +1,7 @@
 # Platform features
 
-A super administrator turns what the platform offers on or off in the admin app, under
-**Platform features**, without touching the server. Design and decisions:
+A super administrator turns what the platform offers on or off in the admin app, and changes
+its name, links and map, under **Platform features**, without touching the server. Design and decisions:
 [spec 049](../../specs/049-admin-feature-switches/spec.md) and
 [ADR-075](../adr/ADR-075-platform-settings-in-the-admin-app.md).
 
@@ -21,6 +21,27 @@ the admin operations; admin
 | `assistant_help` | `IOT_HELP_AI_ENABLED` | The assistant's answers about [using the portal](assistant.md) | The assistant being on |
 | `building_writes` | `IOT_BUILDING_WRITES_ENABLED` | [Commands to a building's equipment](adapters.md#opc-ua) | Device adapters (`IOT_ADAPTERS_ENABLED`) |
 
+### Name, links and map
+
+| Setting | Server value | What it is | Its form |
+| --- | --- | --- | --- |
+| `platform_name` | `PLATFORM_NAME` | The name on the [sign-in pages](branding.md), and after **Powered by** on an account's address | 1 to 60 characters |
+| `platform_url` | `PLATFORM_URL` | Where **Powered by** links to | An `https://` address, or empty for no link |
+| `agent_redirect_domains` | `IOT_AGENTS_REDIRECT_DOMAINS` | Where an [AI agent](agents.md) may send people back to | Up to 50 starts of addresses, `https://` or on the person's own computer (`http://localhost`), or `*` alone for any |
+| `map_style_url` | `PUBLIC_MAP_STYLE_URL` | The background of every map | An `https://` address, or empty for the built-in map |
+
+- Empty is a saved value ("no link", "the built-in map"). Following the server is another.
+- The list of return addresses is checked when an agent registers. A shorter one refuses new
+  agents; those already registered keep working.
+- Account emails (invitations, passwords, security) keep the server's `APP_NAME`.
+- Both web apps ask `GET /api/v1/platform` for the name and map before they draw anything
+  (`loadPlatform` in [`@iot-os/api-client`](../../packages/api-client/src/runtime-config.ts)).
+  It needs no sign-in, says nothing a sign-in page does not show, is never cached, and is
+  limited to 240 a minute for each address. Without an answer in 2 seconds they use what the
+  web container was started with. An account's address gets the same values from the API in
+  its [`runtime-config.js`](../reference/branding-api.md#runtime-configjs) and does not ask.
+- A page that is open shows a change when it is next loaded.
+
 ## Which value is in effect
 
 A saved value wins; without one, the setting follows the server's environment. So the
@@ -31,8 +52,8 @@ changes nothing until **Use the server's value** removes the saved one.
   for 5 seconds, so a change applies everywhere within 10 seconds, with no restart.
 - Writing to buildings is read from the database for every command and deployment, so the
   very next command is refused once it is off.
-- If the saved values cannot be read, the switches are off until they can, and the log says
-  so. A command to a building fails.
+- If the saved values cannot be read, the switches are off until they can, the name, links
+  and map are the server's, and the log says so. A command to a building fails.
 - For agents, partner connections and writing to buildings, these switches come before each
   organization's own; turning one on here gives no organization anything it has not switched
   on itself.

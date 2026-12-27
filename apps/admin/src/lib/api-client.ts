@@ -19,6 +19,5 @@ function apiBaseUrl(): string {
   return apiUrl.toString()
 }
 
-export const apiClient = new ApiClient(
-  apiBaseUrl(),
-)
+export const apiUrl = apiBaseUrl()
+export const apiClient = new ApiClient(apiUrl)

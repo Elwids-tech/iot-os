@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-25
 
-**Status**: Draft
+**Status**: Built and frozen (2026-12-27). Lasting behaviour: [platform features](../../docs/features/platform-settings.md)
 
 **Input**: The owner found that turning a platform feature on or off by editing an
 environment file is painful, and asked for these settings to be kept by the platform so

@@ -155,13 +155,29 @@ func kept(ctx context.Context) (map[string]json.RawMessage, error) {
 	return saved, nil
 }
 
-// ServerSwitches are the server's values of the switches an administrator can change, by
-// key.
-func ServerSwitches(ctx context.Context) map[string]bool {
+// ServerValues are the server's values of the settings an administrator can change, by key:
+// true or false for a switch, text or a list of texts for the others.
+func ServerValues(ctx context.Context) map[string]any {
 	server := settings.From(ctx).Server
 
-	return map[string]bool{Agents: server.Agents, PartnerConnections: server.Partners, SignInApps: server.SignInApps,
-		Assistant: server.Assistant, AssistantHelp: server.AssistantHelp, BuildingWrites: server.BuildingWrites}
+	return map[string]any{Agents: server.Agents, PartnerConnections: server.Partners, SignInApps: server.SignInApps,
+		Assistant: server.Assistant, AssistantHelp: server.AssistantHelp, BuildingWrites: server.BuildingWrites,
+		PlatformName: server.PlatformName, PlatformURL: server.PlatformSite, AgentRedirectDomains: server.AgentRedirectDomains,
+		MapStyleURL: server.MapStyleURL}
+}
+
+// InEffect is a setting's value by the rules of its kind, which is the server value's.
+func InEffect(saved json.RawMessage, server any) any {
+	switch server := server.(type) {
+	case bool:
+		return On(saved, server)
+	case string:
+		return preferred(saved, server)
+	case []string:
+		return preferred(saved, server)
+	}
+
+	return server
 }
 
 // On is a switch's value: the saved one, else the server's. One saved as anything but true

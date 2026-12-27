@@ -1,5 +1,5 @@
 // Package platformsettings is the admin app's Platform features page (spec 049, ADR-075):
-// what a super administrator sees of the platform's features, and turns on or off.
+// what a super administrator sees of the platform's features and preferences, and changes.
 // support/platformsettings says what is in effect.
 package platformsettings
 
@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"reflect"
 	"strconv"
 	"time"
 
@@ -35,10 +36,17 @@ var offered = []setting{
 	{key: features.Assistant, missing: providerKey},
 	{key: features.AssistantHelp, missing: assistantOn},
 	{key: features.BuildingWrites, missing: adaptersInstalled, effect: "overrides_in_force", count: overrides, changed: adapters.RedeployEveryWriter},
+	{key: features.PlatformName, read: platformName},
+	{key: features.PlatformURL, read: webAddress},
+	{key: features.AgentRedirectDomains, read: returnAddresses},
+	{key: features.MapStyleURL, read: webAddress},
 }
 
 type setting struct {
 	key string
+	// read is the value to save from the one sent, or why it is refused: nil for a switch,
+	// which is true or false.
+	read func(sent any) (any, string)
 	// missing says what the setting needs and does not have, or nil.
 	missing func(context.Context) (*lack, error)
 	// effect names what turning it off would stop, and count counts it; none where there is
@@ -104,7 +112,7 @@ func assistantOn(ctx context.Context) (*lack, error) {
 	if len(rows) > 0 {
 		held = rows[0]
 	}
-	if features.On(held.saved(), features.ServerSwitches(ctx)[features.Assistant]) {
+	if features.InEffect(held.saved(), features.ServerValues(ctx)[features.Assistant]) == true {
 		return nil, nil
 	}
 
@@ -154,15 +162,15 @@ const rowColumns = `select s.key, s.value::text as value, s.revision, s.updated_
 // view is a setting as a super administrator reads it.
 type view struct {
 	Key         string  `json:"key"`
-	Value       bool    `json:"value"`
+	Value       any     `json:"value"`
 	Source      string  `json:"source"`
-	ServerValue bool    `json:"server_value"`
-	SavedValue  *bool   `json:"saved_value"`
+	ServerValue any     `json:"server_value"`
+	SavedValue  any     `json:"saved_value"`
 	Revision    int64   `json:"revision"`
 	UpdatedAt   *string `json:"updated_at"`
 	UpdatedBy   *person `json:"updated_by"`
 	// Available is whether it may be turned on now, and Working is false for one that is
-	// on without what it needs.
+	// on without what it needs. Both are true for a preference, which needs nothing.
 	Available bool             `json:"available"`
 	Reason    *string          `json:"unavailable_reason"`
 	Working   bool             `json:"working"`
@@ -175,21 +183,24 @@ type person struct {
 }
 
 func (s setting) view(ctx context.Context, held row) (view, error) {
-	server := features.ServerSwitches(ctx)[s.key]
-	shown := view{Key: s.key, Value: features.On(held.saved(), server), Source: "server", ServerValue: server, Revision: held.Revision,
+	server := features.ServerValues(ctx)[s.key]
+	shown := view{Key: s.key, Value: features.InEffect(held.saved(), server), Source: "server", ServerValue: server, Revision: held.Revision,
 		UpdatedAt: api.TimeOrNull(held.UpdatedAt), Available: true, Working: true, Effects: map[string]int64{}}
 	if held.saved() != nil {
-		shown.Source, shown.SavedValue = "saved", &shown.Value
+		shown.Source, shown.SavedValue = "saved", shown.Value
 	}
 	if held.UpdatedBy != nil && held.UpdatedByName != nil {
 		shown.UpdatedBy = &person{UserID: *held.UpdatedBy, Name: *held.UpdatedByName}
+	}
+	if s.missing == nil {
+		return shown, nil
 	}
 	lacking, err := s.missing(ctx)
 	if err != nil {
 		return shown, err
 	}
 	if lacking != nil {
-		shown.Available, shown.Reason, shown.Working = false, &lacking.reason, !shown.Value
+		shown.Available, shown.Reason, shown.Working = false, &lacking.reason, shown.Value != true
 	}
 	if s.count != nil {
 		shown.Effects[s.effect], err = s.count(ctx)
@@ -236,17 +247,32 @@ func Update(r *web.Request) *web.Response {
 	if answer := refused(r); answer != nil {
 		return answer
 	}
+	changing, known := find(r.PathValue("setting"))
+	if !known {
+		return unknown()
+	}
 	fields := input.JSON(r)
 	invalid := rules.Validate(fields, [][2]string{{"value", "present"}, {"revision", "required|integer|min:0"}})
-	value, isSwitch := fields.Values["value"].(bool)
-	if _, given := fields.Values["value"]; given && !isSwitch {
-		invalid.Add("value", "The value field must be true or false.")
+	var next json.RawMessage
+	if sent, given := fields.Values["value"]; given {
+		read := changing.read
+		if read == nil {
+			read = trueOrFalse
+		}
+		value, problem := read(sent)
+		if problem != "" {
+			invalid.Add("value", problem)
+		}
+		var err error
+		if next, err = json.Marshal(value); err != nil {
+			return web.Fail(err)
+		}
 	}
 	if invalid.Any() {
 		return invalid.Response()
 	}
 
-	return change(r, &value, rules.Whole(fields.Values["revision"]))
+	return change(r, changing, next, rules.Whole(fields.Values["revision"]))
 }
 
 // Destroy answers `DELETE /v1/admin/platform-settings/{setting}`: the server's value
@@ -254,6 +280,10 @@ func Update(r *web.Request) *web.Response {
 func Destroy(r *web.Request) *web.Response {
 	if answer := refused(r); answer != nil {
 		return answer
+	}
+	changing, known := find(r.PathValue("setting"))
+	if !known {
+		return unknown()
 	}
 	text, _ := api.Query(r)["revision"].(string)
 	revision, err := strconv.ParseInt(text, 10, 64)
@@ -264,16 +294,12 @@ func Destroy(r *web.Request) *web.Response {
 		return invalid.Response()
 	}
 
-	return change(r, nil, revision)
+	return change(r, changing, nil, revision)
 }
 
 // change saves a value, or with none follows the server again, over the revision the page
 // read.
-func change(r *web.Request, value *bool, revision int64) *web.Response {
-	changing, known := find(r.PathValue("setting"))
-	if !known {
-		return api.Message(http.StatusNotFound, "There is no such platform setting.")
-	}
+func change(r *web.Request, changing setting, next json.RawMessage, revision int64) *web.Response {
 	actor := authentication.Current(r).ID
 	var shown view
 	err := db.Transaction(r, func(ctx context.Context) error {
@@ -288,22 +314,20 @@ func change(r *web.Request, value *bool, revision int64) *web.Response {
 		if held.Revision != revision {
 			return input.Refuse(stale())
 		}
-		var next json.RawMessage
-		if value != nil {
-			next = json.RawMessage(strconv.FormatBool(*value))
-		}
-		if string(next) != string(held.saved()) {
-			server := features.ServerSwitches(ctx)[changing.key]
-			from, to := features.On(held.saved(), server), features.On(next, server)
-			lacking, err := changing.missing(ctx)
-			if err != nil {
-				return err
-			}
-			if lacking != nil && to && !from {
-				invalid := api.Invalid{}
-				invalid.Add("value", lacking.message)
+		if !same(next, held.saved()) {
+			server := features.ServerValues(ctx)[changing.key]
+			from, to := features.InEffect(held.saved(), server), features.InEffect(next, server)
+			if changing.missing != nil {
+				lacking, err := changing.missing(ctx)
+				if err != nil {
+					return err
+				}
+				if lacking != nil && to == true && from != true {
+					invalid := api.Invalid{}
+					invalid.Add("value", lacking.message)
 
-				return input.Refuse(invalid.Response())
+					return input.Refuse(invalid.Response())
+				}
 			}
 			if err := changing.save(ctx, next, revision, actor); err != nil {
 				return err
@@ -357,6 +381,20 @@ func (s setting) save(ctx context.Context, value json.RawMessage, revision, acto
 	}
 
 	return err
+}
+
+// same compares what is saved with what would be. The database writes JSON its own way.
+func same(next, saved json.RawMessage) bool {
+	if next == nil || saved == nil {
+		return next == nil && saved == nil
+	}
+	var one, other any
+
+	return json.Unmarshal(next, &one) == nil && json.Unmarshal(saved, &other) == nil && reflect.DeepEqual(one, other)
+}
+
+func unknown() *web.Response {
+	return api.Message(http.StatusNotFound, "There is no such platform setting.")
 }
 
 func stale() *web.Response {
