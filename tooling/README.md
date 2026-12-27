@@ -15,6 +15,6 @@ verification scripts (`verify-*`), the contract checker's tests (`contracts/`) a
 documentation link checker (`docs/`) in
 [testing](../docs/dev/testing.md);
 `simulators/` (the building management simulator `bms_server.py` among them), `setup-fire-watch-demo.mjs` and `setup-twin-demo.mjs` in [simulators and fixtures](../docs/dev/simulators-and-fixtures.md);
-`hardware/` in [hardware](../docs/hardware/waveshare-audio-board.md); `firmware/` (the ESP32
+`hardware/` (the Waveshare board's bridge, setup and tests) in [hardware](../docs/hardware/waveshare-audio-board.md); `firmware/` (the ESP32
 starter builds that CI runs) in [embedded SDK](../docs/features/embedded-sdk.md#firmware-starters); `release/` in
 [release](../docs/ops/release.md); `monitoring/` in [monitoring](../docs/ops/monitoring.md).

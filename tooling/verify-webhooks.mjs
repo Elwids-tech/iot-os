@@ -33,7 +33,7 @@ assert.equal(deliveries[0].attempts,2)
 assert.deepEqual(deliveries[0].history.map(a=>a.http_status),[503,204])
 const id=deliveries[0].uuid
 assert.match(id,/^[a-f0-9-]{36}$/)
-const lines=execFileSync('rtk',['proxy','docker','exec','iot-os-dev-webhook-sink-1','cat','/tmp/webhook-'+id+'.jsonl'],{encoding:'utf8'}).trim().split('\n').map(line=>JSON.parse(line))
+const lines=execFileSync('docker',['exec','iot-os-dev-webhook-sink-1','cat','/tmp/webhook-'+id+'.jsonl'],{encoding:'utf8'}).trim().split('\n').map(line=>JSON.parse(line))
 assert.equal(lines.length,2)
 assert.equal(lines[0].body,lines[1].body)
 for(const line of lines){

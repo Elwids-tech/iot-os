@@ -877,7 +877,9 @@ class Deployment:
 
     def monitoring_heartbeat(self):
         if not self.env.get("MONITORING_HEARTBEAT_URL"):
-            raise ValueError("MONITORING_HEARTBEAT_URL is not configured")
+            # Its timer runs from the first installation: not a failure to repeat every minute.
+            print("MONITORING_HEARTBEAT_URL is not set: nothing outside this host notices when it is down.", file=sys.stderr)
+            return
         # Probe from the private network. Do not leak the provider URL into Docker
         # commands, logs or metrics; send only after every health check succeeds.
         script = (ROOT/'tooling/release/monitoring_health.py').read_text()

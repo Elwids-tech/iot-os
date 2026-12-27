@@ -1,3 +1,4 @@
+# The rules as a release renders them: tooling/release/check_alert_rules.py runs these.
 rule_files:
   - /etc/prometheus/alerts.yml
 evaluation_interval: 1m
@@ -42,7 +43,11 @@ tests:
         alertname: TelemetryStalled
         exp_alerts:
           - exp_labels: {environment: staging, job: api, instance: "api-web:80", severity: critical}
-            exp_annotations: {summary: "Expected simulator telemetry is missing or stale"}
+            exp_annotations:
+              summary: "Expected simulator telemetry is missing or stale"
+              description: Inspect persisted observations, applied generations, MQTT and runtime; do not show stale values as current.
+              dashboard_url: "https://ops.example.com/d/iot-platform/platform-operations"
+              runbook_url: "https://ops.example.com/runbook"
   - name: missing expected demo alerts
     interval: 1m
     input_series:
@@ -57,7 +62,45 @@ tests:
         alertname: TelemetryStalled
         exp_alerts:
           - exp_labels: {environment: staging, job: api, instance: "api-web:80", severity: critical}
-            exp_annotations: {summary: "Expected simulator telemetry is missing or stale"}
+            exp_annotations:
+              summary: "Expected simulator telemetry is missing or stale"
+              description: Inspect persisted observations, applied generations, MQTT and runtime; do not show stale values as current.
+              dashboard_url: "https://ops.example.com/d/iot-platform/platform-operations"
+              runbook_url: "https://ops.example.com/runbook"
+  # The local rule's 45 seconds are 180 in a release, and it waits two minutes.
+  - name: a worker that restarts does not alert, and one that stays silent does
+    interval: 1m
+    input_series:
+      - series: up{environment="staging",job="api",instance="api-web:80"}
+        values: 1+0x20
+      - series: iot_worker_heartbeat_timestamp_seconds{environment="staging",job="api",instance="api-web:80",worker="restarted"}
+        values: 0 60 60 60 240+60x10
+      - series: iot_worker_heartbeat_timestamp_seconds{environment="staging",job="api",instance="api-web:80",worker="silent"}
+        values: 60+0x20
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: WorkerStalled
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: WorkerStalled
+        exp_alerts:
+          - exp_labels: {environment: staging, job: api, instance: "api-web:80", worker: silent, severity: critical}
+            exp_annotations:
+              summary: "Worker heartbeat stale: silent"
+              description: Heartbeat age 420s. Missing initial heartbeat is also unhealthy.
+              dashboard_url: "https://ops.example.com/d/iot-platform/platform-operations"
+              runbook_url: "https://ops.example.com/runbook"
+  - name: a host that has never backed up alerts
+    interval: 1m
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: BackupOverdue
+        exp_alerts:
+          - exp_labels: {environment: staging, severity: critical}
+            exp_annotations:
+              summary: "No successful off-host backup within 26 hours"
+              dashboard_url: "https://ops.example.com/d/iot-platform/platform-operations"
+              runbook_url: "https://ops.example.com/runbook"
   - name: briefly delayed workflow evaluation does not alert
     interval: 1m
     input_series:
@@ -77,7 +120,10 @@ tests:
         alertname: WorkflowEvaluationPaused
         exp_alerts:
           - exp_labels: {environment: staging, job: api, instance: "api-web:80", severity: critical}
-            exp_annotations: {summary: "Automation evaluation is paused; see the workflow checkpoint recovery runbook"}
+            exp_annotations:
+              summary: "Automation evaluation is paused; see the workflow checkpoint recovery runbook"
+              dashboard_url: "https://ops.example.com/d/iot-platform/platform-operations"
+              runbook_url: "https://ops.example.com/runbook"
   - name: a custom domain whose certificate renews in time does not alert
     interval: 1m
     input_series:
@@ -99,9 +145,15 @@ tests:
         alertname: PortalAddressCertificateExpiry
         exp_alerts:
           - exp_labels: {severity: critical, environment: staging, job: api, instance: "api-web:80", host: portal.example.org}
-            exp_annotations: {summary: "The certificate for portal address portal.example.org expires in less than 14 days or could not be read"}
+            exp_annotations:
+              summary: "The certificate for portal address portal.example.org expires in less than 14 days or could not be read"
+              dashboard_url: "https://ops.example.com/d/iot-platform/platform-operations"
+              runbook_url: "https://ops.example.com/runbook"
           - exp_labels: {severity: critical, environment: staging, job: api, instance: "api-web:80", host: unread.example.org}
-            exp_annotations: {summary: "The certificate for portal address unread.example.org expires in less than 14 days or could not be read"}
+            exp_annotations:
+              summary: "The certificate for portal address unread.example.org expires in less than 14 days or could not be read"
+              dashboard_url: "https://ops.example.com/d/iot-platform/platform-operations"
+              runbook_url: "https://ops.example.com/runbook"
   - name: readings that keep arriving do not alert
     interval: 1m
     input_series:
@@ -133,4 +185,7 @@ tests:
         alertname: TelemetryIngestionStalled
         exp_alerts:
           - exp_labels: {environment: staging, job: api, instance: "api-web:80", severity: critical}
-            exp_annotations: {summary: "No device reading has been stored for more than 30 minutes"}
+            exp_annotations:
+              summary: "No device reading has been stored for more than 30 minutes"
+              dashboard_url: "https://ops.example.com/d/iot-platform/platform-operations"
+              runbook_url: "https://ops.example.com/runbook"
