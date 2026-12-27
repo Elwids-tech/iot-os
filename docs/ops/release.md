@@ -309,8 +309,14 @@ running deployment go through [`ship.py`](#shipping-an-upgrade).
 a separate job, stops the old runtime, and gates on readiness and public smoke
 checks. Until every gate passes, a `DEPLOYMENT_INCOMPLETE` marker blocks further
 deploys and backups; reconcile the actual images and schema before removing it.
+The public checks ask again for up to a minute, because the proxy has just restarted.
 There is no automatic schema rollback. `previous-release.json` records the prior
 images ([going back](#going-back-to-the-release-before)).
+
+When a command that a release script runs fails, the error names the command and a file,
+`failed-<command>.log` in `CONFIG_DIR` (`failed-deploy.log`, `failed-ship.log`). It holds
+what that command said, which can include a password: never paste it anywhere unread. The
+next failure of the same command replaces it; nothing else removes it.
 
 Never run `demo:seed` or `docker compose down -v` on a deployed environment.
 
@@ -481,8 +487,9 @@ Restore, never into the live state directory:
    public DNS. Recover the environment and manifest from the checkpoint, keeping
    `APP_KEY` and every service credential.
 2. `manage.py restore --env … --manifest … --backup-env … --snapshot <id>
-   --restore-dir <new dir>`. It refuses a non-empty state directory, cancels queued
-   external side effects, disables webhooks, starts only the database and sets
+   --restore-dir <new dir>`. It refuses a state directory that holds anything but
+   the empty `loki` file system that [`host.yml`](../../deploy/ansible/host.yml) mounts there,
+   cancels queued external side effects, disables webhooks, starts only the database and sets
    `RESTORE_QUARANTINE`, which blocks deploys. Before it loads the dump it creates
    every database role a checkpoint can name, `iot_api_go` included, without a way to
    sign in; the next deploy gives that role its password. The queued jobs it deletes are

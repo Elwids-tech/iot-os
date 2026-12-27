@@ -431,9 +431,24 @@ deployed; removed assignments are disabled
 A saved geofence is always reported as saved: an item the runtime rejects, or that
 cannot be requested (its device or assignment is gone, or the runtime is
 unreachable), is marked failed with a diagnostic, the other items are still
-requested, and failed items can be retried. The geofence's page lists them under
+requested, and failed items can be retried, unless a later activation asked the
+opposite for that device (409). An item, its device's assignment and the
+batch settle when the runtime's answer arrives; reading an activation changes neither,
+and an answer to an older deployment leaves the current assignment as it is. A
+confirmed removal ends the assignment when the last activation also wants the device
+off, even if that later request was refused. The
+geofence's page lists the items under
 **Activation status**, with **Retry activation** in a failed device's ⋯ menu, and its
-crossings under **Event history**. Coordinates and policy values sent as numeric
+crossings under **Event history**. The API keeps a rule per device. The editor's
+fields set one rule for every device; when an integration has saved different ones, the
+page lists each device's rule instead and saving keeps them, until someone chooses
+**Use one rule for all**. A device taken off leaves the form at once, though the API lists
+its assignment (`removing`) until its rule is off. If that is refused the assignment is
+`failed`, as after a refused activation, and only the activation item's target tells the
+two apart: the page leaves the device out when it was opened with that activation, and
+otherwise shows it as assigned. A new geofence keeps one operation UUID until it is
+answered: sent again with other content it is made as edited, or answered 409 when an
+earlier request had made it, which the page then finds and updates. Coordinates and policy values sent as numeric
 strings are stored as numbers. Writes need `Device.manage` and
 `Device.activate`; reads need `Device.view`. Map style: set `IOT_MAP_STYLE_URL`
 (Docker) or `VITE_MAP_STYLE_URL`; without it development uses the OpenStreetMap
