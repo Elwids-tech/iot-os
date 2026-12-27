@@ -30,7 +30,7 @@ and Playwright for the web apps; release tooling tests in `tooling/release`
 **Project Type**: web application with API, admin and portal
 
 **Performance Goals**: a change is in effect within 10 seconds (FR-009); reading the
-settings adds at most one query in each process every 5 seconds, plus one for each
+settings adds about one small query in each process every 5 seconds, plus one for each
 command to a building
 
 **Constraints**: an upgrade changes no behaviour (FR-008); no restart

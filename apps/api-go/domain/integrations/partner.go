@@ -17,8 +17,8 @@ import (
 	"app/domain/devices"
 	"app/support/api"
 	"app/support/php"
+	"app/support/platformsettings"
 	"app/support/runtime"
-	"app/support/settings"
 )
 
 // A partner application acting for the person who connected it (ADR-033, level
@@ -107,7 +107,7 @@ type boundOrganization struct {
 func acting(r *web.Request, next web.Next, organization boundOrganization) *web.Response {
 	ctx := r.Context()
 	who := personOf(ctx)
-	if !settings.From(ctx).Partners {
+	if !platformsettings.Effective(ctx).Partners {
 		return api.Message(http.StatusNotFound, "Partner applications are not available on this platform.")
 	}
 

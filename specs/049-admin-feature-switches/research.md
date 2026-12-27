@@ -48,6 +48,16 @@ test application's clock stands still.
 Cases). The last cached value is not used: a saved "off" must not turn back into the
 server's "on".
 
+For writing to buildings the failure is an error, not an "off": a command is refused
+either way, but a deployment that took it for "off" would remove the write sign-in from a
+running data source. It fails and is tried again instead.
+
+**What is not kept**: a failed read, and rows read inside a transaction, which may be that
+transaction's own change and be rolled back. The rows are read without holding the lock:
+a request that waits for the lock while it holds a database connection could block the one
+that needs a connection to finish the read. So a few requests may read at the same moment
+when the 5 seconds end.
+
 **Alternatives**: Publishing changes over a channel: the API has no such channel between
 its processes, and 5 seconds of staleness is within the requirement. The framework's
 cache: its store differs between processes in a release (`adapter-worker` needed

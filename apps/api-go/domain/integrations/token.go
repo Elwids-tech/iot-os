@@ -20,7 +20,7 @@ import (
 
 	"app/support/api"
 	"app/support/php"
-	"app/support/settings"
+	"app/support/platformsettings"
 )
 
 // applicationType is the model a token of an application belongs to, as Sanctum writes
@@ -235,7 +235,7 @@ func list(stored *string) []string {
 // must hold the ability. Only what the read answers is kept out of caches.
 func (t Token) person(r *web.Request, next web.Next, organization boundOrganization, plain string) *web.Response {
 	ctx := r.Context()
-	if !settings.From(ctx).Partners {
+	if !platformsettings.Effective(ctx).Partners {
 		return api.Message(http.StatusNotFound, "Partner applications are not available on this platform.")
 	}
 	found, err := personFor(ctx, "Bearer "+plain)

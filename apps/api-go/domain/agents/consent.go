@@ -23,6 +23,7 @@ import (
 	"app/support/input"
 	"app/support/passport"
 	"app/support/php"
+	"app/support/platformsettings"
 	"app/support/rules"
 	"app/support/settings"
 	"app/support/stateful"
@@ -182,7 +183,7 @@ func ConsentApprove(r *web.Request) *web.Response {
 		return refused
 	}
 	if partner == nil {
-		if !settings.From(ctx).Agents || !organization.AgentAccessEnabled {
+		if !platformsettings.Effective(ctx).Agents || !organization.AgentAccessEnabled {
 			return api.Message(http.StatusForbidden, "Agent access is switched off for this organization.")
 		}
 		// An AI agent is never connected at a level that acts (ADR-033).
@@ -392,7 +393,7 @@ func partnerOf(ctx context.Context, request *pending) (*application, *web.Respon
 	if err != nil {
 		return nil, nil, err
 	}
-	deployment := settings.From(ctx)
+	deployment := platformsettings.Effective(ctx)
 	if len(found) == 0 {
 		if !deployment.Agents {
 			return nil, api.Message(http.StatusNotFound, "Agent access is not available on this platform."), nil
@@ -426,7 +427,7 @@ func unavailable(ctx context.Context, member organizations.Member, organization 
 		return nil, err
 	}
 	switch {
-	case !settings.From(ctx).Partners || len(enabled) == 0 || !enabled[0]:
+	case !platformsettings.Effective(ctx).Partners || len(enabled) == 0 || !enabled[0]:
 		return reason("switched_off")
 	case !member.Super && !member.Held.In(organization.ID, authorization.DeviceCommand):
 		return reason("no_permission")

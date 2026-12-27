@@ -17,6 +17,7 @@ import (
 	"app/support/api"
 	"app/support/build"
 	"app/support/php"
+	"app/support/platformsettings"
 	"app/support/settings"
 )
 
@@ -238,7 +239,7 @@ func metrics(ctx context.Context) (string, error) {
 	}
 	g.add("assistant_daily_budget_usd", daily, "")
 	enabled := 0
-	if deployment.Assistant.Enabled {
+	if platformsettings.Effective(ctx).Assistant {
 		enabled = 1
 	}
 	g.add("assistant_enabled", enabled, "")

@@ -25,6 +25,7 @@ import (
 	"app/support/api"
 	"app/support/passport"
 	"app/support/php"
+	"app/support/platformsettings"
 	"app/support/settings"
 )
 
@@ -51,7 +52,7 @@ type TokenLimit struct{}
 
 func (TokenLimit) Handle(r *web.Request, next web.Next) *web.Response {
 	r = withInput(r)
-	if client := clientNamed(r); settings.From(r.Context()).SignInApps && api.IsUUID(client) {
+	if client := clientNamed(r); platformsettings.Effective(r.Context()).SignInApps && api.IsUUID(client) {
 		kind, err := signin.KindOf(r.Context(), client)
 		if err != nil {
 			return web.Fail(err)
@@ -100,7 +101,7 @@ func Token(r *web.Request) *web.Response {
 	if !isText || !found {
 		return unsupportedGrantType().response()
 	}
-	on := settings.From(ctx)
+	on := platformsettings.Effective(ctx)
 	if client := clientNamed(r); api.IsUUID(client) {
 		kind, err := signin.KindOf(ctx, client)
 		if err != nil {

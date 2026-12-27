@@ -13,7 +13,7 @@ import (
 	"app/domain/authorization"
 	"app/support/api"
 	"app/support/input"
-	"app/support/settings"
+	"app/support/platformsettings"
 )
 
 // The platform's own applications, open to every account, for the administrators who
@@ -23,7 +23,7 @@ import (
 // platformScope is every application for a platform administrator, or the refusal.
 func platformScope(r *web.Request) (scope, *web.Response) {
 	ctx := r.Context()
-	if !settings.From(ctx).SignInApps {
+	if !platformsettings.Effective(ctx).SignInApps {
 		return scope{}, NotOffered()
 	}
 	user := authentication.Current(r)

@@ -13,7 +13,7 @@ Read the root [AGENTS.md](../../AGENTS.md) first.
 - `routes/` routes: `api.go` is the table of the contract's operations with who must be signed in and which rate limit applies; `commands/` console commands and the schedule
 - `domain/<name>` what the application does, one package for each domain: `devices`, `adapters`, `assistant`, `billing` and so on
 - `support/api` the response layer: timestamps, error bodies, validation messages, cache headers, rate limits, cross-origin rules
-- `support/stateful` a session only for requests from the application's own pages; `support/settings` the deployment's settings; `support/php` PHP's forms of stored values (class names, JSON, serialized data)
+- `support/stateful` a session only for requests from the application's own pages; `support/settings` the deployment's settings; `support/platformsettings` the platform's features in effect, saved in the admin app or else the server's, and the only reader of `settings.Server`; `support/php` PHP's forms of stored values (class names, JSON, serialized data)
 - `support/outbox` queues a job in the caller's transaction, so a change cannot stand without it
 - `support/input` a request's fields as Laravel's middleware leaves them, and a refusal carried out of a transaction
 - `support/pdf` typesets invoices and credit notes; their text is compared with a recorded one (`tests.SamePDF`, `API_GO_KEEP_PDFS=<folder>` keeps both to look at)

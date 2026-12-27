@@ -19,6 +19,7 @@ import (
 	"app/domain/signin"
 	"app/support/api"
 	"app/support/php"
+	"app/support/platformsettings"
 	"app/support/settings"
 )
 
@@ -200,7 +201,7 @@ func validateAuthorization(r *web.Request) (*pending, *oauthError, error) {
 	}
 	if scope != nil {
 		partner := false
-		if settings.From(ctx).SignInApps {
+		if platformsettings.Effective(ctx).SignInApps {
 			kind, err := signin.KindOf(ctx, found.ID)
 			if err != nil {
 				return nil, nil, err

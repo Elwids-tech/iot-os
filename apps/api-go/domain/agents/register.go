@@ -16,8 +16,8 @@ import (
 
 	"app/support/api"
 	"app/support/php"
+	"app/support/platformsettings"
 	"app/support/rules"
-	"app/support/settings"
 )
 
 // RegisterLimit is `throttle:10,1` on dynamic registration: counted for each address,
@@ -135,7 +135,7 @@ func returnAddressFailure(ctx context.Context, attribute, value string) string {
 	if !rules.IsURL(value, []string{"http", "https"}) {
 		return attribute + " is not a valid URL."
 	}
-	domains := settings.From(ctx).AgentRedirectDomains
+	domains := platformsettings.Effective(ctx).AgentRedirectDomains
 	if slices.Contains(domains, "*") {
 		return ""
 	}

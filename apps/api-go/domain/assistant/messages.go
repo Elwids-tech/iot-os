@@ -25,8 +25,8 @@ import (
 	"app/support/api"
 	"app/support/input"
 	"app/support/php"
+	"app/support/platformsettings"
 	"app/support/rules"
-	"app/support/settings"
 )
 
 // The limits of `config/assistant.php` and DagAuthoring a message is held to.
@@ -610,7 +610,7 @@ func queueRun(r *web.Request, c *conversation, plan queuing) (*php.Object, *web.
 			locked = about
 		}
 		// Explaining a captured sample needs no guides, so it does not go with them.
-		if locked.Scope == "help" && plan.evidence == nil && !settings.From(r).Assistant.HelpEnabled {
+		if locked.Scope == "help" && plan.evidence == nil && !platformsettings.Effective(ctx).AssistantHelp {
 			refused = api.Message(http.StatusServiceUnavailable, helpIsOff)
 			return errRolledBack
 		}

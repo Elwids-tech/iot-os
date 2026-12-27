@@ -22,9 +22,9 @@ import (
 	"app/support/api"
 	"app/support/input"
 	"app/support/php"
+	"app/support/platformsettings"
 	"app/support/rules"
 	"app/support/runtime"
-	"app/support/settings"
 	"go.laravel.com/date"
 )
 
@@ -334,7 +334,7 @@ func ApplicationPartnerClient(r *web.Request) *web.Response {
 		return refused
 	}
 	ctx := r.Context()
-	if !settings.From(ctx).Partners {
+	if !platformsettings.Effective(ctx).Partners {
 		return api.Message(http.StatusNotFound, noPartnerMessage)
 	}
 	in := access.In(ctx)
@@ -401,7 +401,7 @@ func ApplicationRemovePartnerClient(r *web.Request) *web.Response {
 		return refused
 	}
 	ctx := r.Context()
-	if !settings.From(ctx).Partners {
+	if !platformsettings.Effective(ctx).Partners {
 		return api.Message(http.StatusNotFound, noPartnerMessage)
 	}
 	in := access.In(ctx)

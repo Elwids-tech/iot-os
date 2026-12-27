@@ -20,6 +20,7 @@ import (
 	"app/domain/authentication"
 	"app/support/api"
 	"app/support/php"
+	"app/support/platformsettings"
 	"app/support/settings"
 )
 
@@ -29,7 +30,12 @@ var RedeployWrites func(ctx context.Context, organization, actor int64) error
 
 // buildingWritesAnswer is the switch as the platform's page shows it.
 func buildingWritesAnswer(r *web.Request, enabled bool) *web.Response {
-	return web.JSON(map[string]any{"data": map[string]bool{"enabled": enabled, "deployment_enabled": settings.From(r).BuildingWrites}})
+	platform, err := platformsettings.WritesToBuildings(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return web.JSON(map[string]any{"data": map[string]bool{"enabled": enabled, "deployment_enabled": platform}})
 }
 
 // PlatformBuildingWrites is whether an organization may write to its buildings' servers

@@ -18,6 +18,7 @@ import (
 
 	"app/support/outbound"
 	"app/support/passport"
+	"app/support/platformsettings"
 	"app/support/settings"
 )
 
@@ -81,8 +82,7 @@ type notice struct {
 // Notify sends the notices that are due, each application's in turn and several
 // applications at once. What fails is reported and tried again.
 func Notify(ctx context.Context, report func(error)) error {
-	on := settings.From(ctx)
-	if !on.SignInApps {
+	if !platformsettings.Effective(ctx).SignInApps {
 		return nil
 	}
 	at := now(ctx)
@@ -96,7 +96,7 @@ func Notify(ctx context.Context, report func(error)) error {
 	if err != nil || len(applications) == 0 {
 		return err
 	}
-	key := passport.PrivateKey(on.PassportPrivateKey)
+	key := passport.PrivateKey(settings.From(ctx).PassportPrivateKey)
 	if key == nil {
 		return errors.New("signin: no key to sign notices with")
 	}

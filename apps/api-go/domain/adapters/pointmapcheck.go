@@ -345,9 +345,13 @@ func PointMapCommandPoints(r *web.Request) *web.Response {
 	if err != nil {
 		return failed(err)
 	}
+	write, err := writeView(r.Context(), connection, writeSecrets)
+	if err != nil {
+		return failed(err)
+	}
 	out := php.NewObject()
 	out.Set("command_points", points)
-	out.Set("write", writeView(r.Context(), connection, writeSecrets))
+	out.Set("write", write)
 
 	return data(out)
 }

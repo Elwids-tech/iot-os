@@ -19,8 +19,8 @@ import (
 	"app/support/api"
 	"app/support/input"
 	"app/support/php"
+	"app/support/platformsettings"
 	"app/support/rules"
-	"app/support/settings"
 )
 
 // An organization's agent access settings and its connections, and a person's own
@@ -63,7 +63,7 @@ func settingsOf(ctx context.Context, user *authentication.User, organization int
 	if err != nil {
 		return nil, err
 	}
-	deployment := settings.From(ctx)
+	deployment := platformsettings.Effective(ctx)
 
 	return map[string]any{
 		"enabled":             on.AgentAccessEnabled,
@@ -103,7 +103,7 @@ func AccessUpdate(r *web.Request) *web.Response {
 		{"partner_connections_enabled", "sometimes|boolean"}}); invalid.Any() {
 		return invalid.Response()
 	}
-	deployment := settings.From(ctx)
+	deployment := platformsettings.Effective(ctx)
 	if value, given := fields.Get("enabled"); given {
 		if !deployment.Agents {
 			return api.Message(http.StatusUnprocessableEntity, "Agent access is not available on this platform.")
@@ -252,7 +252,7 @@ func present(ctx context.Context, c connection) map[string]any {
 
 // stateOf is ConnectionController::state.
 func stateOf(ctx context.Context, c connection) string {
-	deployment := settings.From(ctx)
+	deployment := platformsettings.Effective(ctx)
 	switch {
 	case c.RevokedAt != nil:
 		return "revoked"
