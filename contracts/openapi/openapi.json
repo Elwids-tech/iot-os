@@ -62552,7 +62552,8 @@
               "partner_connections",
               "sign_in_apps",
               "assistant",
-              "assistant_help"
+              "assistant_help",
+              "building_writes"
             ]
           },
           "value": {
@@ -62621,6 +62622,7 @@
               "no_signing_keys",
               "no_provider_key",
               "assistant_off",
+              "adapters_not_installed",
               null
             ]
           },
@@ -62630,13 +62632,17 @@
           },
           "effects": {
             "type": "object",
-            "description": "What turning it off would stop: `connections` of people for `agents` and `partner_connections`, `applications` that are turned on for `sign_in_apps`, nothing for the others.",
+            "description": "What turning it off would stop: `connections` of people for `agents` and `partner_connections`, `applications` that are turned on for `sign_in_apps`, `overrides_in_force` for `building_writes`: equipment held off its automatic value, which the platform cannot put back while it is off. Nothing for the others.",
             "properties": {
               "connections": {
                 "type": "integer",
                 "minimum": 0
               },
               "applications": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "overrides_in_force": {
                 "type": "integer",
                 "minimum": 0
               }

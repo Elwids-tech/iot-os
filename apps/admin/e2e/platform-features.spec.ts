@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright"
 import { expect, test, type Page, type Route } from "@playwright/test"
 
-// Platform features (spec 049 US1 and US2), against a mocked API: a super administrator turns
+// Platform features (spec 049 US1 to US3), against a mocked API: a super administrator turns
 // them on or off, and is told what turning one off stops.
 
 type Setting = {
@@ -239,6 +239,35 @@ test("the assistant is turned on, then its answers about the portal", async ({ p
   await expect(row(page, "Answers about the portal")).toContainText("On, but not working. The assistant is off.")
   await accessible(page)
   expect(sent).toEqual(["PUT assistant true 0", "PUT assistant_help true 0", "PUT assistant_help false 1", "PUT assistant_help true 2", "PUT assistant false 1"])
+})
+
+test("writing to buildings is asked about both ways, and says what it leaves", async ({ page }) => {
+  const { sent } = await open(page, { settings: [setting("building_writes", { effects: { overrides_in_force: 2 } })] })
+  const writes = toggle(page, "Writing to buildings")
+  await writes.click()
+  const on = page.getByRole("alertdialog", { name: "Turn on Writing to buildings?" })
+  await expect(on).toContainText("Commands will reach real equipment")
+  await accessible(page)
+  await on.getByRole("button", { name: "Cancel" }).click()
+  await expect(writes).not.toBeChecked()
+  expect(sent).toEqual([])
+  await writes.click()
+  await on.getByRole("button", { name: "Turn on" }).click()
+  await expect(writes).toBeChecked()
+
+  await writes.click()
+  const off = page.getByRole("alertdialog", { name: "Turn off Writing to buildings?" })
+  await expect(off).toContainText("2 overrides are in force: the platform cannot put that equipment back on automatic")
+  await expect(off).toContainText("The adapters that write are deployed again")
+  await off.getByRole("button", { name: "Turn off" }).click()
+  await expect(writes).not.toBeChecked()
+  expect(sent).toEqual(["PUT building_writes true 0", "PUT building_writes false 1"])
+})
+
+test("without device adapters writing to buildings cannot be turned on", async ({ page }) => {
+  await open(page, { settings: [setting("building_writes", { available: false, unavailable_reason: "adapters_not_installed" })] })
+  await expect(toggle(page, "Writing to buildings")).toBeDisabled()
+  await expect(row(page, "Writing to buildings")).toContainText("Cannot be turned on yet. Device adapters are not installed on this server.")
 })
 
 test("without a provider's key the assistant leads to where one is added, and back", async ({ page }) => {

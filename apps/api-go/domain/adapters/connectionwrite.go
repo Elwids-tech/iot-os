@@ -127,6 +127,23 @@ func redeployOrganizationWrites(ctx context.Context, organization, actor int64) 
 	return nil
 }
 
+// RedeployEveryWriter does as redeployOrganizationWrites for every organization, after the
+// platform's switch was turned (spec 049, FR-016). It comes last in the transaction that
+// turns it: a deployment reads the switch when it runs.
+func RedeployEveryWriter(ctx context.Context, actor int64) error {
+	organizations, err := db.Select[int64](ctx, `select distinct organization_id from public.adapter_connections where write_identity is not null order by organization_id`)
+	if err != nil {
+		return err
+	}
+	for _, organization := range organizations {
+		if err := redeployOrganizationWrites(ctx, organization, actor); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
 // FollowWriteSwitches is the PHP job of that name on the device-adapters queue: the data
 // sources that were being deployed when a writing switch was turned or the write sign-in
 // changed, deployed again.

@@ -14,6 +14,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/web"
 
+	"app/domain/adapters"
 	"app/domain/assistant"
 	"app/domain/audit"
 	"app/domain/authentication"
@@ -33,6 +34,7 @@ var offered = []setting{
 	{key: features.SignInApps, missing: signingKeys, effect: "applications", count: signInApps},
 	{key: features.Assistant, missing: providerKey},
 	{key: features.AssistantHelp, missing: assistantOn},
+	{key: features.BuildingWrites, missing: adaptersInstalled, effect: "overrides_in_force", count: overrides, changed: adapters.RedeployEveryWriter},
 }
 
 type setting struct {
@@ -43,6 +45,14 @@ type setting struct {
 	// nothing to count.
 	effect string
 	count  func(context.Context) (int64, error)
+	// changed is what turning it on or off sets going, in the transaction that saves it.
+	changed func(ctx context.Context, actor int64) error
+}
+
+// overrides counts the equipment held off its automatic value, which the platform cannot
+// put back while writing is off.
+func overrides(ctx context.Context) (int64, error) {
+	return db.SelectOne[int64](ctx, `select count(*) from public.overrides where released_at is null`)
 }
 
 // connections counts the people's connections that are neither ended nor expired.
@@ -99,6 +109,15 @@ func assistantOn(ctx context.Context) (*lack, error) {
 	}
 
 	return &lack{"assistant_off", "The assistant is off, so this cannot be turned on. Turn the assistant on first."}, nil
+}
+
+// adaptersInstalled: equipment is written to by the adapters, which a server has or not.
+func adaptersInstalled(ctx context.Context) (*lack, error) {
+	if settings.From(ctx).Adapters {
+		return nil, nil
+	}
+
+	return &lack{"adapters_not_installed", "Device adapters are not installed on this server, so this cannot be turned on. Whoever runs the server installs them."}, nil
 }
 
 func find(key string) (setting, bool) {
@@ -296,6 +315,11 @@ func change(r *web.Request, value *bool, revision int64) *web.Response {
 			if err := audit.Record(ctx, audit.Entry{Action: "platform_settings.updated", Actor: &actor,
 				Changed: map[string]any{changing.key: to}, Old: map[string]any{changing.key: from}, Details: map[string]any{"source": source}}); err != nil {
 				return err
+			}
+			if changing.changed != nil && from != to {
+				if err := changing.changed(ctx, actor); err != nil {
+					return err
+				}
 			}
 			if rows, err = db.Select[row](ctx, rowColumns+` where s.key = ?`, changing.key); err != nil {
 				return err

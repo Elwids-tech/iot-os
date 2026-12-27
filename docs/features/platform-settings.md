@@ -19,6 +19,7 @@ the admin operations; admin
 | `sign_in_apps` | `IOT_SIGN_IN_APPLICATIONS_ENABLED` | [Sign-in apps](sign-in-apps.md) | Signing keys |
 | `assistant` | `IOT_ASSISTANT_ENABLED` | The portal's [assistant](assistant.md) | A key for the provider chosen on the **AI assistant** page |
 | `assistant_help` | `IOT_HELP_AI_ENABLED` | The assistant's answers about [using the portal](assistant.md) | The assistant being on |
+| `building_writes` | `IOT_BUILDING_WRITES_ENABLED` | [Commands to a building's equipment](adapters.md#opc-ua) | Device adapters (`IOT_ADAPTERS_ENABLED`) |
 
 ## Which value is in effect
 
@@ -28,10 +29,13 @@ changes nothing until **Use the server's value** removes the saved one.
 
 - Saved values are rows of `public.platform_settings`. Each process keeps what it read
   for 5 seconds, so a change applies everywhere within 10 seconds, with no restart.
-- If the saved values cannot be read, a process keeps the last ones it read. One that
-  has read none treats the switches as off, and says so in its log.
-- For agents and partner connections, these switches come before each organization's own; turning one on here gives no
-  organization anything it has not switched on itself.
+- Writing to buildings is read from the database for every command and deployment, so the
+  very next command is refused once it is off.
+- If the saved values cannot be read, the switches are off until they can, and the log says
+  so. A command to a building fails.
+- For agents, partner connections and writing to buildings, these switches come before each
+  organization's own; turning one on here gives no organization anything it has not switched
+  on itself.
 
 ## Turning a feature off
 
@@ -40,6 +44,12 @@ conversations are kept and work again when it is turned on. The page asks first 
 what stops; only answers about the portal are turned off without asking. People
 already signed in to an application with their account here stay signed in there until it
 asks again.
+
+Writing to buildings asks both ways, because commands reach real equipment. Turning it on or
+off deploys the data sources that write again, in every organization, with or without their
+write sign-in ([adapters](adapters.md#opc-ua)). While it is off the platform cannot release an
+[override](devices.md#overrides): one whose time ends is listed as **Not released** and raises
+an alert. The page says how many are in force before it is turned off.
 
 ## What it needs
 

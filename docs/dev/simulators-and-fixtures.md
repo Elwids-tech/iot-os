@@ -367,11 +367,9 @@ From nothing to a zone box's setpoint commanded from the portal, on the local st
 the simulator running (spec 040, [command points](../features/adapters.md#opc-ua)). In
 order, because each step needs the one before it.
 
-1. **The deployment's switch** (whoever runs the stack): set
-   `IOT_BUILDING_WRITES_ENABLED=true` in the root `.env`, then recreate the API family and
-   the adapter manager with the usual compose command and its overlays
-   ([rebuild one service](local-setup.md#rebuild-one-service)). The simulator must be in
-   that command too (`compose.bms-simulator.yml`).
+1. **The platform's switch** (a super administrator): in the admin app, open **Platform
+   features** and turn on **Writing to buildings**. The stack must run with the adapter
+   overlay and the simulator (`compose.bms-simulator.yml`).
 2. **The organization's switch** (platform staff): in the admin app, open
    **Organizations**, then the organization's ⋯ menu, then **Writing to buildings**, and
    turn it on. The seeded platform accounts set up two-step sign-in first.

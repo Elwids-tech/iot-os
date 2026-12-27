@@ -18,7 +18,7 @@ import { apiClient } from "../lib/api-client"
 
 /**
  * An organization's switch for writing to a building's server (spec 040, ADR-056).
- * Staff only. It is one of three: the deployment's switch is the platform operator's,
+ * Staff only. It is one of three: the platform's switch is under Platform features,
  * and each connection has its own, which the organization's administrators turn on.
  */
 export function BuildingWritesDialog({
@@ -96,8 +96,8 @@ export function BuildingWritesDialog({
           {loaded && !deployment ? (
             <Alert>
               <AlertDescription>
-                Writing is turned off for this platform, so nothing is written until the platform operator turns it on
-                in the deployment&apos;s settings.
+                Writing is turned off for this platform, so nothing is written until a super administrator turns it on
+                under Platform features.
               </AlertDescription>
             </Alert>
           ) : null}

@@ -250,8 +250,10 @@ A point map can say that a point may be written, and a command to it is written 
 the building's server by the organization's adapter runtime
 ([how a command is delivered](#delivering-a-command)).
 
-- **Writing is off three times.** `IOT_BUILDING_WRITES_ENABLED` for the deployment (the
-  platform operator), **Writing to buildings** on the organization in the admin app
+- **Writing is off three times.** **Writing to buildings** for the whole platform, under
+  **Platform features** in the admin app (a super administrator; until one saves it, the
+  server's `IOT_BUILDING_WRITES_ENABLED` applies,
+  [platform features](platform-settings.md)), **Writing to buildings** on the organization
   (platform staff, `PUT /api/v1/admin/organizations/{organization}/building-writes`),
   and **Allow writing through this connection** on the connection. All are off by
   default, an upgrade turns nothing on, and each change is in the activity log with who
@@ -261,7 +263,7 @@ the building's server by the organization's adapter runtime
   encrypted the same way, never returned and never sent with browsing or reading. A
   deployment carries it only for a data source with a command point and only while all
   three switches are on, as the connection holds it then: setting, changing or removing
-  the sign-in, and turning the connection's or the organization's switch, deploy the
+  the sign-in, and turning any of the three switches, deploy the
   applied revisions of those data sources again as they are (logged as `redeployed`),
   so the adapter gains or loses the sign-in with the decision. A data source that is
   being deployed at that moment is deployed again when that deployment is over (checked

@@ -1623,13 +1623,15 @@ The portal is a progressive web app (spec 033,
 - **`IOT_BUILDING_WRITES_ENABLED` reaches only the services `compose.adapters.yml` names**
   (`api`, `assistant-worker`, the `scheduler`, which sends the release of an override
   whose duration ended, and the `automation-worker`, which sends an automation's
-  commands). A worker without it reads the deployment's switch as off and refuses,
-  which is the safe side; a worker that sends commands to collected devices needs it
-  added there. The scheduler without it would mark every due override as not released
-  and raise an alert for each; the automation worker without it refused every
-  automation's command as "turned off for this platform" while people's commands from
-  the API went through (found in spec 040's automation check). In the development stack the scheduler also
-  needs the runtime's address and token, which `compose.devices.yml` gives it.
+  commands). Once a super administrator saves the switch in the admin app (spec 049) every
+  process reads that value and the variable no longer matters. Until then, a worker
+  without it reads the deployment's switch as off and refuses, which is the safe side; a
+  worker that sends commands to collected devices needs it added there. The scheduler
+  without it would mark every due override as not released and raise an alert for each;
+  the automation worker without it refused every automation's command as "turned off for
+  this platform" while people's commands from the API went through (found in spec 040's
+  automation check). In the development stack the scheduler also needs the runtime's
+  address and token, which `compose.devices.yml` gives it.
 - **An alert that is not an automation's is not therefore an offline alert.**
   The device directory took every open alert whose kind was not `workflow`,
   so the first other kind (`override_unreleased`, spec 040) would have shown its device
