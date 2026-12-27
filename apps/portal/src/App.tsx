@@ -149,6 +149,8 @@ const IntegrationRoutes = lazy(() => import("./integrations/Integrations"))
 const AlertRoutes = lazy(() => import("./alerts/Alerts"))
 const SettingsRoutes = lazy(() => import("./settings/Settings"))
 const ConnectPage = lazy(() => import("./agents/ConnectPage"))
+const ApprovePage = lazy(() => import("./sign-in-apps/ApprovePage"))
+const SignInProblem = lazy(() => import("./sign-in-apps/ApprovePage").then(module => ({ default: module.SignInProblem })))
 const AgentReviewPage = lazy(() => import("./agents/ReviewPage"))
 const NotificationCenter = lazy(() => import("./notifications/NotificationCenter"))
 const MyNotificationsRedirect = lazy(() => import("./notifications/NotificationCenter").then(module => ({ default: module.MyNotificationsRedirect })))
@@ -176,10 +178,21 @@ export function App() {
             <AcceptInvitationPage apiClient={api} adminUrl={adminUrl || undefined} organizationUrl={(uuid) => sectionPath(uuid)} />
           }
         />
-        <Route path="*" element={<Session />} />
+        <Route path="*" element={<SessionOrProblem />} />
       </Routes>
       <PushNavigation />
     </UnsavedProvider>
+  )
+}
+/** An application's sign-in that cannot go on is explained to people who are not signed in too (spec 052). */
+function SessionOrProblem() {
+  const { pathname, search } = useLocation()
+  const problem = pathname === AUTHORIZE_PATH ? new URLSearchParams(search).get("problem") : null
+  if (problem === null) return <Session />
+  return (
+    <Suspense fallback={null}>
+      <SignInProblem problem={problem} />
+    </Suspense>
   )
 }
 /** Marks `<html>` while the portal runs as an installed app, for the kit's safe-area padding (spec 033). */
@@ -196,9 +209,12 @@ function useStandaloneClass() {
 /** Where a person makes new recovery codes (spec 034); the sign-in code step links here. */
 const SECURITY_PATH = "/account/security"
 const SETUP_PATH = "/account/security/setup"
+/** Signing in to another application with this account (spec 052). */
+const AUTHORIZE_PATH = "/authorize"
 
 function Login({ recovered = false, notAvailableHere = false }: { recovered?: boolean; notAvailableHere?: boolean }) {
   const cache = useQueryClient()
+  const toApplication = useLocation().pathname === AUTHORIZE_PATH
   const [error, setError] = useState<unknown>(null)
   // The password was right and two-step sign-in is on (spec 034): the code step replaces
   // the form, which keeps the email and the Keep me signed in choice for Back to password.
@@ -250,6 +266,8 @@ function Login({ recovered = false, notAvailableHere = false }: { recovered?: bo
               ? "This account cannot sign in at this address. Sign in with an account that belongs here."
               : recovered
               ? "Your session expired. Sign in to reopen this workspace."
+              : toApplication
+              ? "Sign in here to continue to the app that sent you."
               : "Sign in to monitor devices, dashboards and alerts."}
           </CardDescription>
         </CardHeader>
@@ -440,6 +458,21 @@ function Session() {
       <Routes>
         {/* An AI agent asking to connect: a standalone page, outside the workspace shell. */}
         <Route path="connect" element={<Suspense fallback={<PageFallback />}><ConnectPage /></Suspense>} />
+        {/* Signing in to another application: a standalone page too. */}
+        <Route
+          path="authorize"
+          element={
+            <Suspense fallback={<PageFallback />}>
+              <ApprovePage
+                onOtherAccount={async (url) => {
+                  await api.logout()
+                  await signedOut()
+                  window.location.assign(url)
+                }}
+              />
+            </Suspense>
+          }
+        />
         {/* Required two-step that is not set up yet: only setup and sign-out (spec 034). */}
         <Route path="account/security/setup" element={<Suspense fallback={<PageFallback />}><SetupRequiredPage /></Suspense>} />
         <Route element={<PortalShell user={user} departing={departing} />}>

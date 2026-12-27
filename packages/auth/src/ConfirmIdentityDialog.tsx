@@ -15,29 +15,36 @@ export class ConfirmationCancelled extends Error {
 }
 
 /**
- * Asks for the password again before a security change (spec 034, FR-013). The API
- * answers `423` when the last confirmation is older than 15 minutes. With `passkey`, the
- * person can use one of their passkeys instead (**Use a passkey**).
+ * The password again, or with `passkey` one of the person's passkeys. `layout` places the
+ * field and the buttons: a dialog's content and footer, or a card's.
  */
-export function ConfirmIdentityDialog({
-  open,
+export function ConfirmIdentityForm({
   apiClient,
   onConfirmed,
   onCancel,
+  onBusy,
   passkey = false,
+  help,
+  layout,
 }: {
-  open: boolean
   apiClient: ApiClient
   onConfirmed: () => void
-  onCancel: () => void
+  onCancel?: () => void
+  onBusy?: (busy: boolean) => void
   /** The person has a passkey and passkeys can be used here. */
   passkey?: boolean
+  help?: string
+  layout: (field: ReactNode, buttons: ReactNode) => ReactNode
 }) {
   const [password, setPassword] = useState("")
   const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusyHere] = useState(false)
   const [passkeyOffered, setPasskeyOffered] = useState(true)
   const offersPasskey = passkey && passkeyOffered && passkeysSupported()
+  const setBusy = (next: boolean) => {
+    setBusyHere(next)
+    onBusy?.(next)
+  }
 
   async function confirmByPasskey() {
     setBusy(true)
@@ -77,59 +84,90 @@ export function ConfirmIdentityDialog({
   }
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next && !busy) {
-          setPassword("")
-          setError(null)
-          onCancel()
-        }
-      }}
-    >
+    // `contents`: a card or dialog spaces its content and footer itself.
+    <form className="contents" onSubmit={submit}>
+      {layout(
+        <FieldGroup>
+          <Field data-invalid={Boolean(error) || undefined}>
+            <FieldLabel htmlFor="confirm-identity-password">Password</FieldLabel>
+            <Input
+              id="confirm-identity-password"
+              type="password"
+              autoComplete="current-password"
+              autoFocus
+              required
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              aria-invalid={Boolean(error) || undefined}
+            />
+            {error ? <FieldError errors={[{ message: error }]} /> : help && <FieldDescription>{help}</FieldDescription>}
+          </Field>
+        </FieldGroup>,
+        <>
+          {offersPasskey && (
+            <Button type="button" variant="ghost" className="sm:mr-auto" disabled={busy} onClick={() => void confirmByPasskey()}>
+              <KeyRoundIcon />
+              Use a passkey
+            </Button>
+          )}
+          {onCancel && (
+            <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>
+              Cancel
+            </Button>
+          )}
+          <Button type="submit" disabled={busy || !password}>
+            {busy ? "Checking…" : "Confirm"}
+          </Button>
+        </>,
+      )}
+    </form>
+  )
+}
+
+/**
+ * Asks for the password again before a security change (spec 034, FR-013). The API
+ * answers `423` when the last confirmation is older than 15 minutes. With `passkey`, the
+ * person can use one of their passkeys instead (**Use a passkey**).
+ */
+export function ConfirmIdentityDialog({
+  open,
+  apiClient,
+  onConfirmed,
+  onCancel,
+  passkey = false,
+}: {
+  open: boolean
+  apiClient: ApiClient
+  onConfirmed: () => void
+  onCancel: () => void
+  /** The person has a passkey and passkeys can be used here. */
+  passkey?: boolean
+}) {
+  const [busy, setBusy] = useState(false)
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && !busy && onCancel()}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Confirm it's you</DialogTitle>
           <DialogDescription>
-            {offersPasskey ? "Enter your password, or use a passkey, to change how you sign in." : "Enter your password to change how you sign in."}
+            {passkey && passkeysSupported() ? "Enter your password, or use a passkey, to change how you sign in." : "Enter your password to change how you sign in."}
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={submit}>
-          <FieldGroup>
-            <Field data-invalid={Boolean(error) || undefined}>
-              <FieldLabel htmlFor="confirm-identity-password">Password</FieldLabel>
-              <Input
-                id="confirm-identity-password"
-                type="password"
-                autoComplete="current-password"
-                autoFocus
-                required
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                aria-invalid={Boolean(error) || undefined}
-              />
-              {error ? (
-                <FieldError errors={[{ message: error }]} />
-              ) : (
-                <FieldDescription>You won't be asked again for 15 minutes.</FieldDescription>
-              )}
-            </Field>
-          </FieldGroup>
-          <DialogFooter className="mt-5">
-            {offersPasskey && (
-              <Button type="button" variant="ghost" className="sm:mr-auto" disabled={busy} onClick={() => void confirmByPasskey()}>
-                <KeyRoundIcon />
-                Use a passkey
-              </Button>
-            )}
-            <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={busy || !password}>
-              {busy ? "Checking…" : "Confirm"}
-            </Button>
-          </DialogFooter>
-        </form>
+        <ConfirmIdentityForm
+          apiClient={apiClient}
+          onConfirmed={onConfirmed}
+          onCancel={onCancel}
+          onBusy={setBusy}
+          passkey={passkey}
+          help="You won't be asked again for 15 minutes."
+          layout={(field, buttons) => (
+            <>
+              {field}
+              <DialogFooter>{buttons}</DialogFooter>
+            </>
+          )}
+        />
       </DialogContent>
     </Dialog>
   )
