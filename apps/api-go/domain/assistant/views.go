@@ -28,8 +28,9 @@ import (
 // period, never a reading (FR-026): the portal reads again, as the person who looks.
 
 const (
-	compareTool   = "compare"
-	showPanelTool = "show_panel"
+	compareTool    = "compare"
+	totalUsageTool = "total_usage"
+	showPanelTool  = "show_panel"
 	// maxViews is how many charts and tables one reply may show.
 	maxViews = 6
 	// maxShown is how many readings a chart in an answer shows; a consumption panel shows
@@ -40,9 +41,10 @@ const (
 )
 
 const (
-	compareExtra  = " Call it for one reading too, for its figures over a period. difference_in_words says which is higher and by how much: use it as it stands. The person sees its chart and its table below your answer, so do not repeat every figure."
-	titleText     = "What the chart and the table show, in a few words of the person's language, without figures."
-	showPanelText = "Show the person a chart below your answer: of up to 8 readings, or of what up to 30 counters used. It reads the stored values itself, so call get_measurements or compare when you need the figures. compare shows its own chart: do not add the same one."
+	compareExtra    = " Call it for one reading too, for its figures over a period. difference_in_words says which is higher and by how much: use it as it stands. The person sees its chart and its table below your answer, so do not repeat every figure."
+	totalUsageExtra = " Call it also for which of many devices used the most. The person sees a chart with the total and each device's use below your answer, so name the total and the largest few, not the whole list."
+	titleText       = "What the chart and the table show, in a few words of the person's language, without figures."
+	showPanelText   = "Show the person a chart below your answer: of up to 8 readings, or of what up to 30 counters used. It reads the stored values itself, so call get_measurements, compare or total_usage when you need the figures. compare and total_usage show their own chart: do not add the same one."
 )
 
 // shownPanels are the panels a reply may show: the ones that only show readings.
@@ -51,11 +53,16 @@ var shownPanels = []string{"timeseries", "consumption", "state_history", "status
 // viewToolsOf are the tools that show something. They read stored values, so the switch
 // for readings holds for them too.
 func viewToolsOf(a *workspaceReply) []tool {
-	description, schema := agents.ToolSchema("compare_measurements")
-	properties := object("title", object("description", titleText, "type", "string"))
-	inside, _ := schema.Values["properties"].(*php.Object)
-	for _, key := range inside.Keys {
-		properties.Set(key, inside.Values[key])
+	// titled is an agent tool that shows what it answers with, under a title.
+	titled := func(name, as, extra string, required php.List, run reads) tool {
+		description, schema := agents.ToolSchema(as)
+		properties := object("title", object("description", titleText, "type", "string"))
+		inside, _ := schema.Values["properties"].(*php.Object)
+		for _, key := range inside.Keys {
+			properties.Set(key, inside.Values[key])
+		}
+
+		return tool{Name: name, Description: description + extra, Properties: properties, Required: required, Handle: a.reading(name, run)}
 	}
 	period := object("type", "object", "description", "Either from and to (ISO 8601), or preset for a period that ends now and moves on with time.",
 		"properties", object("from", object("type", "string", "format", "date-time"), "to", object("type", "string", "format", "date-time"),
@@ -69,8 +76,8 @@ func viewToolsOf(a *workspaceReply) []tool {
 	}
 
 	return []tool{
-		{Name: compareTool, Description: description + compareExtra, Properties: properties, Required: php.List{"title", "series"},
-			Handle: a.reading(compareTool, a.compare)},
+		titled(compareTool, "compare_measurements", compareExtra, php.List{"title", "series"}, a.compare),
+		titled(totalUsageTool, totalUsageTool, totalUsageExtra, php.List{"title", "sources", "from", "to"}, a.totalUsage),
 		{Name: showPanelTool, Description: showPanelText, Required: php.List{"type", "sources", "title", "period"},
 			Properties: object("type", object("type", "string", "enum", kinds,
 				"description", "timeseries: numbers of one unit over time. consumption: how much up to 30 counters used in each bucket, and in the whole period. state_history: on/off or named states over time. status: the latest values. table: values in rows."),
@@ -100,36 +107,71 @@ func (a *workspaceReply) compare(ctx context.Context, in *access.Context, argume
 		result.Data.Set("limit_chosen_by", map[bool]string{true: "you: say so", false: "the person"}[assumed])
 	}
 	shown := php.List{}
-	show := func(kind, title string, definition, period *php.Object) error {
-		kept, err := a.keepView(ctx, kind, title, definition, period)
-		if kept {
-			shown = append(shown, object("kind", kind, "title", title))
-		}
-
-		return err
-	}
 	for _, chart := range read.charts(title) {
-		panel, problems, err := dashboards.Build(ctx, in.OrganizationID, chart.kind, chart.title, chart.readings, chart.settings)
-		if err != nil {
-			return nil, nil, err
-		}
-		if len(problems) > 0 {
-			// The table still shows it: a reading only an earlier profile had has no panel.
-			slog.InfoContext(ctx, "A comparison has no chart.", "run_id", a.run.ID, "problem", problems[0].Message)
-
-			continue
-		}
-		if err := show(panelView, chart.title, panel, chart.period); err != nil {
+		if err := a.showChart(ctx, in, chart, &shown); err != nil {
 			return nil, nil, err
 		}
 	}
 	definition, period := read.definition(assumed)
-	if err := show(comparisonView, title, definition, period); err != nil {
+	if err := a.show(ctx, comparisonView, title, definition, period, &shown); err != nil {
 		return nil, nil, err
 	}
 	result.Data.Set("shown_below_your_answer", shown)
 
 	return result, nil, nil
+}
+
+// totalUsage answers what many counters used, together and each, and shows it as one
+// stacked chart, which has the same figures.
+func (a *workspaceReply) totalUsage(ctx context.Context, in *access.Context, arguments *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
+	if invalid := rules.Validate(arguments, [][2]string{{"title", "required|string|max:120"}}); invalid.Any() {
+		return nil, &devices.AgentRefusal{Invalid: invalid}, nil
+	}
+	result, refusal, err := devices.AgentTotalUsage(ctx, in, arguments)
+	if err != nil || refusal != nil {
+		return nil, refusal, err
+	}
+	shown := php.List{}
+	if err := a.showChart(ctx, in, comparedChart{kind: "consumption", title: strings.TrimSpace(rules.String(arguments.Values["title"])),
+		readings: sourceReadings(values(arguments.Values["sources"])), settings: object("stacked", true), period: totalledOver(result.Data)}, &shown); err != nil {
+		return nil, nil, err
+	}
+	result.Data.Set("shown_below_your_answer", shown)
+
+	return result, nil, nil
+}
+
+// totalledOver is the period of a total.
+func totalledOver(data *php.Object) *php.Object {
+	from, _ := rules.ParseTime(rules.String(data.Values["from"]))
+	to, _ := rules.ParseTime(rules.String(data.Values["to"]))
+
+	return span(from, to)
+}
+
+// show keeps a view, and adds it to what is shown when the reply has room for it.
+func (a *workspaceReply) show(ctx context.Context, kind, title string, definition, period *php.Object, shown *php.List) error {
+	kept, err := a.keepView(ctx, kind, title, definition, period)
+	if kept {
+		*shown = append(*shown, object("kind", kind, "title", title))
+	}
+
+	return err
+}
+
+func (a *workspaceReply) showChart(ctx context.Context, in *access.Context, chart comparedChart, shown *php.List) error {
+	panel, problems, err := dashboards.Build(ctx, in.OrganizationID, chart.kind, chart.title, chart.readings, chart.settings)
+	if err != nil {
+		return err
+	}
+	if len(problems) > 0 {
+		// The figures are still there: a reading only an earlier profile had has no panel.
+		slog.InfoContext(ctx, "Figures have no chart.", "run_id", a.run.ID, "problem", problems[0].Message)
+
+		return nil
+	}
+
+	return a.show(ctx, panelView, chart.title, panel, chart.period, shown)
 }
 
 // showPanel shows one chart.
@@ -172,11 +214,10 @@ func (a *workspaceReply) showPanel(ctx context.Context, in *access.Context, argu
 		}
 		period = span(from, to)
 	}
-	var readings []dashboards.Reading
+	readings := sourceReadings(values(arguments.Values["sources"]))
 	var targets []string
-	for _, source := range values(arguments.Values["sources"]) {
-		reading := dashboards.Reading{Device: rules.String(lookup(source, "device_uuid")), Parameter: rules.String(lookup(source, "parameter_uuid"))}
-		readings, targets = append(readings, reading), append(targets, strings.ToLower(reading.Device))
+	for _, reading := range readings {
+		targets = append(targets, reading.Device)
 	}
 	title := strings.TrimSpace(rules.String(arguments.Values["title"]))
 	settings := php.NewObject()
@@ -535,6 +576,20 @@ func usedComparison(one *php.Object, data *php.Object) {
 	one.Set("to", period.Values["to"])
 	one.Set("kind", data.Values["kind"])
 	one.Set("bucket", data.Values["bucket"])
+}
+
+// usedTotal adds what a total was made of to what the reply says it used.
+func usedTotal(one, data *php.Object) {
+	listed := append(slices.Clone(values(data.Values["largest_first"])), values(data.Values["without_readings"])...)
+	name := lookup(listed[0], "parameter", "name")
+	if slices.ContainsFunc(listed, func(each php.Value) bool { return lookup(each, "parameter", "name") != name }) {
+		name = nil
+	}
+	one.Set("reading", object("uuid", lookup(listed[0], "parameter", "uuid"), "name", name, "unit", data.Values["unit"]))
+	period := totalledOver(data)
+	one.Set("from", period.Values["from"])
+	one.Set("to", period.Values["to"])
+	one.Set("kind", "counter")
 }
 
 // comparing says what a comparison compares while it runs.

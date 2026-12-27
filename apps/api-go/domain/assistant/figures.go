@@ -212,7 +212,7 @@ type knownFigures struct {
 }
 
 // notMeasured are the fields of a tool's answer that hold a number and no figure.
-var notMeasured = []string{"count", "points", "max_points", "revision", "total", "limit_per_page"}
+var notMeasured = []string{"count", "points", "max_points", "revision", "total", "limit_per_page", "devices"}
 
 func valuesIn(text string) []float64 {
 	var found []float64
@@ -397,7 +397,7 @@ func unconfirmedIn(answer string, messages []chatMessage, earlier int, doubted [
 
 // looksUp is whether a tool answers with what the organization stored.
 func looksUp(name string) bool {
-	return name == compareTool || slices.ContainsFunc(readingTools, func(each struct {
+	return name == compareTool || name == totalUsageTool || slices.ContainsFunc(readingTools, func(each struct {
 		name string
 		run  reads
 	}) bool {

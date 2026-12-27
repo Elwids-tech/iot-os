@@ -16,6 +16,7 @@ function what({ tool, reading, kind, bucket }: AssistantUsed) {
   if (!reading) return looked[tool] ?? "Stored data"
   if (tool === "compare")
     return `Comparison of ${reading.name ?? "readings"}${reading.unit ? ` (${reading.unit})` : ""}${bucket ? ` for each ${steps[bucket] ?? bucket}` : ""}`
+  if (tool === "total_usage") return `Total use of ${reading.name ?? "counters"}${reading.unit ? ` (${reading.unit})` : ""}`
   const name = `${reading.name ?? "A reading"}${reading.unit ? ` (${reading.unit})` : ""}`
   if (kind === "increase") return `Increase of ${name}${bucket ? ` for each ${steps[bucket] ?? bucket}` : ""}`
   return kind === "state" ? `Time in each state of ${name}` : `Past values of ${name}`

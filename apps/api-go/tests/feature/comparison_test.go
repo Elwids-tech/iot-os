@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -42,13 +43,18 @@ type comparing struct {
 	mu      sync.Mutex
 	asked   []url.Values
 	answer  func(path string, q url.Values) (int, any)
+	// now and most are how many requests are, and were, under way at one moment.
+	now, most atomic.Int64
 }
 
 func newComparing(t *testing.T, env map[string]string) *comparing {
 	t.Helper()
 	c := &comparing{t: t}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		under := c.now.Add(1)
+		defer c.now.Add(-1)
 		c.mu.Lock()
+		c.most.Store(max(c.most.Load(), under))
 		q := r.URL.Query()
 		q.Set("path", strings.TrimPrefix(r.URL.Path, "/internal/measurements/"))
 		c.asked = append(c.asked, q)

@@ -592,6 +592,25 @@ than 5% apart, a first or last bucket cut by the period (in the total only), and
 changed too often to count. It is limited to 30 a minute for each person, apart from every
 other limit. The runtime reads each series once, in `GET /internal/measurements/summary`.
 
+### What many counters used
+
+`total_usage` ([`totalusage.go`](../../apps/api-go/domain/devices/totalusage.go)) is a tool of
+the [assistant](assistant.md#charts-and-comparisons) and of [agents](agents.md), not an
+operation of the API. It takes 1 to 30 counters of one unit, one of each device, and one
+period, and answers:
+
+| Field | What it holds |
+| --- | --- |
+| `together` | What they used in all, and how many devices that counts |
+| `largest_first` | What each used, its share of the total and how much of the period has readings, the largest first |
+| `without_readings` | Devices with no readings in the period. They are not in the total: what they used is unknown, not zero |
+| `notes` | Which devices have readings for less than 90% of the period, or none from its start because they are no longer kept |
+
+It reads as a comparison of counters does, so both give a device the same figure. Four
+devices are read at a time, and all of them within 45 seconds, or it asks for a shorter
+period. Mixed units, a reading that is not a counter and two counters of one device are
+refused.
+
 ### States of many readings
 
 `POST measurements/states` answers the states of up to 30 boolean or enum readings over one
