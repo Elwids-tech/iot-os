@@ -11,7 +11,7 @@ import {
   EmptyTitle,
 } from "@iot-os/ui/components/empty"
 import { FieldError, FieldGroup } from "@iot-os/ui/components/field"
-import { SelectField, TextField } from "@iot-os/ui/components/form-fields"
+import { TextField } from "@iot-os/ui/components/form-fields"
 import { PageHeader } from "@iot-os/ui/components/page-header"
 import {
   Panel,
@@ -27,7 +27,7 @@ import { AlertCircleIcon, Building2Icon, ShieldOffIcon } from "lucide-react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import { toast } from "sonner"
 import { useDiscardGuard } from "../hooks/use-discard-guard"
-import { useOrganizationOptions } from "../hooks/use-directory"
+import { OrganizationSelect, useOrganizationName } from "../components/OrganizationSelect"
 import { apiClient } from "../lib/api-client"
 import { errorMessage, fieldMessages, validationErrors } from "../lib/errors"
 
@@ -41,7 +41,6 @@ type Catalogue =
 export function NewRolePage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const organizations = useOrganizationOptions()
   const [organizationUuid, setOrganizationUuid] = useState(searchParams.get("organization") ?? "")
   const [name, setName] = useState("")
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -55,7 +54,7 @@ export function NewRolePage() {
     to: organizationUuid ? `/roles?organization=${encodeURIComponent(organizationUuid)}` : "/roles",
     label: "Roles",
   }
-  const organization = organizations.find((item) => item.uuid === organizationUuid)
+  const organizationName = useOrganizationName(organizationUuid || undefined)
   const dirty = createdId === null && (name.trim() !== "" || selected.size > 0)
   const { dialog: discardDialog } = useDiscardGuard(dirty, {
     title: "Discard this new role?",
@@ -120,7 +119,7 @@ export function NewRolePage() {
         display_name: name.trim(),
         permission_names: [...selected].sort(),
       })
-      toast.success(`${role.display_name} created${organization ? ` in ${organization.name}` : ""}`)
+      toast.success(`${role.display_name} created${organizationName ? ` in ${organizationName}` : ""}`)
       setCreatedId(role.id)
     } catch (error) {
       const fields = validationErrors(error)
@@ -144,7 +143,7 @@ export function NewRolePage() {
       <PageHeader
         title="New role"
         back={back}
-        meta={organization ? organization.name : undefined}
+        meta={organizationName}
       />
 
       <div className="flex min-w-0 flex-1 flex-col gap-4 p-4 md:p-(--page-gutter)">
@@ -154,15 +153,12 @@ export function NewRolePage() {
           </PanelHeader>
           <PanelContent>
             <FieldGroup className="max-w-md">
-              <SelectField
-                id="new-role-organization"
-                label="Organization"
+              <OrganizationSelect
                 value={organizationUuid}
+                selectedLabel={organizationName}
                 onChange={setOrganizationUuid}
-                placeholder="Select an organization"
                 disabled={busy}
                 help="The role belongs to this organization only."
-                options={organizations.map((item) => ({ value: item.uuid, label: item.name }))}
               />
               <TextField
                 id="new-role-name"
@@ -256,8 +252,8 @@ export function NewRolePage() {
         className="sticky bottom-0 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 border-t bg-background px-4 py-3 md:px-(--page-gutter)"
       >
         <p className="mr-auto text-sm text-muted-foreground" aria-live="polite">
-          {organization
-            ? `New role in ${organization.name} · ${selected.size} ${selected.size === 1 ? "permission" : "permissions"}`
+          {organizationName
+            ? `New role in ${organizationName} · ${selected.size} ${selected.size === 1 ? "permission" : "permissions"}`
             : "Choose an organization and name the role"}
         </p>
         <Button type="button" variant="outline" disabled={busy} onClick={() => navigate(back.to)}>

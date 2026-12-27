@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useState } from "react"
 import {
   ApiError,
   productName,
+  TwoStepRequiredError,
   type AuthenticatedUser,
   type InvitationDetails,
 } from "@iot-os/api-client"
@@ -11,6 +12,7 @@ import {
   AlertTitle,
 } from "@iot-os/ui/components/alert"
 import { SignInFooter, SignInMark, signInHeader } from "./SignInBrand"
+import { TwoStepChallenge } from "./TwoStepChallenge"
 import { Button } from "@iot-os/ui/components/button"
 import {
   Card,
@@ -79,6 +81,8 @@ export function AcceptInvitationPage({
   const [acceptedUser, setAcceptedUser] = useState<AuthenticatedUser | null>(
     null,
   )
+  // An existing account with two-step sign-in (spec 034): a code is due before accepting.
+  const [twoStep, setTwoStep] = useState<TwoStepRequiredError | null>(null)
 
   useEffect(() => {
     let active = true
@@ -133,6 +137,20 @@ export function AcceptInvitationPage({
 
     try {
       await apiClient.login({ email: state.data.email, password })
+      setAcceptedUser(await apiClient.acceptInvitation(token))
+    } catch (error) {
+      if (error instanceof TwoStepRequiredError) setTwoStep(error)
+      else setErrors(invitationError(error))
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  async function acceptAfterTwoStep() {
+    setTwoStep(null)
+    setIsSubmitting(true)
+
+    try {
       setAcceptedUser(await apiClient.acceptInvitation(token))
     } catch (error) {
       setErrors(invitationError(error))
@@ -228,6 +246,27 @@ export function AcceptInvitationPage({
     return (
       <main className="flex min-h-svh items-center justify-center text-sm text-muted-foreground">
         Loading invitation…
+      </main>
+    )
+  }
+
+  if (twoStep) {
+    return (
+      <main className="flex min-h-svh flex-col items-center justify-center gap-4 bg-muted/30 px-6 py-12 max-md:px-4">
+        <Card className="w-full max-w-md">
+          <TwoStepChallenge
+            apiClient={apiClient}
+            methods={twoStep.methods}
+            securityHref={`${portalUrl.replace(/\/$/, "")}/account/security`}
+            top={<SignInMark className="mb-2" />}
+            onSignedIn={() => void acceptAfterTwoStep()}
+            onStartAgain={() => {
+              setPassword("")
+              setTwoStep(null)
+            }}
+          />
+        </Card>
+        <SignInFooter />
       </main>
     )
   }

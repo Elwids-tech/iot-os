@@ -722,6 +722,15 @@ export class ApiClient {
   private readonly baseUrl: string
   private selectedOrganizationUuid: string | null
 
+  /**
+   * Set by an app that signs the person in again without leaving the page. A read refused
+   * because the session ended then waits for this and, on `true`, is sent once more. A
+   * change is never held or sent again: it fails, and the person repeats it.
+   */
+  waitForSession: (() => Promise<boolean>) | null = null
+  /** Held reads by address, so one that polled while waiting is sent only once. */
+  private readonly heldReads = new Map<string, Promise<unknown>>()
+
   constructor(baseUrl = "http://localhost:8000") {
     this.baseUrl = baseUrl.replace(/\/$/, "")
     this.selectedOrganizationUuid =
@@ -3656,8 +3665,11 @@ export class ApiClient {
       // The refused request never ran, so it is sent once more with the renewed token.
       if (response.status === 419 && !resumed && !isGuestPath(path) && (await this.resume()))
         return this.request<T>(path, init, true)
-      if ((response.status === 401 || response.status === 419) && !isGuestPath(path) && typeof window !== "undefined")
+      if ((response.status === 401 || response.status === 419) && !isGuestPath(path) && typeof window !== "undefined") {
         window.dispatchEvent(new Event("iot-session-expired"))
+        if (this.waitForSession && !resumed && (init.method ?? "GET").toUpperCase() === "GET")
+          return this.holdRead<T>(path, init, new ApiError(response.status, payload), this.waitForSession())
+      }
       if (response.status === 423) throw new ConfirmationRequiredError(response.status, payload)
       if (response.status === 403 && (payload as { code?: unknown } | null)?.code === "two_step_setup_required") {
         if (typeof window !== "undefined") window.dispatchEvent(new Event(TWO_STEP_SETUP_REQUIRED_EVENT))
@@ -3671,6 +3683,20 @@ export class ApiClient {
     }
 
     return payload as T
+  }
+
+  private holdRead<T>(path: string, init: RequestInit, refused: ApiError, session: Promise<boolean>): Promise<T> {
+    let held = this.heldReads.get(path)
+    if (!held) {
+      held = session
+        .then((signedIn) => {
+          this.heldReads.delete(path)
+          if (!signedIn) throw refused
+          return this.request<T>(path, init, true)
+        })
+      this.heldReads.set(path, held)
+    }
+    return held as Promise<T>
   }
 }
 

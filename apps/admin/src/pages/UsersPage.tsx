@@ -17,7 +17,7 @@ import { PlatformAdministratorDialog, type PlatformAdministratorAction } from ".
 import { SuperAdministratorDialog, type SuperAdministratorAction } from "../components/SuperAdministratorDialog"
 import { TwoStepResetDialog } from "../components/TwoStepResetDialog"
 import { useDirectoryTable } from "../components/ResourceDirectory"
-import { useDirectoryParameters, useOrganizationOptions } from "../hooks/use-directory"
+import { useDirectoryParameters } from "../hooks/use-directory"
 import { apiClient } from "../lib/api-client"
 
 type Tab = "users" | "invitations"
@@ -43,7 +43,6 @@ function isPlatformAdministrator(user: PlatformUser): boolean {
 export function UsersPage({ currentUser }: { currentUser: AuthenticatedUser }) {
   // Only super administrators manage super administrators (spec 007) and platform administrators (spec 008); the API re-checks.
   const managesPlatformAccess = currentUser.is_super_admin
-  const organizations = useOrganizationOptions()
   const url = useUrlState()
   const query = useDirectoryParameters()
   const tab: Tab = url.get("tab") === "invitations" ? "invitations" : "users"
@@ -79,7 +78,6 @@ export function UsersPage({ currentUser }: { currentUser: AuthenticatedUser }) {
         <TabsContent value="users" className="min-w-0">
           <UserDirectory
             currentUser={currentUser}
-            organizations={organizations}
             managesPlatformAccess={managesPlatformAccess}
           />
         </TabsContent>
@@ -89,8 +87,7 @@ export function UsersPage({ currentUser }: { currentUser: AuthenticatedUser }) {
       </CollectionPage>
       <InviteUserDialog
         canInviteSuperAdministrators={managesPlatformAccess}
-        organizations={organizations}
-        initialOrganization={organizations.find((organization) => organization.uuid === query.organization)}
+        initialOrganization={query.organization}
         open={inviteOpen}
         onOpenChange={setInviteOpen}
         onInvited={() => {
@@ -104,16 +101,14 @@ export function UsersPage({ currentUser }: { currentUser: AuthenticatedUser }) {
 
 function UserDirectory({
   currentUser,
-  organizations,
   managesPlatformAccess,
 }: {
   currentUser: AuthenticatedUser
-  organizations: Organization[]
   managesPlatformAccess: boolean
 }) {
   const { reload, query, table } = useDirectoryTable(loadUsers, {
     searchPlaceholder: "Name or email",
-    organizations,
+    byOrganization: true,
   })
   const [memberAction, setMemberAction] = useState<MemberAction | null>(null)
   const [superAdministratorAction, setSuperAdministratorAction] = useState<SuperAdministratorAction | null>(null)

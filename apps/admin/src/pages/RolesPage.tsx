@@ -6,7 +6,6 @@ import { CollectionPage } from "@iot-os/ui/templates/collection-page"
 import { PlusIcon } from "lucide-react"
 import { Link } from "react-router-dom"
 import { useDirectoryTable } from "../components/ResourceDirectory"
-import { useOrganizationOptions } from "../hooks/use-directory"
 import { apiClient } from "../lib/api-client"
 
 function loadRoles(query: DirectoryQuery): Promise<PaginatedResponse<OrganizationRole>> {
@@ -14,8 +13,7 @@ function loadRoles(query: DirectoryQuery): Promise<PaginatedResponse<Organizatio
 }
 
 export function RolesPage() {
-  const organizations = useOrganizationOptions()
-  const { query, table } = useDirectoryTable(loadRoles, { searchPlaceholder: "Role name or key", organizations })
+  const { query, table } = useDirectoryTable(loadRoles, { searchPlaceholder: "Role name or key", byOrganization: true })
   const columns = useMemo<DataColumn<OrganizationRole>[]>(
     () => [
       {
