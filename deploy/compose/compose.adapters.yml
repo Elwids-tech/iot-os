@@ -8,6 +8,8 @@ services:
       IOT_ADAPTER_PORT_BASE: ${IOT_ADAPTER_PORT_BASE:-19000}
       IOT_ADAPTER_PORT_LIMIT: ${IOT_ADAPTER_PORT_LIMIT:-19999}
       IOT_ADAPTER_QUEUE_CONNECTION: database
+      # Spec 038: the platform's own networks, which an organization's OPC UA ranges may never reach.
+      IOT_ADAPTER_PLATFORM_RANGES: ${IOT_ADAPTER_PLATFORM_RANGES:-}
       # Spec 020: webhook sources need the receiver's public address; polling can reach
       # simulators on private addresses only with the development switch.
       IOT_WEBHOOK_PUBLIC_URL: ${IOT_WEBHOOK_PUBLIC_URL:-}

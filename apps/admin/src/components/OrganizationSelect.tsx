@@ -34,7 +34,8 @@ type Props = Omit<
   ComponentProps<typeof SearchableSelect>,
   "label" | "options" | "onChange" | "search" | "onSearchChange" | "loading" | "page" | "hasNextPage" | "onPageChange" | "emptyText"
 > & {
-  onChange: (uuid: string) => void
+  /** `name` is the chosen organization's, when the list that offered it has it. */
+  onChange: (uuid: string, name?: string) => void
   /** Offers no organization under this name, as filters do. */
   allLabel?: string
 }
@@ -46,7 +47,8 @@ export function OrganizationSelect({ allLabel, onChange, ...props }: Props) {
   return (
     <SearchableSelect
       label="Organization"
-      placeholder={allLabel ?? "Select an organization"}
+      // A chosen organization whose name is not known yet is still chosen.
+      placeholder={props.value ? "Selected organization" : (allLabel ?? "Select an organization")}
       emptyText={organizations.failed ? "Organizations could not be loaded." : "No organization matches."}
       {...props}
       {...organizations.select}
@@ -54,7 +56,7 @@ export function OrganizationSelect({ allLabel, onChange, ...props }: Props) {
         ...(allLabel ? [{ value: "", label: allLabel }] : []),
         ...organizations.items.map((item) => ({ value: item.uuid, label: item.name })),
       ]}
-      onChange={onChange}
+      onChange={(uuid) => onChange(uuid, organizations.items.find((item) => item.uuid === uuid)?.name)}
     />
   )
 }

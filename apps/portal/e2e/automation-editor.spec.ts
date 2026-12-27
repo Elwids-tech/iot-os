@@ -286,6 +286,21 @@ test("an impersonation started in another tab reloads; leaving one here returns 
   expect(new URL(page.url()).pathname).toBe("/admin-return")
 })
 
+test("signing out elsewhere leaves no edit behind and asks nothing", async ({ page }) => {
+  const state = await edited(page)
+  const asked = await watch(page, bo.email)
+  await page.route("**/sanctum/csrf-cookie", (route) => route.fulfill({ status: 204 }))
+  state.session = 401
+  // What another tab of the portal says once it has signed out.
+  await page.evaluate(() => new BroadcastChannel("iot-os.session").postMessage("signed-out"))
+  await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible()
+  await expect(page.getByRole("alertdialog")).toHaveCount(0)
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await expect(page.locator('input[value="Cold room, renamed"]')).toHaveCount(0)
+  expect(asked).toEqual([])
+  expect(state.errors).toEqual([])
+})
+
 test("a session read that fails leaves the loaded workspace and its edit", async ({ page }) => {
   const state = await edited(page)
   for (const status of [500, 503, 429]) {
@@ -396,5 +411,130 @@ test("a node's settings read in words and lead to the nodes around it", async ({
   await compare.getByRole("button", { name: "Delete node" }).click()
   await expect(compare).toHaveCount(0)
   await expect(page.locator(".react-flow__node")).toHaveCount(3)
+  expect(state.errors).toEqual([])
+})
+
+/** Holds the answer to one write until the returned function is called. */
+async function held(page: Page, url: string, method: string) {
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => { release = resolve })
+  await page.route(url, async (route) => {
+    if (route.request().method() === method) await gate
+    return route.fallback()
+  })
+  return release
+}
+
+test("an edit made while a save is on its way is kept and still unsaved", async ({ page }) => {
+  const state = await setup(page)
+  await page.route(`**/workflows/${flow}`, (route) => {
+    if (route.request().method() !== "PUT") return route.fallback()
+    const sent = route.request().postDataJSON() as { name: string; workflow: object }
+    return route.fulfill({ json: { data: { uuid: flow, name: sent.name, workflow: sent.workflow, draft_revision: 3, definition_hash: "b", layout: null, layout_revision: 0, deployment_generation: 0, deployment_status: "draft" } } })
+  })
+  const release = await held(page, `**/workflows/${flow}`, "PUT")
+  await page.goto(`${base}/${flow}`)
+  const nodes = page.locator(".react-flow__node")
+  await expect(nodes).toHaveCount(3)
+  await title(page).click()
+  await title(page).fill("Cold room, renamed")
+  await page.locator('[data-guide="automation.save"]').click()
+  // Removed while the save is on its way.
+  await page.locator('.react-flow__node[data-id="note"]').click()
+  await page.keyboard.press("Delete")
+  await expect(nodes).toHaveCount(2)
+  const saved = page.waitForResponse((response) => response.request().method() === "PUT")
+  release()
+  await saved
+  await expect(page.locator('[data-guide="automation.save"]')).toBeEnabled()
+  await expect(nodes).toHaveCount(2)
+  expect(state.errors).toEqual([])
+})
+
+test("the first save moves to the automation's own address and keeps the page", async ({ page }) => {
+  const state = await setup(page)
+  const made = "28b842d4-dbe9-44b7-a82f-8409bf314a02"
+  let saved: object | undefined
+  await page.route("**/workflows", (route) => {
+    if (route.request().method() !== "POST") return route.fallback()
+    const sent = route.request().postDataJSON() as { name: string; workflow: object }
+    saved = { uuid: made, name: sent.name, workflow: sent.workflow, draft_revision: 1, definition_hash: "a", layout: null, layout_revision: 0, deployment_generation: 0, deployment_status: "draft" }
+    return route.fulfill({ status: 201, json: { data: saved } })
+  })
+  await page.route(`**/workflows/${made}`, (route) => route.fulfill({ json: { data: saved } }))
+  const release = await held(page, "**/workflows", "POST")
+  await page.goto(`${base}/new`)
+  await title(page).click()
+  await title(page).fill("Night setback")
+  await page.locator('[data-guide="automation.save"]').click()
+  // Typed while the save is on its way: it stays, and nothing asks about leaving.
+  await title(page).click()
+  await title(page).fill("Night setback, weekdays")
+  release()
+  await expect(page).toHaveURL(`${base}/${made}`)
+  await expect(title(page)).toHaveValue("Night setback, weekdays")
+  await expect(page.getByRole("alertdialog")).toHaveCount(0)
+  // A reload opens the saved automation, not another empty one.
+  page.on("dialog", (dialog) => void dialog.accept())
+  await page.reload()
+  await expect(title(page)).toHaveValue("Night setback")
+  expect(state.errors).toEqual([])
+})
+
+/** Answers the first save of a new automation; `server` is the workflow as the API holds it. */
+async function firstSave(page: Page) {
+  const made = "28b842d4-dbe9-44b7-a82f-8409bf314a03"
+  let answered = () => {}
+  const api = {
+    made,
+    server: undefined as object | undefined,
+    /** Resolves once the workflow has been read at its own address. */
+    read: new Promise<void>((resolve) => { answered = resolve }),
+  }
+  await page.route("**/workflows", (route) => {
+    if (route.request().method() !== "POST") return route.fallback()
+    const sent = route.request().postDataJSON() as { name: string; workflow: object }
+    api.server = { uuid: made, name: sent.name, workflow: sent.workflow, draft_revision: 1, definition_hash: "a", layout: null, layout_revision: 0, deployment_generation: 0, deployment_status: "draft" }
+    return route.fulfill({ status: 201, json: { data: api.server } })
+  })
+  await page.route(`**/workflows/${made}`, async (route) => {
+    await route.fulfill({ json: { data: api.server } })
+    answered()
+  })
+  return api
+}
+
+test("the first save of a placed node shows no conflict with itself", async ({ page }) => {
+  const state = await setup(page)
+  const api = await firstSave(page)
+  await page.route(`**/workflows/${api.made}/layout`, async (route) => {
+    // The workflow is read between the two writes, before its layout is stored.
+    await api.read
+    api.server = { ...api.server, layout: route.request().postDataJSON().layout, layout_revision: 1 }
+    await route.fulfill({ json: { data: api.server } })
+  })
+  await page.goto(`${base}/new`)
+  await page.locator(".workflow-palette").getByRole("button", { name: /^Schedule/ }).click()
+  await expect(page.locator(".react-flow__node")).toHaveCount(1)
+  const stored = page.waitForResponse(`**/workflows/${api.made}/layout`)
+  await page.locator('[data-guide="automation.save"]').click()
+  await stored
+  await expect(page.locator('[data-guide="automation.save"]')).toBeEnabled()
+  await page.waitForTimeout(1000)
+  await expect(page.getByText("A newer revision was saved elsewhere")).toHaveCount(0, { timeout: 1 })
+  expect(state.errors).toEqual([])
+})
+
+test("a first save with nothing to arrange keeps the same editor", async ({ page }) => {
+  const state = await setup(page)
+  const api = await firstSave(page)
+  await page.goto(`${base}/new`)
+  await title(page).click()
+  await title(page).fill("Night setback")
+  await title(page).evaluate((element) => element.setAttribute("data-mark", "kept"))
+  await page.locator('[data-guide="automation.save"]').click()
+  await expect(page).toHaveURL(`${base}/${api.made}`)
+  await page.waitForTimeout(1000)
+  await expect(title(page)).toHaveAttribute("data-mark", "kept")
   expect(state.errors).toEqual([])
 })

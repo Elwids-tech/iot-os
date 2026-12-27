@@ -12,7 +12,8 @@
 //	GOWORK=off go test ./...
 //
 // Each test package gets its own copy of the template, and each test runs in a
-// transaction that is rolled back.
+// transaction that is rolled back. NewCommitted is for the tests that have to see
+// requests wait for each other.
 package tests
 
 import (
@@ -20,9 +21,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -143,7 +146,14 @@ func LocalDisk(t testing.TB) string {
 	return root.(string)
 }
 
+// build is assemble with each test's work in a transaction that is rolled back.
 func build(t testing.TB, probe *Probe, more map[string]string, with ...laraveltest.Option) *laraveltest.Client {
+	t.Helper()
+
+	return assemble(t, probe, more, append([]laraveltest.Option{laraveltest.RefreshDatabase}, with...)...)
+}
+
+func assemble(t testing.TB, probe *Probe, more map[string]string, with ...laraveltest.Option) *laraveltest.Client {
 	t.Helper()
 
 	options := bootstrap.Options()
@@ -217,8 +227,6 @@ func build(t testing.TB, probe *Probe, more map[string]string, with ...laravelte
 			probe.Routes(route)
 		}
 	}
-
-	with = append([]laraveltest.Option{laraveltest.RefreshDatabase}, with...)
 
 	client := laraveltest.New(t, options, with...)
 	// The recorded answers hold times counted from when they were given (a retention
@@ -334,34 +342,11 @@ func prepare() (admin, app string, start Start, recordedAt time.Time, err error)
 	if err := template.Check(ctx, conn); err != nil {
 		return "", "", start, recordedAt, err
 	}
-	for _, statement := range []string{
-		"drop database if exists " + name + " with (force)",
-		"create database " + name + " template " + template.Name,
-	} {
-		if _, err := conn.Exec(ctx, statement); err != nil {
-			return "", "", start, recordedAt, err
-		}
-	}
-
-	adminURL := *base
-	adminURL.Path = "/" + name
-	target, err := pgx.Connect(ctx, adminURL.String())
+	target, err := copyTemplate(ctx, conn, *base, name)
 	if err != nil {
 		return "", "", start, recordedAt, err
 	}
 	defer target.Close(ctx)
-
-	// The role's search path is set per database, and a copy does not carry it over.
-	sql, err := os.ReadFile(filepath.Join(Root(), "tooling", "api-go", "role.sql"))
-	if err != nil {
-		return "", "", start, recordedAt, err
-	}
-	if _, err := target.Exec(ctx, string(sql)); err != nil {
-		return "", "", start, recordedAt, fmt.Errorf("role.sql: %w", err)
-	}
-	if _, err := target.Exec(ctx, "alter role "+role+" login password '"+rolePassword+"'"); err != nil {
-		return "", "", start, recordedAt, err
-	}
 
 	if err := target.QueryRow(ctx,
 		"select coalesce(string_agg(tablename::text, ' ' order by tablename), '') from pg_tables where schemaname = 'public'").
@@ -376,8 +361,101 @@ func prepare() (admin, app string, start Start, recordedAt time.Time, err error)
 		return "", "", start, recordedAt, err
 	}
 
+	adminURL := *base
+	adminURL.Path = "/" + name
 	appURL := adminURL
 	appURL.User = url.UserPassword(role, rolePassword)
 
 	return adminURL.String(), appURL.String(), start, recordedAt, nil
+}
+
+// copyTemplate makes the database called name from the template, sets the application's
+// role up in it, and returns a connection to it as its owner. server holds
+// template.Lock.
+func copyTemplate(ctx context.Context, server *pgx.Conn, base url.URL, name string) (*pgx.Conn, error) {
+	for _, statement := range []string{
+		"drop database if exists " + name + " with (force)",
+		"create database " + name + " template " + template.Name,
+	} {
+		if _, err := server.Exec(ctx, statement); err != nil {
+			return nil, err
+		}
+	}
+
+	base.Path = "/" + name
+	target, err := pgx.Connect(ctx, base.String())
+	if err != nil {
+		return nil, err
+	}
+
+	// The role's search path is set per database, and a copy does not carry it over.
+	sql, err := os.ReadFile(filepath.Join(Root(), "tooling", "api-go", "role.sql"))
+	if err == nil {
+		_, err = target.Exec(ctx, string(sql))
+	}
+	if err != nil {
+		err = fmt.Errorf("role.sql: %w", err)
+	} else {
+		_, err = target.Exec(ctx, "alter role "+role+" login password '"+rolePassword+"'")
+	}
+	if err != nil {
+		_ = target.Close(ctx)
+
+		return nil, err
+	}
+
+	return target, nil
+}
+
+// NewCommitted is NewWithEnv on a database of the test's own, without the transaction
+// every other client's work is rolled back in: requests sent at the same time have
+// connections of their own, so a test can see one wait for a row another holds. It also
+// returns the database's URL as its owner, to hold such a row with.
+func NewCommitted(t testing.TB, env map[string]string) (*laraveltest.Client, string) {
+	t.Helper()
+	database(t)
+	ctx := context.Background()
+	server := os.Getenv("API_GO_TEST_DATABASE_URL")
+	base, err := url.Parse(server)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app, err := url.Parse(prepared.app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := strings.TrimPrefix(app.Path, "/") + "_committed"
+
+	conn, err := pgx.Connect(ctx, server)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	if _, err := conn.Exec(ctx, "select pg_advisory_lock($1)", template.Lock); err != nil {
+		t.Fatal(err)
+	}
+	target, err := copyTemplate(ctx, conn, *base, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = target.Close(ctx)
+	// Registered before the application is made, so it runs after the application closes.
+	t.Cleanup(func() {
+		conn, err := pgx.Connect(ctx, server)
+		if err != nil {
+			t.Error(err)
+
+			return
+		}
+		defer conn.Close(ctx)
+		if _, err := conn.Exec(ctx, "drop database if exists "+name+" with (force)"); err != nil {
+			t.Error(err)
+		}
+	})
+
+	base.Path, app.Path = "/"+name, "/"+name
+	variables := map[string]string{"DATABASE_URL": app.String()}
+	maps.Copy(variables, env)
+
+	return assemble(t, nil, variables), base.String()
 }

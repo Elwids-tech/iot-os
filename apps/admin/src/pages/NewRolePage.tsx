@@ -54,7 +54,10 @@ export function NewRolePage() {
     to: organizationUuid ? `/roles?organization=${encodeURIComponent(organizationUuid)}` : "/roles",
     label: "Roles",
   }
-  const organizationName = useOrganizationName(organizationUuid || undefined)
+  // The name chosen in the selector; a link to this page carries only the UUID.
+  const [picked, setPicked] = useState<{ uuid: string; name?: string }>()
+  const lookedUpName = useOrganizationName(organizationUuid || undefined)
+  const organizationName = (picked?.uuid === organizationUuid ? picked.name : undefined) ?? lookedUpName
   const dirty = createdId === null && (name.trim() !== "" || selected.size > 0)
   const { dialog: discardDialog } = useDiscardGuard(dirty, {
     title: "Discard this new role?",
@@ -156,7 +159,10 @@ export function NewRolePage() {
               <OrganizationSelect
                 value={organizationUuid}
                 selectedLabel={organizationName}
-                onChange={setOrganizationUuid}
+                onChange={(uuid, chosen) => {
+                  setOrganizationUuid(uuid)
+                  setPicked({ uuid, name: chosen })
+                }}
                 disabled={busy}
                 help="The role belongs to this organization only."
               />
@@ -252,8 +258,8 @@ export function NewRolePage() {
         className="sticky bottom-0 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 border-t bg-background px-4 py-3 md:px-(--page-gutter)"
       >
         <p className="mr-auto text-sm text-muted-foreground" aria-live="polite">
-          {organizationName
-            ? `New role in ${organizationName} · ${selected.size} ${selected.size === 1 ? "permission" : "permissions"}`
+          {organizationUuid
+            ? `New role in ${organizationName ?? "the selected organization"} · ${selected.size} ${selected.size === 1 ? "permission" : "permissions"}`
             : "Choose an organization and name the role"}
         </p>
         <Button type="button" variant="outline" disabled={busy} onClick={() => navigate(back.to)}>

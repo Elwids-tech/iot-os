@@ -134,7 +134,9 @@ import { AlertBellProvider } from "./alerts/bell/AlertBellProvider"
 import { AlertBell } from "./alerts/bell/AlertBell"
 import { useConnection } from "./pwa/connection"
 import { useInstallApp } from "./pwa/useInstallApp"
-import { clearPersonalState, clearPersonalStorage } from "./pwa/personal-state"
+import { clearPersonalState, clearPersonalStorage, dropPersonalData } from "./pwa/personal-state"
+import { isConsentPath } from "./pwa/consent-path"
+import { announceSession, onSessionChange, sessionEnded } from "./lib/session-signal"
 import { SIGNED_OUT_HERE, unsubscribeHere } from "./pwa/push"
 import { PushNavigation, PushSync } from "./pwa/PushSync"
 import { standalone } from "./pwa/install"
@@ -347,6 +349,7 @@ function Login({ recovered = false, notAvailableHere = false }: { recovered?: bo
 function Session() {
   const [expired, setExpired] = useState(false)
   const signedOut = useSignedOut()
+  const forget = useForgetPerson()
   useEffect(() => {
     const expire = () => setExpired(true)
     window.addEventListener("iot-session-expired", expire)
@@ -390,6 +393,9 @@ function Session() {
     staleTime: 60000,
     // Started offline, this fails at once to the offline screen instead of waiting.
     networkMode: "always",
+    // Coming back to an open page reads who is signed in, however the session changed
+    // (the admin app and invitations are not tabs this one hears). A sign-in step stays.
+    refetchOnWindowFocus: (session) => (session.state.data ? "always" : false),
   })
   const signedInNow = query.data !== undefined && !query.error
   useEffect(() => {
@@ -398,6 +404,14 @@ function Session() {
   const connection = useConnection()
   const unreachable = query.error instanceof ApiError && query.error.status === 0
   const { refetch } = query
+  // Impersonating there is no password to ask for: a refused request only reads the
+  // session again, which shows sign-in if it did end.
+  const impersonating = Boolean(query.data?.impersonation)
+  useEffect(() => {
+    if (!expired || !impersonating) return
+    setExpired(false)
+    void refetch({ cancelRefetch: false })
+  }, [expired, impersonating, refetch])
   // The offline screen goes once the API answers again, without anyone tapping.
   useEffect(() => {
     if (unreachable && connection.state === "online") void refetch()
@@ -419,18 +433,58 @@ function Session() {
     if (signedOutNow && expired) setExpired(false)
   }, [signedOutNow, expired])
   // Whose page this is. Someone else answering `GET me` (signed in from another tab) gets a
-  // fresh page, never this one's drafts or cache. Sign-in pages start over.
+  // fresh page, never this one's drafts or cache, even after a sign-in page in between.
   const signInPage = signedOutNow || isNotAvailableHere(query.error)
   const current = signInPage ? undefined : query.data?.id
   const [person, setPerson] = useState<number>()
-  if (person !== current && (person === undefined || current === undefined)) setPerson(current)
+  if (person === undefined && current !== undefined) setPerson(current)
   const switched = person !== undefined && current !== undefined && person !== current
+  useEffect(() => {
+    if (current !== undefined) announceSession("signed-in")
+  }, [current])
+  // A sign-in page that took a loaded page's place keeps nothing read for that person.
+  const replaced = signInPage && person !== undefined
+  useEffect(() => {
+    if (!replaced) return
+    api.setSelectedOrganizationUuid(null)
+    dropPersonalData(cache)
+  }, [replaced, cache])
+  const asking = (expired && !impersonating) || keepWorkspace
+  /** Signed in again over this page: the dialog goes, and what failed meanwhile loads again. */
+  async function recover() {
+    setExpired(false)
+    // A request of the ended session that is refused only now does not ask again.
+    api.sessionRestored()
+    window.dispatchEvent(new Event("iot-session-restored"))
+    // Whatever failed while signed out loads again, the session included.
+    await cache.invalidateQueries({ predicate: query => query.state.status === "error" })
+    await cache.invalidateQueries({ predicate: query => query.queryKey[0] === "assistant" })
+    await cache.invalidateQueries({ queryKey: ["organization"] })
+    await cache.invalidateQueries({ queryKey: ["profile"] })
+    await cache.invalidateQueries({ predicate: query => String(query.queryKey[0]).startsWith("device") || ["discovery", "gateways", "connections"].includes(String(query.queryKey[0])) })
+  }
+  // Another tab signed out or in. A tab showing nobody's page has nothing to replace.
+  useEffect(
+    () =>
+      onSessionChange((change) => {
+        if (cache.getQueryData(["session"]) === undefined) return
+        if (change === "signed-out") return void forget()
+        void cache.invalidateQueries({ queryKey: ["session"] }).then(() => {
+          // Signed in again elsewhere as this page's person: its dialog has nothing left to ask.
+          const session = cache.getQueryState<AuthenticatedUser>(["session"])
+          if (asking && !session?.error && session?.data?.id === person) return recover()
+        })
+      }),
+    [cache, forget, asking, person],
+  )
   // Leaving impersonation changes the person too, and already goes to its own page.
   const departing = useRef(false)
   useEffect(() => {
     if (!switched || departing.current) return
     clearPersonalStorage()
-    window.location.replace("/")
+    // A consent page belongs to whoever signs in: the app or agent asking still waits there.
+    if (isConsentPath(window.location.pathname)) window.location.reload()
+    else window.location.replace("/")
   }, [switched])
   if (query.isPending || switched || leavingTo)
     return (
@@ -549,24 +603,19 @@ function Session() {
           />
         </Route>
       </Routes>
-      {(expired || keepWorkspace) && (
+      {asking && (
         <SessionRecovery
           email={user.email}
           onRecovered={async () => {
-            setExpired(false)
-            window.dispatchEvent(new Event("iot-session-restored"))
-            // Whatever failed while signed out loads again, the session included.
-            await cache.invalidateQueries({ predicate: query => query.state.status === "error" })
-            await cache.invalidateQueries({ predicate: query => query.queryKey[0] === "assistant" })
-            await cache.invalidateQueries({ queryKey: ["organization"] })
-            await cache.invalidateQueries({ queryKey: ["profile"] })
-            await cache.invalidateQueries({ predicate: query => String(query.queryKey[0]).startsWith("device") || ["discovery", "gateways", "connections"].includes(String(query.queryKey[0])) })
+            // The other tabs close their dialogs, or reload if someone else had signed in there.
+            announceSession("signed-in")
+            await recover()
           }}
           onSignOut={async () => {
             // The session is already gone; logout only clears what the server still holds.
-            await api.logout().catch(() => {})
+            const ended = await sessionEnded(api.logout())
             setExpired(false)
-            await signedOut()
+            await (ended ? signedOut() : forget())
           }}
         />
       )}
@@ -599,8 +648,17 @@ function PageFallback() {
   )
 }
 
-/** Clears client state after the server session ends and returns to sign in. */
+/** After signing out here: the other tabs hear it, and this one clears up. */
 function useSignedOut() {
+  const forget = useForgetPerson()
+  return async () => {
+    announceSession("signed-out")
+    await forget()
+  }
+}
+
+/** Clears client state after the server session ends and returns to sign in. */
+function useForgetPerson() {
   const cache = useQueryClient()
   const navigate = useNavigate()
   const { setDirty } = useDirtyContext()
@@ -1261,7 +1319,9 @@ function PortalShellContent({ user, departing }: ShellProps) {
     setLeaving(true)
     departing.current = true
     try {
-      window.location.assign(await api.leaveImpersonation())
+      const returnTo = await api.leaveImpersonation()
+      announceSession("signed-in")
+      window.location.assign(returnTo)
     } catch (error) {
       departing.current = false
       setLeaving(false)

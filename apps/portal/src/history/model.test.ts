@@ -195,9 +195,11 @@ describe("history CSV", () => {
     expect(own[1].endsWith(",self")).toBe(false)
   })
   it("neutralizes formula text but keeps negative numbers numeric", () => {
-    for (const text of ["=1+1", "+1", "-cmd", "@SUM(A1)", "\tx", "\rx"])
+    for (const text of ["=1+1", "+1+1", "-cmd", "@SUM(A1)", "\tx", "\rx"])
       expect(csvCell(text).replace(/^"|"$/g, "")).toMatch(/^'/)
     expect(csvCell(-114.012333)).toBe("-114.012333")
+    // A number that reached the export as text stays a number too.
+    expect(csvCell("-12.5")).toBe("-12.5")
     expect(csvCell("Pump 1")).toBe("Pump 1")
     const csv = buildHistoryCsv(
       [

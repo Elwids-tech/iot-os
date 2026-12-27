@@ -255,3 +255,16 @@ test("the page passes axe and fits a phone", async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
   expect(errors).toEqual([])
 })
+
+test("a poll that fails keeps the page and its open form", async ({ page }) => {
+  await setup(page)
+  await page.clock.install()
+  await page.goto("/billing")
+  await newOrganization(page).click()
+  const name = page.getByRole("dialog", { name: "New organization" }).getByLabel("Name")
+  await name.fill("Half typed")
+  await page.route("**/api/v1/billing-accounts", (route) => route.fulfill({ status: 500, json: { message: "Server Error" } }))
+  await page.clock.fastForward("01:01")
+  await expect(page.getByText("Could not load your billing accounts")).toBeAttached()
+  await expect(name).toHaveValue("Half typed")
+})

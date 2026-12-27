@@ -117,7 +117,7 @@ test("an agent is connected to all of a person's organizations by default", asyn
 
   await page.getByRole("button", { name: "Approve" }).click()
   await expect(page).toHaveURL(/claude\.example\.com\/callback/)
-  expect(calls).toContainEqual({ method: "POST", path: "/api/v1/agent-authorizations/approve-all", body: { auth_token: "pending-token", access_level: "draft" } })
+  await expect.poll(() => calls).toContainEqual({ method: "POST", path: "/api/v1/agent-authorizations/approve-all", body: { auth_token: "pending-token", access_level: "draft" } })
   expect(errors).toEqual([])
 })
 
@@ -150,7 +150,7 @@ test("a person previews and applies what an agent prepared", async ({ page }) =>
 
   await page.getByRole("button", { name: "Apply all" }).click()
   await expect(page.getByRole("link", { name: /Open dashboard/ })).toBeVisible()
-  expect(calls).toContainEqual({
+  await expect.poll(() => calls).toContainEqual({
     method: "POST",
     path: `/api/v1/organizations/${org}/agent-reviews/${group}/apply`,
     body: { proposals: [{ uuid: proposal, content_hash: "hash-1" }] },

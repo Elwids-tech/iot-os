@@ -642,7 +642,7 @@ export function InvoicePage() {
         )}
       </div>
       <InvoiceAdjustmentDialog invoice={invoice} open={adjusting} onClose={() => setAdjusting(false)} onSaved={setInvoice} />
-      <CreditNoteDialog invoice={invoice} open={crediting} onClose={() => setCrediting(false)} onIssued={load} />
+      <CreditNoteDialog invoice={invoice} open={crediting} onClose={() => setCrediting(false)} onIssued={load} onRead={setInvoice} />
       <RecordPaymentDialog invoice={invoice} open={recording} onClose={() => setRecording(false)} onSaved={setInvoice} />
       <AlertDialog open={issuing} onOpenChange={(open) => !open && !busy && setIssuing(false)}>
         <AlertDialogContent>

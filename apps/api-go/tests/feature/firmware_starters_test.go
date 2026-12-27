@@ -72,7 +72,7 @@ func Test_v1_firmware_starters(t *testing.T) {
 // changedSinceRecorded are the SDK's files that have changed since PHP's answers were
 // recorded. A download holds these as the checkout has them; the recorded zips are
 // never written again.
-var changedSinceRecorded = []string{"sdk/CHANGELOG.md", "sdk/ports/posix/stream_mbedtls.c"}
+var changedSinceRecorded = []string{"sdk/CHANGELOG.md", "sdk/README.md", "sdk/ports/posix/stream_mbedtls.c"}
 
 // sameArchive holds a download's zip against PHP's: the same files in the same order,
 // each with the same contents. The zips' bytes differ: PHP's Phar writes its own.

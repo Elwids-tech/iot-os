@@ -91,6 +91,8 @@ IOT_ADAPTER_MANAGER_TOKEN=
 IOT_ADAPTER_PUBLIC_HOST=
 IOT_ADAPTER_BIND_ADDRESS=127.0.0.1
 IOT_ADAPTER_DOCKER_NETWORK=
+# Subnets of the platform's own Docker networks, comma separated (docker network inspect).
+IOT_ADAPTER_PLATFORM_RANGES=
 IOT_ADAPTER_PORT_BASE=19000
 IOT_ADAPTER_PORT_LIMIT=19999
 # Writing to a building's server (ADR-056) is off for the deployment until this is true;

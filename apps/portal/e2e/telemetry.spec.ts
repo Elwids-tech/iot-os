@@ -14,7 +14,8 @@ test("capture, filtering, stage evidence, AI review, suspension and export", asy
   page.on("pageerror", (e) => errors.push(e.message))
   let started = false,
     suspended = false,
-    stopped = false
+    stopped = false,
+    reads = 0
   const at = new Date().toISOString()
   const sample = {
     id: sampleId,
@@ -149,6 +150,7 @@ test("capture, filtering, stage evidence, AI review, suspension and export", asy
         }
         return json({ ok: true })
       }
+      reads++
       return json({ data: capture() })
     }
     return json({
@@ -221,6 +223,10 @@ test("capture, filtering, stage evidence, AI review, suspension and export", asy
   expect((await download).suggestedFilename()).toContain(id)
   await page.getByRole("button", { name: "Stop capture", exact: true }).click()
   await expect(page.getByText("Capture stopped", { exact: true })).toBeVisible()
+  // A stopped capture does not change, so it is not read again.
+  const stoppedReads = reads
+  await page.waitForTimeout(2500)
+  expect(reads).toBe(stoppedReads)
   // The status badge fades from default to secondary; scan once no transition is running.
   await page.waitForFunction(() => document.getAnimations().length === 0)
   const violations = (

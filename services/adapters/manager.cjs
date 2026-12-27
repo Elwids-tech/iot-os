@@ -99,7 +99,10 @@ async function tenantState(tenant) {
 function prefix(tenant) {
   return "adapter-" + scope + "-" + id(tenant.uuid);
 }
-async function ensureContainer(name, args, env, revision = "") {
+// As the compose services rotate theirs: one tenant's logs cannot fill the shared disk.
+const LOG_OPTIONS = ["--log-driver", "json-file", "--log-opt", "max-size=10m", "--log-opt", "max-file=3"];
+async function ensureContainer(name, options, env, revision = "") {
+  const args = [...LOG_OPTIONS, ...options];
   let current;
   // Containers are recreated when their arguments or mounted configuration change.
   const spec = crypto
@@ -449,7 +452,11 @@ let routesLock = Promise.resolve();
 async function readRoutes() {
   try {
     return JSON.parse(await fs.readFile(routesFile(), "utf8"));
-  } catch {
+  } catch (error) {
+    // Only a file not written yet means no routes. Any other failure must stop the
+    // change: saving over an unread file would drop every other tenant's route. A JSON
+    // error quotes the file, which holds secrets, so only its name is passed on.
+    if (error.code !== "ENOENT") throw Object.assign(new Error("The webhook routes cannot be read: " + (error.code || error.name)), { status: 503 });
     return { schema_version: "webhook-routes.v1", routes: {} };
   }
 }
@@ -863,11 +870,36 @@ async function liveSession(route, body) {
   const answer = await response.json();
   return answer.held ? answer.result : undefined;
 }
+// A tenant's CA and broker certificate last a year and nothing renews them (ADR-010):
+// say so while there is still time. Renewal is in docs/ops/incident-runbook.md.
+const CERTIFICATE_WARNING_DAYS = 30;
+let expiringCertificates = 0;
+async function checkCertificates(now = Date.now()) {
+  const found = [];
+  for (const tenant of await fs.readdir(stateRoot).catch(() => [])) {
+    if (!uuid.test(tenant)) continue;
+    for (const [certificate, file] of [["CA", "ca.crt"], ["broker", "server.crt"]]) {
+      let expires;
+      try {
+        expires = new Date(new crypto.X509Certificate(await fs.readFile(path.join(stateRoot, tenant, "tls", file))).validTo);
+      } catch (error) {
+        if (error.code !== "ENOENT") console.warn(`Tenant ${tenant}: the ${certificate} certificate could not be read`);
+        continue;
+      }
+      if (expires - now > CERTIFICATE_WARNING_DAYS * 86400000) continue;
+      console.warn(`Tenant ${tenant}: ${certificate} certificate ${expires < now ? "expired" : "expires"} ${expires.toISOString()}; renew it (incident runbook, tenant certificates)`);
+      found.push({ tenant, certificate, expires_at: expires.toISOString() });
+    }
+  }
+  expiringCertificates = found.length;
+  return found;
+}
 const opcua = new OpcuaRoutes({ pkiRoot: path.join(stateRoot, "opcua-pki"), allowPrivate, live: liveSession });
 const server = http.createServer(async (req, res) => {
   if (req.url === "/health" && req.method === "GET") {
     res.writeHead(token ? 200 : 503, { "Content-Type": "application/json" });
-    return res.end(JSON.stringify({ ready: !!token }));
+    // A count only: tenant runtimes share this network (ADR-010).
+    return res.end(JSON.stringify({ ready: !!token, expiring_certificates: expiringCertificates }));
   }
   const expected = Buffer.from("Bearer " + (token || ""));
   const received = Buffer.from(req.headers.authorization || "");
@@ -916,7 +948,9 @@ const server = http.createServer(async (req, res) => {
     });
     res.end(JSON.stringify(result));
   } catch (error) {
-    res.writeHead(422, { "Content-Type": "application/json" });
+    // Not the request's fault: the API answers that it did not finish, and tries again.
+    if (error.status === 503) console.error(error.message);
+    res.writeHead(error.status === 503 ? 503 : 422, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ error: String(error.message).slice(0, 300) }));
   }
 });
@@ -926,5 +960,7 @@ if (require.main === module) {
     "A manager bearer token of at least 32 characters is required",
   );
   server.listen(Number(process.env.PORT || 8090), "0.0.0.0");
+  checkCertificates();
+  setInterval(checkCertificates, 86400000).unref();
 }
-module.exports = { topics, handle, server };
+module.exports = { topics, handle, server, checkCertificates, ensureContainer, readRoutes };

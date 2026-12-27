@@ -175,6 +175,8 @@ async function mockApi(
     history: invoice!.history,
   })
 
+  let loseAnswer = false
+
   await page.route("**/sanctum/csrf-cookie", (route) => route.fulfill({ status: 204 }))
   await page.route("**/api/v1/**", async (route) => {
     const request = route.request()
@@ -272,6 +274,11 @@ async function mockApi(
         pastDueSince = null
       }
       invoice!.history.unshift({ at, action: "payment_recorded", actor, description: null, amount: values.amount, note: values.note, number: null })
+      // Recorded, but the connection drops before the answer arrives.
+      if (loseAnswer) {
+        loseAnswer = false
+        return route.abort("connectionreset")
+      }
       return json(route, { data: detail() }, 201)
     }
     if (path === `/api/v1/admin/billing/invoices/${draftUuid}/reconcile`) {
@@ -285,6 +292,10 @@ async function mockApi(
       const note = { uuid: "ffffffff-ffff-4fff-8fff-ffffffffffff", number: "CN-0001", invoice: { uuid: draftUuid, number: "INV-0001" }, currency: "USD", amount: values.amount, applied: values.amount, reason: values.reason, issued_at: at }
       invoice!.credit_notes.push(note)
       invoice!.history.unshift({ at, action: "credit_note_issued", actor, description: null, amount: values.amount, note: values.reason, number: "CN-0001" })
+      if (loseAnswer) {
+        loseAnswer = false
+        return route.abort("connectionreset")
+      }
       return json(route, { data: note }, 201)
     }
 
@@ -293,7 +304,7 @@ async function mockApi(
 
   await mockBranding(page)
 
-  return { sent, staleNext: () => (staleNextSave = true) }
+  return { sent, staleNext: () => (staleNextSave = true), loseNextAnswer: () => (loseAnswer = true), invoice: () => invoice! }
 }
 
 const test = base.extend<{ consoleMessages: string[] }>({
@@ -305,7 +316,8 @@ const test = base.extend<{ consoleMessages: string[] }>({
       })
       page.on("pageerror", (error) => messages.push(`pageerror: ${error.message}`))
       await use(messages)
-      expect(messages.filter((message) => !message.includes("409"))).toEqual([])
+      // A stale save (409) and a dropped connection are what some tests are about.
+      expect(messages.filter((message) => !message.includes("409") && !message.includes("ERR_CONNECTION_RESET"))).toEqual([])
     },
     { auto: true },
   ],
@@ -500,6 +512,138 @@ test("checks a processing charge with Stripe, records a bank transfer and clears
 
   await page.goto("/settings/billing")
   await expect(page.getByRole("group", { name: "Card payments" })).toContainText("Off")
+})
+
+test("a payment whose answer is lost is not recorded a second time", async ({ page }) => {
+  const { sent, loseNextAnswer } = await mockApi(page, { issued: true })
+  loseNextAnswer()
+  await page.goto(`/billing/invoices/${draftUuid}`)
+  await page.getByRole("button", { name: "Record payment" }).click()
+  const record = page.getByRole("dialog", { name: "Record a payment on INV-0001" })
+  await record.getByRole("textbox", { name: "Amount (USD)" }).fill("5")
+  await record.getByRole("textbox", { name: "Note" }).fill("Bank transfer 1234")
+  await record.getByRole("button", { name: "Record payment" }).click()
+
+  await expect(page.getByText("A payment of $5.00 is on the invoice. Nothing more was sent.")).toBeVisible()
+  await expect(record).toHaveCount(0)
+  await expect(page.getByRole("region", { name: "Payments" }).getByRole("row", { name: /Recorded by hand \$5\.00/ })).toHaveCount(1)
+  expect(sent.filter((request) => request.path.endsWith("/payments"))).toHaveLength(1)
+})
+
+test("after a lost answer the invoice is read again before a payment is sent", async ({ page }) => {
+  const { sent } = await mockApi(page, { issued: true })
+  await page.goto(`/billing/invoices/${draftUuid}`)
+  await page.getByRole("button", { name: "Record payment" }).click()
+  const record = page.getByRole("dialog", { name: "Record a payment on INV-0001" })
+  await record.getByRole("textbox", { name: "Note" }).fill("Bank transfer 1234")
+
+  // The connection is gone: neither the payment nor the read after it gets through.
+  const invoices = `**/api/v1/admin/billing/invoices/${draftUuid}**`
+  await page.route(invoices, (route) => route.abort("connectionreset"))
+  await record.getByRole("button", { name: "Record payment" }).click()
+  await expect(record.getByText("The answer was lost, so the payment may or may not have been recorded.", { exact: false })).toBeVisible()
+
+  await page.unroute(invoices)
+  await record.getByRole("button", { name: "Record payment" }).click()
+  await expect(page.getByText(/Payment of \$[\d.]+ recorded/)).toBeVisible()
+  expect(sent.filter((request) => request.path.endsWith("/payments"))).toHaveLength(1)
+})
+
+/** Opens the payment dialog on the issued invoice and fills in $5.00 by bank transfer. */
+async function fillPayment(page: Page) {
+  await page.goto(`/billing/invoices/${draftUuid}`)
+  await page.getByRole("button", { name: "Record payment" }).click()
+  const dialog = page.getByRole("dialog", { name: "Record a payment on INV-0001" })
+  await dialog.getByRole("textbox", { name: "Amount (USD)" }).fill("5")
+  await dialog.getByRole("textbox", { name: "Note" }).fill("Bank transfer 1234")
+  return dialog
+}
+
+/** Opens the credit note dialog on the issued invoice and fills in $5.00 for an outage. */
+async function fillCreditNote(page: Page) {
+  await page.goto(`/billing/invoices/${draftUuid}`)
+  await page.getByRole("button", { name: "Credit note" }).click()
+  const dialog = page.getByRole("dialog", { name: "Credit note for INV-0001" })
+  await dialog.getByRole("textbox", { name: "Amount (USD)" }).fill("5")
+  await dialog.getByRole("textbox", { name: "Reason" }).fill("Partial outage")
+  return dialog
+}
+
+for (const [what, theirs, shown] of [
+  ["another amount", { amount: 300 }, /\$3\.00 · Bank transfer 1234/],
+  ["another note", { note: "Cheque 7" }, /\$5\.00 · Cheque 7/],
+  ["an earlier time", { at: new Date(Date.now() - 3600_000).toISOString() }, /\$5\.00 · Bank transfer 1234/],
+] as const) {
+  test(`a colleague's payment with ${what} is not taken for the one whose answer was lost`, async ({ page }) => {
+    const { sent, invoice } = await mockApi(page, { issued: true })
+    const dialog = await fillPayment(page)
+    // Someone else records one while the dialog is open, and this request never arrives.
+    invoice().payments.push({ uuid: "bbbb0000-0000-4000-8000-000000000001", method: "outside", amount: 500, attempt: 0, status: "succeeded", failure_reason: null, note: "Bank transfer 1234", at: new Date().toISOString(), ...theirs })
+    await page.route(`**/billing/invoices/${draftUuid}/payments`, (route) => route.abort("connectionreset"), { times: 1 })
+    await dialog.getByRole("button", { name: "Record payment" }).click()
+
+    await expect(dialog.getByRole("listitem")).toHaveText(shown)
+    await expect(dialog.getByText("If yours is not there, record it again.")).toBeVisible()
+    await expect(page.getByText(/Nothing more was sent|Payment of \$[\d.]+ recorded/)).toHaveCount(0)
+
+    // Cancelling after a lost answer does not claim that nothing was recorded.
+    await dialog.getByRole("button", { name: "Cancel" }).click()
+    await expect(page.getByRole("alertdialog")).toContainText("Nothing more is sent.")
+    await page.getByRole("button", { name: "Keep editing" }).click()
+
+    // Their decision: it is not there, so they record it.
+    await dialog.getByRole("button", { name: "Record payment" }).click()
+    await expect(page.getByText("Payment of $5.00 recorded")).toBeVisible()
+    expect(sent.filter((request) => request.path.endsWith("/payments"))).toHaveLength(1)
+  })
+}
+
+test("a credit note whose answer is lost is not issued a second time", async ({ page }) => {
+  const { sent, loseNextAnswer } = await mockApi(page, { issued: true })
+  loseNextAnswer()
+  const dialog = await fillCreditNote(page)
+  await dialog.getByRole("button", { name: "Issue credit note" }).click()
+
+  await expect(page.getByText("Credit note CN-0001 for $5.00 is on the invoice. Nothing more was sent.")).toBeVisible()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole("row", { name: /CN-0001 \$5\.00/ })).toHaveCount(1)
+  expect(sent.filter((request) => request.path.endsWith("/credit-notes"))).toHaveLength(1)
+})
+
+test("after a lost answer the credit notes are read again before another is sent", async ({ page }) => {
+  const { sent } = await mockApi(page, { issued: true })
+  const dialog = await fillCreditNote(page)
+
+  // The connection is gone: neither the credit note nor the read after it gets through.
+  const invoices = `**/api/v1/admin/billing/invoices/${draftUuid}**`
+  await page.route(invoices, (route) => route.abort("connectionreset"))
+  await dialog.getByRole("button", { name: "Issue credit note" }).click()
+  await expect(dialog.getByText("The answer was lost, so the credit note may or may not have been issued.", { exact: false })).toBeVisible()
+
+  await page.unroute(invoices)
+  await dialog.getByRole("button", { name: "Issue credit note" }).click()
+  await expect(page.getByText("Credit note CN-0001 issued for $5.00")).toBeVisible()
+  expect(sent.filter((request) => request.path.endsWith("/credit-notes"))).toHaveLength(1)
+})
+
+test("a colleague's credit note is not taken for the one whose answer was lost", async ({ page }) => {
+  const { sent, invoice } = await mockApi(page, { issued: true })
+  const dialog = await fillCreditNote(page)
+  // The same amount for another reason, issued while the dialog is open; this request never arrives.
+  invoice().credit_notes.push({ uuid: "bbbb0000-0000-4000-8000-000000000002", number: "CN-0009", invoice: { uuid: draftUuid, number: "INV-0001" }, currency: "USD", amount: 500, applied: 500, reason: "Goodwill", issued_at: new Date().toISOString() })
+  await page.route(`**/billing/invoices/${draftUuid}/credit-notes`, (route) => route.abort("connectionreset"), { times: 1 })
+  await dialog.getByRole("button", { name: "Issue credit note" }).click()
+
+  await expect(dialog.getByRole("listitem")).toHaveText(/CN-0009 · \$5\.00 · Goodwill/)
+  await expect(dialog.getByText("If yours is not there, issue it again.")).toBeVisible()
+  await expect(page.getByText(/Nothing more was sent|Credit note CN-\d+ issued/)).toHaveCount(0)
+
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  await expect(page.getByRole("alertdialog")).toContainText("Nothing more is sent.")
+  await page.getByRole("button", { name: "Keep editing" }).click()
+  await dialog.getByRole("button", { name: "Issue credit note" }).click()
+  await expect(page.getByText("Credit note CN-0001 issued for $5.00")).toBeVisible()
+  expect(sent.filter((request) => request.path.endsWith("/credit-notes"))).toHaveLength(1)
 })
 
 test("invoice pages fit a phone without sideways scrolling", async ({ page }) => {

@@ -258,6 +258,9 @@ func TickWebhook(ctx context.Context, id int64) error {
 		case retryable && attempts < record.AttemptLimit:
 			state = "pending"
 		}
+		if unresolved {
+			outcome = "unsent"
+		}
 		at := now(ctx)
 		delay := webhookDelays[max(0, min(int(attempts-(record.AttemptLimit-5)-1), 3))]
 		var delivered *time.Time
@@ -266,6 +269,18 @@ func TickWebhook(ctx context.Context, id int64) error {
 			delivered = &at
 		} else {
 			text := "Receiver did not confirm delivery; outcome may be uncertain."
+			// The text stands for the delivery, not this try: one that was sent before may
+			// have arrived.
+			if unresolved {
+				sent, err := db.SelectOne[bool](ctx, `select exists (select 1 from public.integration_webhook_attempts
+					where integration_webhook_delivery_id = ? and outcome <> 'unsent')`, record.ID)
+				if err != nil {
+					return err
+				}
+				if !sent {
+					text = "The host name did not resolve, so nothing was sent."
+				}
+			}
 			diagnostic = &text
 		}
 		if _, err := db.Exec(ctx, `update public.integration_webhook_deliveries set status = ?, attempts = ?, next_attempt_at = ?, delivered_at = ?,

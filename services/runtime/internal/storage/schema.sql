@@ -195,6 +195,9 @@ CREATE TABLE IF NOT EXISTS device_runtime.usage_data_points (
 CREATE INDEX IF NOT EXISTS telemetry_outbox_retention ON device_runtime.telemetry_outbox(organization_uuid,created_at) WHERE published_at IS NOT NULL;
 CREATE INDEX IF NOT EXISTS runtime_outbox_published ON device_runtime.outbox(published_at) WHERE published_at IS NOT NULL;
 CREATE INDEX IF NOT EXISTS rule_inputs_consumed ON device_runtime.rule_inputs(consumed_at);
+-- Without it a large table is scanned past the statement timeout, which ends an
+-- organization's cleanup before the tables after it.
+CREATE INDEX IF NOT EXISTS diagnostics_retention ON device_runtime.diagnostics(organization_uuid,received_at);
 -- Parameter thresholds (spec 048): the document each device is judged against, and what
 -- is remembered of each condition. A row is kept when its condition goes, so that the
 -- next alert is numbered after the last.

@@ -226,3 +226,33 @@ test("a retained message leaves no observation time behind", async (t) => {
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, `observed-${settings.adapter_uuid}.json`), "utf8")), {});
   await new Promise((resolve) => publisher.handlers.close(false, resolve));
 });
+
+// A retained message is never published, so it does not count as a source. It is
+// previewed, and the Reporter keeps each new source it previews, so retained ids have
+// a limit of their own, which must not cost a live device its place.
+test("retained messages are previewed up to a limit and never cost a live device its place", async (t) => {
+  const dir = (process.env.IOT_ADAPTER_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "publisher-")));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const settings = { ...config, adapter_uuid: "30000000-0000-4000-8000-000000000061" };
+  const types = nodes();
+  const publisher = new types["iot-adapter-publisher"](settings);
+  await tick();
+  const retained = (ids) =>
+    new Promise((resolve) => publisher.handlers.input({ decoded: ids.map((sourceDeviceId) => ({ ...record("temperature"), sourceDeviceId })), inputs: [{ receivedAt: new Date().toISOString(), source: "mqtt", retained: true }] }, () => {}, resolve));
+  const previewed = () => publisher.sent.map((message) => message.payload).filter((p) => p.kind === "sample").length;
+  await retained(Array.from({ length: 1200 }, (_, i) => "OLD-" + i));
+  assert.equal(previewed(), 1000);
+  // TRK-1001 is activated, and its id was not among the retained ones.
+  const from = published.length;
+  await feed(publisher, record("temperature"));
+  assert.ok(published.slice(from).some((p) => p.topic.includes("/DDATA/")), "the activated device is published");
+  // So is a live device that is only being discovered.
+  const before = published.length;
+  await feed(publisher, { ...record("temperature"), sourceDeviceId: "TRK-9999" });
+  assert.equal(births(before).length, 1);
+  assert.equal(previewed(), 1002);
+  // One already previewed from a retained message is previewed again.
+  await retained(["OLD-0"]);
+  assert.equal(previewed(), 1003);
+  await new Promise((resolve) => publisher.handlers.close(false, resolve));
+});

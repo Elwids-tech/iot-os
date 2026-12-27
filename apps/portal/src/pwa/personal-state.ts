@@ -79,6 +79,13 @@ export function clearPersonalStorage({ local, session }: Storages = pageStorages
   }
 }
 
+/** Removes what was kept for the person, apart from who `GET me` last answered. */
+export function dropPersonalData(cache: QueryClient, storages?: Storages) {
+  clearPersonalStorage(storages)
+  cache.removeQueries({ predicate: (query) => query.queryKey[0] !== "session" })
+  cache.getMutationCache().clear()
+}
+
 /**
  * Signs this browser out of everything the portal kept for the person: every cached
  * response, sessionStorage and the personal keys. The session query is reset last, so
@@ -86,8 +93,6 @@ export function clearPersonalStorage({ local, session }: Storages = pageStorages
  * holds no one's data and stays.
  */
 export async function clearPersonalState(cache: QueryClient, storages?: Storages) {
-  clearPersonalStorage(storages)
-  cache.removeQueries({ predicate: (query) => query.queryKey[0] !== "session" })
-  cache.getMutationCache().clear()
+  dropPersonalData(cache, storages)
   await cache.resetQueries({ queryKey: ["session"] })
 }

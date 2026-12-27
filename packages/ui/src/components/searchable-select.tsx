@@ -322,6 +322,7 @@ export function SearchableMultiSelect({
                       value={`${option.label} ${option.value}`}
                       disabled={blocked}
                       data-checked={checked}
+                      aria-checked={checked}
                       onSelect={() => onChange(checked ? values.filter((value) => value !== option.value) : [...values, option.value])}
                     >
                       <CheckIcon className={checked ? "opacity-100" : "opacity-0"} />

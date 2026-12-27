@@ -777,6 +777,8 @@ track of that until it is put back (spec 040, FR-018 to FR-021;
 
 The device's Control tab shows the duration picker on an override point, and for an
 overridden one who did it, since when and until when, with **Release to automatic**.
+While what is overridden cannot be read, the controls of a device with an override
+point send nothing: an overridden point would look like one that is not.
 **Overrides** (under Fleet, where device adapters are on) lists everything out of
 automatic in the organization and what ended, with Release on each row.
 `override.started`, `override.changed`, `override.release_sent`,
