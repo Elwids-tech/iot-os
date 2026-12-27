@@ -1,6 +1,7 @@
 import type { DeviceProfileParameter } from "@iot-os/api-client"
 import type { Binding, Resource, Workflow, WorkflowNode } from "@iot-os/workflow-editor"
 import { controlSpec, type ControlValue } from "../controls/model"
+import { clientId } from "../lib/client-id"
 
 /** A command point that takes equipment out of automatic says which value is automatic (spec 040). */
 export type ControlParameter = DeviceProfileParameter & { override?: { automatic: number | boolean } }
@@ -41,7 +42,7 @@ export function updateDeviceSettings(graph: Workflow, node: WorkflowNode, device
     if (!p || !device) continue
     // Own bindings avoid changing a source node that shares a legacy command binding.
     const previous = graph.bindings.find(b => oldRoles.has(b.role) && !usedElsewhere.has(b.role) && b.parameter_uuid === p.uuid)
-    const role = previous?.role ?? `cmd_${crypto.randomUUID().replaceAll("-", "")}`
+    const role = previous?.role ?? `cmd_${clientId().replaceAll("-", "")}`
     const binding: Binding = { role, device_uuid: device.device_uuid, configuration_uuid: device.configuration_uuid, generation: device.generation, parameter_uuid: p.uuid, data_type: ["number", "integer"].includes(p.data_type) ? "number" : p.data_type === "boolean" ? "boolean" : "string", unit: p.unit ?? "", fresh_seconds: 120 }
     const existing = bindings.findIndex(b => b.role === role)
     if (existing >= 0) bindings[existing] = binding

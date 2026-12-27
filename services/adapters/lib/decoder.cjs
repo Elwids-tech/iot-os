@@ -145,6 +145,10 @@ function validateOutput(result, profile) {
     result.sourceDeviceId.length > 128
   )
     throw Error("A manufacturer sourceDeviceId is required");
+  // The platform's database cannot keep a NUL, and fixed-width serials are often
+  // padded with them.
+  if (result.sourceDeviceId.includes("\0"))
+    throw Error("sourceDeviceId contains a NUL character; remove it in the decoder");
   if (
     !Array.isArray(result.metrics) ||
     !result.metrics.length ||

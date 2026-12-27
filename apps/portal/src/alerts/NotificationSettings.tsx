@@ -43,6 +43,7 @@ import { useUnsavedContribution } from "../lib/unsaved";
 import { Confirm, RequestError } from "../components/forms";
 import { useDeviceOrganization } from "../devices/shared";
 import { OrganizationAllowances, useOrganizationUsage } from "../settings/Usage";
+import { clientId } from "../lib/client-id";
 
 /** Settings → Notifications and its per-workflow pages. */
 export const notificationsPath = (org: string) => `/organizations/${org}/settings/notifications`;
@@ -382,7 +383,7 @@ function WorkflowState({
       }
     }
     input ??= {
-      operation_uuid: crypto.randomUUID(),
+      operation_uuid: clientId(),
       target_state: target,
       draft_revision: data.draft_revision,
       expected_generation: data.deployment_generation,

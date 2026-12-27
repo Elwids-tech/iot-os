@@ -95,40 +95,53 @@ func IssueInvoice(r *web.Request) *web.Response {
 	if err := endOverdueTrial(r, invoice.AccountID); err != nil {
 		return web.Fail(err)
 	}
-	err := db.Transaction(r, func(ctx context.Context) error { return issueInvoice(ctx, invoice.ID, user.ID) })
+	// The notice and the charge go in with the invoice: a failure leaves the draft, and
+	// asking again issues it once.
+	var issued invoiceRow
+	err := db.Transaction(r, func(ctx context.Context) error {
+		if err := issueInvoice(ctx, invoice.ID, user.ID); err != nil {
+			return err
+		}
+		var err error
+		if issued, err = reloaded(ctx, invoice.ID); err != nil {
+			return err
+		}
+
+		return announceInvoice(ctx, issued)
+	})
 	if refused := input.AnswerOf(err); refused != nil {
 		return refused
 	}
 	if err != nil {
 		return web.Fail(err)
 	}
-	issued, err := reloaded(r, invoice.ID)
-	if err != nil {
-		return web.Fail(err)
-	}
+
+	return platformInvoiceAnswer(r, issued, http.StatusOK)
+}
+
+// announceInvoice emails an invoice just issued and queues the charge of a saved card.
+// Both jobs are pushed once the transaction commits.
+func announceInvoice(ctx context.Context, issued invoiceRow) error {
 	due := ""
 	if issued.DueAt != nil {
 		due = day(*issued.DueAt)
 	}
-	if _, err := sendNoticeWithContact(r, issued.AccountID, "invoice_issued", "invoice:"+issued.UUID, BillingMail{Kind: "invoice",
+	if _, err := sendNoticeWithContact(ctx, issued.AccountID, "invoice_issued", "invoice:"+issued.UUID, BillingMail{Kind: "invoice",
 		AccountUUID: issued.AccountUUID, AccountName: issued.AccountName, InvoiceUUID: issued.UUID, InvoiceNumber: phpText(issued.Number),
 		Month: issued.Month.Format("January 2006"), Currency: issued.Currency, Amount: issued.Total, AmountDue: issued.AmountDue, DueAt: due}); err != nil {
-		return web.Fail(err)
+		return err
 	}
 	// The saved card is charged by the worker; attempts 2 and 3 follow with the reminders.
-	if config(r).PaymentsEnabled() && issued.AmountDue > 0 {
-		account, err := accountByID(r, issued.AccountID, true)
-		if err != nil {
-			return web.Fail(err)
-		}
-		if account != nil && account.PmType != nil {
-			if _, err := queue.Dispatch(r, ChargeInvoice{Invoice: issued.ID, Attempt: 1}); err != nil {
-				return web.Fail(err)
-			}
-		}
+	if !config(ctx).PaymentsEnabled() || issued.AmountDue <= 0 {
+		return nil
 	}
+	account, err := accountByID(ctx, issued.AccountID, true)
+	if err != nil || account == nil || account.PmType == nil {
+		return err
+	}
+	_, err = queue.Dispatch(ctx, ChargeInvoice{Invoice: issued.ID, Attempt: 1})
 
-	return platformInvoiceAnswer(r, issued, http.StatusOK)
+	return err
 }
 
 // issueInvoice is InvoiceIssuer::issue's transaction.
@@ -229,10 +242,31 @@ func StoreCreditNote(r *web.Request) *web.Response {
 	amount := integerOf(fields.Values["amount"])
 	reason, _ := fields.Values["reason"].(string)
 
-	var id int64
+	// Everything that follows from the note is done with it: after a failure there is no
+	// note, so asking again cannot make a second.
+	var note CreditNoteResource
 	err := db.Transaction(r, func(ctx context.Context) error {
-		var err error
-		id, err = creditInvoice(ctx, invoice.ID, amount, reason, user.ID)
+		id, err := creditInvoice(ctx, invoice.ID, amount, reason, user.ID)
+		if err != nil {
+			return err
+		}
+		// An invoice credited in full is no longer owed: the account may stop being past
+		// due (FR-043).
+		if err := refreshPastDue(ctx, invoice.AccountID); err != nil {
+			return err
+		}
+		credited, err := reloaded(ctx, invoice.ID)
+		if err != nil {
+			return err
+		}
+		notes, err := creditNotesWhere(ctx, `note.id = ?`, id)
+		if err != nil {
+			return err
+		}
+		note = notes[0]
+		_, err = sendNoticeWithContact(ctx, credited.AccountID, "credit_note_issued", "credit_note:"+note.UUID, BillingMail{Kind: "credit_note",
+			AccountUUID: credited.AccountUUID, AccountName: credited.AccountName, InvoiceUUID: credited.UUID, InvoiceNumber: phpText(credited.Number),
+			CreditNoteUUID: note.UUID, CreditNoteNumber: note.Number, Currency: credited.Currency, Amount: note.Amount, AmountDue: credited.Outstanding})
 
 		return err
 	})
@@ -240,25 +274,6 @@ func StoreCreditNote(r *web.Request) *web.Response {
 		return refused
 	}
 	if err != nil {
-		return web.Fail(err)
-	}
-	// An invoice credited in full is no longer owed: the account may stop being past due
-	// (FR-043).
-	if err := refreshPastDue(r, invoice.AccountID); err != nil {
-		return web.Fail(err)
-	}
-	credited, err := reloaded(r, invoice.ID)
-	if err != nil {
-		return web.Fail(err)
-	}
-	notes, err := creditNotesWhere(r, `note.id = ?`, id)
-	if err != nil {
-		return web.Fail(err)
-	}
-	note := notes[0]
-	if _, err := sendNoticeWithContact(r, credited.AccountID, "credit_note_issued", "credit_note:"+note.UUID, BillingMail{Kind: "credit_note",
-		AccountUUID: credited.AccountUUID, AccountName: credited.AccountName, InvoiceUUID: credited.UUID, InvoiceNumber: phpText(credited.Number),
-		CreditNoteUUID: note.UUID, CreditNoteNumber: note.Number, Currency: credited.Currency, Amount: note.Amount, AmountDue: credited.Outstanding}); err != nil {
 		return web.Fail(err)
 	}
 

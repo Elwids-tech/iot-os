@@ -1,8 +1,9 @@
 import { useMemo } from "react"
-import type { DirectoryQuery, Organization, PaginatedResponse } from "@iot-os/api-client"
+import type { DirectoryQuery, PaginatedResponse } from "@iot-os/api-client"
 import type { DataFilter, DataTableProps } from "@iot-os/ui/components/data-table"
 import { useUrlState } from "@iot-os/ui/hooks/use-url-state"
 import { DirectoryError } from "./DirectoryStates"
+import { OrganizationSelect, useOrganizationName } from "./OrganizationSelect"
 import { useDirectory, useDirectoryParameters } from "../hooks/use-directory"
 
 /**
@@ -12,28 +13,35 @@ import { useDirectory, useDirectoryParameters } from "../hooks/use-directory"
  */
 export function useDirectoryTable<T>(
   load: (query: DirectoryQuery) => Promise<PaginatedResponse<T>>,
-  { searchPlaceholder, organizations }: { searchPlaceholder: string; organizations?: Organization[] },
+  { searchPlaceholder, byOrganization = false }: { searchPlaceholder: string; byOrganization?: boolean },
 ) {
   const url = useUrlState()
   const query = useDirectoryParameters()
   const { data, error, reload } = useDirectory(load, query)
+  const organizationName = useOrganizationName(byOrganization ? query.organization : undefined)
   const organizationFilter = useMemo<DataFilter<T>[]>(
     () =>
-      organizations
+      byOrganization
         ? [
             {
               id: "organization",
               label: "Organization",
-              options: organizations.map((organization) => ({
-                value: organization.uuid,
-                label: organization.name,
-              })),
+              // Names the chosen value on its chip; the control does the choosing.
+              options: query.organization ? [{ value: query.organization, label: organizationName ?? "Selected organization" }] : [],
               value: query.organization ? [query.organization] : [],
               onChange: (value) => url.set({ organization: value[0] ?? null }),
+              control: (
+                <OrganizationSelect
+                  value={query.organization ?? ""}
+                  selectedLabel={organizationName}
+                  allLabel="Any organization"
+                  onChange={(value) => url.set({ organization: value || null })}
+                />
+              ),
             },
           ]
         : [],
-    [organizations, query.organization, url],
+    [byOrganization, query.organization, organizationName, url],
   )
   const table = {
     rows: data?.data,

@@ -20,6 +20,13 @@ foreach(name codec session mqtt_stream devices writer commands size ports)
   add_test(NAME ${name} COMMAND test_${name})
 endforeach()
 
+if(TARGET iotos_posix)
+  add_executable(test_posix_stream test_posix_stream.c)
+  target_link_libraries(test_posix_stream PRIVATE iotos_posix unity)
+  target_compile_options(test_posix_stream PRIVATE ${IOTOS_WARNINGS})
+  add_test(NAME posix_stream COMMAND test_posix_stream)
+endif()
+
 # The version in iotos.h must match VERSION.
 add_test(NAME version COMMAND ${CMAKE_COMMAND}
   -DHEADER=${CMAKE_CURRENT_LIST_DIR}/../include/iotos/iotos.h

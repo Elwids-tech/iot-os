@@ -18,6 +18,7 @@ import { StatusMark } from "@iot-os/ui/components/status-mark"
 import { api } from "../lib/api"
 import { RequestError, fieldError } from "../components/forms"
 import { sourceProblems } from "./mapping"
+import { clientId } from "../lib/client-id"
 
 /** Sources one run can onboard; the API refuses more (spec 026). */
 export const BULK_LIMIT = 500
@@ -90,9 +91,9 @@ export function BulkOnboardingDialog({
     [artifact.data, sorted],
   )
   // One operation per request: a retried submit of the same choices returns the same run.
-  const operation = useRef(crypto.randomUUID())
+  const operation = useRef(clientId())
   useEffect(() => {
-    operation.current = crypto.randomUUID()
+    operation.current = clientId()
   }, [artifact.data?.uuid, pattern, sorted])
   const problem = patternProblem(pattern)
   const over = sorted.length > BULK_LIMIT

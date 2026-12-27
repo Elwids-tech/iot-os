@@ -170,11 +170,13 @@ function safeRequest(request, { allowPrivate = false, ca, limits = LIMITS, looku
   const originHost = request.url.host;
   return new Promise((resolve, reject) => {
     let settled = false;
+    let current; // the request in flight
     const fail = (error) => {
       if (!settled) {
         settled = true;
         clearTimeout(timer);
         reject(error);
+        current?.destroy();
       }
     };
     const timer = setTimeout(
@@ -183,7 +185,7 @@ function safeRequest(request, { allowPrivate = false, ca, limits = LIMITS, looku
     );
     function attempt(url, headers, body, method, redirects) {
       const client = url.protocol === "https:" ? https : http;
-      const req = client.request(
+      const req = (current = client.request(
         url,
         {
           method,
@@ -197,7 +199,7 @@ function safeRequest(request, { allowPrivate = false, ca, limits = LIMITS, looku
         },
         (res) => {
           if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
-            res.resume();
+            res.destroy(); // the body is not read, and may never end
             if (redirects >= limits.maxRedirects)
               return fail(Error("The vendor API redirected too many times"));
             let next;
@@ -244,7 +246,7 @@ function safeRequest(request, { allowPrivate = false, ca, limits = LIMITS, looku
             });
           });
         },
-      );
+      ));
       req.on("timeout", () => req.destroy(Object.assign(Error("The vendor API did not answer in time"), { retryable: true })));
       req.on("error", (error) =>
         fail(

@@ -193,3 +193,36 @@ test("a device command is answered with one result for its device, and only when
   assert.deepEqual(results(from), []);
   await new Promise((resolve) => publisher.handlers.close(false, resolve));
 });
+
+// A device chooses its sourceDeviceId, so one that keeps changing (a timestamp, a
+// counter) must leave nothing behind once the adapter holds its 1,000 sources.
+test("a source past the discovery capacity is refused before anything about it is kept", async (t) => {
+  const dir = (process.env.IOT_ADAPTER_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "publisher-")));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const settings = { ...config, adapter_uuid: "30000000-0000-4000-8000-000000000041", bindings: [] };
+  const born = Object.fromEntries(Array.from({ length: 1000 }, (_, i) => ["src-" + i, { metrics: [], names: "[]" }]));
+  fs.writeFileSync(path.join(dir, `births-${settings.adapter_uuid}.json`), JSON.stringify(born));
+  const types = nodes();
+  const publisher = new types["iot-adapter-publisher"](settings);
+  await tick();
+  await feed(publisher, { ...record("temperature"), sourceDeviceId: "TRK-9001" });
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, `observed-${settings.adapter_uuid}.json`), "utf8")), {});
+  const reports = publisher.sent.map((message) => message.payload);
+  assert.deepEqual(reports.filter((p) => p.kind === "sample"), []);
+  assert.ok(reports.some((p) => p.message === "Adapter discovery capacity reached"));
+  await new Promise((resolve) => publisher.handlers.close(false, resolve));
+});
+
+// A retained message is preview evidence and is never published, so it is not what a
+// later reading is history against, and it leaves no state for its source.
+test("a retained message leaves no observation time behind", async (t) => {
+  const dir = (process.env.IOT_ADAPTER_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "publisher-")));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const settings = { ...config, adapter_uuid: "30000000-0000-4000-8000-000000000051" };
+  const types = nodes();
+  const publisher = new types["iot-adapter-publisher"](settings);
+  await tick();
+  await new Promise((resolve) => publisher.handlers.input({ decoded: [record("temperature")], inputs: [{ receivedAt: new Date().toISOString(), source: "mqtt", retained: true }] }, () => {}, resolve));
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, `observed-${settings.adapter_uuid}.json`), "utf8")), {});
+  await new Promise((resolve) => publisher.handlers.close(false, resolve));
+});

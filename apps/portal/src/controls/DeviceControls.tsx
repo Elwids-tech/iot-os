@@ -28,6 +28,7 @@ import {
   writableParameters,
   type ControlValue,
 } from "./model"
+import { clientId } from "../lib/client-id"
 
 type Snapshot = {
   commands: DeviceCommand[]
@@ -134,7 +135,7 @@ export function DeviceControls({
         configuration_uuid: device.applied_configuration_uuid,
         parameter_uuid: parameter,
         value,
-        idempotency_key: crypto.randomUUID(),
+        idempotency_key: clientId(),
         // Anything but the automatic value takes the equipment out of automatic, for this long.
         ...(point && value !== point.automatic
           ? { override: { duration: durations[parameter] ?? device.override_default_duration ?? "four_hours" } }
@@ -206,7 +207,12 @@ export function DeviceControls({
   }
   return (
     <div className="flex flex-col gap-4">
-      <RequestError error={query.error ?? deviceQuery?.error} />
+      <RequestError error={query.error ?? deviceQuery?.error ?? overrides.error} />
+      {overrides.isError && (
+        <p role="status" className="text-meta text-warning">
+          Which points are overridden could not be read.
+        </p>
+      )}
       {(query.isPending || deviceQuery?.isPending) && (
         <p role="status">Loading controls…</p>
       )}

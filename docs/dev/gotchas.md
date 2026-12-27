@@ -205,6 +205,12 @@ Things that have cost time before. Add to this list when something surprises you
   device it only commands. A query on `definition->binding->device_uuid` alone finds no
   automation, which hid every automation alert from integration applications. Read the
   devices with `devices.ReadDevices`, or an alert's from `automation_alert_devices`.
+- **PostgreSQL stores no NUL character, and a device can send one.** `jsonb` answers
+  `22P05` and `text` `22021`. The storage consumer handles one message at a time, so
+  one such string, retried as a passing failure, stopped telemetry for every
+  organization. Strings are filtered where Sparkplug is decoded, and class 22 errors
+  are dead-lettered (`storage.IsInvalidData`). Filter any new device-supplied string
+  there too.
 
 ## Scheduled tasks
 
@@ -1166,6 +1172,14 @@ The portal is a progressive web app (spec 033,
   `deploy/docker/portal/nginx.conf` gives `/sw.js` and `/manifest.webmanifest` their
   own `no-cache` locations with `try_files $uri =404`. The admin app keeps its own
   config without them.
+- **The router ignores case and percent encoding; nginx locations and URL patterns don't.**
+  React Router draws `/connect` for `/Connect` and `/%63onnect`, and workbox's
+  `NavigationRoute` tests its denylist against the path *and query*, so a page that
+  needs its own headers can reach the browser without them. The nginx location is
+  `~*`, and the worker asks `isConsentPath` (`src/pwa/consent-path.ts`).
+- **`networkMode: "always"` also turns off refetch on reconnect** for that observer.
+  Coming back online reads `["session"]` again only when a mounted component observes
+  it with the default mode.
 - **TanStack Query pauses offline mutations unless `networkMode: "always"`.** The
   default (`"online"`) holds a mutation made while `onlineManager` says offline and
   sends it on reconnect, so an acknowledge could land minutes later. The portal's
@@ -1342,11 +1356,11 @@ The portal is a progressive web app (spec 033,
   one whose device's birth is live hands that state on instead of asking for a rebirth
   (spec 026 research R19). Test bulk paths against the SDK simulator, not only the
   Python one.
-- **The runtime's 10-second write deadline is lifted for the stream handler only.**
-  `telemetryStreamHTTP` calls `http.NewResponseController(w).SetWriteDeadline(time.Time{})`;
-  every other handler keeps the server's `WriteTimeout`. A new long-lived handler
-  must do the same or its connection is cut after ten seconds, and `main.go` must keep
-  the `BaseContext` tied to the signal context so the stream ends on shutdown before
+- **The runtime's server cuts every answer off after 10 seconds** (`WriteTimeout`)
+  unless its handler moves the deadline. `telemetryStreamHTTP` lifts it, and the range
+  reads are registered through `overRange`, which allows the 30 s the API waits. A new
+  slow or long-lived handler must do one of the two, and `main.go` must keep the
+  `BaseContext` tied to the signal context so the stream ends on shutdown before
   `runtime.Close()` runs.
 - **pymodbus data blocks are 1-based.** `ModbusSequentialDataBlock.getValues` receives
   the register number plus one, so a block that starts at 0 answers every read one

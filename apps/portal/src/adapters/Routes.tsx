@@ -113,6 +113,7 @@ import {
   sourceForSave,
   sourceLabel,
 } from "./source";
+import { clientId } from "../lib/client-id";
 
 const path = (org: string, id = "") =>
   `/organizations/${org}/device-adapters${id ? `/${id}` : ""}`;
@@ -385,7 +386,7 @@ function Workbench({ adapter }: { adapter?: DeviceAdapter }) {
   const [profileSearch, setProfileSearch] = useState("");
   const [rollback, setRollback] = useState("");
   const [rollbackSearch, setRollbackSearch] = useState("");
-  const requestId = useRef(crypto.randomUUID());
+  const requestId = useRef(clientId());
   const revision = useRef(adapter?.draft_revision);
   const profiles = useQuery({
     queryKey: ["adapter-profiles", org],
@@ -1172,7 +1173,7 @@ function Workbench({ adapter }: { adapter?: DeviceAdapter }) {
                           api.deployDeviceAdapter(org, adapter.uuid, {
                             draft_revision: adapter.draft_revision,
                             action: "deploy",
-                            request_uuid: crypto.randomUUID(),
+                            request_uuid: clientId(),
                             ...(firstPoll
                               ? { cursor_start_at: new Date(cursorStart).toISOString() }
                               : {}),
@@ -1198,7 +1199,7 @@ function Workbench({ adapter }: { adapter?: DeviceAdapter }) {
                             draft_revision: adapter.draft_revision,
                             action: "pause",
                             revision_uuid: adapter.applied_revision_uuid!,
-                            request_uuid: crypto.randomUUID(),
+                            request_uuid: clientId(),
                           }),
                         "Pause requested.",
                       )
@@ -1247,7 +1248,7 @@ function Workbench({ adapter }: { adapter?: DeviceAdapter }) {
                               draft_revision: adapter.draft_revision,
                               action: "rollback",
                               revision_uuid: rollback,
-                              request_uuid: crypto.randomUUID(),
+                              request_uuid: clientId(),
                             }),
                           "Rollback requested.",
                         )

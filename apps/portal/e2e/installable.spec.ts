@@ -171,6 +171,14 @@ test("the worker activates and caches the app shell only, never the API", async 
   expect(cached.some((url) => new URL(url).pathname === "/index.html")).toBe(true)
 })
 
+test("the consent page is left to the server, which sends its anti-framing headers", async ({ page }) => {
+  await page.goto("/")
+  await controlled(page)
+  expect((await page.goto("/alerts?x=1"))!.fromServiceWorker()).toBe(true)
+  for (const path of ["/connect", "/connect?request=abc", "/Connect?request=abc", "/%63onnect"])
+    expect((await page.goto(path))!.fromServiceWorker(), path).toBe(false)
+})
+
 test("opened offline it shows only the offline screen, then loads by itself", async ({ page, context }) => {
   const api = await mockApi(context)
   await page.goto(alertPath)

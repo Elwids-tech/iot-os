@@ -67,6 +67,11 @@ func belongsTo(ctx context.Context, user, organization int64) (bool, error) {
 
 // bound is the organization the path names, as the route binds it: a missing one is
 // not found before anything else is looked at.
+//
+// These routes have no organization guard, so what it checks at a billing account's
+// address is checked here: another account's organization is not available to its
+// members there (spec 036, FR-021). The platform's staff, who reach any organization
+// through these routes, still do.
 func bound(r *web.Request) (*organizations.Organization, *web.Response) {
 	named := r.PathValue("organization")
 	organization, err := organizations.ByUUID(r, named)
@@ -75,6 +80,15 @@ func bound(r *web.Request) (*organizations.Organization, *web.Response) {
 	}
 	if organization == nil {
 		return nil, api.Early(api.Message(http.StatusNotFound, "No query results for model ["+php.Organization+"] "+named))
+	}
+	if !branding.Reaches(r.Context(), organization.BillingAccountID) {
+		member, err := person(r, authentication.Current(r))
+		if err != nil {
+			return nil, web.Fail(err)
+		}
+		if !member.ManageOrganizations {
+			return nil, branding.Refusal(http.StatusNotFound, branding.NotAvailableHere, "This organization is not available at this address.", "")
+		}
 	}
 
 	return organization, nil

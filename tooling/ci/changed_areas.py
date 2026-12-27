@@ -54,8 +54,10 @@ RULES: list[tuple[re.Pattern[str], tuple[str, ...]]] = [
     (re.compile(r"^firmware/sdk/"), ("sdk",)),
     (re.compile(r"^services/runtime/internal/storage/schema\.sql$"), ("api",)),
     (re.compile(r"^services/runtime/"), ("runtime",)),
+    # The runtime job also runs the broker's acceptance test (verify_mosquitto.py).
+    (re.compile(r"^(deploy/release/mosquitto\.conf$|deploy/docker/runtime/|tooling/release/verify_mosquitto\.py$)"), ("runtime",)),
     (re.compile(r"^services/adapters/"), ("adapters",)),
-    (re.compile(r"^apps/(portal|admin|atlas)/"), ("web",)),
+    (re.compile(r"^apps/(portal|admin|atlas|storybook)/"), ("web",)),
     # The docs site builds with the design system and documents the integration SDK.
     (re.compile(r"^packages/"), ("web", "docs")),
     (re.compile(r"^apps/docs/"), ("docs",)),
@@ -71,7 +73,7 @@ NEUTRAL = re.compile(
     r"^("
     r"docs/|specs/|plan/|\.specify/|\.agents/|\.claude/"
     r"|deploy/|tooling/"
-    r"|apps/storybook/|Taskfile\.yml$|taskw$"
+    r"|Taskfile\.yml$|taskw$"
     r"|\.github/"
     r"|[^/]+\.md$"
     r")"

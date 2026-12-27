@@ -94,7 +94,7 @@ import {
   unusedBindings,
   type StaleBinding,
 } from "./bindings";
-import { activationUnavailableReason, isRunning, unappliedChanges } from "./activation";
+import { activationUnavailableReason, isRunning, refused, repeatable, unappliedChanges, type DeployOperation } from "./activation";
 import { CarriedProposal } from "../assistant/content/AutomationProposal";
 import { useAssistantActions, useAssistantEditor } from "../assistant/session";
 import { alertNodeExtras } from "./AlertMute";
@@ -105,6 +105,7 @@ import { SimulationPanel } from "./SimulationPanel";
 import { defaultSamples, nodeOutcomes, simulationSteps, type SimResult } from "./simulation";
 import { deploymentState } from "./directory";
 import { explanationPrompt, type EvidenceTarget } from "./execution-evidence";
+import { clientId } from "../lib/client-id";
 
 type Saved = {
   uuid: string;
@@ -215,13 +216,7 @@ function Editor({ org, id }: { org: string; id: string }) {
     JSON.stringify({ positions: {} }),
   );
   const initialized = useRef(false);
-  const [pendingOperation, setPendingOperation] = useState<{
-    operation_uuid: string;
-    target_state: string;
-    draft_revision: number;
-    expected_generation: number;
-    command_grants: unknown[];
-  }>();
+  const [pendingOperation, setPendingOperation] = useState<DeployOperation>();
   const registry = useQuery({
     queryKey: ["automation-registry", org],
     queryFn: () => api.automation<NodeCatalog>(org, "/dag/node-types"),
@@ -426,7 +421,7 @@ function Editor({ org, id }: { org: string; id: string }) {
       samples,
       org,
       Date.now(),
-      () => crypto.randomUUID(),
+      () => clientId(),
     );
     const response = await api.automation<Omit<SimResult, "labels">>(
       org,
@@ -452,20 +447,25 @@ function Editor({ org, id }: { org: string; id: string }) {
               ? new Date(Date.now() + grantDays * 86400000).toISOString()
               : null,
           }));
-    const input = pendingOperation ?? {
-      operation_uuid: crypto.randomUUID(),
-      target_state: target,
-      draft_revision: w.draft_revision,
-      expected_generation: generation,
-      command_grants,
-    };
-    setPendingOperation(input);
-    const response = await api.automation<{ data: Saved }>(
-      org,
-      `/${w.uuid}/deployments`,
-      "POST",
-      input,
+    await submit(
+      w.uuid,
+      repeatable(pendingOperation, target, w.draft_revision, command_grants) ?? {
+        operation_uuid: clientId(),
+        target_state: target,
+        draft_revision: w.draft_revision,
+        expected_generation: generation,
+        command_grants,
+      },
     );
+  }
+  async function submit(uuid: string, input: DeployOperation) {
+    setPendingOperation(input);
+    const response = await api
+      .automation<{ data: Saved }>(org, `/${uuid}/deployments`, "POST", input)
+      .catch((e) => {
+        if (e instanceof ApiError && refused(e.status)) setPendingOperation(undefined);
+        throw e;
+      });
     setSaved(response.data);
     setPendingOperation(undefined);
     setReview(false);
@@ -788,13 +788,7 @@ function Editor({ org, id }: { org: string; id: string }) {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() =>
-                  void run(() =>
-                    deploy(
-                      pendingOperation.target_state as "active" | "inactive",
-                    ),
-                  )
-                }
+                onClick={() => saved && void run(() => submit(saved.uuid, pendingOperation))}
               >
                 Retry deployment
               </Button>

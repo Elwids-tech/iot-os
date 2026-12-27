@@ -21,11 +21,11 @@ import (
 
 var onDomain = map[string]string{"Host": "monitor.example.test", "Origin": "http://monitor.example.test", "X-Portal-Address": "monitor.example.test"}
 
-func addressClient(t *testing.T, more map[string]string) *laraveltest.Client {
+func addressClient(t *testing.T, more map[string]string, with ...laraveltest.Option) *laraveltest.Client {
 	t.Helper()
 	env := map[string]string{"PORTAL_ADDRESSES": "on", "PORTAL_ADDRESSES_DOMAIN": "portal.example.test"}
 	maps.Copy(env, more)
-	client := tests.NewWithEnv(t, env)
+	client := tests.NewWithEnv(t, env, with...)
 	exec(t, client, recordedSQL(t, "address.setup"))
 
 	return client

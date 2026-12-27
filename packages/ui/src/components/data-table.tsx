@@ -79,6 +79,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@iot-os/ui/components/t
 import { ViewTabs, type ViewTab } from "@iot-os/ui/components/view-tabs"
 import { useIsMobile } from "@iot-os/ui/hooks/use-mobile"
 import { FilterSheet } from "@iot-os/ui/components/filter-sheet"
+import { csvCell } from "@iot-os/ui/lib/csv"
 import { formatNumber } from "@iot-os/ui/lib/format"
 import { cn } from "@iot-os/ui/lib/utils"
 
@@ -325,15 +326,11 @@ function summarize<T>(column: DataColumn<T>, rows: T[]): React.ReactNode {
 }
 
 function toCsv<T>(columns: DataColumn<T>[], rows: T[]) {
-  const quote = (value: unknown) => {
-    const text = value === null || value === undefined ? "" : String(value)
-    return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
-  }
   const exported = columns.filter((column) => column.value)
   return [
-    exported.map((column) => quote(column.header)).join(","),
+    exported.map((column) => csvCell(column.header)).join(","),
     ...rows.map((row) =>
-      exported.map((column) => quote(column.value!(row))).join(","),
+      exported.map((column) => csvCell(column.value!(row))).join(","),
     ),
   ].join("\n")
 }

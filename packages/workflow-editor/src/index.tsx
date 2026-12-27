@@ -790,7 +790,8 @@ export function WorkflowEditor({
     if (!type || workflow.nodes.length >= 100) return;
     // Placing a node is the user's viewport decision; never auto-fit after it.
     fitted.current = true;
-    const id = `node_${crypto.randomUUID().slice(0, 8)}`;
+    // Not randomUUID: it needs a secure context, and the portal also runs on plain HTTP.
+    const id = `node_${[...crypto.getRandomValues(new Uint8Array(4))].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`;
     const config: Record<string, unknown> = Object.fromEntries(
       Object.entries(type.config_schema).map(([key, f]) => [
         key,

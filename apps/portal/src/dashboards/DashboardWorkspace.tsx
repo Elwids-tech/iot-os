@@ -138,6 +138,7 @@ import { ShareDialog } from "./ShareDialog"
 import { dashboardAbilities } from "./access"
 import { DuplicateDialog, SettingsDialog } from "./LibraryDialogs"
 import { downloadJson, exported } from "./importExport"
+import { clientId } from "../lib/client-id"
 
 /**
  * A title-row action's label: icon only on small phones, and between 768 and 1280 px,
@@ -345,14 +346,14 @@ export function DashboardWorkspace({
     }
     if (!editorParam) return
     // A reload, shared link or Forward opens the editor for a saved or
-    // drafted panel; unknown ids (and viewers) drop the parameter.
+    // drafted panel; unknown ids, viewers and phones drop the parameter.
     const widget = (draft ?? saved).widgets.find((w) => w.id === editorParam)
-    if (widget && canEdit) {
+    if (widget && canEdit && !phone) {
       if (!draft) startEditing()
       setEditor(structuredClone(widget))
     } else setParam("edit-panel", null)
     // Runs when the URL or permission changes, not when the editor state does.
-  }, [editorParam, canEdit])
+  }, [editorParam, canEdit, phone])
   const kioskView = useRef<HTMLDivElement>(null)
   const kioskButton = useRef<HTMLButtonElement>(null)
   const wasKiosk = useRef(kiosk)
@@ -867,7 +868,7 @@ export function DashboardWorkspace({
                     onSelect={() =>
                       applyWidget({
                         ...structuredClone(widget),
-                        id: crypto.randomUUID(),
+                        id: clientId(),
                         title: `${widget.title.slice(0, 110)} (copy)`,
                       })
                     }

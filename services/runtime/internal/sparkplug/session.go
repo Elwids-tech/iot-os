@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Elwids-tech/iot-os/services/runtime/internal/devices"
 	"github.com/Elwids-tech/iot-os/services/runtime/internal/sparkplug/pb"
@@ -30,7 +31,7 @@ func ParseTopic(topic string) (Topic, error) {
 		return t, errors.New("invalid Sparkplug B topic")
 	}
 	for _, part := range parts {
-		if part == "" || strings.ContainsAny(part, "+#\x00") {
+		if part == "" || !utf8.ValidString(part) || strings.ContainsAny(part, "+#\x00") {
 			return t, errors.New("invalid Sparkplug topic identifier")
 		}
 	}
@@ -189,7 +190,7 @@ func (e *Engine) Accept(connection string, topic string, raw []byte, at time.Tim
 	result := []devices.Metric{}
 	seen := map[string]bool{}
 	for _, m := range payload.Metrics {
-		name := m.GetName()
+		name := storable(m.GetName())
 		datatype := pb.DataType(m.GetDatatype())
 		if birth {
 			if name == "" || seen[name] {
@@ -245,7 +246,7 @@ func (e *Engine) Accept(connection string, topic string, raw []byte, at time.Tim
 }
 
 func decodeMetric(m *pb.Payload_Metric, name string, datatype pb.DataType, fallback uint64) devices.Metric {
-	metric := devices.Metric{Name: name, Alias: m.Alias, Datatype: datatype.String(), Historical: m.GetIsHistorical(), IsNull: m.GetIsNull()}
+	metric := devices.Metric{Name: storable(name), Alias: m.Alias, Datatype: datatype.String(), Historical: m.GetIsHistorical(), IsNull: m.GetIsNull()}
 	if properties := m.GetProperties(); properties != nil {
 		for i, key := range properties.Keys {
 			if i >= len(properties.Values) {
@@ -257,9 +258,9 @@ func decodeMetric(m *pb.Payload_Metric, name string, datatype pb.DataType, fallb
 			}
 			switch key {
 			case "installation_uuid":
-				metric.InstallationUUID = value.GetStringValue()
+				metric.InstallationUUID = storable(value.GetStringValue())
 			case "adapter_revision_uuid":
-				metric.AdapterRevisionUUID = value.GetStringValue()
+				metric.AdapterRevisionUUID = storable(value.GetStringValue())
 			case "timestamp_source":
 				// Adapters must stamp every metric; this marks the stamp as the
 				// platform's receipt time rather than the device's (spec 020).
@@ -273,7 +274,7 @@ func decodeMetric(m *pb.Payload_Metric, name string, datatype pb.DataType, fallb
 					metric.Quality = q
 				}
 			case "quality_reason":
-				metric.QualityReason = truncate(value.GetStringValue(), 120)
+				metric.QualityReason = truncate(storable(value.GetStringValue()), 120)
 			}
 		}
 	}
@@ -332,6 +333,11 @@ func decodeMetric(m *pb.Payload_Metric, name string, datatype pb.DataType, fallb
 		metric.Value = m.GetBooleanValue()
 	case pb.DataType_String, pb.DataType_Text, pb.DataType_UUID:
 		metric.Value = m.GetStringValue()
+		// Invalid like any other value that cannot be kept, rather than altered.
+		if strings.ContainsRune(m.GetStringValue(), 0) {
+			metric.Value = nil
+			metric.Diagnostic = "Sparkplug string contains a NUL character, which cannot be stored"
+		}
 	case pb.DataType_DateTime:
 		metric.Value = time.UnixMilli(int64(m.GetLongValue())).UTC().Format(time.RFC3339Nano)
 	case pb.DataType_Bytes:
@@ -493,6 +499,12 @@ func EncodeMetric(name, datatype string, value any) (*pb.Payload_Metric, error) 
 		return nil, errors.New("unsupported command datatype")
 	}
 	return m, nil
+}
+
+// storable replaces what PostgreSQL takes neither as text nor in jsonb: NUL and bytes
+// that are not UTF-8. Every string a device sends passes here or is refused.
+func storable(s string) string {
+	return strings.ReplaceAll(strings.ToValidUTF8(s, "\uFFFD"), "\x00", "\uFFFD")
 }
 
 // truncate shortens s to at most n runes.

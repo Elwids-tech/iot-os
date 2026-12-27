@@ -230,7 +230,11 @@ func (a *Application) storeTelemetry(m *nats.Msg) error {
 	}
 	stored, e := a.Store.PersistResult(a.ctx, telemetry)
 	if e != nil {
-		a.captureManager().Stored(telemetry.CaptureID, telemetry.Definition.DeviceUUID, "storage_retry", "Storage failed; durable delivery will retry.")
+		status, diagnostic := "storage_retry", "Storage failed; durable delivery will retry."
+		if isPermanent(e) {
+			status, diagnostic = "discarded", "Storage can never accept this data; the message is set aside as a dead letter."
+		}
+		a.captureManager().Stored(telemetry.CaptureID, telemetry.Definition.DeviceUUID, status, diagnostic)
 		return e
 	}
 	if stored {

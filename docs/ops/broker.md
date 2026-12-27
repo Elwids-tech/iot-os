@@ -103,7 +103,7 @@ python3 tooling/release/verify_mosquitto.py
 python3 tooling/release/verify_local.py
 ```
 
-`verify_mosquitto.py` (also run by the release workflow) uses a dedicated internal
+`verify_mosquitto.py` (also run by CI's runtime job and the release workflow) uses a dedicated internal
 network and disposable volume with no host ports, and checks TLS hostname
 verification, anonymous and wrong-password denial, tenant and gateway isolation,
 rejected broad and control subscriptions, QoS 1, Sparkplug topic directions,

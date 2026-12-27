@@ -17,7 +17,7 @@ const secret = new Secret({ size: 20 })
 const totp = new TOTP({ secret, digits: 6, period: 30 })
 
 async function mockApi(page: Page) {
-  const state = { signedIn: false, pending: false, attempts: 0, logins: [] as unknown[] }
+  const state = { signedIn: false, pending: false, attempts: 0, accepted: 0, logins: [] as unknown[] }
   await page.route("**/sanctum/csrf-cookie", (route) => route.fulfill({ status: 204 }))
   await page.route("**/api/v1/**", async (route) => {
     const path = new URL(route.request().url()).pathname
@@ -27,6 +27,14 @@ async function mockApi(page: Page) {
       state.logins.push(body)
       state.pending = true
       return json({ two_step_required: true, expires_in: 300, methods: ["code", "recovery_code"] }, 202)
+    }
+    // An invitation to an address that already has this account (spec 007).
+    if (path === "/api/v1/invitations/invite-token" && route.request().method() === "GET")
+      return json({ data: { grants_super_admin: false, organization: { uuid: "11111111-1111-4111-8111-111111111111", name: "Acme" }, email: admin.email, expires_at: "2099-01-01T00:00:00Z", acceptance_mode: "sign_in" } })
+    if (path === "/api/v1/invitations/invite-token/accept") {
+      if (!state.signedIn) return json({ message: "Sign in first.", errors: { email: ["Sign in with the invited email address before accepting this invitation."] } }, 422)
+      state.accepted += 1
+      return json({ data: admin })
     }
     if (path === "/api/v1/auth/two-step") {
       if (!state.pending) return json({ message: "Start again.", errors: { pending: ["Start again with your password."] } }, 422)
@@ -70,6 +78,26 @@ test("a person with two-step on signs in to the admin app with a code", async ({
   await page.getByRole("button", { name: admin.name }).click()
   await expect(page.getByRole("menuitem", { name: "Security settings" })).toHaveAttribute("href", /\/account\/security$/)
   expect(errors).toEqual([])
+})
+
+test("an existing account with two-step on accepts an invitation after its code", async ({ page }) => {
+  const state = await mockApi(page)
+  await page.goto("/accept-invitation?token=invite-token")
+
+  await page.getByLabel("Password", { exact: true }).fill("password")
+  await page.getByRole("button", { name: "Sign in and accept" }).click()
+
+  await expect(page.getByRole("heading", { name: "Enter your code" })).toBeVisible()
+  expect(state.accepted).toBe(0)
+
+  await page.getByRole("button", { name: "Back to password" }).click()
+  await expect(page.getByLabel("Password", { exact: true })).toHaveValue("")
+  await page.getByLabel("Password", { exact: true }).fill("password")
+  await page.getByRole("button", { name: "Sign in and accept" }).click()
+
+  await page.getByLabel("Code from your authenticator app").fill(totp.generate())
+  await expect(page.getByRole("heading", { name: "Account ready" })).toBeVisible()
+  expect(state.accepted).toBe(1)
 })
 
 test("Back to password keeps the email and clears the password", async ({ page }) => {

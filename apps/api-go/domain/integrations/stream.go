@@ -394,6 +394,13 @@ func (s *streamRelay) run(stream, request context.Context, body io.ReadCloser, s
 			// The device set changed: continue from the last relayed position with the new
 			// set, and drop that stream's `open` so the client sees one.
 			s.reopen = false
+			if len(s.devices) == 0 {
+				// Nothing is granted for now: nothing is asked of the runtime, and the client
+				// keeps its connection until a device returns. Closing the pipe ends its read.
+				body, _ = io.Pipe()
+
+				continue
+			}
 			reopened, refused, err := runtime.OpenStream(stream, "/internal/telemetry/stream", s.query())
 			if err != nil || refused != nil {
 				s.reason = streamRuntimeUnavailable
@@ -573,7 +580,7 @@ func (s *streamRelay) recheck(ctx context.Context) error {
 		}
 	}
 	devices = sortedUnique(devices)
-	if !slices.Equal(devices, s.devices) && len(devices) > 0 {
+	if !slices.Equal(devices, s.devices) {
 		s.devices, s.reopen = devices, true
 	}
 

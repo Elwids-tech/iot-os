@@ -3,6 +3,13 @@
 The SDK has its own version (`VERSION`), recorded in every kit. Before 1.0, breaking
 changes are listed here.
 
+## Unreleased
+
+### Fixed
+
+- Linux and macOS port: a broker connection that dropped could end the program with
+  SIGPIPE. The port now writes to its socket without the signal, so the SDK reconnects.
+
 ## 0.1.0 (2026-11-05)
 
 ### Added

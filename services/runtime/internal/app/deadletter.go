@@ -56,7 +56,7 @@ func permanent(err error) error {
 
 func isPermanent(err error) bool {
 	var p permanentError
-	if errors.As(err, &p) || errors.Is(err, storage.ErrRejected) {
+	if errors.As(err, &p) || errors.Is(err, storage.ErrRejected) || storage.IsInvalidData(err) {
 		return true
 	}
 	var status *controlStatusError

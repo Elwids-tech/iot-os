@@ -90,7 +90,8 @@ The connector address is `{APP_URL}/mcp`. The flow, as Claude runs it:
    - Approving again for the same agent replaces the earlier connection.
    - Consent is asked every time, even while the agent holds a valid token.
 6. The agent exchanges the code at `POST /oauth/token` for a 1-hour access token and
-   a 90-day refresh token, rotated on every use.
+   a 90-day refresh token, rotated on every use. A code and a refresh token each work
+   once, also when two requests arrive together.
 
 A `resource` parameter, when sent, must be the MCP endpoint; anything else answers
 `invalid_target`. `/connect` is served with `frame-ancestors 'none'`. Contract:

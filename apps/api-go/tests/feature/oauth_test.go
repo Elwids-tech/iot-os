@@ -8,11 +8,13 @@ import (
 	"encoding/json"
 	"maps"
 	"math"
+	"net/http"
 	"reflect"
 	"strings"
 	"testing"
 
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/webtest"
 
 	"app/support/passport"
 	"app/tests"
@@ -42,11 +44,11 @@ func oauthKeys(t *testing.T) oauthKeyPair {
 }
 
 // oauthBuild is a build with agents and partner applications switched as given.
-func oauthBuild(t *testing.T, keys oauthKeyPair, agents, partners, domains string) *laraveltest.Client {
+func oauthBuild(t *testing.T, keys oauthKeyPair, agents, partners, domains string, with ...laraveltest.Option) *laraveltest.Client {
 	t.Helper()
 
 	return tests.NewWithEnv(t, map[string]string{"IOT_AGENTS_ENABLED": agents, "IOT_PARTNER_CONNECTIONS_ENABLED": partners,
-		"IOT_AGENTS_REDIRECT_DOMAINS": domains, "PASSPORT_PRIVATE_KEY": keys.Private, "PASSPORT_PUBLIC_KEY": keys.Public})
+		"IOT_AGENTS_REDIRECT_DOMAINS": domains, "PASSPORT_PRIVATE_KEY": keys.Private, "PASSPORT_PUBLIC_KEY": keys.Public}, with...)
 }
 
 func recordedOrder(t *testing.T, name string) []string {
@@ -265,4 +267,54 @@ func Test_mcp_oauth_discovery(t *testing.T) {
 	t.Run("neither", func(t *testing.T) {
 		tests.NewBrowser(t, oauthBuild(t, keys, "false", "false", "*").Client).Replay("oauth.discovery.off")
 	})
+}
+
+// Two requests with one code, or one refresh token, that arrive together get one set of
+// tokens between them.
+func Test_passport_token_ACodeAndARefreshTokenRedeemOnce(t *testing.T) {
+	keys := oauthKeys(t)
+	for name, one := range map[string]struct {
+		setup []string
+		read  string
+		body  func(*testing.T) map[string]any
+	}{
+		"a code": {[]string{"oauth.setup"}, "from public.oauth_auth_codes where id", func(t *testing.T) map[string]any {
+			var body map[string]any
+			if err := json.Unmarshal(tests.Recorded(t, "oauth.token.code").Request.Body, &body); err != nil {
+				t.Fatal(err)
+			}
+
+			return body
+		}},
+		"a refresh token": {[]string{"oauth.setup", "oauth.issued"}, "from public.oauth_refresh_tokens where id", func(t *testing.T) map[string]any {
+			return map[string]any{"grant_type": "refresh_token", "client_id": "00000000-0000-4000-8000-00000000ac01",
+				"refresh_token": issuedIn(t, tests.Recorded(t, "oauth.token.code").Response.Body).Refresh}
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			meanwhile := &interruption{}
+			client := oauthBuild(t, keys, "true", "false", "*", meanwhile)
+			for _, setup := range one.setup {
+				exec(t, client, recordedSQL(t, setup))
+			}
+			body := one.body(t)
+			redeem := func() *webtest.Response {
+				return tests.NewBrowser(t, client.Client).Send("POST", "/oauth/token", body, map[string]string{})
+			}
+			before := value[int64](t, client, `select count(*) from public.oauth_refresh_tokens`)
+			var second *webtest.Response
+			// The first has found it live and not yet revoked it.
+			meanwhile.next(one.read, func() { second = redeem() })
+			first := redeem()
+			if second == nil || second.Status != http.StatusOK {
+				t.Fatalf("the request in between answered %+v", second)
+			}
+			if first.Status != http.StatusBadRequest || !strings.Contains(first.Body, `"invalid_grant"`) {
+				t.Errorf("the other answered %d %s", first.Status, first.Body)
+			}
+			if made := value[int64](t, client, `select count(*) from public.oauth_refresh_tokens`) - before; made != 1 {
+				t.Errorf("%d refresh tokens were made", made)
+			}
+		})
+	}
 }

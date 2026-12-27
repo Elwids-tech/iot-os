@@ -272,7 +272,10 @@ func TickWebhook(ctx context.Context, id int64) error {
 			return nil
 		}
 		to, err := webhookTarget(ctx, hook.URL)
-		if err != nil {
+		// A lookup that fails may pass, so it spends a try as no answer does. Only a
+		// destination that is not permitted stops the webhook.
+		unresolved := errors.Is(err, errUnresolved)
+		if err != nil && !unresolved {
 			if err := finish("failed", "Destination is no longer permitted."); err != nil {
 				return err
 			}
@@ -287,7 +290,10 @@ func TickWebhook(ctx context.Context, id int64) error {
 		}
 		// The application stays locked through the bounded send: a revocation waits for
 		// it, then stops every later one.
-		status := sendWebhook(ctx, hook.URL, to, record.Body, record.UUID, secret)
+		var status *int
+		if !unresolved {
+			status = sendWebhook(ctx, hook.URL, to, record.Body, record.UUID, secret)
+		}
 		attempts := record.Attempts + 1
 		success := status != nil && *status >= 200 && *status < 300
 		retryable := status == nil || slices.Contains([]int{408, 425, 429}, *status) || *status >= 500

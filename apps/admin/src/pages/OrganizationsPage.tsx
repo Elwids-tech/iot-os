@@ -15,7 +15,6 @@ import { OrganizationDialog } from "../components/OrganizationDialog"
 import { BuildingWritesDialog } from "../components/BuildingWritesDialog"
 import { PrivateRangesDialog } from "../components/PrivateRangesDialog"
 import { useDirectoryTable } from "../components/ResourceDirectory"
-import { useOrganizationOptions } from "../hooks/use-directory"
 import { apiClient } from "../lib/api-client"
 import { billingAccountPath } from "./BillingAccountsPage"
 
@@ -31,7 +30,6 @@ export function OrganizationsPage() {
   const [moving, setMoving] = useState<Organization | null>(null)
   const [ranges, setRanges] = useState<Organization | null>(null)
   const [writes, setWrites] = useState<Organization | null>(null)
-  const organizations = useOrganizationOptions()
   const columns = useMemo<DataColumn<Organization>[]>(
     () => [
       {
@@ -146,8 +144,7 @@ export function OrganizationsPage() {
       />
       <OrganizationDialog organization={editing} onClose={() => setEditing(null)} onSaved={reload} />
       <InviteUserDialog
-        organizations={organizations}
-        initialOrganization={inviting ?? undefined}
+        initialOrganization={inviting?.uuid}
         open={inviting !== null}
         onOpenChange={(open) => {
           if (!open) setInviting(null)

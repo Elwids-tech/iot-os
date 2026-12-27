@@ -853,6 +853,16 @@ test("consumption panels show counter usage per day in the site's time zone", as
   expect(errors).toEqual([])
 })
 
+test("a link to the panel editor opens the dashboard to read on a phone", async ({ page }) => {
+  const { errors } = await setup(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(basePath + "/first?edit-panel=chart")
+  await expect(page.getByText("Temperature history").first()).toBeVisible()
+  await expect(page).not.toHaveURL(/edit-panel/)
+  await expect(page.getByLabel("Panel title", { exact: true })).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
 test("viewers can explore dashboards but cannot create or edit", async ({
   page,
 }) => {

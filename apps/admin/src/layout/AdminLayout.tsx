@@ -274,7 +274,8 @@ export function AdminLayout({
   const { pathname } = useLocation()
   const signOut = () => {
     setIsSigningOut(true)
-    void onSignOut()
+    // A failed sign-out stays on this page, where it can be tried again.
+    void onSignOut().finally(() => setIsSigningOut(false))
   }
   const shellBar = {
     account: (

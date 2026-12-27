@@ -17,6 +17,7 @@ import {
   numeric,
   PANEL_LABELS,
 } from "./model"
+import { clientId } from "../lib/client-id"
 
 // Snapshots from the server may carry a type this build does not know.
 export const panelLabel = (type: DashboardWidget["type"]) =>
@@ -245,7 +246,7 @@ export function withLayout(
 ): Pick<DashboardInput, "widgets" | "layouts"> {
   let layouts: DashboardLayout = {}
   const placed = widgets.map((widget) => {
-    const id = crypto.randomUUID()
+    const id = clientId()
     layouts = appendLayout(layouts, { ...widget, id })
     return { ...widget, id }
   })

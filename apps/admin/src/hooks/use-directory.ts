@@ -1,11 +1,9 @@
 import { useEffect, useState } from "react"
 import type {
   DirectoryQuery,
-  Organization,
   PaginatedResponse,
 } from "@iot-os/api-client"
 import { useSearchParams } from "react-router-dom"
-import { apiClient } from "../lib/api-client"
 
 type DirectoryState<T> = {
   data?: PaginatedResponse<T>
@@ -53,27 +51,4 @@ export function useDirectory<T>(
   }, [load, query.organization, query.page, query.perPage, query.search, version])
 
   return { ...state, reload: () => setVersion((current) => current + 1) }
-}
-
-export function useOrganizationOptions(): Organization[] {
-  const [organizations, setOrganizations] = useState<Organization[]>([])
-
-  useEffect(() => {
-    let active = true
-
-    apiClient
-      .adminOrganizations({ perPage: 100 })
-      .then((response) => {
-        if (active) setOrganizations(response.data)
-      })
-      .catch(() => {
-        if (active) setOrganizations([])
-      })
-
-    return () => {
-      active = false
-    }
-  }, [])
-
-  return organizations
 }

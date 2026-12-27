@@ -90,8 +90,12 @@ func (m Throttle) Handle(r *web.Request, next web.Next) *web.Response {
 		if refused {
 			return m.refuse(r, limit, retryAfter)
 		}
-		if err := hit(r, keys[i], limit); err != nil {
+		refused, retryAfter, err = hit(r, keys[i], limit)
+		if err != nil {
 			return web.Fail(err)
+		}
+		if refused {
+			return m.refuse(r, limit, retryAfter)
 		}
 	}
 
@@ -151,14 +155,20 @@ func tooMany(r context.Context, key string, limit Rule) (refused bool, retryAfte
 	return true, int(max(until-date.Now(r).Unix(), 0)), nil
 }
 
-// hit counts one request, starting the window when there is none.
-func hit(r context.Context, key string, limit Rule) error {
+// hit counts one request, starting the window when there is none, and refuses it when
+// that takes the count past the limit: requests that arrive together all pass tooMany,
+// and the count's atomic increment lets through only as many as there is room for.
+func hit(r context.Context, key string, limit Rule) (refused bool, retryAfter int, err error) {
 	if _, err := cache.Add(r, key+":timer", date.Now(r).Add(limit.Every).Unix(), limit.Every); err != nil {
-		return err
+		return false, 0, err
 	}
-	_, err := cache.IncrementOrAdd(r, key, 1, limit.Every)
+	attempts, err := cache.IncrementOrAdd(r, key, 1, limit.Every)
+	if err != nil || attempts <= int64(limit.Max) {
+		return false, 0, err
+	}
+	until, _, err := cache.Get[int64](r, key+":timer")
 
-	return err
+	return true, int(max(until-date.Now(r).Unix(), 0)), err
 }
 
 // Attempt is Laravel's `RateLimiter::attempt` for one rule: refused, with the seconds
@@ -170,5 +180,5 @@ func Attempt(r context.Context, key string, rule Rule) (refused bool, retryAfter
 		return refused, retryAfter, err
 	}
 
-	return false, 0, hit(r, counted, rule)
+	return hit(r, counted, rule)
 }

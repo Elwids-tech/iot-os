@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"time"
@@ -51,14 +52,35 @@ type Compiled struct {
 	geometry   geometry
 }
 
+// executionFault marks an error that one execution's own definition or state causes, so
+// that execution alone can be stopped. Any other error from Compile or Step comes from
+// the build reading them (a version it does not know, a definition it hashes
+// differently) or from the telemetry, and may not happen with another build.
+type executionFault struct{ error }
+
+func (e executionFault) Unwrap() error { return e.error }
+
+// IsExecutionFault reports whether err is one execution's own.
+func IsExecutionFault(err error) bool {
+	var fault executionFault
+	return errors.As(err, &fault)
+}
+
 var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 func hash(raw []byte) string { sum := sha256.Sum256(raw); return hex.EncodeToString(sum[:]) }
 func Compile(d Definition) (*Compiled, error) {
-	if d.SchemaVersion != "geofence-rule.v1" || d.EvaluatorVersion != "geofence.v1" || !uuidPattern.MatchString(d.UUID) || !uuidPattern.MatchString(d.VersionUUID) {
-		return nil, fmt.Errorf("invalid rule identity or evaluator version")
+	if d.SchemaVersion != "geofence-rule.v1" || d.EvaluatorVersion != "geofence.v1" {
+		return nil, fmt.Errorf("unsupported rule or evaluator version")
+	}
+	if !uuidPattern.MatchString(d.UUID) || !uuidPattern.MatchString(d.VersionUUID) {
+		return nil, executionFault{fmt.Errorf("invalid rule identity")}
 	}
 	if err := d.Binding.Validate(); err != nil {
+		// A binding of another version or pairing is another build's.
+		if d.Binding.SchemaVersion == "location-binding.v1" && d.Binding.Pairing == "same_event" {
+			err = executionFault{err}
+		}
 		return nil, err
 	}
 	nodes := NodeTypes()
@@ -72,14 +94,14 @@ func Compile(d Definition) (*Compiled, error) {
 	}
 	p := d.Policy
 	if p.OutsideForSeconds < 0 || p.OutsideForSeconds > 86400 || p.MaxGapSeconds < 1 || p.MaxGapSeconds > d.Binding.MaxAgeSeconds || p.MinimumSamples < 1 || p.MinimumSamples > 1000 || !finite(p.UncertaintyMetres) || p.UncertaintyMetres < 0 || p.UncertaintyMetres > 100000 {
-		return nil, fmt.Errorf("invalid sustained-condition policy")
+		return nil, executionFault{fmt.Errorf("invalid sustained-condition policy")}
 	}
 	if p.OutsideForSeconds > 0 && p.MinimumSamples < 2 {
-		return nil, fmt.Errorf("a sustained condition requires at least two observations")
+		return nil, executionFault{fmt.Errorf("a sustained condition requires at least two observations")}
 	}
 	g, err := compilePolygon(d.Geometry)
 	if err != nil {
-		return nil, err
+		return nil, executionFault{err}
 	}
 	// Snapshot the definition so caller mutation cannot change compiled semantics.
 	raw, err := json.Marshal(d)
@@ -148,7 +170,7 @@ func (c *Compiled) Step(previous State, event *devices.CommittedTelemetry, at ti
 		(previous.Condition != "unknown" && previous.Condition != "inside" && previous.Condition != "outside") ||
 		(previous.Condition == "outside" && (previous.OutsideSince == nil || previous.Samples == 0 || previous.LastObservedAt == nil || previous.ExpiresAt == nil)) ||
 		(previous.Condition != "outside" && (previous.OutsideSince != nil || previous.Samples != 0)) {
-		return Result{}, fmt.Errorf("invalid serialized rule state")
+		return Result{}, executionFault{fmt.Errorf("invalid serialized rule state")}
 	}
 	s := previous
 	previousCondition := previous.Condition

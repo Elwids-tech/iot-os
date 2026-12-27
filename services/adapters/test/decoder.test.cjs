@@ -237,3 +237,17 @@ test("new input fields describe webhook deliveries and polled records", () => {
   assert.equal(webhook.http.path, "/uplink");
   assert.equal(inputFromMessage("{}", "meters/1").source, "mqtt");
 });
+
+// A NUL-padded serial is common. PostgreSQL refuses a NUL in the platform's source
+// identifier, so the adapter would send that first preview again and again.
+test("a sourceDeviceId with a NUL character fails its result and no other", () => {
+  const { validateResults } = require("../lib/decoder.cjs");
+  const metrics = [{ name: "flow_rate", value: 1 }];
+  const { results, failures } = validateResults(
+    [{ sourceDeviceId: "WM\u00001042", metrics }, { sourceDeviceId: "WM-1043\u0000\u0000", metrics }, { sourceDeviceId: "WM-1044", metrics }],
+    profile,
+  );
+  assert.deepEqual(results.map((r) => r.sourceDeviceId), ["WM-1044"]);
+  assert.equal(failures.length, 2);
+  assert.match(failures[0].error, /NUL/);
+});

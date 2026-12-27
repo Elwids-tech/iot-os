@@ -333,6 +333,20 @@ test("the Forge skin moves search, alerts, Help and the account menu to the top 
   expect(errors).toEqual([])
 })
 
+test("Home hides dashboards from someone who may not open them, and says when they fail to load", async ({ page }) => {
+  const closed = { ...acme, capabilities: { ...acme.capabilities, dashboards: { view: false, create: false, manage: false } } }
+  await setup(page, { organizations: [closed] })
+  await page.goto(homePath)
+  await expect(page.getByRole("heading", { name: "Needs attention" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Dashboards" })).toHaveCount(0)
+
+  const failing = await page.context().newPage()
+  await setup(failing)
+  await failing.route("**/api/**/dashboards", (route) => route.fulfill({ status: 500, json: { message: "Dashboards are unavailable." } }))
+  await failing.goto(homePath)
+  await expect(failing.getByText("Dashboards are unavailable.")).toBeVisible()
+})
+
 test("session recovery offers sign out", async ({ page }) => {
   const { errors } = await setup(page)
   await page.goto(dashboardsPath)

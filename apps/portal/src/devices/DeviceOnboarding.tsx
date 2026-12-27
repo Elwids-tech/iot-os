@@ -80,6 +80,7 @@ import {
 } from "./shared";
 import { ConnectionKit } from "./ConnectionKit";
 import { OnboardSource, sourceIsIdentifier, sourceLabel } from "./OnboardSource";
+import { clientId } from "../lib/client-id";
 
 type Form = {
   name: string;
@@ -99,7 +100,7 @@ const emptyForm = (): Form => ({
   gateway: "",
   source: "",
   node: false,
-  requestUuid: crypto.randomUUID(),
+  requestUuid: clientId(),
 });
 /** The wizard's four stops, named the way its own titles and buttons name them. */
 const STEPS = [
@@ -312,7 +313,7 @@ function DeviceOnboardingForm() {
     if (!deviceUuid) sessionStorage.setItem(storageKey, JSON.stringify(form));
   }, [form, deviceUuid, storageKey]);
   function update(patch: Partial<Form>) {
-    setForm((f) => ({ ...f, ...patch, requestUuid: crypto.randomUUID() }));
+    setForm((f) => ({ ...f, ...patch, requestUuid: clientId() }));
     // A field's error clears as soon as it is edited; a new mode starts clean.
     setErrors((current) => {
       if (patch.mode) return {};

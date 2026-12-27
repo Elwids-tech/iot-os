@@ -24,17 +24,6 @@ export function useSupportUnread(org: string | undefined) {
   }).data?.unread ?? 0
 }
 
-/** A fresh id per submission, so a retried request files one ticket or reply. */
-export function clientId() {
-  if (typeof crypto.randomUUID === "function") return crypto.randomUUID()
-  // randomUUID needs a secure context; plain-HTTP hosts fall back to a v4 UUID by hand.
-  const bytes = crypto.getRandomValues(new Uint8Array(16))
-  bytes[6] = (bytes[6] & 0x0f) | 0x40
-  bytes[8] = (bytes[8] & 0x3f) | 0x80
-  const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("")
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
-}
-
 /**
  * A title and description another page hands to the form in `location.state.draft`, such
  * as the dashboard assistant's feature request. Draft text never goes in the URL.

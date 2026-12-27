@@ -432,7 +432,8 @@ function decode(input, helpers) {
 - Output: one result or a list of 1–500 results, each `sourceDeviceId` and `metrics`,
   plus optional `observedAt` (ISO timestamp) and `messageId`. Units must match the
   pinned profile, so device mappings use `conversion_mode: none`. Each result is
-  validated alone.
+  validated alone. A `sourceDeviceId` with a NUL character is refused, so strip the
+  padding from a fixed-width serial in the decoder.
 - **Timestamps.** A result with `observedAt` is source-timed. Without it the readings
   are **receipt-timed** (the time the platform received the message, delivery or
   page), for every source; location bindings then report an untrusted time instead

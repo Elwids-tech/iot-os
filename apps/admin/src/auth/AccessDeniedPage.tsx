@@ -18,6 +18,8 @@ export function AccessDeniedPage({
   async function signOut() {
     setIsSigningOut(true)
     await onSignOut()
+    // Still here: the sign-out failed, so it can be tried again.
+    setIsSigningOut(false)
   }
 
   return (

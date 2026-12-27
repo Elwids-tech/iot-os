@@ -480,3 +480,40 @@ test("an OPC UA source's shaped results match decoder-output.v1 and the sample p
     received_at: "2026-11-27T09:00:01.000Z",
   });
 });
+
+// The API keeps a run's cursors in text columns, which refuse NUL; a refused run is
+// reported again for ever and holds back everything behind it.
+test("a vendor cursor with a NUL is reported without it", async () => {
+  const environment = { IOT_ADAPTER_DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), "cursor-")), IOT_ADAPTER_ALLOW_PRIVATE_BROKERS: "true" };
+  const saved = Object.fromEntries(Object.keys(environment).map((name) => [name, process.env[name]]));
+  Object.assign(process.env, environment);
+  const vendorApi = await vendor((req, res) => {
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ data: [], maxDate: "page\u0000two" }));
+  });
+  const types = nodes();
+  try {
+    const source = structuredClone(contract("source-settings.v1").fixture);
+    source.request.url = vendorApi.url + "/accounts/A1/streams/history";
+    source.interval_seconds = 0.05;
+    const node = new types["iot-adapter-source"]({
+      adapter_uuid: ADAPTER,
+      revision_uuid: REVISION,
+      source,
+      cursor: { generation: 1, start_at: "2026-10-27T08:00:00.000Z" },
+      credentials_for_test: { api_key: "placeholder-vendor-api-key" },
+    });
+    const runs = () => node.sent.map((message) => message[1]?.payload).filter((e) => e?.kind === "poll_run");
+    for (let waited = 0; runs().length < 2 && waited < 5000; waited += 10) await new Promise((r) => setTimeout(r, 10));
+    node.handlers.close();
+    assert.ok(runs().length >= 2, "two poll runs were reported");
+    assert.equal(runs()[0].cursor_after, "pagetwo");
+    assert.equal(runs()[1].cursor_before, "pagetwo");
+  } finally {
+    vendorApi.server.close();
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+});

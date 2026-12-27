@@ -57,6 +57,8 @@ export function UnsavedProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!dirty) return
     const warn = (event: BeforeUnloadEvent) => {
+      // Cleared as soon as the form is gone, before this listener is.
+      if (!dirtyRef.current) return
       event.preventDefault()
       event.returnValue = ""
     }

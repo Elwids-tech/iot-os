@@ -3,6 +3,7 @@ package feature_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -81,6 +82,10 @@ type liveScript struct {
 	frames string
 	change func()
 	pass   time.Duration
+	// late is sent after `change` if the relay is still reading, and `dropped` runs
+	// once it has stopped, before time passes again.
+	late    string
+	dropped func()
 }
 
 func (l *liveRuntime) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -104,9 +109,23 @@ func (l *liveRuntime) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	for range 100 {
 		select {
 		case <-r.Context().Done():
+			if script.dropped != nil {
+				script.dropped()
+				l.client.Travel(script.pass)
+			}
+
 			return
 		case <-time.After(100 * time.Millisecond):
 			l.client.Travel(script.pass)
+		}
+		if script.late != "" {
+			select {
+			case <-r.Context().Done():
+			case <-time.After(time.Second):
+				fmt.Fprint(w, script.late)
+				w.(http.Flusher).Flush()
+				script.late = ""
+			}
 		}
 	}
 }
@@ -212,6 +231,35 @@ func Test_integration_telemetry_stream_FollowsItsScope(t *testing.T) {
 	asApplication(tests.NewBrowser(t, client.Client), livePumpsToken, "/telemetry/stream", "Accept", "text/event-stream")
 	if len(live.asked) != 1 {
 		t.Errorf("a list was opened again: %v", live.asked)
+	}
+}
+
+// A scope that empties carries nothing more, and picks up again when a device returns.
+func Test_integration_telemetry_stream_AnEmptiedScopeCarriesNothing(t *testing.T) {
+	client, live := newLiveRuntime(t, nil)
+	uuid := func(code string) string {
+		return value[string](t, client, `select uuid::text from public.devices where code = ? and organization_id = 1`, code)
+	}
+	pump1, pump2 := uuid("pump-01"), uuid("pump-02")
+	exec(t, client, `update public.integration_applications set device_uuids = '[]', entity_uuids = (select json_agg(uuid::text) from public.entities where path = 'PackagingHall')
+		where uuid = ?`, livePumps)
+	live.scripts = []liveScript{
+		{frames: openFrame("41") + readingFrame("42", pump1), pass: 31 * time.Second, late: readingFrame("43", pump1),
+			change: func() {
+				exec(t, client, `update public.devices set entity_id = null, site_id = null where code in ('pump-01', 'pump-02') and organization_id = 1`)
+			},
+			dropped: func() {
+				exec(t, client, `update public.devices set entity_id = 1, site_id = 1 where code = 'pump-02' and organization_id = 1`)
+			}},
+		{frames: openFrame("42") + readingFrame("44", pump2)},
+	}
+	_, _, body := asApplication(tests.NewBrowser(t, client.Client), livePumpsToken, "/telemetry/stream", "Accept", "text/event-stream")
+	want := openFrame("41") + readingFrame("42", pump1) + readingFrame("44", pump2) + closedFrame("runtime_unavailable", "44")
+	if got := strings.ReplaceAll(body, ": keepalive\n\n", ""); got != want {
+		t.Errorf("the client read\n%s\nwant\n%s", got, want)
+	}
+	if len(live.asked) != 2 || live.asked[1] != pump2+" after 42" {
+		t.Errorf("the runtime was asked %v", live.asked)
 	}
 }
 
@@ -485,6 +533,37 @@ func Test_integration_webhooks_NeverReachAPrivateAddress(t *testing.T) {
 	}
 	if got := value[string](t, client, `select w.enabled || ' ' || d.status || ' ' || d.attempts from public.integration_webhooks w join public.integration_webhook_deliveries d on d.integration_webhook_id = w.id`); got != "false failed 0" {
 		t.Errorf("the webhook and its delivery are %q", got)
+	}
+}
+
+// A name that does not resolve for a moment is a try that failed, not a destination that
+// is no longer permitted.
+func Test_integration_webhooks_ALookupThatFailsIsTriedAgain(t *testing.T) {
+	client, _, hook, dns := webhooked(t)
+	receiver := httpclienttest.New(client).Respond("*", httpclienttest.AnswerFunc(func(*httpclienttest.Request) httpclienttest.Answer {
+		return httpclienttest.Status(http.StatusNoContent)
+	})).PreventStrayRequests()
+	exec(t, client, `update public.integration_webhooks set cursor = 0`)
+	tick := func() {
+		t.Helper()
+		if err := integrations.TickWebhook(client.Context(), hook); err != nil {
+			t.Fatal(err)
+		}
+	}
+	state := func() string {
+		return value[string](t, client, `select w.enabled || ' ' || d.status || ' ' || d.attempts from public.integration_webhooks w
+			join public.integration_webhook_deliveries d on d.integration_webhook_id = w.id order by d.id limit 1`)
+	}
+	integrations.Resolve = func(context.Context, string) ([]string, error) { return nil, errors.New("i/o timeout") }
+	tick()
+	if got := state(); got != "true pending 1" || len(receiver.Sent()) != 0 {
+		t.Fatalf("after a failed lookup: %q, %d sent", got, len(receiver.Sent()))
+	}
+	dns("8.8.8.8")
+	client.Travel(11 * time.Second)
+	tick()
+	if got := state(); got != "true delivered 2" || len(receiver.Sent()) != 1 {
+		t.Errorf("after the next try: %q, %d sent", got, len(receiver.Sent()))
 	}
 }
 

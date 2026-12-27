@@ -263,7 +263,8 @@ and the SDK's `telemetryStream()` ([README](../../packages/integration-sdk/READM
   request with 404 and reveals nothing. Absent, the stream carries the whole resolved
   grant, which must hold 1 to 1000 devices (an emptied scope is 404, a larger scope a
   422 asking for a subset). A scope is re-resolved every 30 s: a device moved
-  into a scoped branch appears, one moved out disappears, with no second `open`.
+  into a scoped branch appears, one moved out disappears, with no second `open`. When
+  none is left, the stream stays open and carries no reading until one returns.
 - **Positions and resume.** The `id` of a reading is its position: the committed
   outbox sequence as a decimal string, unique and increasing in storage order with
   gaps, opaque to clients. Reconnecting with `Last-Event-ID` (or `?after=`) replays
@@ -419,20 +420,21 @@ before sending, so ingestion and alert evaluation never wait for a receiver.
 - **Destinations**: `IOT_WEBHOOK_ALLOWED_HOSTS` lists exact hostnames (empty allows
   none). HTTPS on port 443 only; no credentials, query, fragment or IP literal.
   Every send resolves IPv4 and rejects the whole result if any address is private,
-  loopback, link-local or reserved, then pins the validated address. No proxies or
-  redirects; 3 s connect and 5 s transfer timeouts. IPv6-only receivers are not
-  supported. This is application-level egress control, not a network firewall.
+  loopback, link-local or reserved, then pins the validated address. A destination
+  that is no longer allowed disables the endpoint. No proxies or redirects; 3 s
+  connect and 5 s transfer timeouts. IPv6-only receivers are not supported. This is
+  application-level egress control, not a network firewall.
 - **Signature**: headers `X-Iot-Delivery-Id`, `X-Iot-Timestamp` (Unix seconds, per
   attempt) and `X-Iot-Signature: v1=<hex HMAC-SHA256>` over
   `timestamp + "." + deliveryId + "." + rawBody` with the secret as key. The SDK's
   `verifyWebhook` checks it with a 300-second skew window. A valid signature can
   be replayed; deduplicate by event ID before returning 2xx.
-- **Retries**: 2xx is delivered. Timeouts, network errors, 408, 425, 429 and 5xx
-  retry at 10 s, 30 s, 2 min and 10 min, up to five attempts within 24 hours. Other
-  responses, including redirects, fail immediately. A failed delivery blocks newer
-  ones for that endpoint until it succeeds or fails terminally. At most one send per
-  second per endpoint. Managers can retry a failed delivery from the current
-  endpoint revision.
+- **Retries**: 2xx is delivered. Timeouts, network errors (a failed DNS lookup
+  included), 408, 425, 429 and 5xx retry at 10 s, 30 s, 2 min and 10 min, up to five
+  attempts within 24 hours. Other responses, including redirects, fail immediately.
+  A failed delivery blocks newer ones for that endpoint until it succeeds or fails
+  terminally. At most one send per second per endpoint. Managers can retry a failed
+  delivery from the current endpoint revision.
 - Revoking the application or changing its grants disables the endpoint and
   cancels pending work.
 

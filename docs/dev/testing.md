@@ -27,9 +27,12 @@ Passing tests and typechecks do not update what Docker serves.
 `main`: the API's suite ([`api-go.yml`](../../.github/workflows/api-go.yml): `gofmt`,
 `go vet`, module drift, `govulncheck`, the contract check, its tests on PostgreSQL with
 TimescaleDB, conformance and an image build), the runtime's Go tests against TimescaleDB
-and NATS, the TypeScript typechecks, lint, unit tests and builds, the portal specs that
-mock the API, the adapter sandbox, and the Python tooling tests, contract checker and
-documentation link check. The API's suite also runs every night.
+and NATS and the Mosquitto acceptance check
+([`verify_mosquitto.py`](../../tooling/release/verify_mosquitto.py)), the TypeScript
+typechecks (the component gallery and the SDK example included), lint, unit tests and
+builds, the portal and admin specs that mock the API, the adapter sandbox, and the Python
+tooling tests, contract checker, atlas check and documentation link check. The API's
+suite also runs every night.
 
 The end-to-end specs run as three jobs side by side (the portal's mocked specs in two
 halves, then the installable app with admin). `main`'s ruleset names the checks it

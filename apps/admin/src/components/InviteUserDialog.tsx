@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from "react"
-import type { Organization, OrganizationRole } from "@iot-os/api-client"
+import type { OrganizationRole } from "@iot-os/api-client"
 import { Alert, AlertDescription, AlertTitle } from "@iot-os/ui/components/alert"
 import { Button } from "@iot-os/ui/components/button"
 import { Checkbox } from "@iot-os/ui/components/checkbox"
@@ -13,13 +13,13 @@ import {
   DialogTitle,
 } from "@iot-os/ui/components/dialog"
 import { Field, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@iot-os/ui/components/field"
-import { SelectField } from "@iot-os/ui/components/form-fields"
 import { Input } from "@iot-os/ui/components/input"
 import { RadioGroup } from "@iot-os/ui/components/radio-group"
 import { AlertCircleIcon, SendIcon } from "lucide-react"
 import { toast } from "sonner"
 import { apiClient } from "../lib/api-client"
 import { errorMessage, fieldMessages, validationErrors } from "../lib/errors"
+import { OrganizationSelect, useOrganizationName } from "./OrganizationSelect"
 
 type FormErrors = {
   email?: string[]
@@ -32,9 +32,8 @@ type InvitationKind = "organization" | "super-administrator"
 type InviteUserDialogProps = {
   /** Super administrators may also invite a super administrator, with no organization (spec 007). */
   canInviteSuperAdministrators?: boolean
-  organizations: Organization[]
-  /** Selected when the dialog opens, and listed even if `organizations` has not caught up with it. */
-  initialOrganization?: Organization
+  /** The UUID of the organization selected when the dialog opens. */
+  initialOrganization?: string
   onInvited: () => void
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -42,7 +41,6 @@ type InviteUserDialogProps = {
 
 export function InviteUserDialog({
   canInviteSuperAdministrators = false,
-  organizations,
   initialOrganization,
   onInvited,
   open,
@@ -57,14 +55,11 @@ export function InviteUserDialog({
   const [errors, setErrors] = useState<FormErrors>({})
   const [isLoadingRoles, setIsLoadingRoles] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const choices =
-    initialOrganization && !organizations.some((organization) => organization.uuid === initialOrganization.uuid)
-      ? [initialOrganization, ...organizations]
-      : organizations
+  const initialName = useOrganizationName(open ? initialOrganization : undefined)
 
   useEffect(() => {
-    if (open) setOrganizationUuid(initialOrganization?.uuid ?? "")
-  }, [open, initialOrganization?.uuid])
+    if (open) setOrganizationUuid(initialOrganization ?? "")
+  }, [open, initialOrganization])
 
   useEffect(() => {
     let active = true
@@ -226,16 +221,10 @@ export function InviteUserDialog({
             </Field>
             {invitesSuperAdministrator ? null : (
               <>
-                <SelectField
-                  id="invite-organization"
-                  label="Organization"
+                <OrganizationSelect
                   value={organizationUuid}
+                  selectedLabel={organizationUuid === initialOrganization ? initialName : undefined}
                   onChange={setOrganizationUuid}
-                  placeholder="Select an organization"
-                  options={choices.map((organization) => ({
-                    value: organization.uuid,
-                    label: organization.name,
-                  }))}
                 />
                 <FieldSet data-invalid={Boolean(errors.role_ids?.length)}>
                   <FieldLegend variant="label">Roles</FieldLegend>

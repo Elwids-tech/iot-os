@@ -1,12 +1,14 @@
 import { lazy, Suspense, useEffect, useState } from "react"
-import { TWO_STEP_SETUP_REQUIRED_EVENT, type AuthenticatedUser } from "@iot-os/api-client"
+import { ApiError, TWO_STEP_SETUP_REQUIRED_EVENT, type AuthenticatedUser } from "@iot-os/api-client"
 import { RouteError } from "@iot-os/ui/components/error-boundary"
 import { Toaster } from "@iot-os/ui/components/sonner"
 import { Navigate, Route, RouterProvider, Routes, createBrowserRouter } from "react-router-dom"
+import { toast } from "sonner"
 import { AcceptInvitationPage } from "./auth/AcceptInvitationPage"
 import { AccessDeniedPage } from "./auth/AccessDeniedPage"
 import { ImpersonatingPage } from "./auth/ImpersonatingPage"
 import { LoginPage } from "./auth/LoginPage"
+import { SessionRecovery, useSessionRecovery } from "./auth/SessionRecovery"
 import { AdminLayout } from "./layout/AdminLayout"
 import { homePath } from "./lib/access"
 import { apiClient } from "./lib/api-client"
@@ -34,6 +36,8 @@ type ScreenState =
   | { status: "loading" }
   | { status: "signed-out" }
   | { status: "signed-in"; user: AuthenticatedUser }
+  // Someone else signed in over an open page: drop it and start again.
+  | { status: "switching" }
 
 // The ticket queue carries the rich text editor, so it loads when first opened.
 const TicketsPage = lazy(() => import("./pages/TicketsPage").then((module) => ({ default: module.TicketsPage })))
@@ -68,8 +72,10 @@ export function App() {
 
 function PlatformAdministrationApp() {
   const [screen, setScreen] = useState<ScreenState>({ status: "loading" })
+  const recovery = useSessionRecovery()
 
   function showAuthenticatedUser(user: AuthenticatedUser) {
+    recovery.settle(false)
     // Impersonating: the person's own two-step setup is not for the super administrator.
     if (user.impersonation) {
       setScreen({ status: "signed-in", user })
@@ -87,11 +93,38 @@ function PlatformAdministrationApp() {
   async function signOut() {
     try {
       await apiClient.logout()
-    } finally {
-      apiClient.setSelectedOrganizationUuid(null)
-      setScreen({ status: "signed-out" })
+    } catch (error) {
+      // 401 and 419 mean the session is already gone. After any other failure it may
+      // still be live, so the sign-in page would mislead.
+      if (!(error instanceof ApiError && (error.status === 401 || error.status === 419))) {
+        toast.error("Could not sign out. You are still signed in.")
+        return
+      }
     }
+    showSignedOut()
   }
+
+  function showSignedOut() {
+    recovery.settle(false)
+    apiClient.setSelectedOrganizationUuid(null)
+    setScreen({ status: "signed-out" })
+  }
+
+  // The person signed in again in the dialog over their page.
+  function restore(current: AuthenticatedUser, user: AuthenticatedUser) {
+    if (user.id !== current.id) {
+      setScreen({ status: "switching" })
+      recovery.settle(false)
+      return
+    }
+    setScreen({ status: "signed-in", user })
+    recovery.settle(true)
+  }
+
+  // A full load, once the other person's page and its unsaved-changes warnings are gone.
+  useEffect(() => {
+    if (screen.status === "switching") window.location.replace("/")
+  }, [screen.status])
 
   // Two-step sign-in is required and not set up (spec 034): the API refuses every admin
   // request until it is, so setup opens in the portal and returns here.
@@ -118,7 +151,7 @@ function PlatformAdministrationApp() {
     }
   }, [])
 
-  if (screen.status === "loading") {
+  if (screen.status === "loading" || screen.status === "switching") {
     return (
       <main
         className="flex min-h-svh items-center justify-center text-sm text-muted-foreground"
@@ -133,20 +166,40 @@ function PlatformAdministrationApp() {
     return <LoginPage onAuthenticated={showAuthenticatedUser} />
   }
 
-  // The session the apps share is acting as someone else: offer to leave first.
+  // The session the apps share is acting as someone else: offer to leave first. There is
+  // nothing typed to keep here, and the password would be that person's.
   if (screen.user.impersonation) {
-    return <ImpersonatingPage user={screen.user} />
+    return recovery.expired ? <LoginPage onAuthenticated={showAuthenticatedUser} /> : <ImpersonatingPage user={screen.user} />
   }
 
-  const home = homePath(screen.user)
-  if (!screen.user.capabilities.platform_administration || home === null) {
-    return <AccessDeniedPage user={screen.user} onSignOut={signOut} />
+  const { user } = screen
+  return (
+    <>
+      <Workspace user={user} onSignOut={signOut} />
+      {recovery.expired ? (
+        <SessionRecovery
+          email={user.email}
+          onSignedIn={(next) => restore(user, next)}
+          onSignOut={() => {
+            // The session is already gone; logout only clears what the server still holds.
+            void apiClient.logout().catch(() => {}).then(showSignedOut)
+          }}
+        />
+      ) : null}
+    </>
+  )
+}
+
+function Workspace({ user, onSignOut }: { user: AuthenticatedUser; onSignOut: () => Promise<void> }) {
+  const home = homePath(user)
+  if (!user.capabilities.platform_administration || home === null) {
+    return <AccessDeniedPage user={user} onSignOut={onSignOut} />
   }
-  const organizations = Boolean(screen.user.capabilities.manage_organizations)
+  const organizations = Boolean(user.capabilities.manage_organizations)
 
   return (
     <Routes>
-      <Route element={<AdminLayout user={screen.user} onSignOut={signOut} />}>
+      <Route element={<AdminLayout user={user} onSignOut={onSignOut} />}>
         <Route index element={<Navigate to={home} replace />} />
         {/* Their API needs manage-organizations (lib/access.ts). */}
         {organizations ? (
@@ -162,7 +215,7 @@ function PlatformAdministrationApp() {
             <Route path="billing/invoices" element={<InvoicesPage />} />
             <Route path="billing/invoices/:invoiceUuid" element={<InvoicePage />} />
             <Route path="settings/billing" element={<BillingSettingsPage />} />
-            <Route path="users" element={<UsersPage currentUser={screen.user} />} />
+            <Route path="users" element={<UsersPage currentUser={user} />} />
             <Route path="roles" element={<RolesPage />} />
             <Route path="roles/new" element={<NewRolePage />} />
             <Route path="roles/:roleId" element={<RolePermissionsPage />} />
@@ -170,13 +223,13 @@ function PlatformAdministrationApp() {
           </>
         ) : null}
         <Route path="device-profiles" element={<TenantPortalRedirect />} />
-        {screen.user.capabilities.manage_retention ? (
+        {user.capabilities.manage_retention ? (
           <Route path="settings/retention" element={<RetentionPage />} />
         ) : null}
-        {screen.user.capabilities.manage_assistant ? (
+        {user.capabilities.manage_assistant ? (
           <Route path="settings/assistant" element={<AssistantPage />} />
         ) : null}
-        {screen.user.capabilities.manage_tickets ? (
+        {user.capabilities.manage_tickets ? (
           <>
             <Route path="tickets" element={ticketsPage} />
             <Route path="tickets/:ticketUuid" element={ticketsPage} />

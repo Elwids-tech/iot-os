@@ -45,11 +45,12 @@ import { useWide } from "@iot-os/ui/hooks/use-wide"
 import { statusOf } from "@iot-os/ui/lib/status"
 import { InboxItem, InboxList, InboxPage } from "@iot-os/ui/templates/inbox-page"
 import { PropertyList } from "@iot-os/ui/templates/entity-page"
+import { clientId } from "@iot-os/ui/lib/client-id"
 import { ArrowLeftIcon, InboxIcon, PencilIcon, SearchIcon, Trash2Icon, XIcon } from "lucide-react"
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { toast } from "sonner"
-import { useOrganizationOptions } from "../hooks/use-directory"
 import { usePolled } from "../hooks/use-polled"
+import { OrganizationSelect, useOrganizationName } from "../components/OrganizationSelect"
 import { apiClient } from "../lib/api-client"
 import { errorMessage, fieldMessages, validationErrors } from "../lib/errors"
 
@@ -61,11 +62,6 @@ function stripe(ticket: AdminTicketSummary): StatusTone {
   return ticket.awaiting_team ? "info" : "muted"
 }
 
-/** A fresh id per submission, so a retried request sends one message. */
-function clientId() {
-  return crypto.randomUUID()
-}
-
 /**
  * The team's support ticket queue (spec 015 US2): open tickets with those awaiting a
  * reply first, and the selected ticket beside them from 1280px.
@@ -74,8 +70,8 @@ export function TicketsPage() {
   const { ticketUuid } = useParams()
   const wide = useWide()
   const [params, setParams] = useSearchParams()
-  const organizations = useOrganizationOptions()
   const [search, setSearch] = useState(params.get("search") ?? "")
+  const organizationName = useOrganizationName(params.get("organization") ?? undefined)
   const assignees = usePolled(() => apiClient.adminTicketAssignees(), "assignees")
   const query = useMemo(() => {
     const next = new URLSearchParams()
@@ -161,11 +157,11 @@ export function TicketsPage() {
             />
           </div>
           <div className="w-48">
-            <SelectField
-              label="Organization"
+            <OrganizationSelect
               labelHidden
               value={params.get("organization") ?? ""}
-              options={[{ value: "", label: "All organizations" }, ...organizations.map((item) => ({ value: item.uuid, label: item.name }))]}
+              selectedLabel={organizationName}
+              allLabel="All organizations"
               onChange={(value) => change("organization", value || null)}
             />
           </div>

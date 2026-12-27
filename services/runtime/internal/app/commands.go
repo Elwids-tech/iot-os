@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/Elwids-tech/iot-os/services/runtime/internal/devices"
@@ -249,11 +250,10 @@ func (r commandResult) refusal() (reason, diagnostic string, ok bool) {
 		reason, diagnostic = "refused", commandRefusals["refused"]
 	}
 	if r.Status != nil && r.Status.Name != "" && r.Status.Code != 0 {
-		name := r.Status.Name
-		if len(name) > 64 {
-			name = name[:64]
-		}
-		diagnostic += " The server answered " + name + "."
+		// Cut by characters: the diagnostic is a text column, which takes no NUL and no
+		// half of a character.
+		name := []rune(strings.ReplaceAll(r.Status.Name, "\x00", ""))
+		diagnostic += " The server answered " + string(name[:min(len(name), 64)]) + "."
 	}
 	return reason, diagnostic, true
 }

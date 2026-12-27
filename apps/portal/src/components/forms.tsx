@@ -71,7 +71,9 @@ export function errorMessage(error: unknown): string {
     if (isNotAvailableHere(error)) return payload?.message ?? "This is not available at this address."
     // A required second step that is a passkey from another address (spec 036, FR-027).
     if (payload?.code === "second_step_elsewhere" && payload.message) return payload.message
-    if (error.status === 409)
+    // A newer revision saved elsewhere: a profile's carries a code, and others say no more
+    // than "Draft changed.". Any other conflict says what is in the way, in the API's words.
+    if (error.status === 409 && (!payload?.message || payload.code === "profile.draft_conflict" || /^(\w+ )?changed\.?$/i.test(payload.message)))
       return "Another change was saved while you were editing. Your form has been kept. Review the latest draft before retrying."
     if (error.status === 401)
       return "Your session expired. Sign in again to continue."

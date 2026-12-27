@@ -884,12 +884,15 @@ const server = http.createServer(async (req, res) => {
     return res.end();
   }
   try {
-    let data = "";
+    // Decoded once, whole: a chunk can end inside a character.
+    const chunks = [];
+    let size = 0;
     for await (const chunk of req) {
-      data += chunk;
-      ensure(Buffer.byteLength(data) <= 8 * 1024 * 1024, "Request too large");
+      size += chunk.length;
+      ensure(size <= 8 * 1024 * 1024, "Request too large");
+      chunks.push(chunk);
     }
-    const body = JSON.parse(data);
+    const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
     const key = body.tenant?.uuid;
     let result;
     if (req.url.startsWith("/opcua/")) {

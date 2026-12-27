@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"app/tests"
+	"os"
 )
 
 // Firmware starters (spec 041, Part 13f), replayed in the order the PHP application
@@ -68,6 +69,11 @@ func Test_v1_firmware_starters(t *testing.T) {
 	organizationEffects(t, client, "firmware-starters.effects")
 }
 
+// changedSinceRecorded are the SDK's files that have changed since PHP's answers were
+// recorded. A download holds these as the checkout has them; the recorded zips are
+// never written again.
+var changedSinceRecorded = []string{"sdk/CHANGELOG.md", "sdk/ports/posix/stream_mbedtls.c"}
+
 // sameArchive holds a download's zip against PHP's: the same files in the same order,
 // each with the same contents. The zips' bytes differ: PHP's Phar writes its own.
 func sameArchive(t *testing.T, name string, got, recorded []byte) {
@@ -119,6 +125,15 @@ func sameArchive(t *testing.T, name string, got, recorded []byte) {
 	for _, file := range theirNames {
 		if mineDated[file] != dated[file] {
 			t.Errorf("%s: %s is dated %v (DOS date, time), PHP's %v", name, file, mineDated[file], dated[file])
+		}
+		for _, changed := range changedSinceRecorded {
+			if strings.HasSuffix(file, changed) {
+				current, err := os.ReadFile(filepath.Join(tests.Root(), "firmware", changed))
+				if err != nil {
+					t.Fatal(err)
+				}
+				theirs[file] = string(current)
+			}
 		}
 		if mine[file] != theirs[file] {
 			t.Errorf("%s: %s differs from PHP's:\n--- Go\n%s\n--- PHP\n%s", name, file, mine[file], theirs[file])

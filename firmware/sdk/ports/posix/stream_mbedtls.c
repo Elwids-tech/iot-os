@@ -5,6 +5,7 @@
  * responsive.
  */
 #define _POSIX_C_SOURCE 200809L
+#define _DARWIN_C_SOURCE /* SO_NOSIGPIPE on macOS */
 #include <errno.h>
 #include <fcntl.h>
 #include <netdb.h>
@@ -66,6 +67,35 @@ static void release(tls_state *t)
     t->open = false;
 }
 
+/* Writing to a connection the broker dropped raises SIGPIPE, which by default ends the
+ * program. mbedTLS ignores the signal only for sockets it connects itself, so this port
+ * asks each socket, or each send, not to raise it. */
+#ifdef SO_NOSIGPIPE
+static void stop_sigpipe(int fd)
+{
+    int on = 1;
+    setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof(on));
+}
+#endif
+
+/* mbedtls_net_send, without the signal. */
+static int tcp_send(void *ctx, const unsigned char *data, size_t len)
+{
+    int fd = ((mbedtls_net_context *)ctx)->fd;
+#ifdef MSG_NOSIGNAL
+    ssize_t sent = send(fd, data, len, MSG_NOSIGNAL);
+#else
+    ssize_t sent = send(fd, data, len, 0);
+#endif
+    if (sent >= 0) {
+        return (int)sent;
+    }
+    if (errno == EINTR) {
+        return MBEDTLS_ERR_SSL_WANT_WRITE;
+    }
+    return errno == EPIPE || errno == ECONNRESET ? MBEDTLS_ERR_NET_CONN_RESET : MBEDTLS_ERR_NET_SEND_FAILED;
+}
+
 static int tcp_connect(const char *host, uint16_t port, uint32_t timeout_ms)
 {
     struct addrinfo hints, *found = NULL, *a;
@@ -104,6 +134,9 @@ static int tcp_connect(const char *host, uint16_t port, uint32_t timeout_ms)
     if (fd >= 0) {
         struct timeval wait = {SEND_WAIT_S, 0};
         setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &wait, sizeof(wait));
+#ifdef SO_NOSIGPIPE
+        stop_sigpipe(fd);
+#endif
     }
     return fd;
 }
@@ -152,7 +185,7 @@ static iotos_status stream_connect(void *ctx, const char *host, uint16_t port, c
         release(t);
         return IOTOS_E_TRANSPORT;
     }
-    mbedtls_ssl_set_bio(&t->ssl, &t->net, mbedtls_net_send, NULL, mbedtls_net_recv_timeout);
+    mbedtls_ssl_set_bio(&t->ssl, &t->net, tcp_send, NULL, mbedtls_net_recv_timeout);
     while ((r = mbedtls_ssl_handshake(&t->ssl)) != 0) {
         bool waiting = r == MBEDTLS_ERR_SSL_WANT_READ || r == MBEDTLS_ERR_SSL_WANT_WRITE || r == MBEDTLS_ERR_SSL_TIMEOUT;
         if (!waiting || (uint32_t)(iotos_posix_monotonic_ms() - start) > timeout_ms) {

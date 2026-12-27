@@ -31,6 +31,7 @@ import {
 } from "@iot-os/ui/components/accordion";
 import { api } from "../lib/api";
 import { useUnsavedContribution } from "../lib/unsaved";
+import { rewritesText } from "./scalar";
 
 type Reading = {
   binding: string;
@@ -757,10 +758,11 @@ function ScalarInput({
   const [raw, setRaw] = useState(JSON.stringify(value) ?? "");
   const [invalid, setInvalid] = useState(false);
   useEffect(() => {
-    if (value !== undefined) {
+    if (rewritesText(raw, value)) {
       setRaw(JSON.stringify(value));
       setInvalid(false);
     }
+    // Runs when the value changes, not on each keystroke.
   }, [value]);
   return (
     <TextField

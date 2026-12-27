@@ -27,6 +27,7 @@ import { standing, tagsIn, thingsOf, type Tag } from "./mentions"
 import { PageStoreContext, pageStore, thingKey, toPageContext, visible as seenOf, type PageView } from "./pageContext"
 import { applyTextEvents } from "./state"
 import { followsPage, latestSubject, pageWork, type Evidence, type OpenEditor, type Work } from "./work"
+import { clientId } from "../lib/client-id"
 
 /*
  * The person's conversation with the assistant (spec 045). It lives in the shell, above the
@@ -446,7 +447,7 @@ export function AssistantProvider({
     }
   }
   function requestId(key: string) {
-    const known = requests.current.get(key) ?? crypto.randomUUID()
+    const known = requests.current.get(key) ?? clientId()
     requests.current.set(key, known)
     return known
   }
@@ -553,7 +554,7 @@ export function AssistantProvider({
       work: task.work,
       evidence: task.evidence,
     }))
-    if (task.send) setAsking(crypto.randomUUID())
+    if (task.send) setAsking(clientId())
     if (!current.current.fullPage) panel.openPanel("ask")
   }
 
