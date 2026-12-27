@@ -23,6 +23,7 @@ import (
 	"app/domain/billing"
 	"app/domain/branding"
 	"app/domain/devices"
+	"app/domain/geospatial"
 	"app/domain/moves"
 	"app/domain/tickets"
 	"app/routes"
@@ -63,7 +64,7 @@ func Options() laravel.Options {
 		Schema:     schema.Dumps,
 
 		Commands: commands.All,
-		Jobs:     []any{devices.DeliverAlertEmail{}, devices.DeliverAlertPush{}, devices.DeliverPushSummary{}, billing.DeliverBillingEmail{}, billing.ChargeInvoice{}, tickets.DeliverTicketEmail{}, devices.DeliverNotificationEmail{}, assistant.RunAssistant{}, adapters.SyncWebhookRoute{}, adapters.DeployAdapter{}, adapters.ActivateSources{}, adapters.FollowWriteSwitches{}, devices.OnboardDiscoveredSources{}, devices.MigrateProfileDevices{}, moves.ContinueDeviceMove{}},
+		Jobs:     []any{devices.DeliverAlertEmail{}, devices.DeliverAlertPush{}, devices.DeliverPushSummary{}, billing.DeliverBillingEmail{}, billing.ChargeInvoice{}, tickets.DeliverTicketEmail{}, devices.DeliverNotificationEmail{}, assistant.RunAssistant{}, adapters.SyncWebhookRoute{}, adapters.DeployAdapter{}, adapters.ActivateSources{}, adapters.FollowWriteSwitches{}, devices.OnboardDiscoveredSources{}, devices.MigrateProfileDevices{}, moves.ContinueDeviceMove{}, geospatial.AskGeofenceActivation{}},
 		Schedule: commands.Schedule,
 		Ticks:    []laravel.Tick{build.Tick, operations.Tick},
 

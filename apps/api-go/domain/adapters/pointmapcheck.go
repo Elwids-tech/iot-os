@@ -255,9 +255,10 @@ func commandProblems(reading php.Value, index int, keys []php.Value, point php.V
 	}
 	labels := get(point, "states")
 	if rules.Truthy(states) && labels != nil {
-		count := float64(len(list(labels)))
+		served := list(labels)
 		for _, state := range list(states) {
-			if value, _ := floatOf(state); value >= count {
+			// A number that the server gives no state is null in its list.
+			if value, _ := floatOf(state); value >= float64(len(served)) || served[int(value)] == nil {
 				found = append(found, pointMapProblem{"states_unknown", at + "/states"})
 
 				break

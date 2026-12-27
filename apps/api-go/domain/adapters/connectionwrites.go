@@ -9,7 +9,6 @@ import (
 	"crypto/x509/pkix"
 	"encoding/asn1"
 	"encoding/pem"
-	"errors"
 	"math/big"
 	"net/http"
 	"net/url"
@@ -126,11 +125,7 @@ func connectionInput(ctx context.Context, organization int64, fields *php.Object
 		if filled(fields.Values["user_certificate"]) {
 			certificate, _ := fields.Values["user_certificate"].(string)
 			key, _ := given("user_private_key").(string)
-			// openssl_x509_read warns on text that is not a certificate: a 500 in PHP.
-			if !readableCertificate(certificate) {
-				return nil, nil, errNotCertificate
-			}
-			if !readableKey(key) {
+			if !readableCertificate(certificate) || !readableKey(key) {
 				return nil, api.Message(http.StatusUnprocessableEntity, "The user certificate and key must be PEM."), nil
 			}
 		}
@@ -138,9 +133,6 @@ func connectionInput(ctx context.Context, organization int64, fields *php.Object
 
 	return nil, nil, nil
 }
-
-// errNotCertificate is PHP's warning for a user certificate that is not PEM.
-var errNotCertificate = errors.New("the user certificate is not PEM")
 
 // readableCertificate is openssl_x509_read on PEM text.
 func readableCertificate(text string) bool {

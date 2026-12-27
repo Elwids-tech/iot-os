@@ -76,38 +76,6 @@ func pointMapSource(ctx context.Context, organization int64, source php.Value, a
 	return out, connection, nil, nil
 }
 
-// stateLabelOf is StateLabels::for: a parameter's label for a value, or nil.
-func stateLabelOf(display php.Value, value php.Value) *string {
-	if value == nil {
-		return nil
-	}
-	for _, state := range list(get(display, "states")) {
-		if !rules.IsArray(state) {
-			continue
-		}
-		label, isText := get(state, "label").(string)
-		if !isText || strings.TrimSpace(label) == "" {
-			continue
-		}
-		known := get(state, "value")
-		_, knownBool := known.(bool)
-		_, valueBool := value.(bool)
-		same := php.Identical(known, value)
-		if !knownBool && !valueBool {
-			x, xNumeric := rules.Numeric(known)
-			y, yNumeric := rules.Numeric(value)
-			if xNumeric && yNumeric {
-				same = x == y
-			}
-		}
-		if same {
-			return &label
-		}
-	}
-
-	return nil
-}
-
 // arrayIndex is the array key `$names[$value]` reads, as text.
 func arrayIndex(value php.Value) (string, bool) {
 	switch v := value.(type) {
@@ -124,6 +92,34 @@ func arrayIndex(value php.Value) (string, bool) {
 	}
 
 	return "", false
+}
+
+// stateNameOf is a server's name for a state as a label keeps it, or empty.
+func stateNameOf(name php.Value) string {
+	text, _ := name.(string)
+	text = strings.TrimSpace(text)
+	if utf8.RuneCountInString(text) > 64 {
+		text = string([]rune(text)[:64])
+	}
+
+	return text
+}
+
+// misplaced says whether a state's label is what the server calls another state. Names
+// were once kept one off for a list that starts at 1, and a control that says Auto must
+// not send the number for off.
+func misplaced(state int64, label php.Value, names php.Value) bool {
+	another := false
+	for number, name := range list(names) {
+		if known := stateNameOf(name); known != "" && known == stateNameOf(label) {
+			if int64(number) == state {
+				return false
+			}
+			another = true
+		}
+	}
+
+	return another
 }
 
 // labelsFromServer is StateLabels::fromServer: for each state that may be sent, the
@@ -144,20 +140,16 @@ func labelsFromServer(values php.List, names php.Value, existing php.Value) php.
 			name = get(names, index)
 		}
 		if number, whole := value.(php.Int); whole {
-			if state, found := kept[int64(number)]; found {
+			if state, found := kept[int64(number)]; found && !misplaced(int64(number), get(state, "label"), names) {
 				out = append(out, state)
 
 				continue
 			}
 		}
-		if text, isText := name.(string); isText && strings.TrimSpace(text) != "" {
-			trimmed := strings.TrimSpace(text)
-			if utf8.RuneCountInString(trimmed) > 64 {
-				trimmed = string([]rune(trimmed)[:64])
-			}
+		if label := stateNameOf(name); label != "" {
 			row := php.NewObject()
 			row.Set("value", value)
-			row.Set("label", trimmed)
+			row.Set("label", label)
 			out = append(out, row)
 		}
 	}
@@ -211,23 +203,16 @@ func commandReadings(pointMap php.Value) *php.Object {
 }
 
 // stateNames is PointMaps::stateNames: the server's names for the states of each state
-// command whose parameter does not label every state yet. An answer the server cannot
-// give leaves them unlabelled.
+// command, also of one whose states all have a label, which may be another state's. An
+// answer the server cannot give leaves the labels as they are.
 func stateNames(ctx context.Context, connection *connectionRow, pointMap php.Value, readings *php.Object, parameters php.List) map[string]php.Value {
-	unlabelled := false
+	named := false
 	for _, parameter := range parameters {
 		states := get(get(readings.Values[rules.String(get(parameter, "key"))], "command"), "states")
-		if !rules.IsArray(states) {
-			continue
-		}
-		for _, state := range list(states) {
-			if stateLabelOf(get(parameter, "display"), state) == nil {
-				unlabelled = true
-			}
-		}
+		named = named || rules.IsArray(states) && len(list(states)) > 0
 	}
 	names := map[string]php.Value{}
-	if !unlabelled {
+	if !named {
 		return names
 	}
 	points, refused, err := commandPointsOf(ctx, connection, pointMap)

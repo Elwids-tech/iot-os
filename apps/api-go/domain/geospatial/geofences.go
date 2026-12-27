@@ -631,7 +631,7 @@ func SaveAndActivate(ctx context.Context, organization Organization, fence *Fenc
 		}
 		created = true
 
-		return nil
+		return askLater(ctx, batchID)
 	})
 	if err != nil {
 		return nil, err
@@ -788,14 +788,15 @@ const itemColumns = `id, geofence_assignment_id, assignment_uuid::text as assign
 
 var missingModel = regexp.MustCompile(`^No query results for model \[(?:[A-Za-z]+\\)*([A-Za-z]+)\]`)
 
-// dispatch asks the runtime for each item of the activation, or the one item: an item
-// whose request is refused fails with the reason, and the rest are still asked.
+// dispatch asks the runtime for each item of the activation nobody asked for, or the one
+// item: an item whose request is refused fails with the reason, and the rest are still
+// asked.
 func dispatch(ctx context.Context, batchID, only int64) error {
 	batch, err := batchWhere(ctx, `id = ?`, batchID)
 	if err != nil {
 		return err
 	}
-	query, args := `select `+itemColumns+` from public.geofence_activation_items where geofence_activation_batch_id = ?`, []any{batchID}
+	query, args := `select `+itemColumns+` from public.geofence_activation_items i where geofence_activation_batch_id = ? and `+unasked, []any{batchID}
 	if only != 0 {
 		query, args = query+` and id = ?`, append(args, only)
 	}
@@ -842,11 +843,13 @@ func dispatch(ctx context.Context, batchID, only int64) error {
 			continue
 		}
 		at := now(ctx)
-		if _, err := db.Exec(ctx, `update public.geofence_activation_items set status = 'failed', diagnostic = ?, updated_at = ? where id = ?`,
-			diagnostic, at, item.ID); err != nil {
+		// Asked by the other of the request and its job meanwhile, or retried, it did not fail.
+		noted, err := db.Exec(ctx, `update public.geofence_activation_items i set status = 'failed', diagnostic = ?, updated_at = ?
+			where id = ? and operation_uuid = ? and `+unasked, diagnostic, at, item.ID, item.OperationUUID)
+		if err != nil {
 			return err
 		}
-		if assignment != nil {
+		if rows, _ := noted.RowsAffected(); rows > 0 && assignment != nil {
 			// A retried item of an older activation says nothing of a newer one's.
 			if _, err := db.Exec(ctx, `update public.geofence_assignments a set status = 'failed', diagnostic = ?, updated_at = ?
 				where a.id = ? and (a.status <> 'failed' or a.diagnostic is distinct from ?)
@@ -926,8 +929,15 @@ func (b *Batch) Retry(ctx context.Context, item int64) (*php.Object, error) {
 	if overtaken {
 		return nil, refuse(api.Message(http.StatusConflict, "A later activation has changed this device. Save the geofence again."))
 	}
-	if _, err := db.Exec(ctx, `update public.geofence_activation_items set operation_uuid = ?, status = 'pending', diagnostic = null, updated_at = ? where id = ?`,
-		str.UUID(), now(ctx), item); err != nil {
+	err = db.Transaction(ctx, func(ctx context.Context) error {
+		if _, err := db.Exec(ctx, `update public.geofence_activation_items set operation_uuid = ?, status = 'pending', diagnostic = null, updated_at = ? where id = ?`,
+			str.UUID(), now(ctx), item); err != nil {
+			return err
+		}
+
+		return askLater(ctx, b.row.ID)
+	})
+	if err != nil {
 		return nil, err
 	}
 	if err := dispatch(ctx, b.row.ID, item); err != nil {
@@ -1166,6 +1176,9 @@ func RemoveDevice(ctx context.Context, organization, device int64, deviceUUID st
 			if err := addItem(ctx, batch, assignment.ID, assignment.UUID, deviceUUID, "inactive", at); err != nil {
 				return err
 			}
+		}
+		if err := askLater(ctx, batch); err != nil {
+			return err
 		}
 		if err := db.AfterCommit(ctx, func(ctx context.Context) error { return dispatch(ctx, batch, 0) }); err != nil {
 			return err
