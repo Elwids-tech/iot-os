@@ -19,6 +19,7 @@ const permissionLabels: Record<string, string> = {
   "Organization.delete": "Delete organization",
   "Organization.restore": "Restore organization",
   "Organization.force-delete": "Permanently delete organization",
+  "SignInApplication.manage": "Manage sign-in apps",
   "User.view-any": "List members",
   "User.view": "View member",
   "User.create": "Invite members",

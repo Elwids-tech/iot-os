@@ -17,6 +17,7 @@ import (
 	"app/domain/authentication"
 	"app/domain/authorization"
 	"app/domain/organizations"
+	"app/domain/signin"
 	"app/support/api"
 	"app/support/input"
 	"app/support/passport"
@@ -59,6 +60,11 @@ func ConsentCurrent(r *web.Request) *web.Response {
 	request, hasRequest := r.Session().Value[pending](requestKey)
 	if !hasToken || !hasRequest || request.User != strconv.FormatInt(user.ID, 10) {
 		return api.Message(http.StatusNotFound, nothingWaiting)
+	}
+	if refused, err := notHere(ctx, &request); err != nil {
+		return web.Fail(err)
+	} else if refused != nil {
+		return refused
 	}
 	names, err := db.Select[string](ctx, `select name from public.oauth_clients where id = ?`, request.Client)
 	if err != nil {
@@ -342,8 +348,24 @@ func retrieve(r *web.Request, user *authentication.User, fields *php.Object) (*p
 	if request.User != strconv.FormatInt(user.ID, 10) {
 		return nil, api.Message(http.StatusConflict, "This connection request was started by someone else. Start it again from your agent.")
 	}
+	if refused, err := notHere(r.Context(), &request); err != nil {
+		return nil, web.Fail(err)
+	} else if refused != nil {
+		return nil, refused
+	}
 
 	return &request, nil
+}
+
+// notHere refuses the request of a sign-in application (ADR-079): it only learns who the
+// person is, so it is never connected as an agent or a partner application is.
+func notHere(ctx context.Context, request *pending) (*web.Response, error) {
+	kind, err := signin.KindOf(ctx, request.Client)
+	if err != nil || kind != signin.Application {
+		return nil, err
+	}
+
+	return api.Message(http.StatusNotFound, nothingWaiting), nil
 }
 
 // partnerOf is the integration application whose client the request is for, if any,

@@ -20,6 +20,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/domain/authentication"
+	"app/domain/signin"
 	"app/support/api"
 	"app/support/passport"
 	"app/support/settings"
@@ -46,7 +47,7 @@ func personOf(ctx context.Context) *person {
 
 // Person lets in a request whose bearer is a person's token that is signed by this
 // platform, in its time, not revoked, of a client that is not revoked, for a person who
-// is there. Anything else is `Unauthenticated.`, before anything is counted.
+// is there. A sign-in application's token is for nobody. Anything else is `Unauthenticated.`, before anything is counted.
 type Person struct{}
 
 func (Person) Handle(r *web.Request, next web.Next) *web.Response {
@@ -106,6 +107,12 @@ func personFor(ctx context.Context, header string) (*person, error) {
 	}
 	if provider := clients[0].Provider; provider != nil && *provider != "users" {
 		return nil, nil
+	}
+	// A sign-in application only learns who the person is (ADR-079): its token acts for
+	// nobody here. It stays good for asking who they are, so nothing is revoked.
+	kind, err := signin.KindOf(ctx, client)
+	if err != nil || kind == signin.Application {
+		return nil, err
 	}
 	subject, _ := claims["sub"].(string)
 	if subject == "" {
