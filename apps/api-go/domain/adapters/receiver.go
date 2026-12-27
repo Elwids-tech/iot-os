@@ -59,10 +59,10 @@ func ReceiveReports(r *web.Request) *web.Response {
 	if subtle.ConstantTimeCompare([]byte(configured.ReceiverToken), []byte(api.Bearer(r.Header.Get("Authorization")))) != 1 {
 		return api.Message(http.StatusUnauthorized, "")
 	}
-	fields := fieldsOf(r, body)
-	if invalid := validate(fields, receiverRules); invalid.Any() {
+	if invalid := validate(acceptingEmptyBodies(fieldsOf(r, body)), receiverRules); invalid.Any() {
 		return invalid.Response()
 	}
+	fields := fieldsOf(r, body)
 
 	err = db.Transaction(ctx, func(ctx context.Context) error {
 		now := date.Now(ctx).UTC().Truncate(time.Second)
@@ -81,6 +81,24 @@ func ReceiveReports(r *web.Request) *web.Response {
 	}
 
 	return web.NoContent()
+}
+
+// acceptingEmptyBodies fills in, for the rules only, each body a sample sent empty: a
+// delivery without one is a delivery, blank text reads as null here, and `required`
+// would refuse it and with it the report of every adapter. A sample that leaves the
+// body out is still refused.
+func acceptingEmptyBodies(fields *php.Object) *php.Object {
+	for _, entry := range list(get(fields, "reports")) {
+		for _, sample := range list(get(entry, "samples")) {
+			if object, isObject := sample.(*php.Object); isObject {
+				if body, sent := object.Get("body_base64"); sent && body == nil {
+					object.Set("body_base64", "=")
+				}
+			}
+		}
+	}
+
+	return fields
 }
 
 // receive applies what the receiver says about one adapter. An adapter nobody has, or

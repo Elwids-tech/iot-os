@@ -18,6 +18,8 @@ const {
 
 const MAX_BODY = 1024 * 1024;
 const SAMPLE_BYTES = 64 * 1024;
+// The API takes at most 8 MiB and 1,000 entries in one report.
+const REPORT_BYTES = 4 * 1024 * 1024;
 const env = (name, fallback) => process.env[name] ?? fallback;
 const number = (name, fallback) => {
   const value = Number(process.env[name]);
@@ -325,23 +327,41 @@ function createReceiver(options = {}) {
   // A report keeps its id until the API accepts it, so a lost acknowledgement never
   // counts twice; newer outcomes wait for the next report.
   let sending = false;
+  // Moves the adapters that fit from what is waiting into the next report.
+  function nextReport() {
+    const reports = [];
+    let size = 0;
+    for (const [adapter, entry] of pending) {
+      size += Buffer.byteLength(JSON.stringify(entry));
+      if (reports.length && (size > REPORT_BYTES || reports.length >= 1000)) break;
+      reports.push(entry);
+      pending.delete(adapter);
+    }
+    return { schema_version: "receiver-report.v1", report_id: crypto.randomUUID(), reports };
+  }
+
   async function flush() {
     if (sending || !config.reportToken) return;
-    if (!inflight && pending.size) {
-      inflight = { schema_version: "receiver-report.v1", report_id: crypto.randomUUID(), reports: [...pending.values()] };
-      pending = new Map();
-    }
-    if (!inflight) return;
     sending = true;
     try {
-      const response = await fetch(config.reportUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${config.reportToken}` },
-        body: JSON.stringify(inflight),
-        signal: AbortSignal.timeout(10000),
-      });
-      // A report the API can never accept is dropped rather than retried forever.
-      if (response.ok || response.status === 422) inflight = null;
+      let full = true;
+      while (full) {
+        full = false;
+        if (!inflight && pending.size) {
+          inflight = nextReport();
+          full = pending.size > 0;
+        }
+        if (!inflight) break;
+        const response = await fetch(config.reportUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${config.reportToken}` },
+          body: JSON.stringify(inflight),
+          signal: AbortSignal.timeout(10000),
+        });
+        // A report the API can never accept is dropped rather than retried forever.
+        if (!response.ok && response.status !== 422) break;
+        inflight = null;
+      }
     } catch {
     } finally {
       sending = false;

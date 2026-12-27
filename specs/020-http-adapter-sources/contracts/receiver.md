@@ -67,8 +67,10 @@ schema `receiver-report.v1`:
 }
 ```
 
-At most 20 rejections and 20 samples per adapter per report; a failed report is kept
-and retried with the next one, up to 1,000 queued entries.
+At most 20 rejections and 20 samples per adapter per report. A failed report is sent
+again under the same `report_id` while newer entries wait, up to 1,000 queued. A report
+holds at most 1,000 entries and about 4 MiB (the API takes 8 MiB), so more waiting
+entries go in further reports. A delivery without a body has an empty `body_base64`.
 
 ## Metrics
 

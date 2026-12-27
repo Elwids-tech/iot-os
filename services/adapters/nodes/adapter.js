@@ -322,6 +322,11 @@ module.exports = function (RED) {
       timer = setTimeout(run, ms);
       return new Date(Date.now() + ms).toISOString();
     }
+    // The API keeps a run's cursors as text, which cannot hold a NUL. The cursor the
+    // vendor is asked with stays as it was sent.
+    function reportedCursor(cursor) {
+      return cursor === null ? null : String(cursor).replaceAll("\u0000", "").slice(0, 512);
+    }
     function report(run) {
       node.send([null, { payload: { kind: "poll_run", adapter_uuid: adapter, revision_uuid: config.revision_uuid, ...run } }]);
     }
@@ -331,7 +336,7 @@ module.exports = function (RED) {
       const run = {
         run_id: crypto.randomUUID(),
         started_at: new Date().toISOString(),
-        cursor_before: state.cursor === null ? null : String(state.cursor).slice(0, 512),
+        cursor_before: reportedCursor(state.cursor),
         pages: 0,
         records: 0,
         published: 0,
@@ -417,7 +422,7 @@ module.exports = function (RED) {
         finished_at: new Date().toISOString(),
         outcome,
         http_status: status,
-        cursor_after: state.cursor === null ? null : String(state.cursor).slice(0, 512),
+        cursor_after: reportedCursor(state.cursor),
         committed_at: state.committed_at,
         error,
         state: stopped ? "stopped" : outcome === "retrying" ? "retrying" : "polling",
@@ -626,6 +631,14 @@ module.exports = function (RED) {
         report({ kind: "count", counts: { duplicate: 1 } });
         return;
       }
+      // The device chooses its identifier, so a source past the capacity is refused
+      // before anything is recorded or previewed for it.
+      const previous = sources.get(id);
+      if (sources.size >= 1000 && !previous) {
+        report({ kind: "diagnostic", message: "Adapter discovery capacity reached" });
+        summary.failed++;
+        return;
+      }
       // Older than what this source already published: history, not the latest
       // value (FR-053). A connector source's rhythm reads carry the server's clock and
       // its change reports the device's; each is compared only with its own clock, so
@@ -633,7 +646,7 @@ module.exports = function (RED) {
       // (spec 038).
       const clock = server ? id + ":server" : id;
       const historical = newest[clock] !== undefined && timestamp < newest[clock];
-      if (!historical) newest[clock] = timestamp;
+      if (!historical && !input.retained) newest[clock] = timestamp;
       if (historical) report({ kind: "count", counts: { historical: 1 } });
       const options = { historical, receipt, server };
       const quality = (m) => ({ quality: m.quality, reason: m.reason });
@@ -649,12 +662,6 @@ module.exports = function (RED) {
       });
       // Retained data remains preview evidence and must not create live readings.
       if (input.retained) return;
-      const previous = sources.get(id);
-      if (sources.size >= 1000 && !previous) {
-        report({ kind: "diagnostic", message: "Adapter discovery capacity reached" });
-        summary.failed++;
-        return;
-      }
       const accumulated = new Map((previous?.metrics || []).map((m) => [m.name, m]));
       for (const [index, metric] of metrics.entries())
         if (!historical || !accumulated.has(metric.name))

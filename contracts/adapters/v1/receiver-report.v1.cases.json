@@ -135,6 +135,34 @@
     }
   },
   {
+    "description": "a sample of a delivery without a body",
+    "valid": true,
+    "data": {
+      "schema_version": "receiver-report.v1",
+      "report_id": "30000000-0000-4000-8000-000000000012",
+      "reports": [
+        {
+          "adapter_uuid": "30000000-0000-4000-8000-000000000001",
+          "outcomes": {"accepted": 1},
+          "secrets_used": {"30000000-0000-4000-8000-000000000004": "2026-10-27T09:19:57.100Z"},
+          "rejections": [],
+          "samples": [
+            {
+              "at": "2026-10-27T09:19:57.100Z",
+              "delivery_id": "30000000-0000-4000-8000-000000000011",
+              "path": "",
+              "query": {},
+              "content_type": null,
+              "headers": {},
+              "size": 0,
+              "body_base64": ""
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
     "description": "a count as a string",
     "valid": false,
     "error": {"keyword": "type", "instance_location": "/reports/0/outcomes/accepted"},

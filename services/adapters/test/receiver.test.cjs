@@ -217,3 +217,36 @@ test("a report that was not acknowledged is resent with the same id; long paths 
   assert.equal(received[0].reports[0].rejections[0].path.length, 512);
   await receiver.stop();
 });
+
+// The API takes a report of at most 8 MiB and answers 404 to a longer one (spec 041).
+test("samples of many adapters go in several reports the API can take", async () => {
+  const limit = 8 * 1024 * 1024;
+  const received = [];
+  const api = http.createServer((req, res) => {
+    const chunks = [];
+    req.on("data", (d) => chunks.push(d));
+    req.on("end", () => {
+      const raw = Buffer.concat(chunks);
+      if (raw.length > limit) return res.writeHead(404).end();
+      received.push(JSON.parse(raw));
+      res.writeHead(204).end();
+    });
+  });
+  await new Promise((r) => api.listen(0, "127.0.0.1", r));
+  const sources = Array.from({ length: 5 }, (_, i) => [`${ID.slice(0, -1)}${i}`, `${ADAPTER.slice(0, -1)}${i}`]);
+  const { receiver, base, close } = await start(
+    Object.fromEntries(sources.map(([id, adapter]) => [id, route(adapter, "sampling", [{ uuid: "s1", key: KEY }])])),
+    fakeBroker(),
+    { reportToken: "receiver-token-".padEnd(40, "x"), reportUrl: `http://127.0.0.1:${api.address().port}/reports`, organizationRate: 1000 },
+  );
+  const body = Buffer.alloc(64 * 1024, 97);
+  for (const [id] of sources) for (let i = 0; i < 20; i++) assert.equal((await post(`${base}/w/${id}`, body, signed(body))).status, 202);
+  await receiver.flush();
+  close();
+  api.close();
+  const entries = received.flatMap((report) => report.reports);
+  assert.deepEqual(entries.map((e) => e.adapter_uuid).sort(), sources.map(([, adapter]) => adapter).sort());
+  assert.ok(entries.every((e) => e.samples.length === 20));
+  assert.equal(new Set(received.map((r) => r.report_id)).size, received.length);
+  await receiver.stop();
+});

@@ -169,3 +169,48 @@ test("JSON body templates are not mistaken for placeholders", () => {
   assert.deepEqual(JSON.parse(request.body.toString()), { limit: 100, since: "c1" });
   assert.throws(() => poll.validateSettings({ ...post, request: { ...post.request, body: '{"key": "{password}"}' } }), /Unknown placeholder/);
 });
+
+// The socket's timeout counts idle time only, so a server that keeps sending would hold
+// the connection and its buffer long after the run gave up.
+test("a response that keeps dripping is cut off at the deadline", { timeout: 5000 }, async (t) => {
+  let closed;
+  const connectionClosed = new Promise((resolve) => (closed = resolve));
+  const { s, url } = await server((req, res) => {
+    res.writeHead(200);
+    const drip = setInterval(() => res.write(" "), 20);
+    res.on("close", () => {
+      clearInterval(drip);
+      closed(true);
+    });
+  });
+  t.after(() => {
+    s.closeAllConnections();
+    s.close();
+  });
+  const request = poll.buildRequest(local(url + "/history"), {}, {}, { allowPrivate: true });
+  await assert.rejects(poll.safeRequest(request, { allowPrivate: true, limits: { ...poll.LIMITS, timeoutMs: 200 } }), /did not answer in time/);
+  const open = new Promise((resolve) => setTimeout(resolve, 1000, false).unref());
+  assert.equal(await Promise.race([connectionClosed, open]), true, "the connection is still open");
+});
+
+test("a redirect answer whose body never ends does not stay open", { timeout: 5000 }, async (t) => {
+  let closed;
+  const connectionClosed = new Promise((resolve) => (closed = resolve));
+  const { s, url } = await server((req, res) => {
+    if (!req.url.startsWith("/history")) return res.end("{}");
+    res.writeHead(302, { location: "/elsewhere" });
+    const drip = setInterval(() => res.write(" "), 20);
+    res.on("close", () => {
+      clearInterval(drip);
+      closed(true);
+    });
+  });
+  t.after(() => {
+    s.closeAllConnections();
+    s.close();
+  });
+  const request = poll.buildRequest(local(url + "/history"), {}, {}, { allowPrivate: true });
+  assert.equal((await poll.safeRequest(request, { allowPrivate: true })).status, 200);
+  const open = new Promise((resolve) => setTimeout(resolve, 1000, false).unref());
+  assert.equal(await Promise.race([connectionClosed, open]), true, "the connection is still open");
+});
