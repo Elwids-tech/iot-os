@@ -43,6 +43,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@iot-os/ui/components/select"
+import { Link } from "react-router-dom"
 import { toast } from "sonner"
 import { useDiscardGuard } from "../hooks/use-discard-guard"
 import { apiClient } from "../lib/api-client"
@@ -247,9 +248,11 @@ export function AssistantPage() {
         )}
         {settings && !settings.enabled && (
           <Alert>
-            <AlertTitle>The assistant is switched off on this server</AlertTitle>
+            <AlertTitle>The assistant is off</AlertTitle>
             <AlertDescription>
-              Settings saved here apply once the server sets IOT_ASSISTANT_ENABLED=true.
+              <p>
+                Settings saved here apply once it is turned on under <Link to="/settings/features">Platform features</Link>.
+              </p>
             </AlertDescription>
           </Alert>
         )}

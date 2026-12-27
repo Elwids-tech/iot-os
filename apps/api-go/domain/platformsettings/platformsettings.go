@@ -14,6 +14,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/web"
 
+	"app/domain/assistant"
 	"app/domain/audit"
 	"app/domain/authentication"
 	"app/support/api"
@@ -30,13 +31,16 @@ var offered = []setting{
 	{key: features.PartnerConnections, missing: signingKeys, effect: "connections", count: connections(`exists (
 		select 1 from public.integration_applications a where a.id = c.integration_application_id and a.revoked_at is null)`)},
 	{key: features.SignInApps, missing: signingKeys, effect: "applications", count: signInApps},
+	{key: features.Assistant, missing: providerKey},
+	{key: features.AssistantHelp, missing: assistantOn},
 }
 
 type setting struct {
 	key string
 	// missing says what the setting needs and does not have, or nil.
-	missing func(context.Context) *lack
-	// effect names what turning it off would stop, and count counts it.
+	missing func(context.Context) (*lack, error)
+	// effect names what turning it off would stop, and count counts it; none where there is
+	// nothing to count.
 	effect string
 	count  func(context.Context) (int64, error)
 }
@@ -60,13 +64,41 @@ type lack struct{ reason, message string }
 
 // signingKeys: agents, partner applications and sign-in apps are all given tokens the
 // platform signs.
-func signingKeys(ctx context.Context) *lack {
+func signingKeys(ctx context.Context) (*lack, error) {
 	server := settings.From(ctx)
 	if passport.PrivateKey(server.PassportPrivateKey) != nil && passport.PublicKey(server.PassportPublicKey) != nil {
-		return nil
+		return nil, nil
 	}
 
-	return &lack{"no_signing_keys", "The platform has no signing keys, so this cannot be turned on. The next deployment creates them."}
+	return &lack{"no_signing_keys", "The platform has no signing keys, so this cannot be turned on. The next deployment creates them."}, nil
+}
+
+// providerKey: the assistant needs a key for the provider chosen on the AI assistant page.
+func providerKey(ctx context.Context) (*lack, error) {
+	has, err := assistant.HasKey(ctx)
+	if err != nil || has {
+		return nil, err
+	}
+
+	return &lack{"no_provider_key", "The assistant's provider has no key, so this cannot be turned on. Add one on the AI assistant page."}, nil
+}
+
+// assistantOn: answers about the portal come from the assistant. Its switch is read from
+// the database, since what this process kept may be older than another one's change.
+func assistantOn(ctx context.Context) (*lack, error) {
+	rows, err := db.Select[row](ctx, rowColumns+` where s.key = ?`, features.Assistant)
+	if err != nil {
+		return nil, err
+	}
+	held := row{}
+	if len(rows) > 0 {
+		held = rows[0]
+	}
+	if features.On(held.saved(), features.ServerSwitches(ctx)[features.Assistant]) {
+		return nil, nil
+	}
+
+	return &lack{"assistant_off", "The assistant is off, so this cannot be turned on. Turn the assistant on first."}, nil
 }
 
 func find(key string) (setting, bool) {
@@ -133,11 +165,16 @@ func (s setting) view(ctx context.Context, held row) (view, error) {
 	if held.UpdatedBy != nil && held.UpdatedByName != nil {
 		shown.UpdatedBy = &person{UserID: *held.UpdatedBy, Name: *held.UpdatedByName}
 	}
-	if lacking := s.missing(ctx); lacking != nil {
+	lacking, err := s.missing(ctx)
+	if err != nil {
+		return shown, err
+	}
+	if lacking != nil {
 		shown.Available, shown.Reason, shown.Working = false, &lacking.reason, !shown.Value
 	}
-	counted, err := s.count(ctx)
-	shown.Effects[s.effect] = counted
+	if s.count != nil {
+		shown.Effects[s.effect], err = s.count(ctx)
+	}
 
 	return shown, err
 }
@@ -239,7 +276,11 @@ func change(r *web.Request, value *bool, revision int64) *web.Response {
 		if string(next) != string(held.saved()) {
 			server := features.ServerSwitches(ctx)[changing.key]
 			from, to := features.On(held.saved(), server), features.On(next, server)
-			if lacking := changing.missing(ctx); lacking != nil && to && !from {
+			lacking, err := changing.missing(ctx)
+			if err != nil {
+				return err
+			}
+			if lacking != nil && to && !from {
 				invalid := api.Invalid{}
 				invalid.Add("value", lacking.message)
 

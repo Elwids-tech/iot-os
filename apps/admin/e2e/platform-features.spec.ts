@@ -1,8 +1,8 @@
 import AxeBuilder from "@axe-core/playwright"
 import { expect, test, type Page, type Route } from "@playwright/test"
 
-// Platform features (spec 049 US1), against a mocked API: a super administrator turns them on
-// or off, and is told what turning one off stops.
+// Platform features (spec 049 US1 and US2), against a mocked API: a super administrator turns
+// them on or off, and is told what turning one off stops.
 
 type Setting = {
   key: string
@@ -35,6 +35,30 @@ const setting = (key: string, over: Partial<Setting> = {}): Setting => ({
   ...over,
 })
 
+/** What the AI assistant page reads: a provider without a key. */
+const assistantSettings = (enabled: boolean) => ({
+  enabled,
+  help_enabled: false,
+  configured: false,
+  provider: "openai",
+  model: "gpt-5.4-mini-2026-03-17",
+  daily_budget_usd: 5,
+  run_budget_usd: 0.25,
+  sources: { provider: "environment", daily_budget_usd: "environment", run_budget_usd: "environment" },
+  revision: 0,
+  updated_at: null,
+  today: { spent_usd: 0, reserved_usd: 0 },
+  providers: [
+    {
+      id: "openai",
+      label: "OpenAI",
+      default_model: "gpt-5.4-mini-2026-03-17",
+      models: [{ id: "gpt-5.4-mini-2026-03-17", label: "GPT-5.4 mini", input_usd_per_million: 0.75, output_usd_per_million: 4.5 }],
+      key: { source: null, last_four: null, updated_at: null },
+    },
+  ],
+})
+
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, json: body })
 
 async function open(page: Page, { superAdmin = true, settings }: { superAdmin?: boolean; settings?: Setting[] } = {}) {
@@ -63,13 +87,18 @@ async function open(page: Page, { superAdmin = true, settings }: { superAdmin?: 
           capabilities: {
             platform_administration: true,
             manage_organizations: true,
-            ...(superAdmin ? { manage_platform_settings: true } : {}),
+            ...(superAdmin ? { manage_platform_settings: true, manage_assistant: true } : {}),
             ...(list.find((each) => each.key === "sign_in_apps")?.value ? { sign_in_apps: true } : {}),
           },
           organizations: [],
         },
       })
     const base = "/admin/platform-settings"
+    const assistant = list.find((each) => each.key === "assistant")
+    // Its answers about the portal can be on only while it is.
+    const help = list.find((each) => each.key === "assistant_help")
+    if (assistant && help) Object.assign(help, assistant.value ? { available: true, unavailable_reason: null, working: true } : { available: false, unavailable_reason: "assistant_off", working: !help.value })
+    if (path === "/admin/assistant-settings" && assistant) return json(route, { data: assistantSettings(assistant.value) })
     if (path === base) return json(route, { data: list })
     if (!path.startsWith(base)) return json(route, { data: [], links: {}, meta: { current_page: 1, last_page: 1, per_page: 25, total: 0 } })
     const found = list.find((each) => each.key === path.slice(base.length + 1))!
@@ -181,6 +210,48 @@ test("without signing keys nothing is turned on, and what is on can be turned of
   await expect(toggle(page, "AI agents")).not.toBeChecked()
   // The server has it on, and it cannot be turned on again.
   await expect(page.getByRole("button", { name: "Use the server's value for AI agents" })).toBeDisabled()
+})
+
+test("the assistant is turned on, then its answers about the portal", async ({ page }) => {
+  const { sent } = await open(page, { settings: [setting("assistant"), setting("assistant_help")] })
+  const answers = toggle(page, "Answers about the portal")
+  await expect(row(page, "Answers about the portal")).toContainText("Cannot be turned on yet. The assistant is off.")
+  await expect(answers).toBeDisabled()
+  await toggle(page, "Assistant").click()
+  await expect(toggle(page, "Assistant")).toBeChecked()
+  await expect(answers).toBeEnabled()
+  await expect(row(page, "Answers about the portal")).not.toContainText("The assistant is off")
+  await answers.click()
+  await expect(answers).toBeChecked()
+
+  // Its answers are turned off without a question: nothing else stops.
+  await answers.click()
+  await expect(answers).not.toBeChecked()
+  await answers.click()
+  await expect(answers).toBeChecked()
+
+  await toggle(page, "Assistant").click()
+  const dialog = page.getByRole("alertdialog", { name: "Turn off Assistant?" })
+  await expect(dialog).toContainText("Nobody can start a new reply")
+  await expect(dialog).toContainText("Conversations are kept")
+  await dialog.getByRole("button", { name: "Turn off" }).click()
+  await expect(toggle(page, "Assistant")).not.toBeChecked()
+  await expect(row(page, "Answers about the portal")).toContainText("On, but not working. The assistant is off.")
+  await accessible(page)
+  expect(sent).toEqual(["PUT assistant true 0", "PUT assistant_help true 0", "PUT assistant_help false 1", "PUT assistant_help true 2", "PUT assistant false 1"])
+})
+
+test("without a provider's key the assistant leads to where one is added, and back", async ({ page }) => {
+  await open(page, { settings: [setting("assistant", { available: false, unavailable_reason: "no_provider_key" }), setting("assistant_help")] })
+  await expect(toggle(page, "Assistant")).toBeDisabled()
+  await expect(row(page, "Assistant")).toContainText("The assistant's provider has no key.")
+  await accessible(page)
+  await row(page, "Assistant").getByRole("link", { name: "AI assistant" }).click()
+  await expect(page).toHaveURL(/\/settings\/assistant$/)
+  const off = page.getByRole("alert").filter({ hasText: "The assistant is off" })
+  await expect(off).toBeVisible()
+  await off.getByRole("link", { name: "Platform features" }).click()
+  await expect(page).toHaveURL(/\/settings\/features$/)
 })
 
 test("a platform administrator who is not a super administrator has no page", async ({ page }) => {
