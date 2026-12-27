@@ -21,7 +21,7 @@ import { SearchableSelect } from "@iot-os/ui/components/searchable-select"
 import { Skeleton } from "@iot-os/ui/components/skeleton"
 import { RequestError } from "../components/forms"
 import { api, apiBaseUrl } from "../lib/api"
-import { isAgentAuthorizeUrl } from "./model"
+import { isAuthorizeUrl } from "./model"
 
 /**
  * /connect: an AI agent, or a partner application (ADR-033), asked to act for the
@@ -40,7 +40,7 @@ export default function ConnectPage() {
 
 /** After sign-in, resume the agent's authorize request on the API. */
 function ReturnToAgent({ url }: { url: string }) {
-  const allowed = isAgentAuthorizeUrl(url, apiBaseUrl)
+  const allowed = isAuthorizeUrl(url, apiBaseUrl)
   useEffect(() => {
     if (allowed) window.location.assign(url)
   }, [allowed, url])

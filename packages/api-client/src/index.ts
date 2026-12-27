@@ -83,6 +83,7 @@ export * from "./entities"
 export * from "./thresholds"
 export type * from "./security"
 export type * from "./sign-up"
+export type * from "./sign-in-apps"
 
 export type Organization = {
   uuid: string
@@ -120,6 +121,8 @@ export type Organization = {
     features?: { device_adapters: boolean; agent_access?: boolean; partner_connections?: boolean }
     /** AI agent access. Older payloads omit it. */
     agents?: import("./agents").AgentCapabilities
+    /** Signing in to other applications (spec 052). Absent while the platform does not offer it. */
+    sign_in_apps?: import("./sign-in-apps").SignInAppsCapabilities
   }
 }
 
@@ -2518,6 +2521,21 @@ export class ApiClient {
   /** Connect the waiting agent to every organization the person can open (spec 044, Go build only). */
   approveAgentAuthorizationForAll(values: { auth_token: string; access_level: "read" | "draft" }) {
     return this.data<import("./agents").AgentAuthorizationDecision>("/api/v1/agent-authorizations/approve-all", "POST", values)
+  }
+  /** The organization's applications people sign in to (spec 052). */
+  signInApplications(org: string) {
+    return this.data<import("./sign-in-apps").SignInApplication[]>(`/api/v1/organizations/${encodeURIComponent(org)}/sign-in-applications`)
+  }
+  registerSignInApplication(org: string, values: import("./sign-in-apps").SignInApplicationInput) {
+    return this.data<import("./sign-in-apps").RegisteredSignInApplication>(`/api/v1/organizations/${encodeURIComponent(org)}/sign-in-applications`, "POST", values)
+  }
+  /** The sign-in to another application waiting for the person's approval (404 when none). */
+  currentSignInAuthorization() {
+    return this.data<import("./sign-in-apps").SignInAuthorization>("/api/v1/sign-in-authorizations/current")
+  }
+  /** Agree or refuse, and where the browser goes back to. */
+  answerSignInAuthorization(authToken: string, answer: "approve" | "deny") {
+    return this.data<{ redirect_to: string }>(`/api/v1/sign-in-authorizations/${answer}`, "POST", { auth_token: authToken })
   }
   /** The signed-in person's agent connections in every organization. */
   myAgentConnections() {
