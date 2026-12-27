@@ -54,7 +54,8 @@ portal or admin images.
   A filled segment picks a value: a time range or an option in a form uses
   `SegmentedControl`. How long something lasts, out of a few
   named choices (an override), uses `DurationPicker`, which says when a fixed length
-  ends. A small switch inside one panel (Fields
+  ends. What a device can be set to uses a [device control](#device-controls), also in a form.
+  A small switch inside one panel (Fields
   or JSON, Devices or Sites) keeps tab behaviour with the default `TabsList`, which is
   drawn exactly like `SegmentedControl`. Never restyle the selected state at a call
   site, and never use `ToggleGroup` directly in an app.
@@ -109,7 +110,7 @@ it runs in every app's lint.
 | --- | --- | --- |
 | Tokens | Surfaces (`background` canvas, `card` panel, `popover` raised, `sunken` inside a panel), elevation (`shadow-panel`, `shadow-raised`, `shadow-overlay`), type scale, layout widths (`max-w-reading`, `max-w-form`), motion durations, skins and palettes | [`src/styles/globals.css`](../../packages/ui/src/styles/globals.css) |
 | Primitives | shadcn/ui on Radix, style `radix-nova` | [`components.json`](../../packages/ui/components.json), `src/components` |
-| Product components | `Panel` (+ header, title, actions, content, footer), `DataTable`, `TreeTable`, `ComparisonTable` (finished figures side by side), `PropertyList`, `Freshness`, `RelativeTime`, `RowLink`, `RefLink`, `Status`, `DraftBar`, `InlineName`, `EmptyState`, `ErrorState`, `ErrorBoundary`, `RouteError`, `Pager`, `ViewsRail`, `PageTabs`, `ViewTabs`, `SegmentedControl`, `DurationPicker`, `ShellSearch`, `ShellClock`, `ShellAccountButton` (the Forge top bar), `WidgetCard` (+ header, title, subtitle, body, footer, tile, value), `StatTile` (one reading of a Stat; sized with `statFit`), `RecordSheet`, `SummaryTiles`, `PageHeader`, `CommandPalette`, `FilterBar`, `FilterSheet`, form fields, `Stepper`, `ChoiceCard`, `PermissionMatrix`, `Markdown`, `Thinking`, `Thread`, `TicketThread`, `Composer` (with `useMarkdownEditor` and `MarkdownToolbar`), workflow overview components | `src/components` |
+| Product components | `Panel` (+ header, title, actions, content, footer), `DataTable`, `TreeTable`, `ComparisonTable` (finished figures side by side), `PropertyList`, `Freshness`, `RelativeTime`, `RowLink`, `RefLink`, `Status`, `DraftBar`, `InlineName`, `EmptyState`, `ErrorState`, `ErrorBoundary`, `RouteError`, `Pager`, `ViewsRail`, `PageTabs`, `ViewTabs`, `SegmentedControl`, `DurationPicker`, `ShellSearch`, `ShellClock`, `ShellAccountButton` (the Forge top bar), `WidgetCard` (+ header, title, subtitle, body, footer, tile, value), `StatTile` (one reading of a Stat; sized with `statFit`), [device controls](#device-controls) (`SwitchControl`, `NumberControl`, `SliderControl`, `ChoiceControl`, `ListControl`, `TextControl`, `ColorControl`), `RecordSheet`, `SummaryTiles`, `PageHeader`, `CommandPalette`, `FilterBar`, `FilterSheet`, form fields, `Stepper`, `ChoiceCard`, `PermissionMatrix`, `Markdown`, `Thinking`, `Thread`, `TicketThread`, `Composer` (with `useMarkdownEditor` and `MarkdownToolbar`), workflow overview components | `src/components` |
 | Templates | `CollectionPage`, `EntityPage`, `InboxPage`, `WorkspacePage`, `SettingsPage`; `useUrlState` keeps search, filters, view and page in the URL | `src/templates`, `src/hooks` |
 
 `DataTable` (TanStack Table) follows Filament's table structure in every skin. Pages
@@ -176,6 +177,69 @@ leaving the page clears it. `reloadOnStaleChunks()` (`lib/stale-chunks`), called
 each app's entry, reloads once when a chunk from an older build fails to load after
 a deploy; a second failure within 10 seconds shows "A new version is available"
 instead of looping.
+
+## Device controls
+
+A device control is a Stat one can press: the same sunken tile, quiet name and large
+figure, with one thing to touch. The portal's `ParameterControl` picks the control for a
+profile parameter, and every place that sets a device value uses it: Controls panels, the
+device's Control tab, **Set device state** and the automation step. A mobile app would
+draw the same tiles from these rules and the same tokens.
+
+**Anatomy of the tile** (`ControlTile`), from the top:
+
+1. **Name**, `text-meta` in muted ink. It wraps and is never cut.
+2. **Value**, once: a figure at 1.5 rem in the mono face with its unit small beside it, or
+   words at 1.375 rem. It is always what the device last reported. A bar that holds the
+   value (choice, list, text, colour) has no figure above it.
+3. **The thing to touch**: a switch or a − and + beside the value, or a bar 2.25 rem (36 px)
+   tall across the tile. Under 10.5 rem the switch or stepper goes below the value.
+4. **One line** (`ControlNote`), only when there is something to say.
+5. **More**, under a hairline: an override, how long one lasts, a question.
+
+The tile has 2.5 spacing units of padding, corners of 0.6 × `--widget-radius` and the
+`sunken` surface; tiles stand 0.5 rem apart. Bars and segments use `rounded-box`.
+
+| Control | For | How it looks | When it sends |
+| --- | --- | --- | --- |
+| `SwitchControl` | On or off | The state's name, and a 52 × 30 px switch | At once |
+| `NumberControl` | A number | The figure is the field; − and + (36 px on a phone) move it one step; the range stands under it | **Set** or Enter |
+| `SliderControl` | A number with two ends (`display.widget: "slider"`) | The figure is a field too; under it a bar with a tinted fill and a 4 px grip | On letting go; typed or moved by keys: **Set** or Enter |
+| `ChoiceControl` | Up to seven choices | Segments across the tile; the tinted one is the value | At once |
+| `ListControl` | More choices | A bar that opens a list with search | At once |
+| `TextControl` | Words | A bar with a pencil | **Set** or Enter |
+| `ColorControl` | A colour | One bar filled with the colour, its code written on it in black or white, whichever reads better | **Set** or Enter |
+
+**The colour picker.** Pressing the bar opens the tile: a popover that starts on the
+tile's own edges, so the bar stays where it was and becomes the field for the code. Under it
+are an area of saturation and brightness, a strip of hues and ten colours for one tap. On a
+phone it is a sheet at the bottom, and the keyboard stays away until the code is tapped.
+`ColorPicker` is another thing: it gives a chart series or a threshold a colour from the
+palette.
+
+**States.** A control never shows a value the device has not reported.
+
+| State | What changes |
+| --- | --- |
+| Choosing | The choice replaces the figure and is underlined; "Now 21.5 °C" keeps the reported one in sight; **Cancel** and **Set**. Leaving the field keeps the choice and sends nothing |
+| Waiting (`waiting`) | The reported value stays. "Setting to 80 %…" turns under it, a dashed mark on the bar or an outlined segment shows where it is going, and nothing can be pressed. The focus stays |
+| Not set | A red mark and plain words: "Not set to 23 °C.", why, and how long ago |
+| Offline (`off`) | The last value in muted ink and the touch part at half strength; a colour stays true. The reason is said once, beside the device's name |
+| No permission (`view`) | The value, and nothing to touch |
+| No reading | A dash, a dashed or hatched outline, and "No reading yet" |
+
+`live` puts a control in a form that saves on its own: every change is handed over at once,
+and there is no Set.
+
+**Colour.** What is set is a tint of the brand (`--control-fill`); a filled `primary` stays
+for the switch and for **Set**. Waiting is `info`, a failure `destructive`, both as a
+mark or a line and never as coloured text.
+
+**Hands, keys and voices.** Targets are 44 px on phones, with the bars' own `tap-target`.
+A bar follows a finger sideways and lets the page scroll up and down past it, which sets
+nothing. Each bar, and each of the two directions of the colour area, is a native range
+input behind the drawing, so arrows, Page Up, Home and End work and a screen reader hears
+the value with its unit, or the colour's name. Escape gives a choice up.
 
 ## Phones
 

@@ -26,7 +26,9 @@ import {
 } from "@iot-os/ui/components/alert"
 import { api } from "../lib/api"
 import { useUnsaved } from "../lib/unsaved"
-import { Choice, TextField, RequestError, Confirm } from "../components/forms"
+import { Choice, RequestError, Confirm } from "../components/forms"
+import { controlSpec, parseControlValue } from "../controls/model"
+import { ParameterControl } from "../controls/ParameterControl"
 import {
   DeviceEmpty,
   formatValue,
@@ -37,26 +39,16 @@ import { clientId } from "../lib/client-id"
 
 const outstanding = (c: DeviceCommand) =>
   ["prepared", "pending", "sent"].includes(c.status)
-function commandValue(
-  parameter: DeviceProfileParameter,
-  text: string,
-): unknown {
-  if (parameter.data_type === "boolean") {
-    if (!["true", "false"].includes(text))
-      throw new Error("Choose the proposed state.")
-    return text === "true"
+/** Why the text is not a value of the parameter; nothing while there is none yet. */
+function problem(parameter: DeviceProfileParameter, text: string) {
+  // A list of choices without its values: the server is the judge of what is typed.
+  if (!text || controlSpec(parameter).kind === "unsupported") return ""
+  try {
+    parseControlValue(parameter, text)
+    return ""
+  } catch (reason) {
+    return (reason as Error).message
   }
-  if (["number", "integer"].includes(parameter.data_type)) {
-    const number = Number(text)
-    if (
-      !text.trim() ||
-      !Number.isFinite(number) ||
-      (parameter.data_type === "integer" && !Number.isSafeInteger(number))
-    )
-      throw new Error("Enter a valid value within the supported numeric range.")
-    return number
-  }
-  return text
 }
 
 export function CommandsSection({
@@ -152,7 +144,8 @@ export function CommandsSection({
                   if (!parameter || !configuration) return
                   setError(null)
                   try {
-                    const proposed = commandValue(parameter, value),
+                    const proposed =
+                        controlSpec(parameter).kind === "unsupported" ? value : parseControlValue(parameter, value),
                       signature = JSON.stringify([
                         configuration.uuid,
                         parameter.uuid,
@@ -175,7 +168,7 @@ export function CommandsSection({
                   }
                 }}
               >
-                <FieldGroup className="grid gap-4 sm:grid-cols-2">
+                <FieldGroup className="grid items-start gap-4 sm:grid-cols-2">
                   <Choice
                     label="Control parameter"
                     value={parameterUuid}
@@ -197,37 +190,15 @@ export function CommandsSection({
                       })),
                     ]}
                   />
-                  {parameter?.data_type === "boolean" ? (
-                    <Choice
-                      label="Proposed value"
-                      value={value}
-                      onChange={setValue}
-                      disabled={!ready || busy}
-                      options={[
-                        { value: "", label: "Choose a value" },
-                        { value: "false", label: "Off / false" },
-                        { value: "true", label: "On / true" },
-                      ]}
-                    />
-                  ) : (
-                    <TextField
-                      label="Proposed value"
-                      required
-                      disabled={!ready || !parameter || busy}
-                      type={
-                        parameter &&
-                        ["number", "integer"].includes(parameter.data_type)
-                          ? "number"
-                          : "text"
-                      }
-                      step={parameter?.data_type === "integer" ? 1 : "any"}
-                      value={value}
-                      onChange={(e) => setValue(e.target.value)}
-                      help={
-                        parameter?.unit
-                          ? `Value in ${parameter.unit}`
-                          : undefined
-                      }
+                  {parameter && (
+                    <ParameterControl
+                      key={parameter.uuid}
+                      parameter={parameter}
+                      name="Proposed value"
+                      value={value === "" ? null : value}
+                      state={ready && !busy ? "ready" : "off"}
+                      error={problem(parameter, value)}
+                      onEdit={(next) => setValue(String(next))}
                     />
                   )}
                 </FieldGroup>
@@ -236,7 +207,8 @@ export function CommandsSection({
                     disabled={
                       !ready ||
                       !parameter ||
-                      (parameter.data_type === "boolean" && !value) ||
+                      !value ||
+                      Boolean(problem(parameter, value)) ||
                       busy ||
                       query.data?.some(
                         (c) =>

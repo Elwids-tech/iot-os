@@ -5,7 +5,7 @@ import { expect, type Page } from "@playwright/test"
  * select and standalone link offers a target of at least 44 × 44 px (FR-004), and text fields
  * are at least 36 px tall and use 16 px text so iOS does not zoom in on focus. A control's hit
  * area includes an absolutely positioned `::before` or `::after` (buttons, checkboxes and
- * switches grow theirs on phones, and are drawn smaller). Inline link buttons, copyable text and links inside a sentence
+ * switches grow theirs on phones, and are drawn smaller) and a label around it. Inline link buttons, copyable text and links inside a sentence
  * are exempt, as WCAG 2.5.8 exempts targets in a line of text.
  */
 export async function expectPhoneFit(page: Page) {
@@ -68,6 +68,14 @@ export async function expectPhoneFit(page: Page) {
         if (style.content === "none" || style.position !== "absolute") continue
         width = Math.max(width, area.width - px(style.left) - px(style.right))
         height = Math.max(height, area.height - px(style.top) - px(style.bottom))
+      }
+      // A tap anywhere on the label around a field lands in the field.
+      const label = element.closest("label")
+      if (label) {
+        const around = label.getBoundingClientRect(), style = getComputedStyle(label, "::before")
+        const grown = style.content !== "none" && style.position === "absolute"
+        width = Math.max(width, around.width - (grown ? px(style.left) + px(style.right) : 0))
+        height = Math.max(height, around.height - (grown ? px(style.top) + px(style.bottom) : 0))
       }
       const name = (element.getAttribute("aria-label") ?? element.getAttribute("placeholder") ?? element.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 40)
       // Text fields need 16 px text, or iOS zooms the page when they take focus.

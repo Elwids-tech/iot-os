@@ -220,10 +220,9 @@ try {
       apiPath + `/${resources.light.device.uuid}/measurements/latest`,
     )
   ).data
-  await choose(
-    "Proposed value",
-    latest.find((r) => r.key === "power").value ? "Off / false" : "On / true",
-  )
+  // The proposal starts at Off; turn it on when that is the change.
+  if (!latest.find((r) => r.key === "power").value)
+    await page.getByRole("switch", { name: "Proposed value" }).click()
   await page
     .getByRole("button", { name: "Prepare command", exact: true })
     .click()

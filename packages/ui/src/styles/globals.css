@@ -236,7 +236,14 @@
 .device-controls-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 0.75rem;
+  gap: 0.5rem;
+}
+
+/* The chosen segment of a device control wears the tint of a bar's filled part, in every skin. */
+[data-slot="control-tile"] [data-slot="segmented-control-item"][data-state="on"] {
+  background: var(--control-fill);
+  color: var(--foreground);
+  box-shadow: none;
 }
 
 @container (min-width: 28rem) {

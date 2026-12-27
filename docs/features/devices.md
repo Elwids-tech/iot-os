@@ -655,9 +655,12 @@ from a building is a measurement); a derived parameter never is. Two ways to sen
 
 - **Controls** (device Control tab and dashboard Controls panels) render a control
   from the parameter's type and `display.widget`: switch, choices, slider, number,
-  text or colour. A switch or choice sends immediately; numeric and text inputs
-  commit on Enter or blur; sliders on release. `POST devices/{device}/commands/send`
-  prepares and confirms in one audited step.
+  text or colour ([device controls](../dev/design-system.md#device-controls)). A switch,
+  a choice and letting go of a slider send at once. What is typed, stepped, moved with
+  the keyboard or picked as a colour sends on **Set** or Enter; leaving the field keeps
+  the choice and sends nothing. A control shows the reported value, and what it is being
+  set to beside it, until the device reports the change.
+  `POST devices/{device}/commands/send` prepares and confirms in one audited step.
 - **Prepare and confirm** (`POST devices/{device}/commands`, then `/confirm`) shows
   the target before sending.
 

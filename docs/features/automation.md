@@ -91,8 +91,9 @@ at most one alert action ([`compiler.go`](../../services/runtime/internal/dag/co
 Validation is side-effect free (`POST workflows/dag/validate`). Layout (positions)
 is revisioned separately from the graph, so moving nodes never changes behaviour.
 
-**Set device state** renders the chosen device's applied profile (switches,
-choices, colour, sliders, numbers). Tick **Set <parameter>** for each value to
+**Set device state** renders the chosen device's applied profile with the same
+[controls](../dev/design-system.md#device-controls) as a panel; here a change goes into the
+draft and sends nothing. Tick **Set <parameter>** for each value to
 change; each ticked setting becomes its own command intent with its own grant.
 Settings dispatch independently: not atomic, no ordering guarantee.
 

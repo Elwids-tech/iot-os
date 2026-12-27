@@ -20,7 +20,7 @@
   "required_capabilities": [
     "devices.view"
   ],
-  "revision": 1,
+  "revision": 2,
   "summary": "The **Controls** tab offers supported controls for writable parameters from the applied device configuration.",
   "questions": [
     "How do I change a device setting?",
@@ -35,16 +35,18 @@ The **Controls** tab offers supported controls for writable parameters from the 
 You need device command permission and an applied configuration with supported writable settings. The device and transport must support the requested command.
 
 ## Steps
-1. Open **Controls** and find the setting.
-2. Check its allowed values, unit, and current observed state.
-3. Choose the requested value and submit it using the control.
-4. Inspect the command status and the subsequently reported state.
+1. Open **Controls** and find the setting. Each tile shows its name and the value the device last reported.
+2. Change it. A switch or a choice is sent at once, and a slider when you let go.
+3. For a number, a text or a colour, choose the value and select **Set**, or press Enter. **Cancel** or Escape keeps the current value. Leaving the field sends nothing.
+4. Wait while the tile says **Setting to…**. The value changes when the device reports it.
+
+To pick a colour, select the colour bar. Type a code such as `#2F80ED`, move over the colours, or select one of the ready ones, then select **Set**.
 
 ## Expected result
 A request records a desired setting. A later reported state may confirm the device’s value, but a submitted request alone is not device confirmation.
 
 ## Troubleshooting
-A missing control may mean the parameter is read-only or unsupported. Offline transport, a disabled command capability, or an invalid value can prevent completion. A matching value cannot prove a physical sound or motion occurred.
+**Not set to** a value means the device refused it or did not confirm it in time; the tile says which. **Could not be confirmed** means the value may still have reached the device, so check the device before you send it again. While a device is offline the tiles show the last values and nothing can be sent. **View only** means you need the permission to send commands. A missing control may mean the parameter is read-only or unsupported. A matching value cannot prove a physical sound or motion occurred.
 
 ## Related guides
 [Read the related guide](/help/device-commands)
