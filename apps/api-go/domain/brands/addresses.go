@@ -795,10 +795,23 @@ func check(ctx context.Context, address *branding.Address) error {
 		}
 	}
 	sets = append(sets, "updated_at = ?")
-	args = append(args, at, address.ID)
+	args = append(args, at, address.ID, before)
 
 	return db.Transaction(ctx, func(ctx context.Context) error {
-		if _, err := db.Exec(ctx, `update public.portal_addresses set `+strings.Join(sets, ", ")+` where id = ?`, args...); err != nil {
+		// The lookups take a while: an address suspended or released meanwhile keeps
+		// that decision, and what was found is dropped.
+		result, err := db.Exec(ctx, `update public.portal_addresses set `+strings.Join(sets, ", ")+` where id = ? and state = ?`, args...)
+		if err != nil {
+			return err
+		}
+		if written, err := result.RowsAffected(); err != nil {
+			return err
+		} else if written == 0 {
+			current, err := addressByID(ctx, address.ID)
+			if err == nil && current != nil {
+				*address = *current
+			}
+
 			return err
 		}
 		if event == "" {

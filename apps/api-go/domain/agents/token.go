@@ -491,11 +491,33 @@ func authorizationCode(r *web.Request, g *grantRequest) (*web.Response, error) {
 	}
 
 	user := textOf(code.Values["user_id"])
-	res, err := issue(ctx, g, found, &user, scopes)
+
+	return redeem(ctx, `update public.oauth_auth_codes set revoked = true where id = ? and revoked = false`, codeID,
+		invalidGrant("Authorization code has been revoked"), func(ctx context.Context) (*web.Response, error) {
+			return issue(ctx, g, found, &user, scopes)
+		})
+}
+
+// redeem spends a code or refresh token and issues for it in one transaction. Of two
+// requests that both found it live, `spend` lets one through; the other is answered
+// `spent`. A failure to issue leaves it unspent.
+func redeem(ctx context.Context, spend, id string, spent *oauthError, issue func(context.Context) (*web.Response, error)) (*web.Response, error) {
+	var res *web.Response
+	err := db.Transaction(ctx, func(ctx context.Context) error {
+		result, err := db.Exec(ctx, spend, id)
+		if err != nil {
+			return err
+		}
+		if rows, err := result.RowsAffected(); err != nil {
+			return err
+		} else if rows == 0 {
+			return spent
+		}
+		res, err = issue(ctx)
+
+		return err
+	})
 	if err != nil {
-		return nil, err
-	}
-	if _, err := db.Exec(ctx, `update public.oauth_auth_codes set revoked = true where id = ?`, codeID); err != nil {
 		return nil, err
 	}
 
@@ -598,14 +620,14 @@ func refreshToken(r *web.Request, g *grantRequest) (*web.Response, error) {
 		user = &text
 	}
 
-	if _, err := db.Exec(ctx, `update public.oauth_access_tokens set revoked = true where id = ?`, textOf(old.Values["access_token_id"])); err != nil {
-		return nil, err
-	}
-	if _, err := db.Exec(ctx, `update public.oauth_refresh_tokens set revoked = true where id = ?`, refreshID); err != nil {
-		return nil, err
-	}
+	return redeem(ctx, `update public.oauth_refresh_tokens set revoked = true where id = ? and revoked = false`, refreshID,
+		invalidRefreshToken("Token has been revoked"), func(ctx context.Context) (*web.Response, error) {
+			if _, err := db.Exec(ctx, `update public.oauth_access_tokens set revoked = true where id = ?`, textOf(old.Values["access_token_id"])); err != nil {
+				return nil, err
+			}
 
-	return issue(ctx, g, found, user, scopes)
+			return issue(ctx, g, found, user, scopes)
+		})
 }
 
 // clientCredentials is league's ClientCredentialsGrant: a confidential client's own

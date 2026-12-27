@@ -307,6 +307,24 @@ func Test_branding_check_addresses_CountsEachAddressAgainstItsOwnAllowance(t *te
 	}
 }
 
+// A decision made while a check is looking the domain up is not undone by what the check
+// finds.
+func Test_branding_check_addresses_LeavesAnAddressSuspendedOrReleasedMidRun(t *testing.T) {
+	for _, decided := range []string{"suspended", "released"} {
+		t.Run(decided, func(t *testing.T) {
+			meanwhile := &interruption{}
+			client := addressClient(t, map[string]string{"PORTAL_ADDRESSES_DNS_CHECK": "off"}, meanwhile)
+			client.Travel(16 * time.Minute)
+			// The run has read what is due and not yet written what it found.
+			meanwhile.next("state in ('active', 'unreachable')", func() {
+				exec(t, client, `update public.portal_addresses set state = ? where id = 9601`, decided)
+			})
+			checkAddresses(t, client)
+			addressState(t, client, "monitor.example.test", decided)
+		})
+	}
+}
+
 // certifying is a proxy that serves a certificate for each host it knows.
 func certifying(t *testing.T, expires map[string]time.Time) (probe string, stop func()) {
 	t.Helper()
@@ -415,6 +433,43 @@ func Test_v1_invitations_accept_OnlyAtAnAddressOfItsAccount(t *testing.T) {
 	browser := tests.NewBrowser(t, client.Client)
 	browser.Send(http.MethodGet, "/sanctum/csrf-cookie", nil, onDomain)
 	answers(t, browser.Send(http.MethodPost, "/api/v1/invitations/ours/accept", person, onDomain), http.StatusOK, `"acme-manufacturing"`)
+}
+
+// Someone who belongs to two accounts reaches only the address's own through the
+// administration routes too, whatever their permissions in the other. (The platform's
+// staff still do: address.manager.overview.)
+func Test_v1_organizations_administration_AMemberOnlyAtAnAddressOfItsAccount(t *testing.T) {
+	client := addressClient(t, nil)
+	// An administrator of Acme's organization is made one of Beacon's too.
+	exec(t, client, `insert into public.organization_user (organization_id, user_id)
+		select organization.id, person.id from public.organizations organization, public.users person
+		where organization.slug = 'beacon-labs' and person.email = 'admin@example.test'`)
+	exec(t, client, `insert into public.model_has_roles (role_id, model_type, model_id, organization_id)
+		select theirs.id, held.model_type, held.model_id, theirs.organization_id from public.model_has_roles held
+		join public.users person on person.id = held.model_id and person.email = 'admin@example.test'
+		join public.roles mine on mine.id = held.role_id
+		join public.organizations acme on acme.id = mine.organization_id and acme.slug = 'acme-manufacturing'
+		join public.organizations beacon on beacon.slug = 'beacon-labs'
+		join public.roles theirs on theirs.organization_id = beacon.id and theirs.name = mine.name`)
+	organization := func(slug string) string {
+		return "/api/v1/organizations/" + value[string](t, client, `select uuid::text from public.organizations where slug = ?`, slug)
+	}
+	paths := []string{"/administration", "/members", "/roles", "/security", "/invitations", "/role-permissions"}
+
+	platform := signedInPerson(t, client, "admin@example.test")
+	for _, path := range paths {
+		answers(t, platform.Send(http.MethodGet, organization("beacon-labs")+path, nil, nil), http.StatusOK)
+	}
+	browser := tests.NewBrowser(t, client.Client)
+	browser.Send(http.MethodGet, "/sanctum/csrf-cookie", nil, onDomain)
+	answers(t, browser.Send(http.MethodPost, login, map[string]any{"email": "admin@example.test", "password": tests.CastPassword}, onDomain), http.StatusOK)
+	for _, path := range paths {
+		answers(t, browser.Send(http.MethodGet, organization("beacon-labs")+path, nil, onDomain), http.StatusNotFound, `"code":"not_available_here"`)
+		answers(t, browser.Send(http.MethodGet, organization("acme-manufacturing")+path, nil, onDomain), http.StatusOK)
+	}
+	answers(t, browser.Send(http.MethodPut, organization("beacon-labs")+"/name", map[string]any{"name": "Renamed"}, onDomain),
+		http.StatusNotFound, `"code":"not_available_here"`)
+	client.AssertDatabaseMissing("public.organizations", map[string]any{"name": "Renamed"})
 }
 
 // The password step answers an outsider with a second step as it does anyone: they are

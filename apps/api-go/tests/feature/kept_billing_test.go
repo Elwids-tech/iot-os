@@ -268,6 +268,43 @@ func Test_kept_billing_ADraftFromBeforeATrialEndedIsIssuedOnlyOnceRecalculated(t
 	}
 }
 
+// A failure while the notice is made leaves nothing issued, so asking again does it once:
+// no invoice without its email and charge, and no second credit note.
+func Test_v1_admin_billing_invoices_AFailedNoticeIssuesNothing(t *testing.T) {
+	failure := &interruption{}
+	client := tests.New(t, failure)
+	tests.ExpectServerError(t)
+	queuetest.New(client)
+	mailtest.New(client)
+	exec(t, client, `update public.billing_settings set legal_name = 'Example Operator', address = '1 Example Street'`)
+	onTrial(t, client, time.Date(2026, 9, 20, 8, 0, 0, 0, time.UTC), time.Date(2026, 10, 21, 0, 0, 0, 0, time.UTC))
+	exec(t, client, savedCard, "2026-09-20 08:00:00+00")
+	account := value[string](t, client, `select uuid::text from public.billing_accounts where id = `+acmeAccount)
+	exec(t, client, `insert into public.billing_usage_watermarks (source, final_through, reported_at) values ('runtime', '2026-11-01 00:00+00', '2026-11-01 00:01+00')`)
+	client.TravelTo(time.Date(2026, 11, 2, 10, 0, 0, 0, time.UTC))
+	mona := managerIn(t, client)
+	drafted := mona.Send(http.MethodPost, "/api/v1/admin/billing-accounts/"+account+"/invoices", map[string]any{"month": "2026-10", "note": "October."}, nil)
+	var body struct{ Data struct{ UUID string } }
+	if err := json.Unmarshal([]byte(drafted.Body), &body); err != nil || body.Data.UUID == "" {
+		t.Fatalf("the draft answers %d %s", drafted.Status, drafted.Body)
+	}
+	invoice := "/api/v1/admin/billing/invoices/" + body.Data.UUID
+	broken := func() { failure.next("insert into public.billing_notices", func() { panic("the notice fails") }) }
+
+	broken()
+	answers(t, mona.Send(http.MethodPost, invoice+"/issue", nil, nil), http.StatusInternalServerError)
+	client.AssertDatabaseHas("public.billing_invoices", map[string]any{"uuid": body.Data.UUID, "status": "draft", "number": nil})
+	answers(t, mona.Send(http.MethodPost, invoice+"/issue", nil, nil), http.StatusOK, `"status":"issued"`)
+
+	credit := map[string]any{"amount": 100, "reason": "A day without readings."}
+	broken()
+	answers(t, mona.Send(http.MethodPost, invoice+"/credit-notes", credit, nil), http.StatusInternalServerError)
+	if notes := value[int64](t, client, `select count(*) from public.billing_credit_notes`); notes != 0 {
+		t.Errorf("a failed request left %d credit notes", notes)
+	}
+	answers(t, mona.Send(http.MethodPost, invoice+"/credit-notes", credit, nil), http.StatusCreated)
+}
+
 func Test_kept_billing_TrialRemindersGoOutOnceEachSevenDaysAndOneDayBefore(t *testing.T) {
 	client := tests.New(t)
 	jobs := queuetest.New(client)

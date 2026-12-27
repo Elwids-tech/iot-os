@@ -479,7 +479,9 @@ every division rounds half up.
   `'`, so a spreadsheet shows it instead of running it; amounts stay numbers.
   An issued invoice or credit note is emailed once each to the billing contact and every
   owner (`invoice_issued`, `credit_note_issued` notices), with the PDF attached. Owners
-  see issued invoices only; a draft answers 404.
+  see issued invoices only; a draft answers 404. The notice is written in the same
+  transaction as the invoice or note, so a failed request issues nothing and can be
+  repeated.
 - **Deleting** an account with issued invoices answers 409; otherwise its drafts go with
   it and its plan assignment ends (`account_deleted`), so plan counts and lists leave it
   out.

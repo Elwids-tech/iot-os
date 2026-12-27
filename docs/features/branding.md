@@ -140,7 +140,8 @@ portal on one domain of its own, such as `portal.example.org`
 - **Checks.** `branding:check-addresses` runs every two minutes: every waiting domain
   each run, every serving one every 15 minutes. An owner's **Check now** looks at once,
   at most once a minute for each address (`429 checked_recently`). A check only reads
-  DNS (`pointsHere`). One good check brings an unreachable domain back.
+  DNS (`pointsHere`). One good check brings an unreachable domain back. What a check
+  finds is dropped when the address was suspended or released while it was looking.
 - **Main address.** The domain while it is `active`, else the name, else the
   platform's portal address (`MainAddress`). An unreachable domain keeps
   serving, since its certificate and sessions are still good, but is no longer main.
