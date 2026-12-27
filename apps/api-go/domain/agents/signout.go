@@ -55,12 +55,18 @@ func SignOut(r *web.Request) *web.Response {
 	return redirectPage(portalPage(r, "/sign-out")+"?"+buildQuery(ordered("return", fullURL(r)), false), true)
 }
 
-// SignOutPosted answers `POST /oauth/logout`. A form sent from another site carries no
-// session cookie, so the browser is sent to ask again with the same words.
+// SignOutPosted answers `POST /oauth/logout`.
 func SignOutPosted(r *web.Request) *web.Response {
+	return askAgain(r, "id_token_hint", "client_id", "post_logout_redirect_uri", "state")
+}
+
+// askAgain sends the browser to the same address with what a form said, as a request of
+// its own. A form sent from another site carries no session cookie. Only what is named is
+// repeated: an address is kept in histories and logs.
+func askAgain(r *web.Request, names ...string) *web.Response {
 	given := inputOf(r)
 	asked := php.NewObject()
-	for _, name := range []string{"id_token_hint", "client_id", "post_logout_redirect_uri", "state"} {
+	for _, name := range names {
 		if value, isText := given.value(name).(string); isText && value != "" {
 			asked.Set(name, value)
 		}

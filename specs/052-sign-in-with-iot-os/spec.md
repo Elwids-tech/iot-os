@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-26
 
-**Status**: Draft
+**Status**: Built and frozen (2026-12-27). Lasting behaviour: [sign-in applications](../../docs/features/sign-in-apps.md)
 
 **Input**: User description: "IoT OS becomes an OpenID Connect provider so other
 applications can sign people in with their IoT OS account. Both our own apps and

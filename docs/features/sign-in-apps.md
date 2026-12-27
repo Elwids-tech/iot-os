@@ -91,5 +91,33 @@ Registering, changing, turning on or off, replacing a secret and removing are in
 `agents:prune` removes lapsed approvals, ended sign-ins after 90 days and notices after
 30 days, and never an application.
 
+## Conformance
+
+The OpenID Foundation's conformance suite 5.3.6 was run against the API on 2026-12-27
+(static clients, `code` flow). Nothing failed. This is our own run, not a certification,
+which the Foundation issues.
+
+| Plan | Tests | Passed | Warnings | Skipped | Screens a person judges |
+|---|---|---|---|---|---|
+| Basic OP | 35 | 21 | 6 | 4 | 4, as they should be |
+| Config OP | 1 | 1 | | | |
+| RP-initiated logout | 11 | 3 | | | 8, as they should be |
+| Back-channel logout | 2 | 2 | | | |
+
+The warnings are choices, each allowed by the standard:
+
+- The ID token holds the name and email too, so a product that never asks the identity
+  address still has them.
+- An account has only a name and an email, so `profile` gives only `name`.
+- The `claims` parameter and `acr_values` are ignored.
+- The identity address takes the access token in the `Authorization` header only.
+
+Skipped are the `address` and `phone` scopes, which do not exist here, and signed or
+unsigned request objects, which are refused as the standard says.
+
+The suite needs `https` addresses for the API and the portal, and it runs in a
+container, so both names must lead to the host from there. Its notice test needs a
+worker that may reach a private address: never change that check for it, build one apart.
+
 Connecting a product: the public guide,
 [Sign people in with their account](../../apps/docs/src/content/docs/docs/developers/sign-in.mdx).

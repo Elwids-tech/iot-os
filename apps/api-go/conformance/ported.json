@@ -2325,6 +2325,10 @@
       "contract": "sha256:fe8b18dfceeaa73036259251b220230c3309cb705a6751f82bd64d25438b71bb",
       "ported_in": "052"
     },
+    "sign-in.authorize.posted": {
+      "contract": "sha256:78375bb809330e19eed8314e871a0b1a99ffc5f8d22e072e85575d3e48245003",
+      "ported_in": "052"
+    },
     "sign-in.discovery": {
       "contract": "sha256:dbb3d2a3ae72117e0791604010166a3f1d96caee1f3a6a3f0297883b35afa931",
       "ported_in": "052"
