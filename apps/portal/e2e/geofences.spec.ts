@@ -376,13 +376,12 @@ test("an edit that never arrived does not come back with the next one", async ({
     cut++
     return route.abort("connectionreset")
   })
-  for (const edit of ["Yard east", "Yard west"]) {
+  for (const [edit, lost] of [["Yard east", 0], ["Yard west", 1]] as const) {
     await name(page).fill(edit)
     await save(page).click()
-    await expect(save(page)).toBeEnabled()
+    await expect.poll(() => cut).toBe(lost)
     await expect(dropped(page)).toBeVisible()
   }
-  expect(cut).toBe(1)
   await name(page).fill("Yard south")
   await save(page).click()
   await expect(page).toHaveURL(/activation=b1$/)
