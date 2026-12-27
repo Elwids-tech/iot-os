@@ -47,6 +47,7 @@ import {
   ScrollTextIcon,
   ShieldCheckIcon,
   SparklesIcon,
+  ToggleRightIcon,
   UsersIcon,
   WalletIcon,
 } from "lucide-react"
@@ -67,6 +68,7 @@ const navigationGroups = [
     { title: "Tickets", to: "/tickets", icon: InboxIcon },
   ],
   [
+    { title: "Platform features", to: "/settings/features", icon: ToggleRightIcon },
     { title: "Billing", to: "/settings/billing", icon: WalletIcon },
     { title: "Retention", to: "/settings/retention", icon: HistoryIcon },
     { title: "AI assistant", to: "/settings/assistant", icon: SparklesIcon },
@@ -160,6 +162,7 @@ function AdminSidebar({
         (item) =>
           (!organizationPaths.includes(item.to) || user.capabilities.manage_organizations) &&
           (item.to !== "/sign-in-apps" || user.capabilities.sign_in_apps) &&
+          (item.to !== "/settings/features" || user.capabilities.manage_platform_settings) &&
           (item.to !== "/settings/retention" || user.capabilities.manage_retention) &&
           (item.to !== "/settings/assistant" || user.capabilities.manage_assistant) &&
           (item.to !== "/tickets" || user.capabilities.manage_tickets),

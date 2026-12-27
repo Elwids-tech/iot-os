@@ -21,8 +21,10 @@ only sign in to never appears here, is refused by `/mcp`, and cannot be approved
 
 Agent access is off twice by default:
 
-- **Deployment**: `IOT_AGENTS_ENABLED=false`. While it is off, every agent route
-  answers 404 and the portal shows nothing about agents.
+- **Platform**: a super administrator turns **AI agents** on in the admin app, under
+  [Platform features](platform-settings.md). It starts as `IOT_AGENTS_ENABLED` says
+  (`false`). While it is off, every agent route answers 404 and the portal shows nothing
+  about agents.
 - **Organization**: every organization, including new ones, starts switched off. An
   organization administrator (`Organization.update`) switches it on under
   **Settings → AI apps**. Switching it off stops every connection to the organization
@@ -30,7 +32,7 @@ Agent access is off twice by default:
   [activity log](activity-log.md) (`agents.access_enabled`, `agents.access_disabled`).
 
 Organization capabilities (`/me`, `/organizations/{organization}/context`) carry
-`features.agent_access` (the deployment switch) and `agents {enabled, manage}`.
+`features.agent_access` (the platform's switch) and `agents {enabled, manage}`.
 
 ## Connected AI apps
 
@@ -282,9 +284,10 @@ agent access off asks for confirmation while connections are active.
 Access tokens are signed with an RSA key pair (`PASSPORT_PRIVATE_KEY`,
 `PASSPORT_PUBLIC_KEY`).
 
-- **Release:** the pair is created by `tooling/release/manage.py init`. For an
-  environment created before agent access existed, run `manage.py passport-keys`,
-  which adds a pair and never replaces one. Validation refuses
+- **Release:** the pair is created by `tooling/release/manage.py init`. An environment
+  created before agent access existed gets one at its next `manage.py deploy`, or by
+  hand with `manage.py passport-keys`; neither ever replaces a pair. Back up the
+  environment file afterwards. Validation refuses
   `IOT_AGENTS_ENABLED=true` without keys, and restore needs the backed-up keys.
 - **Development:** `tooling/devices-setup.mjs` keeps a pair in
   `.local/devices/devices.env`.
@@ -294,7 +297,7 @@ Access tokens are signed with an RSA key pair (`PASSPORT_PRIVATE_KEY`,
 
 | Setting | Default | Purpose |
 | --- | --- | --- |
-| `IOT_AGENTS_ENABLED` | `false` | Offer agent access on this deployment |
+| `IOT_AGENTS_ENABLED` | `false` | Offer agent access, until a value is saved in the [admin app](platform-settings.md) |
 | `IOT_AGENTS_REDIRECT_DOMAINS` | `*` | Return addresses agents may register, as comma-separated URL prefixes (`https://claude.ai,http://localhost`), or `*` for any |
 | `PASSPORT_PRIVATE_KEY`, `PASSPORT_PUBLIC_KEY` | none | Token signing keys (see above) |
 | `IOT_AGENTS_ACTIVITY_DAYS` | `90` | How long tool-call records are kept |

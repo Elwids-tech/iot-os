@@ -46,6 +46,8 @@ type platformCapabilities struct {
 	ManageAssistant        bool `json:"manage_assistant"`
 	ManageTickets          bool `json:"manage_tickets"`
 	ManageSignUp           bool `json:"manage_sign_up"`
+	// ManagePlatformSettings is absent for anyone but a super administrator.
+	ManagePlatformSettings bool `json:"manage_platform_settings,omitzero"`
 	BillingAccounts        bool `json:"billing_accounts"`
 	// SignInApps is absent while the platform does not offer them.
 	SignInApps bool `json:"sign_in_apps,omitzero"`
@@ -82,11 +84,13 @@ func accountOf(r *web.Request, user *User, more ...map[string]any) *web.Response
 			ResetTwoStep:           allowed(authorization.PlatformResetTwoStep),
 			ManageRetention:        allowed(authorization.PlatformManageRetention),
 			// Super administrators alone: the assistant's keys spend the operator's money
-			// (spec 010), the support queue (spec 015) and opening sign-up (spec 035).
-			ManageAssistant: user.IsSuperAdmin,
-			ManageTickets:   user.IsSuperAdmin,
-			ManageSignUp:    user.IsSuperAdmin,
-			SignInApps:      platformsettings.Effective(r.Context()).SignInApps && allowed(authorization.PlatformManageOrganizations),
+			// (spec 010), the support queue (spec 015), opening sign-up (spec 035) and the
+			// platform's features (spec 049).
+			ManageAssistant:        user.IsSuperAdmin,
+			ManageTickets:          user.IsSuperAdmin,
+			ManageSignUp:           user.IsSuperAdmin,
+			ManagePlatformSettings: user.IsSuperAdmin,
+			SignInApps:             platformsettings.Effective(r.Context()).SignInApps && allowed(authorization.PlatformManageOrganizations),
 		},
 	}
 

@@ -29,6 +29,7 @@ import { OrganizationsPage } from "./pages/OrganizationsPage"
 import { OrganizationStreamsPage } from "./pages/OrganizationStreamsPage"
 import { PlanPage } from "./pages/PlanPage"
 import { PlansPage } from "./pages/PlansPage"
+import { PlatformFeaturesPage } from "./pages/PlatformFeaturesPage"
 import { PortalAddressesPage } from "./pages/PortalAddressesPage"
 import { RolePermissionsPage } from "./pages/RolePermissionsPage"
 import { RolesPage } from "./pages/RolesPage"
@@ -111,6 +112,15 @@ function PlatformAdministrationApp() {
       }
     }
     showSignedOut()
+  }
+
+  /** Reads again what the person may use, after a change that adds a page or takes one away. */
+  function refreshUser() {
+    apiClient
+      .me()
+      .then((user) => setScreen((current) => (current.status === "signed-in" && current.user.id === user.id ? { status: "signed-in", user } : current)))
+      // The next load of the page shows it.
+      .catch(() => {})
   }
 
   function showSignedOut() {
@@ -201,7 +211,7 @@ function PlatformAdministrationApp() {
   const { user } = screen
   return (
     <>
-      <Workspace user={user} onSignOut={signOut} />
+      <Workspace user={user} onSignOut={signOut} onFeaturesChanged={refreshUser} />
       {recovery.expired ? (
         <SessionRecovery
           email={user.email}
@@ -216,7 +226,7 @@ function PlatformAdministrationApp() {
   )
 }
 
-function Workspace({ user, onSignOut }: { user: AuthenticatedUser; onSignOut: () => Promise<void> }) {
+function Workspace({ user, onSignOut, onFeaturesChanged }: { user: AuthenticatedUser; onSignOut: () => Promise<void>; onFeaturesChanged: () => void }) {
   const home = homePath(user)
   if (!user.capabilities.platform_administration || home === null) {
     return <AccessDeniedPage user={user} onSignOut={onSignOut} />
@@ -255,6 +265,9 @@ function Workspace({ user, onSignOut }: { user: AuthenticatedUser; onSignOut: ()
         ) : null}
         {user.capabilities.manage_assistant ? (
           <Route path="settings/assistant" element={<AssistantPage />} />
+        ) : null}
+        {user.capabilities.manage_platform_settings ? (
+          <Route path="settings/features" element={<PlatformFeaturesPage onChanged={onFeaturesChanged} />} />
         ) : null}
         {user.capabilities.manage_tickets ? (
           <>

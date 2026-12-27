@@ -520,7 +520,7 @@
   --success: #5fd08a;
   --warning: #f0b93a;
   --info: #6ba6f7;
-  --destructive: #f88783; /* reads at 4.5:1 on its own 20 % tint, as on a destructive button */
+  --destructive: #f9938f; /* reads at 4.5:1 on its own 20 % tint, as on a destructive button, in a dialog too */
 }
 
 .dark[data-skin="forge"][data-forge-dark="slate"] {

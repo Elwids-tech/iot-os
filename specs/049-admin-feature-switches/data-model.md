@@ -54,5 +54,5 @@ prerequisite is missing is reported as `working: false` with a reason.
 ## Change record
 
 Activity action `platform_settings.updated`, with no organization, the person as actor,
-and details `{ "setting", "from", "to", "source" }`, where `from` and `to` are the
-effective values and `source` is `saved` or `server`.
+the setting as the changed field with its effective value before and after, and the
+detail `source`, which is `saved` or `server`.

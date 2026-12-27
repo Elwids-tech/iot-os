@@ -1,0 +1,190 @@
+import AxeBuilder from "@axe-core/playwright"
+import { expect, test, type Page, type Route } from "@playwright/test"
+
+// Platform features (spec 049 US1), against a mocked API: a super administrator turns them on
+// or off, and is told what turning one off stops.
+
+type Setting = {
+  key: string
+  value: boolean
+  source: "saved" | "server"
+  server_value: boolean
+  saved_value: boolean | null
+  revision: number
+  updated_at: string | null
+  updated_by: { user_id: number; name: string } | null
+  available: boolean
+  unavailable_reason: string | null
+  working: boolean
+  effects: Record<string, number>
+}
+
+const setting = (key: string, over: Partial<Setting> = {}): Setting => ({
+  key,
+  value: false,
+  source: "server",
+  server_value: false,
+  saved_value: null,
+  revision: 0,
+  updated_at: null,
+  updated_by: null,
+  available: true,
+  unavailable_reason: null,
+  working: true,
+  effects: {},
+  ...over,
+})
+
+const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, json: body })
+
+async function open(page: Page, { superAdmin = true, settings }: { superAdmin?: boolean; settings?: Setting[] } = {}) {
+  const list = settings ?? [
+    setting("agents", { value: true, server_value: true, effects: { connections: 3 } }),
+    setting("partner_connections", { effects: { connections: 0 } }),
+    setting("sign_in_apps", { effects: { applications: 1 } }),
+    // One of a later release, which this page does not know.
+    setting("something_new"),
+  ]
+  const sent: string[] = []
+  await page.route("**/sanctum/csrf-cookie", (route) => route.fulfill({ status: 204 }))
+  await page.route("**/api/v1/**", async (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    const path = url.pathname.replace("/api/v1", "")
+    const method = request.method()
+    if (path === "/me")
+      return json(route, {
+        data: {
+          id: 1,
+          name: "Platform Admin",
+          email: "admin@example.test",
+          email_verified_at: "2026-08-24T00:00:00Z",
+          is_super_admin: superAdmin,
+          capabilities: {
+            platform_administration: true,
+            manage_organizations: true,
+            ...(superAdmin ? { manage_platform_settings: true } : {}),
+            ...(list.find((each) => each.key === "sign_in_apps")?.value ? { sign_in_apps: true } : {}),
+          },
+          organizations: [],
+        },
+      })
+    const base = "/admin/platform-settings"
+    if (path === base) return json(route, { data: list })
+    if (!path.startsWith(base)) return json(route, { data: [], links: {}, meta: { current_page: 1, last_page: 1, per_page: 25, total: 0 } })
+    const found = list.find((each) => each.key === path.slice(base.length + 1))!
+    const body = (request.postDataJSON?.() ?? null) as { value: boolean; revision: number } | null
+    sent.push(`${method} ${found.key} ${body ? `${body.value} ${body.revision}` : url.search}`)
+    const revision = body ? body.revision : Number(url.searchParams.get("revision"))
+    if (revision !== found.revision) return json(route, { message: "Someone else changed this setting. Load the saved settings and try again." }, 409)
+    const value = body ? body.value : found.server_value
+    Object.assign(found, {
+      value,
+      source: body ? "saved" : "server",
+      saved_value: body ? value : null,
+      revision: found.revision + 1,
+      updated_at: new Date().toISOString(),
+      updated_by: { user_id: 1, name: "Platform Admin" },
+    })
+    return json(route, { data: found })
+  })
+  await page.goto("/settings/features")
+  return { sent, list }
+}
+
+const row = (page: Page, name: string) => page.getByRole("listitem").filter({ has: page.getByRole("switch", { name, exact: true }) })
+const toggle = (page: Page, name: string) => page.getByRole("switch", { name, exact: true })
+
+/** Lets fades finish, so the check reads final colours. */
+async function accessible(page: Page) {
+  await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"))
+  const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()
+  expect(violations.map(({ id, nodes }) => `${id}: ${nodes.map((node) => node.html).join(" ")}`)).toEqual([])
+}
+
+test("a feature is turned on at once, and the menu follows", async ({ page }) => {
+  const { sent } = await open(page)
+  await expect(page.getByRole("switch")).toHaveCount(3)
+  await expect(toggle(page, "AI agents")).toBeChecked()
+  await expect(row(page, "Sign-in apps")).toContainText("Follows the server's value.")
+  const menu = page.getByRole("link", { name: "Sign-in apps" })
+  await expect(menu).toHaveCount(0)
+
+  await toggle(page, "Sign-in apps").click()
+  await expect(toggle(page, "Sign-in apps")).toBeChecked()
+  await expect(row(page, "Sign-in apps")).toContainText("Set here, changed by Platform Admin")
+  await expect(row(page, "Sign-in apps")).toContainText("The server's value is off.")
+  await expect(menu).toBeVisible()
+  await accessible(page)
+  expect(sent).toEqual(["PUT sign_in_apps true 0"])
+})
+
+test("turning a feature off says what stops, and can be called off", async ({ page }) => {
+  const { sent } = await open(page)
+  await toggle(page, "AI agents").click()
+  const dialog = page.getByRole("alertdialog", { name: "Turn off AI agents?" })
+  await expect(dialog).toContainText("3 connections stop working")
+  await accessible(page)
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  await expect(toggle(page, "AI agents")).toBeChecked()
+  expect(sent).toEqual([])
+
+  await toggle(page, "AI agents").click()
+  await dialog.getByRole("button", { name: "Turn off" }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(toggle(page, "AI agents")).not.toBeChecked()
+
+  // The server's value is on, so following it again asks nothing.
+  await page.getByRole("button", { name: "Use the server's value for AI agents" }).click()
+  await expect(toggle(page, "AI agents")).toBeChecked()
+  await expect(row(page, "AI agents")).toContainText("Follows the server's value, changed by Platform Admin")
+  expect(sent).toEqual(["PUT agents false 0", "DELETE agents ?revision=1"])
+})
+
+test("following a server that has it off is asked about too", async ({ page }) => {
+  const { sent } = await open(page, {
+    settings: [setting("sign_in_apps", { value: true, source: "saved", saved_value: true, revision: 4, updated_at: "2026-12-20T08:00:00Z", effects: { applications: 1 } })],
+  })
+  await expect(row(page, "Sign-in apps")).toContainText("Set here, changed")
+  await page.getByRole("button", { name: "Use the server's value for Sign-in apps" }).click()
+  const dialog = page.getByRole("alertdialog", { name: "Turn off Sign-in apps?" })
+  await expect(dialog).toContainText("sign in to 1 application with their account")
+  await expect(dialog).toContainText("stay so until the application asks again")
+  await dialog.getByRole("button", { name: "Turn off" }).click()
+  await expect(toggle(page, "Sign-in apps")).not.toBeChecked()
+  expect(sent).toEqual(["DELETE sign_in_apps ?revision=4"])
+})
+
+test("another person's change is not overwritten", async ({ page }) => {
+  const { list } = await open(page)
+  await expect(toggle(page, "Partner connections")).not.toBeChecked()
+  Object.assign(list[1], { revision: 2, value: true, source: "saved", saved_value: true })
+  await toggle(page, "Partner connections").click()
+  const alert = page.getByRole("alert").filter({ hasText: "The change was not saved" })
+  await expect(alert).toContainText("Someone else changed this setting.")
+  await expect(toggle(page, "Partner connections")).not.toBeChecked()
+  await alert.getByRole("button", { name: "Load the saved settings" }).click()
+  await expect(alert).toHaveCount(0)
+  await expect(toggle(page, "Partner connections")).toBeChecked()
+})
+
+test("without signing keys nothing is turned on, and what is on can be turned off", async ({ page }) => {
+  const lacking = { available: false, unavailable_reason: "no_signing_keys" }
+  await open(page, { settings: [setting("agents", { ...lacking, value: true, server_value: true, working: false, effects: { connections: 0 } }), setting("sign_in_apps", lacking)] })
+  await expect(row(page, "Sign-in apps")).toContainText("Cannot be turned on yet. The platform has no signing keys.")
+  await expect(toggle(page, "Sign-in apps")).toBeDisabled()
+  await accessible(page)
+  await expect(row(page, "AI agents")).toContainText("On, but not working.")
+  await toggle(page, "AI agents").click()
+  await expect(page.getByRole("alertdialog")).toContainText("There are no connections now.")
+  await page.getByRole("alertdialog").getByRole("button", { name: "Turn off" }).click()
+  await expect(toggle(page, "AI agents")).not.toBeChecked()
+  // The server has it on, and it cannot be turned on again.
+  await expect(page.getByRole("button", { name: "Use the server's value for AI agents" })).toBeDisabled()
+})
+
+test("a platform administrator who is not a super administrator has no page", async ({ page }) => {
+  await open(page, { superAdmin: false })
+  await expect(page).toHaveURL(/\/organizations$/)
+  await expect(page.getByRole("link", { name: "Platform features" })).toHaveCount(0)
+})

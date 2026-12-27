@@ -27,6 +27,7 @@ import (
 	"app/domain/geospatial"
 	"app/domain/help"
 	"app/domain/integrations"
+	"app/domain/platformsettings"
 	"app/domain/profiles"
 	"app/domain/signin"
 	"app/domain/signup"
@@ -136,6 +137,10 @@ var messageLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(20, "user", pers
 // person's one counter, opening a page of charts would use up their messages to the
 // assistant.
 var comparisonLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(30, "user", func(r *web.Request) string { return "comparison:" + personKey(r) })}}
+
+// platformSettingsLimit is changing the platform's features, thirty a minute on a counter of
+// its own: other work must not keep someone from turning a feature off.
+var platformSettingsLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(30, "user", func(r *web.Request) string { return "platform-settings:" + personKey(r) })}}
 
 // Operations is every operation this build has a route for. A route here is open only
 // once its operation is on the gate list (conformance/ported.json); everything else
@@ -274,6 +279,9 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/assistant/conversations/{conversation}/runs/{run}/cancel", Handler: assistant.Cancel, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/assistant/conversations/{conversation}/adapter-proposals/{adapterProposal}/decision", Handler: assistant.DecideAdapterProposal, SignedIn: true, Organization: true, Throttle: &conversationLimit},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/assistant/conversations/{conversation}/adapter-proposals/{adapterProposal}/renew", Handler: assistant.RenewAdapterProposal, SignedIn: true, Organization: true, Throttle: &conversationLimit},
+	{Method: http.MethodGet, Path: "/v1/admin/platform-settings", Handler: platformsettings.Index, SignedIn: true},
+	{Method: http.MethodPut, Path: "/v1/admin/platform-settings/{setting}", Handler: platformsettings.Update, SignedIn: true, Throttle: &platformSettingsLimit},
+	{Method: http.MethodDelete, Path: "/v1/admin/platform-settings/{setting}", Handler: platformsettings.Destroy, SignedIn: true, Throttle: &platformSettingsLimit},
 	{Method: http.MethodGet, Path: "/v1/admin/assistant-settings", Handler: assistant.Settings, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/admin/assistant-settings", Handler: assistant.UpdateSettings, SignedIn: true},
 	{Method: http.MethodDelete, Path: "/v1/admin/assistant-settings/keys/{provider}", Handler: assistant.DestroyKey, SignedIn: true},

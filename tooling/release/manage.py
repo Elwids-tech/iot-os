@@ -72,6 +72,8 @@ WEBPUSH_KEYS = ("WEBPUSH_VAPID_PUBLIC_KEY", "WEBPUSH_VAPID_PRIVATE_KEY")
 # Derives each person's WebAuthn user handle (spec 034). Generated once and kept, so
 # rotating APP_KEY leaves passkeys alone.
 PASSKEYS_SECRET = "PASSKEYS_USER_HANDLE_SECRET"
+# `deployment:probe` marks its answer with this.
+PROBE_PREFIX = "IOT-RELEASE-PROBE "
 
 
 def passport_keys():
@@ -553,6 +555,11 @@ class Deployment:
         if add_passkeys_secret(self.env_path):
             self.env[PASSKEYS_SECRET] = read_env(self.env_path)[PASSKEYS_SECRET]
             print("Generated PASSKEYS_USER_HANDLE_SECRET. Back up the environment file.", file=sys.stderr)
+        # AI agents, partner connections and sign-in apps are turned on in the admin app, which
+        # needs these keys to be there already (spec 049).
+        if add_passport_keys(self.env_path):
+            self.env.update({key: read_env(self.env_path)[key] for key in PASSPORT_KEYS})
+            print("Generated the Passport key pair. Back up the environment file.", file=sys.stderr)
         self.validate()
         if (self.config / "DEPLOYMENT_INCOMPLETE").exists():
             raise ValueError("Previous deployment did not complete; follow the recovery runbook before retrying")
@@ -935,7 +942,8 @@ class Deployment:
 
     def smoke(self):
         checks = [("app", "/"), ("admin", "/"), ("api", "/up"), ("api", "/health/ready")]
-        if self.env.get("IOT_AGENTS_ENABLED") == "true":
+        # Switched in the admin app as well as here (spec 049), so the API is asked.
+        if self.setting_is("agents.enabled", True):
             # Agents discover sign-in here; a dotfile rule in front of the API once hid it.
             checks.append(("api", "/.well-known/oauth-protected-resource/mcp"))
         # A deploy has just recreated the proxy, and a first one has yet to get its
@@ -954,6 +962,15 @@ class Deployment:
         if self.portal_addresses:
             self.smoke_portal_addresses()
         print("Public HTTPS and dependency readiness checks passed.")
+
+    def setting_is(self, name, value):
+        """Whether a setting of the running API has this value, wherever it was set."""
+        request = base64.b64encode(json.dumps({"config": [[name, value]]}).encode()).decode()
+        output = self.api_command("deployment:probe", "--request="+request, text=True, stdout=subprocess.PIPE).stdout
+        for line in reversed(output.splitlines()):
+            if line.startswith(PROBE_PREFIX):
+                return json.loads(line[len(PROBE_PREFIX):])["config"] == [True]
+        raise RuntimeError("The API did not say whether "+name+" is set")
 
     def public_page(self, url, deadline):
         """The body of a page that answers 200, asked for until `deadline`."""

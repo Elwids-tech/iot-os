@@ -9461,6 +9461,231 @@
         "x-schema-status": "pending"
       }
     },
+    "/v1/admin/platform-settings": {
+      "get": {
+        "operationId": "platformSetting.index",
+        "summary": "The platform's features and what is in effect",
+        "description": "For super administrators. Each setting says its value, whether that was saved here or is the server's, and whether it can be turned on.",
+        "tags": [
+          "Platform settings"
+        ],
+        "responses": {
+          "200": {
+            "description": "Every setting that can be changed here.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PlatformSetting"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "platform-admin"
+      }
+    },
+    "/v1/admin/platform-settings/{setting}": {
+      "put": {
+        "operationId": "platformSetting.update",
+        "summary": "Turns a feature of the platform on or off",
+        "description": "For super administrators. The value applies everywhere within 10 seconds, whatever the server's is. Turning it off deletes nothing. 422 when it cannot be turned on yet; 409 when somebody changed it since `revision`. Saving the value already saved changes nothing.",
+        "tags": [
+          "Platform settings"
+        ],
+        "parameters": [
+          {
+            "name": "setting",
+            "in": "path",
+            "required": true,
+            "description": "The setting's `key`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "value",
+                  "revision"
+                ],
+                "properties": {
+                  "value": {
+                    "type": "boolean"
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The setting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PlatformSetting"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "platform-admin",
+        "x-rate-limits": [
+          {
+            "limit": 30,
+            "per": "minute",
+            "key": "user"
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "platformSetting.destroy",
+        "summary": "Follows the server's value again",
+        "description": "For super administrators. The same answers as saving a value: 422 when the server's value would turn it on and it cannot be turned on yet.",
+        "tags": [
+          "Platform settings"
+        ],
+        "parameters": [
+          {
+            "name": "setting",
+            "in": "path",
+            "required": true,
+            "description": "The setting's `key`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The setting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PlatformSetting"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "platform-admin",
+        "x-rate-limits": [
+          {
+            "limit": 30,
+            "per": "minute",
+            "key": "user"
+          }
+        ]
+      }
+    },
     "/v1/admin/platform-team": {
       "get": {
         "operationId": "v1.admin.platform-team.index",
@@ -62300,6 +62525,120 @@
           "certificate_expiring"
         ],
         "title": "PlatformPortalAddressResource"
+      },
+      "PlatformSetting": {
+        "type": "object",
+        "title": "PlatformSetting",
+        "description": "A feature of the platform, as it is in effect (spec 049).",
+        "required": [
+          "key",
+          "value",
+          "source",
+          "server_value",
+          "saved_value",
+          "revision",
+          "updated_at",
+          "updated_by",
+          "available",
+          "unavailable_reason",
+          "working",
+          "effects"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "enum": [
+              "agents",
+              "partner_connections",
+              "sign_in_apps"
+            ]
+          },
+          "value": {
+            "type": "boolean",
+            "description": "What is in effect."
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "saved",
+              "server"
+            ],
+            "description": "Whether the value was saved here, or is the one the server was started with."
+          },
+          "server_value": {
+            "type": "boolean",
+            "description": "What applies while nothing is saved."
+          },
+          "saved_value": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "0 until it is first saved. Sent back with a change."
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "updated_by": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Who changed it last; null while nobody has, or once their account is gone.",
+            "required": [
+              "user_id",
+              "name"
+            ],
+            "properties": {
+              "user_id": {
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          "available": {
+            "type": "boolean",
+            "description": "Whether it may be turned on now."
+          },
+          "unavailable_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "no_signing_keys",
+              null
+            ]
+          },
+          "working": {
+            "type": "boolean",
+            "description": "False while it is on without what it needs."
+          },
+          "effects": {
+            "type": "object",
+            "description": "What turning it off would stop: `connections` of people for `agents` and `partner_connections`, `applications` that are turned on for `sign_in_apps`.",
+            "properties": {
+              "connections": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "applications": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
       },
       "PlatformSignInApplication": {
         "allOf": [
