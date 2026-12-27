@@ -62,6 +62,7 @@ describe("Help context", () => {
     expect(helpContextForPath("/organizations/private-org/settings/security")).toBe("account.security");
     expect(helpContextForPath("/organizations/private-org/settings/email")).toBe("settings.my-notifications");
     expect(helpContextForPath("/organizations/private-org/settings/usage")).toBe("billing.usage");
+    expect(helpContextForPath("/organizations/private-org/settings/sign-in-apps")).toBe("settings.sign-in-apps");
   });
   it("uses section overviews for unsupported tabs and getting started outside a workspace", () => {
     expect(

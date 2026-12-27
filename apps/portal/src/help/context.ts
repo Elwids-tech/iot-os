@@ -27,7 +27,7 @@ export function pageAddress(org: string, page: string, item?: string): { path: s
     geofences: "/geofences", hierarchy: "/hierarchy", "hierarchy.types": "/hierarchy/types", integrations: "/integrations", alerts: "/alerts",
     "alerts.events": "/alerts/events", "alerts.preferences": "/alerts/preferences", "alerts.notifications": "/settings/notifications",
     "devices.onboarding": "/devices/onboard", dashboards: "/dashboards", "dashboards.library": "/dashboards", discovery: "/discovery", gateways: "/gateways", telemetry: "/telemetry",
-    members: "/settings/members", roles: "/settings/roles", "settings.my-notifications": "/settings/my-notifications", "billing.usage": "/settings/usage",
+    members: "/settings/members", roles: "/settings/roles", "settings.my-notifications": "/settings/my-notifications", "billing.usage": "/settings/usage", "settings.sign-in-apps": "/settings/sign-in-apps",
   }
   if (page in plain) return { path: base + plain[page] }
   if (page.split(".").length > 2) return null
@@ -98,6 +98,8 @@ export function helpContextForPath(pathname: string): string {
               : "alerts.notifications"
             : resource === "my-notifications" || resource === "email"
               ? "settings.my-notifications"
+              : resource === "sign-in-apps"
+                ? "settings.sign-in-apps"
               : resource === "usage"
                 ? "billing.usage"
                 : resource === "security"

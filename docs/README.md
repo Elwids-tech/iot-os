@@ -28,6 +28,7 @@ on, in Spec Kit specs under `specs/` with the project constitution at
 - [Integrations](features/integrations.md): applications, integration API, event feed, webhooks, SDK
 - [Assistant and help](features/assistant.md)
 - [AI agents](features/agents.md): connect Claude and other MCP clients, switches, connections
+- [Sign-in apps](features/sign-in-apps.md): other applications sign people in with their account here (OpenID Connect)
 - [Access](features/access.md): sign-in, organizations, roles, permission ceilings, platform administration
 - [Portal on phones](features/portal-on-phones.md): pages that work at phone width, the filter sheet, what stays desktop-only, installing the portal as an app, offline behaviour, updates
 - [Billing](features/billing.md): plans, allowances and usage, invoices, card payments and trials for billing accounts

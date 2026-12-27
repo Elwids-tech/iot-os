@@ -17,9 +17,9 @@ An application that people work in, such as a digital twin, sometimes needs to d
 
 Connecting is the OAuth authorization code flow with PKCE (S256):
 
-1. Send the person's browser to `<Config key="apiBaseUrl" />/oauth/authorize` with `response_type=code`, your `client_id`, a `redirect_uri` you registered, a `state` and a `code_challenge`.
+1. Send the person's browser to <code><Config key="apiBaseUrl" />/oauth/authorize</code> with `response_type=code`, your `client_id`, a `redirect_uri` you registered, a `state` and a `code_challenge`.
 2. The person signs in, and the portal's **Connect** page names your application and its organization and asks them to approve the access level **Operate**. Only people of the application's own organization who may command devices can approve it.
-3. The browser comes back to your `redirect_uri` with a `code`. Exchange it on your server at `POST <Config key="apiBaseUrl" />/oauth/token` with `grant_type=authorization_code`, the `code`, your `client_id`, `client_secret`, `redirect_uri` and the `code_verifier`.
+3. The browser comes back to your `redirect_uri` with a `code`. Exchange it on your server at <code>POST <Config key="apiBaseUrl" />/oauth/token</code> with `grant_type=authorization_code`, the `code`, your `client_id`, `client_secret`, `redirect_uri` and the `code_verifier`.
 
 You get a one-hour access token and a 90-day refresh token that rotates on every use; refresh with `grant_type=refresh_token`. Keep both on your server, one pair for each person. A connection unused for 90 days ends, and the person or an administrator can disconnect it from **Settings → AI apps** at any time; your next request then gets 401, and the person connects again.
 
