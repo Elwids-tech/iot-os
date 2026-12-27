@@ -31,6 +31,7 @@ var toolLabels = map[string]string{
 	"list_alerts":               "Looking for alerts",
 	listSitesTool:               "Looking for sites",
 	compareTool:                 "Comparing",
+	totalUsageTool:              "Adding up what was used",
 	showPanelTool:               "Preparing a chart",
 	listDashboardsTool:          "Looking for dashboards",
 	getDashboardTool:            "Reading the dashboard",

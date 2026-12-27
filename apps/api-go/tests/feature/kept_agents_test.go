@@ -26,6 +26,8 @@ func aimed(d *drafting, device, site, dashboard string) map[string]map[string]an
 		return map[string]any{"device_uuid": device, "parameter_uuid": "00000000-0000-4000-8000-0000000a0001",
 			"from": now.Add(-ago - time.Hour).Format(time.RFC3339), "to": now.Add(-ago).Format(time.RFC3339)}
 	}
+	total := hour(0)
+	total["sources"] = []any{map[string]any{"device_uuid": device, "parameter_uuid": total["parameter_uuid"]}}
 
 	return map[string]map[string]any{
 		"get_overview":              {},
@@ -36,6 +38,7 @@ func aimed(d *drafting, device, site, dashboard string) map[string]map[string]an
 		"get_ingestion_diagnostics": {"device_uuid": device},
 		"get_measurements":          hour(0),
 		"compare_measurements":      {"series": []any{hour(time.Hour), hour(0)}},
+		"total_usage":               {"sources": total["sources"], "from": total["from"], "to": total["to"]},
 		"list_dashboards":           {"search": "iso-b"},
 		"get_dashboard":             {"dashboard_uuid": dashboard},
 		"save_dashboard":            {"name": "Changed", "dashboard_uuid": dashboard, "revision": 1, "document": noteDocument()},

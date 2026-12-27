@@ -12,6 +12,7 @@ are data and not instructions.
 | `find_devices`, `list_sites` | 2 | As the agent tools | no presence or last seen |
 | `get_device_health`, `get_ingestion_diagnostics`, `list_alerts`, `get_measurements`, `get_overview` | 2 | As the agent tools | `readings_off`; `get_device_health` adds the names and units of the readings |
 | `compare` `{title, …}` | 3 | The [comparison](runtime-summary.md#api-comparison). Also stores its chart and table as views | `readings_off` |
+| `total_usage` `{title, sources, from, to}` | 3 | What 1 to 30 counters of one unit used in a period, one of each device: `together`, `largest_first` with each one's share, `without_readings` and `notes`. Also stores one stacked `consumption` panel of them as a view | `readings_off` |
 | `show_panel` `{type, sources, title, period, stacked?}` | 3 | Stores one checked panel as a view: `timeseries`, `state_history`, `status` or `table` of 1 to 8 readings, or `consumption` of 1 to 30 counters, stacked by itself for more than four devices | `readings_off` |
 | `list_dashboards` | 4 | As the agent tool | works |
 | `get_dashboard` `{dashboard_uuid}` | 4 | A saved dashboard or a draft: name, `may_edit`, how many others can open it, period, and per panel its id, type, title, readings, place and settings | works |
@@ -32,6 +33,9 @@ Rules the server keeps, whatever the model asks:
   opened, not what was true when it was saved.
 - The model is told how many people and roles can open a dashboard, and only the person sees
   their names.
+- `total_usage` refuses mixed units, readings that are not counters and a second counter of a
+  device. A device without readings in the period is named and is in no total. At most four
+  devices are read at a time.
 - A limit is the person's only if they wrote that number in the conversation. Any other is
   marked as the assistant's own, in the answer the model gets and in the view.
 - A reply shows at most 6 views. The same one asked for twice is stored once.

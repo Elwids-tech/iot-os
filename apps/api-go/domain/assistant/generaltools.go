@@ -344,6 +344,8 @@ func (a *workspaceReply) used(ctx context.Context, name string, arguments *php.O
 		}
 	case compareTool:
 		usedComparison(one, result.Data)
+	case totalUsageTool:
+		usedTotal(one, result.Data)
 	}
 	_, err := db.Exec(ctx, `update public.assistant_runs set used = coalesce(used, '[]') || jsonb_build_array(?::jsonb)
 		where id = ?::uuid and jsonb_array_length(coalesce(used, '[]')) < ?`, php.EncodeStored(one, false), a.run.ID, maxUsed)

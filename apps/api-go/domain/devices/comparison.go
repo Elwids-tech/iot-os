@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"go.laravel.com/date"
@@ -41,6 +42,9 @@ const (
 	averagesApart = 0.05
 	// comparedBuckets is the most calendar buckets one series is compared in.
 	comparedBuckets = 400
+	// readAtOnce is how many series are read side by side. What the runtime is asked for
+	// at one moment does not grow with the number of devices.
+	readAtOnce = 4
 )
 
 var comparisonRules = [][2]string{
@@ -182,13 +186,20 @@ func AgentComparison(ctx context.Context, in *access.Context, arguments *php.Obj
 		}
 
 		return &AgentResult{Data: result, Targets: targets}, nil, nil
-	case refusal.notFound:
-		return nil, &AgentRefusal{NotFound: true}, nil
-	case refusal.response != nil:
-		return nil, readRefusal(refusal.response), nil
 	}
 
-	return nil, &AgentRefusal{Invalid: refusal.invalid}, nil
+	return nil, refusal.toAgent(), nil
+}
+
+func (r *compareRefusal) toAgent() *AgentRefusal {
+	switch {
+	case r.notFound:
+		return &AgentRefusal{NotFound: true}
+	case r.response != nil:
+		return readRefusal(r.response)
+	}
+
+	return &AgentRefusal{Invalid: r.invalid}
 }
 
 func compareReadings(ctx context.Context, in *access.Context, fields *php.Object) (*php.Object, *compareRefusal, error) {
@@ -196,26 +207,46 @@ func compareReadings(ctx context.Context, in *access.Context, fields *php.Object
 	if err != nil || refusal != nil {
 		return nil, refusal, err
 	}
-	// Each read may take as long as a range read does, so they run side by side.
-	refusals, failures := make([]*web.Response, len(asked.series)), make([]error, len(asked.series))
-	var reads sync.WaitGroup
-	for i, series := range asked.series {
-		reads.Go(func() { refusals[i], failures[i] = asked.read(ctx, in.OrganizationUUID, series) })
+	if refusal, err = asked.readAll(ctx, in.OrganizationUUID); err != nil || refusal != nil {
+		return nil, refusal, err
 	}
-	reads.Wait()
-	for i := range asked.series {
-		if failures[i] != nil {
-			return nil, nil, failures[i]
-		}
-		if refusals[i] != nil {
-			return nil, &compareRefusal{response: refusals[i]}, nil
-		}
-	}
-	if refusal = asked.oneUnit(); refusal != nil {
-		return nil, refusal, nil
+	if mixed := asked.mixedUnits(); mixed != "" {
+		return nil, refusedComparison("series", mixed), nil
 	}
 
 	return asked.answer(), nil, nil
+}
+
+// readAll reads every series. Each read may take as long as a range read does, so a few run
+// side by side. After one that fails no more start.
+func (c *comparison) readAll(ctx context.Context, organizationUUID string) (*compareRefusal, error) {
+	refusals, failures := make([]*web.Response, len(c.series)), make([]error, len(c.series))
+	turns := make(chan struct{}, readAtOnce)
+	var stopped atomic.Bool
+	var reads sync.WaitGroup
+	for i, series := range c.series {
+		reads.Go(func() {
+			turns <- struct{}{}
+			defer func() { <-turns }()
+			if stopped.Load() {
+				return
+			}
+			if refusals[i], failures[i] = c.read(ctx, organizationUUID, series); refusals[i] != nil || failures[i] != nil {
+				stopped.Store(true)
+			}
+		})
+	}
+	reads.Wait()
+	for i := range c.series {
+		if failures[i] != nil {
+			return nil, failures[i]
+		}
+		if refusals[i] != nil {
+			return &compareRefusal{response: refusals[i]}, nil
+		}
+	}
+
+	return nil, nil
 }
 
 // comparisonOf checks what is asked for: that the person may see each device, that the
@@ -234,15 +265,13 @@ func comparisonOf(ctx context.Context, in *access.Context, fields *php.Object) (
 		if !to.After(from) {
 			return nil, refusedComparison("series."+strconv.Itoa(i)+".to", "The period must end after it starts."), nil
 		}
-		found, err := db.Select[row](ctx, `select `+columns+` from public.devices d where d.organization_id = ? and d.uuid::text = lower(?) order by d.id limit 1`,
-			in.OrganizationID, text("device_uuid"))
+		series, err := seriesOf(ctx, in, text("device_uuid"), text("parameter_uuid"), from, to)
 		if err != nil {
 			return nil, nil, err
 		}
-		if len(found) == 0 {
+		if series == nil {
 			return nil, &compareRefusal{notFound: true}, nil
 		}
-		series := &comparedSeries{device: found[0], parameter: strings.ToLower(text("parameter_uuid")), from: from, to: to}
 		for _, other := range asked.series {
 			samePeriod := other.from.Equal(from) && other.to.Equal(to)
 			sameReading := other.device.ID == series.device.ID && other.parameter == series.parameter
@@ -289,6 +318,18 @@ func comparisonOf(ctx context.Context, in *access.Context, fields *php.Object) (
 	}
 
 	return asked, nil, nil
+}
+
+// seriesOf is a reading of a device over a period, or nil for a device this person's
+// organization does not have.
+func seriesOf(ctx context.Context, in *access.Context, device, parameter string, from, to time.Time) (*comparedSeries, error) {
+	found, err := db.Select[row](ctx, `select `+columns+` from public.devices d where d.organization_id = ? and d.uuid::text = lower(?) order by d.id limit 1`,
+		in.OrganizationID, device)
+	if err != nil || len(found) == 0 {
+		return nil, err
+	}
+
+	return &comparedSeries{device: found[0], parameter: strings.ToLower(parameter), from: from, to: to}, nil
 }
 
 // listed names each series with something about it: `Pump 1's Power is a number`.
@@ -518,22 +559,23 @@ func stateKey(value any) string {
 	return string(encoded)
 }
 
-// oneUnit refuses readings in different units: no figure could be compared.
-func (c *comparison) oneUnit() *compareRefusal {
+// mixedUnits says which readings are in different units, so that no figure can be compared
+// or added up. Else it is empty, and the comparison has their unit.
+func (c *comparison) mixedUnits() string {
 	c.unit = c.series[0].unit
 	for _, series := range c.series {
 		if deref(series.unit) != deref(c.unit) {
-			return refusedComparison("series", "These readings are in different units: "+c.listed(func(one *comparedSeries) string {
+			return "These readings are in different units: " + c.listed(func(one *comparedSeries) string {
 				if one.unit == nil {
 					return "without a unit"
 				}
 
 				return "in " + *one.unit
-			})+".")
+			}) + "."
 		}
 	}
 
-	return nil
+	return ""
 }
 
 func (c *comparison) answer() *php.Object {
@@ -684,6 +726,19 @@ func (s *readingSummary) overTime() *float64 {
 	return new(s.HeldSum / (float64(s.HeldMS) / 1000))
 }
 
+// used is what a counter counted in its period, or nil without readings in it.
+func (s *comparedSeries) used() *float64 {
+	if len(s.buckets) == 0 {
+		return nil
+	}
+	total := 0.0
+	for _, bucket := range s.buckets {
+		total += bucket.Increase
+	}
+
+	return &total
+}
+
 func (c *comparison) counterFigures() php.List {
 	// Buckets cut by the period's ends would pull the average and the lowest down, so
 	// those figures use whole buckets, where there are any.
@@ -712,17 +767,7 @@ func (c *comparison) counterFigures() php.List {
 	}
 
 	return php.List{
-		c.figure("total", readingUnit, func(s *comparedSeries) *float64 {
-			if len(s.buckets) == 0 {
-				return nil
-			}
-			total := 0.0
-			for _, bucket := range s.buckets {
-				total += bucket.Increase
-			}
-
-			return &total
-		}),
+		c.figure("total", readingUnit, (*comparedSeries).used),
 		c.figure("average_per_bucket", readingUnit, of(func(values []float64) float64 {
 			total := 0.0
 			for _, value := range values {
@@ -810,17 +855,7 @@ func (c *comparison) notes() php.List {
 	}
 	for i, series := range c.series {
 		name := series.device.Name + "'s " + series.name
-		// The runtime answers whole seconds of retention, so a moment's difference is none.
-		if series.startedAt.Sub(series.from) > time.Minute {
-			add("range_shortened", i, name+" is kept from "+series.startedAt.UTC().Format("2 January 2006")+", so the period before that is not in its figures.")
-		}
-		if series.covered < lowCoverage {
-			message := name + " has readings for " + strconv.FormatFloat(round(series.covered, 1), 'f', -1, 64) + "% of its period."
-			if series.covered == 0 && series.lastAt == nil {
-				message = name + " has no readings in its period."
-			}
-			add("low_coverage", i, message)
-		}
+		series.gaps(func(code, message string) { add(code, i, message) })
 		if series.numbers != nil && c.kind == kindNumber && series.numbers.Count > 0 {
 			average := series.numbers.Sum / float64(series.numbers.Count)
 			if overTime := series.numbers.overTime(); overTime != nil && math.Abs(average-*overTime) > averagesApart*math.Abs(*overTime) {
@@ -836,6 +871,22 @@ func (c *comparison) notes() php.List {
 	}
 
 	return notes
+}
+
+// gaps says what of its period a series has no readings for.
+func (s *comparedSeries) gaps(add func(code, message string)) {
+	name := s.device.Name + "'s " + s.name
+	// The runtime answers whole seconds of retention, so a moment's difference is none.
+	if s.startedAt.Sub(s.from) > time.Minute {
+		add("range_shortened", name+" is kept from "+s.startedAt.UTC().Format("2 January 2006")+", so the period before that is not in its figures.")
+	}
+	if s.covered < lowCoverage {
+		message := name + " has readings for " + strconv.FormatFloat(round(s.covered, 1), 'f', -1, 64) + "% of its period."
+		if s.covered == 0 && s.lastAt == nil {
+			message = name + " has no readings in its period."
+		}
+		add("low_coverage", message)
+	}
 }
 
 func round(value float64, decimals int) float64 {

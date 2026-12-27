@@ -18,7 +18,7 @@
     "draft"
   ],
   "required_capabilities": [],
-  "revision": 9,
+  "revision": 10,
   "summary": "The **assistant** answers questions about the portal and prepares device setups, profiles and automations for your review, all in one conversation. The guides explain each page without AI.",
   "questions": [
     "Can the assistant change my device?",
@@ -54,7 +54,7 @@ AI must be enabled on the server and have remaining allowance. Reading guides an
 1. Choose **Assistant** at the top of the side menu to open it on its own page, or **Assistant** at the top of any other page to open the same conversation beside it.
 2. Ask a question or describe what you want set up. You can also choose one of the tasks it offers. One conversation can hold several kinds of work, such as a question, a device and an automation.
 3. Type **@** in your message to name a device, an automation, a dashboard, a place, a device profile, a data source or a gateway, and choose it from the list. It gets a coloured tag; a name without one is only words. The line above the message box says what else goes with your message, such as the page's item. Choose the cross on one to leave it out.
-4. Ask about devices, alerts and past readings, or ask to compare two devices or two periods, where your organization allows it. An administrator turns this on in **Settings**, **AI apps**, **The portal's assistant**. The chart and table below an answer are read by the platform. Change their period there, download them, or open them in the device's measurement history from the menu on the chart.
+4. Ask about devices, alerts and past readings, ask to compare two devices or two periods, or ask what up to 30 meters used together and which used the most, where your organization allows it. An administrator turns this on in **Settings**, **AI apps**, **The portal's assistant**. The chart and table below an answer are read by the platform. Change their period there, download them, or open them in the device's measurement history from the menu on the chart.
 5. Ask for a dashboard, or for a change to one: its widgets, their scale, colours, colour ranges, texts, size and period. The assistant shows a draft with your readings. Choose **Preview** to see it in full, ask for more changes, and choose **Save dashboard** or **Save changes** to keep it, or **Discard**. Only you and people who manage dashboards can open a new one until you choose **Share**. **Undo this change** brings the version before a saved change back.
 6. Ask for thresholds: what is normal, too high or too low for a reading of a device or device profile. The assistant shows each range, what it is based on and which devices it affects. For one device, choose whether it is that device only or every device of its profile. Choose **Save thresholds** or **Discard**. You need permission to manage thresholds. Panels that follow a reading's thresholds draw them; they do not send alerts.
 7. Review each proposal before you apply it. An automation goes to the editor's draft with **Use this draft**, or with **Open in the editor** from another page; save and activate it there.

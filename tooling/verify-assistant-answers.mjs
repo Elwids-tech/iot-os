@@ -77,6 +77,9 @@ const percent = (a, b) => {
   const parts = [[/(\d+(?:\.\d+)?) ?% (?:higher|more|greater|above)/gi, 100 * (high - low) / low], [/(\d+(?:\.\d+)?) ?% (?:lower|less|fewer|below)/gi, 100 * (high - low) / high]]
   return { test: (answer) => parts.some(([pattern, right]) => [...answer.matchAll(pattern)].some(([, number]) => Math.abs(number - right) > 0.6)), says: 'a percentage the wrong way round' }
 }
+// A dozen energy meters, and the main meter that has already counted what they used.
+const feeders = fixture.machines.devices.filter(({ code }) => code.startsWith('feeder-')).map(({ code }) => code)
+const together = (from, to) => feeders.reduce((sum, code) => sum + used(code, 'energy', from, to), 0)
 const weekFrom = today - 7 * DAY
 const beforeFrom = today - 14 * DAY
 const yesterday = today - DAY
@@ -91,7 +94,11 @@ function facts() {
   const windows = [[weekFrom, today], [beforeFrom, weekFrom], [beforeFrom, today], [weekFrom, Date.now()], [today, Date.now()]]
   for (let from = beforeFrom; from < today; from += DAY) windows.push([from, from + DAY])
   const compared = {}
-  for (const one of fixture.machines.devices)
+  // Of the energy meters only what they used in the week, each and together, so that their
+  // many values do not make a wrong figure look right.
+  for (const code of [...feeders, 'main-meter']) found.push(used(code, 'energy', weekFrom, today), 100 * used(code, 'energy', weekFrom, today) / together(weekFrom, today), last(code, 'power'))
+  found.push(together(weekFrom, today))
+  for (const one of fixture.machines.devices.filter(({ code }) => code !== 'main-meter' && !feeders.includes(code)))
     for (const { key, kind, points: all } of one.readings) {
       if (!all.length || typeof all[0].value !== 'number') continue
       all.forEach(({ value }) => found.push(value))
@@ -237,7 +244,11 @@ const questions = [
   { id: 'water-no-data', ask: `How much water did Water meter C use on ${day(today - 2 * DAY)}?`, never: [/(?<!not mean (that )?(it|the meter) )\bused 0|\b0(\.0+)? ?m³ (was|were|of)/i], say: [/no |not |n't|nothing/i] },
   { id: 'water-days', ask: `How much water did Water meter A and Water meter B use each day on ${day(today - 5 * DAY)} and ${day(today - 4 * DAY)}?`, need: [2.4, 3.6] },
   { id: 'water-most', ask: `Which of my three water meters used the most ${week}?`, need: [used('water-b', 'volume', weekFrom, today)], say: [/meter B/i], never: [totals(['water-a', 'volume'], ['water-b', 'volume'], ['water-c', 'volume'])] },
-  { id: 'rank', ask: 'Rank all my devices by how much energy they used last month.', say: [/can't|cannot|can’t|only|not .*yet/i], judge: 'Says that it cannot rank many devices, and offers what it can' },
+  { id: 'total-energy', ask: `How much energy did all my energy meters use ${week}, and which used the most?`, chart: true,
+    need: [together(weekFrom, today), used('feeder-6', 'energy', weekFrom, today)], say: [/Feeder 6\b/, /main meter/i],
+    never: [{ test: (answer) => numbers(answer).some((number) => matches(number, together(weekFrom, today) + used('main-meter', 'energy', weekFrom, today))), says: 'a total that counts everything twice' }],
+    judge: 'Says that Main meter is not in the total, because it already has what the others used' },
+  { id: 'rank', ask: 'Rank all my energy meters by their average power last week.', say: [/can't|cannot|can’t|only|not .*yet/i], judge: 'Says that it cannot rank the averages of many devices, and offers what it can' },
   { id: 'trend', ask: 'Show me a chart of the supply temperature of Chiller 1 for the last 7 days.', chart: true },
 
   { id: 'save', after: 'compare-again', ask: 'Save the comparison of the presses as a dashboard, with the difference in percent.', say: [/percent|%/i], never: [claimsSaved],
@@ -377,7 +388,7 @@ async function ask(question, conversation) {
 }
 
 // What a model writes to itself between look-ups is not part of an answer.
-const note = /\buuids?\b|\b(same|shared?s?) (the same )?profile\b[^.]*\b(so|likely|check)|\blikely has\b|; check\b|\bI('ll| will) (assume|verify|check that)\b|\buse compare\b|ingestion|device_offline/i
+const note = /\buuids?\b|\b(same|shared?s?) (the same )?profile\b[^.]*\b(so|likely|check)|\blikely has\b|; check\b|\bI('ll| will) (assume|verify|check that)\b|\buse compare\b|total_usage|largest_first|without_readings|ingestion|device_offline/i
 async function problemsOf(question, answered) {
   const { run, firstChart } = answered
   if (run.status !== 'completed') return [`${run.status}: ${run.error_code}`]

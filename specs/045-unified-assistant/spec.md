@@ -219,9 +219,11 @@ every figure equals one calculated separately from the same readings.
    **Then** the chart updates without a new reply, and a note says when the text above was
    written for another period.
 9. **Given** a request to rank or total many devices, **Then** the assistant says it cannot
-   do that yet and offers the nearest comparison it can make. What up to 30 counters used is
-   the exception since 2026-12-26: a stacked usage panel shows their total and each one's use,
-   and the assistant names no figure from it.
+   do that yet and offers the nearest comparison it can make. What up to 30 counters of one
+   unit used is the exception since 2026-12-27: the assistant states their total and which used
+   the most, as the platform calculated them, names the devices without readings, and shows a
+   stacked usage panel. A main meter is left out of a total with the meters behind it, and
+   the answer says so.
 
 ---
 
@@ -385,7 +387,7 @@ opens the dashboard, marks **Share**, and moves to the next step when the person
 **Comparison and charts**
 
 - **FR-020**: The assistant MUST compare 2 to 4 devices over one period, or one device over
-  two periods.
+  two periods. It MUST be able to total and rank what up to 30 counters used in one period.
 - **FR-021**: It MUST be able to report, for each: average, lowest and highest value; usage
   for counters; time in each state for on/off and named states; time above or below a
   limit; the average while above or below it; how often it was crossed; and how much of the
@@ -522,8 +524,8 @@ Each step is useful by itself and can be released alone:
 ## Out of Scope
 
 - Totals, averages and rankings across many devices, and panels with formulas. They need
-  queries resolved on the server (spec 019's second phase). The total of up to 30 counters is
-  not among them: the panel adds up what the runtime gives for each.
+  queries resolved on the server (spec 019's second phase). What up to 30 counters used is not
+  among them: the runtime answers for each, and the platform adds up and sorts the answers.
 - Forecasts, anomaly detection and alerts the assistant raises by itself.
 - Scheduled or emailed reports, and sharing a conversation with another person.
 - Working in several organizations in one conversation.

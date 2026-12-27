@@ -253,6 +253,63 @@
             "permission": "Device.view"
         },
         {
+            "name": "total_usage",
+            "title": "Total Usage",
+            "description": "What up to 30 counters of one unit, such as energy or water meters, used in one period: their total, and what each used with its share of the total, the largest first. Answers finished figures, so nothing needs adding up or sorting. Takes one counter of each device. Leave out a main meter whose meters behind it are in the list: it would count their use twice. Devices in without_readings are not in the total: what they used is not known. Read the notes and covered_percent before drawing a conclusion: they say when a device has readings for little of the period.",
+            "inputSchema": {
+                "properties": {
+                    "sources": {
+                        "description": "The counters to add up, one of each device.",
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 30,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "device_uuid": {
+                                    "format": "uuid",
+                                    "type": "string"
+                                },
+                                "parameter_uuid": {
+                                    "description": "A counter of that device, from get_device_health.",
+                                    "format": "uuid",
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "device_uuid",
+                                "parameter_uuid"
+                            ]
+                        }
+                    },
+                    "from": {
+                        "description": "Range start (ISO 8601).",
+                        "format": "date-time",
+                        "type": "string"
+                    },
+                    "to": {
+                        "description": "Range end (ISO 8601). The end itself is not included.",
+                        "format": "date-time",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "sources",
+                    "from",
+                    "to"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "title": "Total Usage",
+                "readOnlyHint": true,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "access_level": "read",
+            "permission": "Device.view"
+        },
+        {
             "name": "list_organizations",
             "title": "List Organizations",
             "description": "The organizations this connection may work in now, with the person's permissions in each, and those the person can open where agent access is off. Offered only on a connection to all of a person's organizations: name one with organization_uuid in every other call.",

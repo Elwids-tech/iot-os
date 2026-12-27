@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"app/domain/devices"
 	"app/support/php"
 	"app/support/rules"
 )
@@ -40,7 +41,7 @@ var hintedPanels = map[string]string{"stat": "status", "state": "status", "gauge
 
 const (
 	// MaxCounters is how many counters a consumption panel shows.
-	MaxCounters = 30
+	MaxCounters = devices.MaxCounters
 	// sideBySide is the most counters whose bars are easy to compare beside each other.
 	sideBySide = 4
 )

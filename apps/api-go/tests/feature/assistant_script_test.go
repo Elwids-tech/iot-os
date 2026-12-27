@@ -7,8 +7,10 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"go.laravel.com/laraveltest"
@@ -48,6 +50,9 @@ type scripted struct {
 	// runtime is what the device runtime answers a path with, and read each path it was asked for.
 	runtime map[string]string
 	read    []string
+	// reading answers a path by its query, where runtime has nothing for it.
+	reading func(path string, q url.Values) any
+	mu      sync.Mutex
 }
 
 func (s *scripted) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -71,10 +76,15 @@ func (s *scripted) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.HasPrefix(r.URL.Path, "/internal/") {
+		// Several readings are read side by side.
+		s.mu.Lock()
+		defer s.mu.Unlock()
 		s.read = append(s.read, r.URL.Path)
 		w.Header().Set("Content-Type", "application/json")
 		if answer, given := s.runtime[r.URL.Path]; given {
 			io.WriteString(w, answer)
+		} else if s.reading != nil {
+			_ = json.NewEncoder(w).Encode(s.reading(r.URL.Path, r.URL.Query()))
 		} else {
 			io.WriteString(w, `{"data":[]}`)
 		}

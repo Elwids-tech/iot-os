@@ -46,6 +46,11 @@ func Test_figures_nothing_confirms(t *testing.T) {
 	if found := unconfirmedIn("Set it to 80 °C.", messages[:1], 1, nil, now); found != nil {
 		t.Errorf("without a reading %q is named", found)
 	}
+	// How many devices a total is of is no figure in its unit.
+	total := []chatMessage{{Role: roleTool, Results: []toolOutcome{{Call: toolCall{Name: totalUsageTool}, Result: `{"data":{"unit":"kWh","together":{"used":1174.5,"devices":11},"largest_first":[{"used":412.25,"share_percent":35.1}]}}`}}}}
+	if found := strings.Join(unconfirmedIn("11 meters used 1,174.5 kWh, one 412.25 kWh or 35.1%, not 11 kWh.", total, 0, nil, now), "|"); found != "11 kWh" {
+		t.Errorf("of a total %q is named", found)
+	}
 	// What an earlier answer said counts, unless it was not confirmed then either. What
 	// this reply said before its tools answered does not.
 	earlier := append([]chatMessage{{Role: roleAssistant, Text: "It was 5.5 kW, then 4.4 kW."}}, append(messages, chatMessage{Role: roleAssistant, Text: "It is 3.3 kW."})...)
