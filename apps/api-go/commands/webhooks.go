@@ -8,11 +8,13 @@ import (
 	"go.laravel.com/console"
 
 	"app/domain/integrations"
+	"app/domain/signin"
 )
 
 // WebhookWorker is the PHP application's `integrations:webhooks-work`: every second a
 // step for each enabled webhook (integrations.WorkWebhooks), until it is stopped or
-// has run for --max-time seconds; --once takes one pass.
+// has run for --max-time seconds; --once takes one pass. Beside it, applications people
+// sign in to are told of sign-outs (signin.Notify), so neither waits for the other.
 type WebhookWorker struct {
 	once    bool
 	maxTime int
@@ -34,6 +36,27 @@ func (c *WebhookWorker) Run(ctx context.Context, out *console.Console) error {
 	ctx, stop := context.WithTimeout(ctx, time.Duration(max(1, c.maxTime))*time.Second)
 	defer stop()
 	report := func(error) { out.Error("Webhook worker pass failed; durable work will be retried.") }
+	notify := func() {
+		if err := signin.Notify(ctx, report); err != nil && ctx.Err() == nil {
+			report(err)
+		}
+	}
+	if c.once {
+		notify()
+	} else {
+		told := make(chan struct{})
+		defer func() { <-told }()
+		go func() {
+			defer close(told)
+			for ctx.Err() == nil {
+				notify()
+				select {
+				case <-ctx.Done():
+				case <-time.After(time.Second):
+				}
+			}
+		}()
+	}
 	var after int64
 	for {
 		last, err := integrations.WorkWebhooks(ctx, after, report)

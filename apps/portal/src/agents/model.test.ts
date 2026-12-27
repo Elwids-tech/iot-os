@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { Organization } from "@iot-os/api-client"
-import { agentAccessOffered, canManageAgents, connectSteps, isAuthorizeUrl, revocationLabel } from "./model"
+import { agentAccessOffered, canManageAgents, connectSteps, isAuthorizeUrl, isSignOutUrl, revocationLabel } from "./model"
 
 const organization = (capabilities: Organization["capabilities"]): Organization => ({
   uuid: "org",
@@ -56,6 +56,13 @@ describe("returning to an agent's authorize request", () => {
     expect(isAuthorizeUrl("https://user:pass@api.example.com/oauth/authorize", api)).toBe(false)
     expect(isAuthorizeUrl("javascript:alert(1)", api)).toBe(false)
     expect(isAuthorizeUrl("not a url", api)).toBe(false)
+  })
+
+  it("keeps signing out apart", () => {
+    expect(isSignOutUrl("https://api.example.com/oauth/logout?state=x", "https://api.example.com")).toBe(true)
+    expect(isSignOutUrl("https://api.example.com/oauth/authorize", "https://api.example.com")).toBe(false)
+    expect(isAuthorizeUrl("https://api.example.com/oauth/logout", "https://api.example.com")).toBe(false)
+    expect(isSignOutUrl("https://evil.example.org/oauth/logout", "https://api.example.com")).toBe(false)
   })
 
   it("treats loopback names alike in development", () => {

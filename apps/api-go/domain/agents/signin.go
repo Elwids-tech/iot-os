@@ -26,13 +26,11 @@ import (
 // its /authorize page, and from then on goes straight back to the application. Who is
 // admitted, and what was agreed, is domain/signin's to say.
 
-// The session keys a sign-in application's request waits under, and the sign-ins this
-// browser made.
+// The session keys a sign-in application's request waits under.
 const (
 	signInTokenKey   = "signInToken"
 	signInRequestKey = "signInRequest"
 	signInAskedKey   = "signInAsked"
-	signInsKey       = "signIns"
 )
 
 const (
@@ -295,7 +293,7 @@ func againURL(r *web.Request) string {
 // signInTo gives the application a code for the person, in the sign-in this browser has
 // with it or a new one, and says where the browser goes back to.
 func signInTo(r *web.Request, app *signin.App, user *authentication.User, request *pending, agree bool) (string, error) {
-	held, _ := r.Session().Value[[]string](signInsKey)
+	held := authentication.SignInsOf(r)
 	var location string
 	var session signin.Session
 	err := db.Transaction(r.Context(), func(ctx context.Context) error {
@@ -331,9 +329,7 @@ func signInTo(r *web.Request, app *signin.App, user *authentication.User, reques
 	if err != nil {
 		return "", err
 	}
-	if !slices.Contains(held, session.SID) {
-		r.Session().Put(signInsKey, append(held, session.SID))
-	}
+	authentication.HoldSignIn(r, session.SID)
 
 	return location, nil
 }

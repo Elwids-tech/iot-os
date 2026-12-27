@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -21,6 +20,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/httpclient"
 
+	"app/support/outbound"
 	"app/support/php"
 	"app/support/settings"
 )
@@ -43,16 +43,6 @@ var (
 	errNotPublic   = errors.New("Webhook destination resolves to a non-public address.")
 	hostPattern    = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$`)
 	unsafeURL      = regexp.MustCompile(`[\x00-\x20\\]`)
-	// Resolve is how a webhook's host is looked up; tests may stand in for DNS.
-	Resolve = func(ctx context.Context, host string) ([]string, error) {
-		addresses, err := net.DefaultResolver.LookupIP(ctx, "ip4", host)
-		out := make([]string, 0, len(addresses))
-		for _, address := range addresses {
-			out = append(out, address.String())
-		}
-
-		return out, err
-	}
 )
 
 // target is where a delivery goes: the host, and the address it was checked at, which
@@ -86,43 +76,15 @@ func webhookTarget(ctx context.Context, raw string) (target, error) {
 	if !valid || !slices.Contains(options.WebhookHosts, host) {
 		return target{}, errDestination
 	}
-	addresses, err := Resolve(ctx, host)
-	if err != nil || len(addresses) == 0 || len(addresses) > 32 {
+	ip, err := outbound.Public(ctx, host)
+	switch {
+	case errors.Is(err, outbound.ErrNotPublic):
+		return target{}, errNotPublic
+	case err != nil:
 		return target{}, errUnresolved
 	}
-	for _, address := range addresses {
-		if !publicIPv4(address) {
-			return target{}, errNotPublic
-		}
-	}
 
-	return target{host: host, ip: addresses[0]}, nil
-}
-
-// notPublic are the IPv4 ranges a webhook never reaches: PHP's private and reserved
-// ranges, and those WebhookDestination names besides.
-var notPublic = func() []netip.Prefix {
-	var out []netip.Prefix
-	for _, text := range []string{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "0.0.0.0/8", "127.0.0.0/8", "169.254.0.0/16", "240.0.0.0/4",
-		"100.64.0.0/10", "192.0.0.0/24", "192.0.2.0/24", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24", "224.0.0.0/4"} {
-		out = append(out, netip.MustParsePrefix(text))
-	}
-
-	return out
-}()
-
-func publicIPv4(text string) bool {
-	address, err := netip.ParseAddr(text)
-	if err != nil || !address.Is4() {
-		return false
-	}
-	for _, prefix := range notPublic {
-		if prefix.Contains(address) {
-			return false
-		}
-	}
-
-	return true
+	return target{host: host, ip: ip}, nil
 }
 
 // sendWebhook is WebhookTransport::send: the body posted once, signed, to the address
@@ -131,18 +93,10 @@ func sendWebhook(ctx context.Context, address string, to target, body, id, secre
 	timestamp := strconv.FormatInt(date.Now(ctx).Unix(), 10)
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write([]byte(timestamp + "." + id + "." + body))
-	dialer := &net.Dialer{Timeout: 3 * time.Second}
-	transport := &http.Transport{
-		Proxy: nil,
-		DialContext: func(ctx context.Context, _, where string) (net.Conn, error) {
-			// The address checked, never a second lookup.
-			if !to.local {
-				where = net.JoinHostPort(to.ip, "443")
-			}
-
-			return dialer.DialContext(ctx, "tcp4", where)
-		},
-		TLSHandshakeTimeout: 3 * time.Second,
+	// The address checked, never a second lookup.
+	transport := outbound.Direct()
+	if !to.local {
+		transport = outbound.Transport(to.ip, "443")
 	}
 	response, err := httpclient.Transport(transport).
 		CheckRedirect(func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }).

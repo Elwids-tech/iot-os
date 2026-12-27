@@ -25,6 +25,10 @@ async function setup(page: Page, { manage = true, signedIn = true, refusal, orga
     // A mocked redirect's target would not be intercepted, so the page goes there itself.
     return route.fulfill({ status: 200, contentType: "text/html", body: `<script>location.replace(${JSON.stringify(`${back}?code=abc&state=s`)})</script>` })
   })
+  await page.route("**/oauth/logout**", (route) => {
+    calls.push({ method: "GET", path: "/oauth/logout", body: new URL(route.request().url()).search })
+    return route.fulfill({ status: 200, contentType: "text/html", body: `<script>location.replace("https://shifts.example.com/signed-out")</script>` })
+  })
   await page.route("**/sanctum/csrf-cookie", (route) => route.fulfill({ status: 204 }))
   await page.route("**/api/**", async (route) => {
     const request = route.request()
@@ -350,4 +354,73 @@ test("a person sees the apps they sign in to and disconnects one", async ({ page
   await page.getByRole("alertdialog", { name: "Disconnect Shift log?" }).getByRole("button", { name: "Disconnect" }).click()
   await expect(page.getByText("Apps you sign in to")).toHaveCount(0)
   expect(calls.at(-1)).toMatchObject({ method: "DELETE", path: "/api/v1/me/sign-in-approvals/d0000000-0000-4000-8000-000000000001" })
+})
+
+const signOutAt = `/sign-out?${new URLSearchParams({ return: `${api}/oauth/logout?client_id=c1&state=s` })}`
+
+test("an app that asks to sign the person out here asks them first", async ({ page }) => {
+  const { errors, calls } = await setup(page)
+  await page.goto(signOutAt)
+  await expect(page.getByRole("heading", { name: "Sign out here too?" })).toBeVisible()
+  await expect(page.getByText("ada@example.test")).toBeVisible()
+  await accessible(page)
+  expect(calls).toEqual([])
+  await page.getByRole("button", { name: "Sign out" }).click()
+  await expect(page).toHaveURL("https://shifts.example.com/signed-out")
+  expect(calls.map((call) => call.path)).toEqual(["/api/v1/auth/logout", "/oauth/logout"])
+  expect(calls[1].body).toBe("?client_id=c1&state=s")
+  expect(errors).toEqual([])
+})
+
+test("staying signed in changes nothing", async ({ page }) => {
+  const { calls } = await setup(page)
+  await page.goto(signOutAt)
+  await page.getByRole("button", { name: "Stay signed in" }).click()
+  await expect(page).not.toHaveURL(/sign-out/)
+  await expect(page.getByRole("button", { name: /Ada Operator|Account/ }).first()).toBeVisible()
+  expect(calls.filter((call) => /logout/.test(call.path))).toEqual([])
+})
+
+test("someone signed out already goes straight on, and only to this platform", async ({ page }) => {
+  const { calls } = await setup(page, { signedIn: false })
+  await page.goto(signOutAt)
+  await expect(page).toHaveURL("https://shifts.example.com/signed-out")
+  expect(calls.map((call) => call.path)).toEqual(["/oauth/logout"])
+  await page.goto(`/sign-out?${new URLSearchParams({ return: "https://evil.example.net/oauth/logout" })}`)
+  await expect(page.getByLabel("Email")).toBeVisible()
+  expect(new URL(page.url()).host).not.toBe("evil.example.net")
+})
+
+test("a sign-out link that leads elsewhere ends at the sign-in page", async ({ page }) => {
+  await setup(page)
+  await page.goto(`/sign-out?${new URLSearchParams({ return: "https://evil.example.net/oauth/logout" })}`)
+  await page.getByRole("button", { name: "Sign out" }).click()
+  await expect(page.getByLabel("Email")).toBeVisible()
+  expect(new URL(page.url()).host).not.toBe("evil.example.net")
+})
+
+test("an administrator says where people go after signing out, and what is told", async ({ page }) => {
+  const { errors, calls, state } = await setup(page)
+  state.applications.push(existing({ post_logout_redirect_uris: [], backchannel_logout_uri: null, sign_out_notice_failure: { http_status: 500, signed_out_at: at(-60), retrying: true } }))
+  await page.goto(`/organizations/${org}/settings/sign-in-apps`)
+  await expect(page.getByText("Sign-out notice failed")).toBeVisible()
+  await choose(page, "Edit")
+  const sheet = page.getByRole("dialog", { name: "Edit Shift log" })
+  const notice = sheet.getByLabel("Sign-out notice address")
+  await expect(notice).toBeHidden()
+  await sheet.getByRole("button", { name: "Signing out (optional)" }).click()
+  await expect(sheet.getByText("the app answered 500. It will be tried again.")).toBeVisible()
+  await sheet.getByLabel("Sign-out return addresses").fill("https://shifts.example.com/signed-out")
+  await notice.fill("https://elsewhere.example.net/notice")
+  await sheet.getByRole("button", { name: "Save" }).click()
+  await expect(sheet.getByText("It must be on the same host as a return address.")).toBeVisible()
+  await accessible(page)
+  await notice.fill("https://shifts.example.com/notice")
+  await sheet.getByRole("button", { name: "Save" }).click()
+  await expect(sheet).toBeHidden()
+  expect(calls.at(-1)).toMatchObject({
+    method: "PATCH",
+    body: { revision: 4, post_logout_redirect_uris: ["https://shifts.example.com/signed-out"], backchannel_logout_uri: "https://shifts.example.com/notice" },
+  })
+  expect(errors).toEqual([])
 })

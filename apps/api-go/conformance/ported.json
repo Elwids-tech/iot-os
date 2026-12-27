@@ -2306,11 +2306,11 @@
       "ported_in": "048"
     },
     "signInApplication.index": {
-      "contract": "sha256:4ed61549a919c6f3f8793306e866e07a70c7e690dbd718f1f11fb6c5caa33a11",
+      "contract": "sha256:28005d0dc280082ff4bbfdeef2574c2e42b963954fe3a3a185af4010325ad2d6",
       "ported_in": "052"
     },
     "signInApplication.store": {
-      "contract": "sha256:6d6ee4054cdfbb4217f576cf65c3a5e39d8893acf5c5536f93d6224dc2bb7c84",
+      "contract": "sha256:e3564dbc8358efe5407159910e3ed9844ed96c4f8bd1091362611533f61cb8e3",
       "ported_in": "052"
     },
     "signInAuthorization.current": {
@@ -2333,12 +2333,16 @@
       "contract": "sha256:c0d975468841990548183c5a15e3f7658cfc9ed4663f69cfa93346de88f442ee",
       "ported_in": "052"
     },
+    "sign-in.logout": {
+      "contract": "sha256:6484d2d18abdc4c1d37252c497d0e9d346b7619fad49ba031ba197d168a632a0",
+      "ported_in": "052"
+    },
     "sign-in.identity": {
       "contract": "sha256:b4d039c17832e77a35d490c4445c5cf07b9f35e649e74e48c69e224e6a848495",
       "ported_in": "052"
     },
     "signInApplication.update": {
-      "contract": "sha256:1a888b79bb385c296aab36af491fe45602cc3fe6a2c760bf3edb07fc3936c510",
+      "contract": "sha256:5abff80d1e5b6a66610e1a0e2c279536a1ae15b93d54fe5a6be67c886a1392e1",
       "ported_in": "052"
     },
     "signInApplication.destroy": {
@@ -2346,7 +2350,7 @@
       "ported_in": "052"
     },
     "signInApplication.secret": {
-      "contract": "sha256:dde47f82e6e8b26080c58f17b4a722ff305607dd5892341715caf2c8b714f1cc",
+      "contract": "sha256:09b8b39ab2ceaa6b44b5a2227e3ad39849c8881e8917d1c5d8de535ce8000911",
       "ported_in": "052"
     },
     "signInApplication.signIns": {
@@ -2362,15 +2366,15 @@
       "ported_in": "052"
     },
     "platformSignInApplication.index": {
-      "contract": "sha256:a2b38e8c8fda8a6848620ff630c6d654e565542518f87ea9ebdce98f4c6570cb",
+      "contract": "sha256:337530d4c8cf455d26a144852d422d12c0d8e35f87f73dfd614219f23cba426f",
       "ported_in": "052"
     },
     "platformSignInApplication.store": {
-      "contract": "sha256:a46154ae7cd44de573e596e58689638e38c6c73cb0c8dab6e22c2b04fae4653b",
+      "contract": "sha256:e16337ccdd7aff290971f142081cc787964de688d1b0615ebb02327a4c7f05bb",
       "ported_in": "052"
     },
     "platformSignInApplication.update": {
-      "contract": "sha256:6c185fe1a999c295f03b0d6409e5d1137aee67040984bdc60db871bdd96df294",
+      "contract": "sha256:95835367014c690a2174f05299ae022a9c942817ba7dc8f12b68b5f46a190e6e",
       "ported_in": "052"
     },
     "platformSignInApplication.destroy": {
@@ -2378,7 +2382,7 @@
       "ported_in": "052"
     },
     "platformSignInApplication.secret": {
-      "contract": "sha256:598afab9ae8d9229c44c28b8dda66b4c1ee0d345eb30f7564b3659e2107b9b7e",
+      "contract": "sha256:b0216a03a91c447da4a0f398943b7dd22aba2b08011cfda03f1773ed026175eb",
       "ported_in": "052"
     }
   }

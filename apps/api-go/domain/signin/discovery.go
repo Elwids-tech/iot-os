@@ -38,6 +38,7 @@ func Discovery(r *web.Request) *web.Response {
 		"token_endpoint":                        issuer + "/oauth/token",
 		"userinfo_endpoint":                     issuer + "/oauth/userinfo",
 		"jwks_uri":                              issuer + "/oauth/jwks",
+		"end_session_endpoint":                  issuer + "/oauth/logout",
 		"scopes_supported":                      []string{OpenID, Profile, Email, "offline_access"},
 		"claims_supported":                      []string{"sub", "iss", "aud", "exp", "iat", "auth_time", "nonce", "sid", "name", "email", "email_verified"},
 		"response_types_supported":              []string{"code"},
@@ -51,6 +52,8 @@ func Discovery(r *web.Request) *web.Response {
 		"claims_parameter_supported":            false,
 		"request_parameter_supported":           false,
 		"request_uri_parameter_supported":       false,
+		"backchannel_logout_supported":          true,
+		"backchannel_logout_session_supported":  true,
 	})
 }
 

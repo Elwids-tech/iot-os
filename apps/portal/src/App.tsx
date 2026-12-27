@@ -117,7 +117,8 @@ import {
   WorkflowIcon,
   type LucideIcon,
 } from "lucide-react"
-import { api } from "./lib/api"
+import { api, apiBaseUrl } from "./lib/api"
+import { isSignOutUrl } from "./agents/model"
 import { adminUrl } from "./lib/admin"
 import { useSupportUnread } from "./support/model"
 import { OrganizationSwitcher } from "./components/OrganizationSwitcher"
@@ -150,6 +151,7 @@ const AlertRoutes = lazy(() => import("./alerts/Alerts"))
 const SettingsRoutes = lazy(() => import("./settings/Settings"))
 const ConnectPage = lazy(() => import("./agents/ConnectPage"))
 const ApprovePage = lazy(() => import("./sign-in-apps/ApprovePage"))
+const SignOutPage = lazy(() => import("./sign-in-apps/SignOutPage"))
 const SignInProblem = lazy(() => import("./sign-in-apps/ApprovePage").then(module => ({ default: module.SignInProblem })))
 const AgentReviewPage = lazy(() => import("./agents/ReviewPage"))
 const NotificationCenter = lazy(() => import("./notifications/NotificationCenter"))
@@ -211,6 +213,8 @@ const SECURITY_PATH = "/account/security"
 const SETUP_PATH = "/account/security/setup"
 /** Signing in to another application with this account (spec 052). */
 const AUTHORIZE_PATH = "/authorize"
+/** Where an application sends a person to sign out here. */
+const SIGN_OUT_PATH = "/sign-out"
 
 function Login({ recovered = false, notAvailableHere = false }: { recovered?: boolean; notAvailableHere?: boolean }) {
   const cache = useQueryClient()
@@ -401,6 +405,13 @@ function Session() {
   // A session that ends under an open workspace keeps it: unsaved work stays behind the
   // recovery dialog. The sign-in page is for when there is no workspace to keep.
   const lapsed = query.error instanceof ApiError && query.error.status === 401
+  // An application sent somebody to sign out who is signed out already: nothing to ask, and
+  // no sign-in page. The API says where they go.
+  const signOutAt = location.pathname === SIGN_OUT_PATH && lapsed ? new URLSearchParams(location.search).get("return") : null
+  const leavingTo = signOutAt && isSignOutUrl(signOutAt, apiBaseUrl) ? signOutAt : undefined
+  useEffect(() => {
+    if (leavingTo) window.location.replace(leavingTo)
+  }, [leavingTo])
   // Nor when impersonating: the administrator has no password of this person's to restore it with.
   const keepWorkspace = lapsed && query.data !== undefined && !query.data.impersonation && !refusedHere
   const signedOutNow = lapsed && !keepWorkspace
@@ -421,7 +432,7 @@ function Session() {
     clearPersonalStorage()
     window.location.replace("/")
   }, [switched])
-  if (query.isPending || switched)
+  if (query.isPending || switched || leavingTo)
     return (
       <main
         className="mx-auto flex max-w-4xl flex-col gap-5 p-8"
@@ -449,7 +460,7 @@ function Session() {
     )
   const user = query.data!
   // Straight after the password, before any page is refused (spec 034, FR-022).
-  if (user.two_step_setup_required && location.pathname !== SETUP_PATH)
+  if (user.two_step_setup_required && location.pathname !== SETUP_PATH && location.pathname !== SIGN_OUT_PATH)
     return <Navigate to={`${SETUP_PATH}?${new URLSearchParams({ return: location.pathname + location.search + location.hash })}`} replace />
   return (
     <>
@@ -468,6 +479,20 @@ function Session() {
                   await api.logout()
                   await signedOut()
                   window.location.assign(url)
+                }}
+              />
+            </Suspense>
+          }
+        />
+        <Route
+          path="sign-out"
+          element={
+            <Suspense fallback={<PageFallback />}>
+              <SignOutPage
+                email={user.email}
+                onSignOut={async () => {
+                  await api.logout()
+                  await signedOut()
                 }}
               />
             </Suspense>
