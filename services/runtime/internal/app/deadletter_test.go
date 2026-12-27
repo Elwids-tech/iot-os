@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Elwids-tech/iot-os/services/runtime/internal/storage"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/nats-io/nats.go"
 )
 
@@ -136,5 +137,22 @@ func TestSettleDeadLettersPermanentFailuresAndKeepsOrder(t *testing.T) {
 	}
 	if a.deadLetters.Load() != 1 {
 		t.Fatalf("dead-letter count %d, want 1", a.deadLetters.Load())
+	}
+}
+
+// PostgreSQL's data exceptions (class 22) name the data as the fault, so the same
+// message fails the same way every time. Everything else may clear up.
+func TestOnlyDatabaseDataErrorsArePermanent(t *testing.T) {
+	for _, code := range []string{"22P05", "22021", "22P02", "22001", "22003", "22008"} {
+		if !isPermanent(fmt.Errorf("persist: %w", &pgconn.PgError{Code: code})) {
+			t.Errorf("SQLSTATE %s should be dead-lettered", code)
+		}
+	}
+	// Connection loss, serialization, deadlock, resources, shutdown, timeout, constraint,
+	// read-only, missing table.
+	for _, code := range []string{"08006", "40001", "40P01", "53100", "53200", "53300", "57P01", "57014", "55P03", "23505", "25006", "42P01", "XX000"} {
+		if isPermanent(&pgconn.PgError{Code: code}) {
+			t.Errorf("SQLSTATE %s should be retried", code)
+		}
 	}
 }

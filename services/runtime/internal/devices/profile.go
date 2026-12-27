@@ -44,7 +44,7 @@ func ValidateValue(p Parameter, v any) error {
 		_, valid = Number(v)
 	case "enum", "string":
 		s, ok := v.(string)
-		valid = ok && len(s) <= 65536
+		valid = ok && len(s) <= 65536 && !strings.ContainsRune(s, 0)
 	case "timestamp":
 		s, ok := v.(string)
 		if ok {

@@ -1,8 +1,10 @@
 package app
 
 import (
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Elwids-tech/iot-os/services/runtime/internal/devices"
 	"github.com/Elwids-tech/iot-os/services/runtime/internal/sparkplug"
@@ -110,5 +112,18 @@ func TestACommandCarriesItsIdOnlyWhenAsked(t *testing.T) {
 		if payload.GetUuid() != id || (id == "") != (payload.Uuid == nil) || len(payload.Metrics) != 1 {
 			t.Fatalf("id %q: got uuid %q", id, payload.GetUuid())
 		}
+	}
+}
+
+// The status name is the adapter's text and goes into a text column, which takes no
+// NUL and no half of a character.
+func TestTheServersStatusNameCanAlwaysBeStored(t *testing.T) {
+	a := holding()
+	name := `Bad\u0000` + strings.Repeat("é", 100)
+	body := `{"command_uuid":"` + commandID + `","outcome":"refused","reason":"out_of_range","status":{"code":1,"name":"` + name + `"}}`
+	a.refuseCommand(devices.Connection{UUID: "connection"}, resultPacket("adapter-a", "src-1", body))
+	got := a.pending[commandID].Diagnostic
+	if !utf8.ValidString(got) || strings.ContainsRune(got, 0) || !strings.Contains(got, "Bad") {
+		t.Fatalf("got %q", got)
 	}
 }

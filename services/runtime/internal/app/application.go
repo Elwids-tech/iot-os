@@ -108,8 +108,11 @@ type Application struct {
 	presenceAt        map[string]time.Time
 	reported          map[string]reportedPresence
 	connectivity      *connectivityTracker
-	subscriptions     []*nats.Subscription
-	tlsConfig         *tls.Config
+	// pruning keeps connectivity rows from being saved while retention cleanup deletes
+	// those of subjects no longer monitored.
+	pruning       sync.Mutex
+	subscriptions []*nats.Subscription
+	tlsConfig     *tls.Config
 
 	// controlRetrying is the attempt count of the control row being retried in place;
 	// zero when none is (ADR-043). applyControl and controlRetryDelay replace the
@@ -1058,7 +1061,7 @@ func (a *Application) maintenance(ctx context.Context) {
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
 	count := 0
-	nextCleanup := time.Time{}
+	go a.cleanupLoop(ctx)
 	for {
 		select {
 		case <-ctx.Done():
@@ -1066,7 +1069,9 @@ func (a *Application) maintenance(ctx context.Context) {
 		case <-ticker.C:
 			count++
 			a.expireCommands()
+			a.pruning.Lock()
 			a.evaluateConnectivity(time.Now().UTC())
+			a.pruning.Unlock()
 			a.mu.Lock()
 			rebirths := []rebirthRequest{}
 			for _, request := range a.rebirthPending {
@@ -1084,20 +1089,32 @@ func (a *Application) maintenance(ctx context.Context) {
 					a.Logger.Warn("control state refresh failed", "error", e)
 				}
 			}
-			if time.Now().After(nextCleanup) {
-				if e := a.cleanup(); e != nil {
-					a.Logger.Warn("retention cleanup deferred", "error", e)
-					nextCleanup = time.Now().Add(time.Minute)
-				} else {
-					nextCleanup = time.Now().Add(24 * time.Hour)
-				}
-			}
 		}
 	}
 }
 
-// reportUsageEvery reports usage on its own ticker, so a long retention cleanup in the
-// maintenance loop never holds reports back (spec 029 plan: reporter every 60 s).
+// cleanupLoop runs retention cleanup daily, and a minute after a failed run. It can take
+// minutes for each organization, so it has a goroutine of its own.
+func (a *Application) cleanupLoop(ctx context.Context) {
+	timer := time.NewTimer(5 * time.Second)
+	defer timer.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-timer.C:
+		}
+		next := 24 * time.Hour
+		if e := a.cleanup(); e != nil {
+			a.Logger.Warn("retention cleanup deferred", "error", e)
+			next = time.Minute
+		}
+		timer.Reset(next)
+	}
+}
+
+// reportUsageEvery reports usage on its own ticker, so a slow maintenance tick never
+// holds reports back (spec 029 plan: reporter every 60 s).
 func (a *Application) reportUsageEvery(ctx context.Context, interval time.Duration) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
@@ -1131,6 +1148,7 @@ func (a *Application) cleanup() error {
 		return e
 	}
 	var failures []error
+	a.pruning.Lock()
 	if active := a.connectivity.active(); active != nil {
 		if pruned, e := a.Store.PruneConnectivity(a.ctx, a.scope, active); e != nil {
 			failures = append(failures, fmt.Errorf("connectivity pruning: %w", e))
@@ -1138,6 +1156,7 @@ func (a *Application) cleanup() error {
 			a.Logger.Info("connectivity rows pruned", "deleted_rows", pruned)
 		}
 	}
+	a.pruning.Unlock()
 	if pruned, e := a.Store.PruneUsage(a.ctx, time.Now().UTC()); e != nil {
 		failures = append(failures, fmt.Errorf("usage pruning: %w", e))
 	} else if pruned > 0 {

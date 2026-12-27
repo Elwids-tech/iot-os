@@ -73,3 +73,35 @@ func TestQualityPropertiesAreRead(t *testing.T) {
 		t.Fatal("an unknown quality word is ignored", got)
 	}
 }
+
+// PostgreSQL stores no NUL character, in text or in jsonb, so nothing a device sends
+// may carry one past decoding.
+func TestNULNeverLeavesDecoding(t *testing.T) {
+	str := uint32(pb.DataType_String)
+	property := func(value string) *pb.Payload_PropertyValue {
+		return &pb.Payload_PropertyValue{Type: &str, Value: &pb.Payload_PropertyValue_StringValue{StringValue: value}}
+	}
+	for _, datatype := range []pb.DataType{pb.DataType_String, pb.DataType_Text, pb.DataType_UUID} {
+		got := decodeMetric(&pb.Payload_Metric{Value: &pb.Payload_Metric_StringValue{StringValue: "on\x00"}}, "state", datatype, 0)
+		if got.Value != nil || got.Diagnostic == "" {
+			t.Fatalf("%s value with NUL escaped: %+v", datatype, got)
+		}
+	}
+	got := decodeMetric(&pb.Payload_Metric{Value: &pb.Payload_Metric_DoubleValue{DoubleValue: 1}, Properties: &pb.Payload_PropertySet{
+		Keys:   []string{"quality", "quality_reason", "installation_uuid", "adapter_revision_uuid"},
+		Values: []*pb.Payload_PropertyValue{property("uncertain"), property("sensor\x00fault"), property("a\x00"), property("b\x00")},
+	}}, "temp\x00erature", pb.DataType_Double, 0)
+	for name, value := range map[string]string{"name": got.Name, "reason": got.QualityReason, "installation": got.InstallationUUID, "revision": got.AdapterRevisionUUID} {
+		if value == "" || strings.ContainsRune(value, 0) {
+			t.Errorf("%s = %q", name, value)
+		}
+	}
+}
+
+func TestTopicMustBeValidUTF8(t *testing.T) {
+	for _, topic := range []string{"spBv1.0/group/NDATA/edge\xff", "spBv1.0/group/DDATA/edge/device\x00"} {
+		if _, err := ParseTopic(topic); err == nil {
+			t.Errorf("topic %q accepted", topic)
+		}
+	}
+}

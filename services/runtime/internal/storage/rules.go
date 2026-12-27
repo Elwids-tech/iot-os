@@ -302,11 +302,14 @@ func evaluateRules(ctx context.Context, tx pgx.Tx, input *devices.CommittedTelem
 		return err
 	}
 	for _, x := range executions {
-		if err = rules.CheckDevice(x.definition, x.device, x.generation, x.review); err != nil {
-			if _, err = tx.Exec(ctx, `UPDATE device_runtime.rule_executions SET enabled=false,stopped_reason='binding_changed',updated_at=$2 WHERE operation_uuid=$1`, x.operation, at); err != nil {
+		suspend := func(reason string) error {
+			if _, err := tx.Exec(ctx, `UPDATE device_runtime.rule_executions SET enabled=false,stopped_reason=$2,updated_at=$3 WHERE operation_uuid=$1`, x.operation, reason, at); err != nil {
 				return err
 			}
-			if err = event(ctx, tx, "workflow.suspended.v1", map[string]any{"operation_uuid": x.operation, "rule_uuid": x.definition.UUID, "organization_uuid": x.definition.Binding.OrganizationUUID, "reason": "binding_changed"}); err != nil {
+			return event(ctx, tx, "workflow.suspended.v1", map[string]any{"operation_uuid": x.operation, "rule_uuid": x.definition.UUID, "organization_uuid": x.definition.Binding.OrganizationUUID, "reason": reason})
+		}
+		if err = rules.CheckDevice(x.definition, x.device, x.generation, x.review); err != nil {
+			if err = suspend("binding_changed"); err != nil {
 				return err
 			}
 			continue
@@ -325,17 +328,26 @@ func evaluateRules(ctx context.Context, tx pgx.Tx, input *devices.CommittedTelem
 				continue
 			} // activation never replays evidence received before it
 		}
-		compiled, err := rules.Compile(x.definition)
-		if err != nil {
-			return err
-		}
 		evaluatedAt := at
 		if evaluatedAt.Before(x.state.EvaluatedAt) {
 			evaluatedAt = x.state.EvaluatedAt
 		}
-		result, err := compiled.Step(x.state, input, evaluatedAt)
+		var result rules.Result
+		compiled, err := rules.Compile(x.definition)
+		if err == nil {
+			result, err = compiled.Step(x.state, input, evaluatedAt)
+		}
+		// This transaction holds every organization's geofences, so one whose own
+		// definition or state is at fault is suspended alone. Other errors are retried:
+		// another build may evaluate the same rule, and a suspension is permanent.
 		if err != nil {
-			return err
+			if !rules.IsExecutionFault(err) {
+				return err
+			}
+			if err = suspend(err.Error()); err != nil {
+				return err
+			}
+			continue
 		}
 		raw, _ := json.Marshal(result.State)
 		if _, err = tx.Exec(ctx, `UPDATE device_runtime.rule_executions SET state=$2,updated_at=$3 WHERE operation_uuid=$1`, x.operation, raw, evaluatedAt); err != nil {

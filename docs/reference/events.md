@@ -50,6 +50,10 @@ and `devices-storage` have one message in flight; `devices-control-inbox` has up
 200 and posts them in batches, in stream order ([ADR-031](../adr/ADR-031-batched-runtime-events.md)). `GET /internal/status` on the runtime reports consumer health and the
 `dead_letters` count.
 
+A message that can never succeed (undecodable, refused as invalid, or holding data
+PostgreSQL rejects with a class 22 error) is moved to `IOT_DEAD_LETTERS`, so it does
+not hold the messages behind it. Other failures are retried.
+
 ## Control messages (API → runtime)
 
 Written to `device_outbox` in the same transaction as the change and claimed by the

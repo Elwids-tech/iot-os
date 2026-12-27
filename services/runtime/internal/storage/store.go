@@ -57,6 +57,13 @@ func IsQueryTimeout(e error) bool {
 	return errors.As(e, &pg) && pg.Code == "57014"
 }
 
+// IsInvalidData reports a PostgreSQL data exception (class 22): the data itself is at
+// fault, such as a NUL character in jsonb, so the same write can never succeed.
+func IsInvalidData(e error) bool {
+	var pg *pgconn.PgError
+	return errors.As(e, &pg) && strings.HasPrefix(pg.Code, "22")
+}
+
 func Open(ctx context.Context, url string) (*Store, error) {
 	return OpenWithSchema(ctx, url, true)
 }

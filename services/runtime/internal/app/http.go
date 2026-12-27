@@ -82,12 +82,12 @@ func (a *Application) Handler() http.Handler {
 	internal.HandleFunc("GET /internal/workflows/execution", a.ruleExecution)
 	internal.HandleFunc("GET /internal/workflows/location-overview", a.workflowLocationOverview)
 	internal.HandleFunc("GET /internal/rules/node-types", func(w http.ResponseWriter, r *http.Request) { respond(w, 200, rules.NodeTypes()) })
-	internal.HandleFunc("GET /internal/measurements/history", a.historyHTTP)
+	internal.HandleFunc("GET /internal/measurements/history", overRange(a.historyHTTP))
 	internal.HandleFunc("GET /internal/measurements/records", a.historyRecordsHTTP)
-	internal.HandleFunc("GET /internal/measurements/state-history", a.stateHistoryHTTP)
-	internal.HandleFunc("POST /internal/measurements/states", a.stateRunsHTTP)
-	internal.HandleFunc("GET /internal/measurements/increase", a.counterIncreaseHTTP)
-	internal.HandleFunc("GET /internal/measurements/summary", a.summaryHTTP)
+	internal.HandleFunc("GET /internal/measurements/state-history", overRange(a.stateHistoryHTTP))
+	internal.HandleFunc("POST /internal/measurements/states", overRange(a.stateRunsHTTP))
+	internal.HandleFunc("GET /internal/measurements/increase", overRange(a.counterIncreaseHTTP))
+	internal.HandleFunc("GET /internal/measurements/summary", overRange(a.summaryHTTP))
 	internal.HandleFunc("GET /internal/status", a.statusHTTP)
 	internal.HandleFunc("GET /internal/connectivity", a.connectivityHTTP)
 	internal.HandleFunc("POST /internal/rules/checkpoint/rebaseline", a.rebaselineRules)
@@ -100,6 +100,18 @@ func (a *Application) Handler() http.Handler {
 		internal.ServeHTTP(w, r)
 	}))
 	return mux
+}
+
+// rangeWriteTimeout is how long a read over a range has to be answered. Storage gives
+// its query 25 s and the API waits 30 s, both longer than the server's write timeout.
+const rangeWriteTimeout = 30 * time.Second
+
+func overRange(handler http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		// A recorder in a test has no deadline to move.
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(rangeWriteTimeout))
+		handler(w, r)
+	}
 }
 
 // statusHTTP reports each subsystem separately so the portal can explain partial

@@ -128,3 +128,11 @@ func TestEnumValueValidationUsesProfileAllowedValues(t *testing.T) {
 	}
 	t.Fatal("mode parameter not found")
 }
+
+func TestTextWithNULIsNotAValue(t *testing.T) {
+	for _, datatype := range []string{"string", "enum"} {
+		if ValidateValue(Parameter{DataType: datatype}, "on\x00") == nil {
+			t.Errorf("%s with NUL accepted", datatype)
+		}
+	}
+}
