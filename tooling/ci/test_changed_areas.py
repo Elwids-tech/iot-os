@@ -62,6 +62,13 @@ class ChangedAreasTest(unittest.TestCase):
     def test_runtime_change(self):
         self.assertEqual(running(["services/runtime/internal/rules/eval.go"]), {"runtime"})
 
+    def test_the_brokers_files_run_its_acceptance_test_in_the_runtime_job(self):
+        for path in ("deploy/release/mosquitto.conf", "deploy/docker/runtime/Dockerfile", "tooling/release/verify_mosquitto.py"):
+            self.assertEqual(running([path]), {"runtime"}, path)
+
+    def test_the_component_gallery_is_checked_with_the_web(self):
+        self.assertEqual(running(["apps/storybook/src/button.stories.tsx"]), {"web"})
+
     def test_runtime_schema_reaches_the_api(self):
         self.assertEqual(running(["services/runtime/internal/storage/schema.sql"]), {"runtime", "api"})
 

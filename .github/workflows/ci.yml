@@ -135,6 +135,13 @@ jobs:
       - run: go vet ./...
       # -p 1: the storage and app packages share the singleton workflow checkpoint in one database.
       - run: go test -count=1 -p 1 ./...
+      # TLS, tenant ACLs, rotation and recovery against a real Mosquitto. brokeradmin's
+      # tests for these skip without that fixture, so `go test` above does not run them.
+      - name: Broker TLS, tenant ACLs and recovery
+        working-directory: ${{ github.workspace }}
+        run: |
+          docker build -f deploy/docker/runtime/Dockerfile -t elwids-mosquitto-runtime:check .
+          python3 tooling/release/verify_mosquitto.py
 
   web:
     name: Web (TypeScript)
@@ -162,7 +169,10 @@ jobs:
       - run: pnpm --filter @iot-os/portal --filter @iot-os/admin --filter @iot-os/atlas lint
       # Unit tests only: admin's test script is Playwright, which runs in the e2e job.
       - name: Unit tests
-        run: pnpm --filter @iot-os/portal --filter @iot-os/ui --filter @iot-os/api-client --filter @iot-os/charts --filter @iot-os/integration-sdk --filter @iot-os/vertical-demo test
+        run: pnpm --filter @iot-os/portal --filter @iot-os/ui --filter @iot-os/api-client --filter @iot-os/charts --filter @iot-os/workflow-editor --filter @iot-os/integration-sdk --filter @iot-os/vertical-demo test
+      # The component gallery and the SDK's example app; the example reads the SDK's built types.
+      - run: pnpm --filter @iot-os/integration-sdk build
+      - run: pnpm --filter @iot-os/storybook --filter @iot-os/vertical-demo typecheck
       - run: pnpm --filter @iot-os/portal --filter @iot-os/admin build
 
   docs:
@@ -548,6 +558,12 @@ jobs:
       - run: python -m unittest discover -s tooling/ci -p 'test_*.py'
       - run: python -m unittest discover -s tooling/contracts -p 'test_*.py'
       - run: python tooling/verify-devices-contracts.py
+      # Here rather than only in the web job's lint: the atlas names paths anywhere in the
+      # repository, so a change to any of them can break it.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+      - run: node apps/atlas/scripts/check-atlas.mjs
       - run: python -m unittest discover -s tooling/docs -p 'test_*.py'
       - run: python -m unittest discover -s tooling/firmware -p 'test_*.py'
       - name: Documentation links resolve
