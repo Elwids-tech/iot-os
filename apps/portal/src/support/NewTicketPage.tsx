@@ -18,7 +18,8 @@ import { keepToastsAbove } from "@iot-os/ui/components/sonner"
 import { fieldError, RequestError } from "../components/forms"
 import { api } from "../lib/api"
 import { useUnsaved } from "../lib/unsaved"
-import { browserContext, clientId, supportPath, ticketDraft, ticketGuidance } from "./model"
+import { clientId } from "../lib/client-id"
+import { browserContext, supportPath, ticketDraft, ticketGuidance } from "./model"
 
 const types: { value: TicketType; title: string; description: string; icon: ReactNode }[] = [
   { value: "bug", title: "Bug", description: "Something doesn't work as it should.", icon: <BugIcon /> },

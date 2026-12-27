@@ -1,8 +1,8 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from "react-router-dom"
-import type { GeofenceInput, GeofencePolicy } from "@iot-os/api-client"
-import { Alert, AlertDescription, AlertTitle } from "@iot-os/ui/components/alert"
+import type { Geofence, GeofenceInput, GeofencePolicy } from "@iot-os/api-client"
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "@iot-os/ui/components/alert"
 import { DataTable, RowLink, type DataColumn } from "@iot-os/ui/components/data-table"
 import { DraftBar } from "@iot-os/ui/components/draft-bar"
 import { StatusMark } from "@iot-os/ui/components/status-mark"
@@ -24,12 +24,20 @@ import { LoadError, RequestError } from "../components/forms"
 import { useDeviceOrganization } from "../devices/shared"
 import { HierarchyTabs } from "../hierarchy/shared"
 import { closeRing, validateVertices } from "./geometry"
+import { clientId } from "../lib/client-id"
+import { useDirtyContext, useUnsaved } from "../lib/unsaved"
 const LocationMap = lazy(() => import("./LocationMap").then((module) => ({ default: module.LocationMap })))
 
 const defaultPolicy: GeofencePolicy = { outside_for_seconds: 60, max_gap_seconds: 45, minimum_samples: 2, uncertainty_metres: 2 }
 
 export default function GeofenceRoutes() {
-  return <Routes><Route index element={<GeofenceDirectory />} /><Route path="new" element={<GeofenceEditor />} /><Route path=":geofenceUuid" element={<GeofenceEditor />} /></Routes>
+  return <Routes><Route index element={<GeofenceDirectory />} /><Route path="new" element={<FenceRoute />} /><Route path=":geofenceUuid" element={<FenceRoute />} /></Routes>
+}
+
+/** A fence's form is its own: going to another fence, or back to a new one, starts it over. */
+function FenceRoute() {
+  const { geofenceUuid } = useParams()
+  return <GeofenceEditor key={geofenceUuid ?? "new"} />
 }
 
 function GeofenceDirectory() {
@@ -130,25 +138,45 @@ function GeofenceEditor() {
   const [selectedVertex, setSelectedVertex] = useState<number | null>(null)
   const [devices, setDevices] = useState<string[]>([])
   const [policy, setPolicy] = useState<GeofencePolicy>(defaultPolicy)
-  const [loaded, setLoaded] = useState(false)
+  // What the form was filled from: saving sends this revision, so a newer one is never overwritten unseen.
+  const [base, setBase] = useState<{ revision: number; form: string }>()
+  function fill(fence: Geofence | undefined) {
+    const next = {
+      name: fence?.name ?? "",
+      vertices: (fence?.geometry.coordinates[0] ?? []).slice(0, -1),
+      devices: fence?.assignments.map((assignment) => assignment.device.uuid) ?? [],
+      policy: fence?.assignments[0]?.policy ?? defaultPolicy,
+    }
+    setName(next.name)
+    setVertices(next.vertices)
+    setDevices(next.devices)
+    setPolicy(next.policy)
+    setHistory([])
+    setFuture([])
+    setSelectedVertex(null)
+    setBase({ revision: fence?.revision ?? 0, form: JSON.stringify([next.name, next.vertices, next.devices, next.policy]) })
+  }
+  const dirty = Boolean(base) && JSON.stringify([name, vertices, devices, policy]) !== base?.form
+  const newer = Boolean(base && existing.data && existing.data.revision > base.revision)
+  useUnsaved(dirty)
+  const { setDirty } = useDirtyContext()
   useEffect(() => {
-    if (loaded || (geofenceUuid && !existing.data)) return
-    const fence = existing.data
-    setName(fence?.name ?? "")
-    setVertices((fence?.geometry.coordinates[0] ?? []).slice(0, -1))
-    setDevices(fence?.assignments.map((assignment) => assignment.device.uuid) ?? [])
-    setPolicy(fence?.assignments[0]?.policy ?? defaultPolicy)
-    setLoaded(true)
-  }, [existing.data, geofenceUuid, loaded])
+    if (geofenceUuid && !existing.data) return
+    // Someone else saved: follow it unless this form has changes of its own.
+    if (!base || (newer && !dirty)) fill(existing.data)
+  }, [existing.data, geofenceUuid, base, newer, dirty])
   const validation = useMemo(() => validateVertices(vertices), [vertices])
   const changeVertices = (next: number[][]) => { setHistory((items) => [...items.slice(-49), vertices.map((point) => [...point])]); setFuture([]); setVertices(next); setSelectedVertex(null) }
   const save = useMutation({ mutationFn: async () => {
-    const input: GeofenceInput = { operation_uuid: crypto.randomUUID(), expected_revision: existing.data?.revision ?? 0, name: name.trim(),
+    const input: GeofenceInput = { operation_uuid: clientId(), expected_revision: base?.revision ?? 0, name: name.trim(),
       geometry: { type: "Polygon", coordinates: [[...vertices.map((point) => [...point]), [...vertices[0]]]] },
       assignments: devices.map((device_uuid) => ({ device_uuid, policy })) }
     return existing.data ? api.updateGeofence(organizationUuid, existing.data.uuid, input) : api.createGeofence(organizationUuid, input)
-  }, onSuccess: async (result) => { toast.success("Geofence saved and activation started"); await Promise.all([
+  }, onError: () => { if (geofenceUuid) void existing.refetch() },
+  onSuccess: async (result) => { toast.success("Geofence saved and activation started"); fill(result.data); await Promise.all([
     cache.invalidateQueries({ queryKey: ["geofences", organizationUuid] }), cache.invalidateQueries({ queryKey: ["geofence", organizationUuid] })])
+    // Saved: opening the saved fence is not leaving unsaved work behind.
+    setDirty(false)
     navigate(`/organizations/${encodeURIComponent(organizationUuid)}/geofences/${encodeURIComponent(result.data.uuid)}?activation=${encodeURIComponent(result.activation.uuid)}`) } })
   const retry = useMutation({ mutationFn: (item: number) => api.retryGeofenceActivation(organizationUuid, geofenceUuid!, activationUuid!, item),
     onSuccess: (result) => cache.setQueryData(["geofence-activation", organizationUuid, geofenceUuid, activationUuid], result) })
@@ -166,6 +194,11 @@ function GeofenceEditor() {
       draft={<DraftBar tone={existing.data ? "good" : "info"} status={existing.data ? "Active" : "Not saved yet"} revision={existing.data ? `Revision ${existing.data.revision}` : undefined} />}
     >
     <RequestError error={existing.error ?? bindings.error ?? activation.error ?? events.error ?? save.error ?? retry.error} />
+    {newer && dirty && <Alert>
+      <AlertTitle>This geofence was changed since you opened it</AlertTitle>
+      <AlertDescription>Your edits are still here and cannot be saved over the newer version. Reload discards them.</AlertDescription>
+      <AlertAction><Button variant="outline" size="sm" onClick={() => { save.reset(); fill(existing.data) }}>Reload</Button></AlertAction>
+    </Alert>}
     <div className="grid min-h-[42rem] gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
       <Suspense fallback={<Skeleton className="h-full w-full max-xl:h-80" />}><LocationMap className="rounded-panel max-xl:h-80" devices={[]} editable vertices={vertices} selectedVertex={selectedVertex} onSelectedVertex={setSelectedVertex} onVerticesChange={changeVertices} /></Suspense>
       <Card className="overflow-y-auto"><CardHeader><CardTitle>Fence and automation</CardTitle><CardDescription>Saving immediately deploys one independent rule per assigned device.</CardDescription></CardHeader><CardContent><FieldGroup>

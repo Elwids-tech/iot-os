@@ -194,7 +194,8 @@ All rules apply below 768 px (`max-md:`), so nothing changes at 1024 px and up.
   precache.
 - **`src/sw.ts`**:
   - `precacheAndRoute(self.__WB_MANIFEST)`;
-  - a `NavigationRoute` to the precached `index.html` with a denylist for `/connect`;
+  - a route answering navigations with the precached `index.html`, except `/connect` in
+    any spelling the router accepts (`src/pwa/consent-path.ts`);
   - a network-first route for `/runtime-config.js`;
   - a `message` handler for `SKIP_WAITING`;
   - push handlers, added in pull request 6.

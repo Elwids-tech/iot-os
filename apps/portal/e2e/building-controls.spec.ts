@@ -148,3 +148,11 @@ test("a mode the building names reads Auto and Manual, and still sends its numbe
   await expect(mode.getByRole("radio", { name: "Manual" })).toBeChecked()
   expect(errors).toEqual([])
 })
+
+test("says so when what is overridden cannot be read", async ({ page }) => {
+  await setup(page)
+  await page.route("**/api/**/overrides", (route) => route.fulfill({ status: 500, json: { message: "Overrides are unavailable." } }))
+  await page.goto(`/organizations/${org}/devices/${deviceId}/control`)
+  await expect(page.getByText("Overrides are unavailable.")).toBeVisible()
+  await expect(page.getByText("Which points are overridden could not be read.")).toBeVisible()
+})

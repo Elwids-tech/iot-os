@@ -19,7 +19,8 @@ import { EntityPage, PropertyList } from "@iot-os/ui/templates/entity-page"
 import { Confirm, LoadError, RequestError, fieldError } from "../components/forms"
 import { api } from "../lib/api"
 import { useUnsaved } from "../lib/unsaved"
-import { clientId, newTicketPath, supportPath } from "./model"
+import { clientId } from "../lib/client-id"
+import { newTicketPath, supportPath } from "./model"
 
 /** One ticket for its reporter and the people they tagged (spec 015 US3, US4). */
 export function TicketPage() {

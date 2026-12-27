@@ -49,6 +49,7 @@ import {
 import { notificationsPath } from "./NotificationSettings";
 import { acknowledgeListed, clock, conditionMark, isNotFound, plural, subjectPath } from "./shared";
 import { TriggerSummary } from "./Trigger";
+import { clientId } from "../lib/client-id";
 
 /** Other occurrences of the alert's source (its workflow on its device, or its offline subject), with acknowledging every cleared one at once. */
 function SourceOccurrences({
@@ -960,7 +961,7 @@ export function AlertDetail({
                 disabled={addComment.isPending}
                 value={comment.body}
                 onChange={(event) =>
-                  onDraft({ alert: id, uuid: crypto.randomUUID(), body: event.target.value })
+                  onDraft({ alert: id, uuid: clientId(), body: event.target.value })
                 }
               />
               <RequestError error={addComment.error} />

@@ -39,6 +39,7 @@ import { RefusedPoints } from "./OpcuaStatus";
 import { formatSize } from "./Samples";
 import { CursorStartField, cursorStartError } from "./sources/PollSource";
 import { localInput } from "./source";
+import { clientId } from "../lib/client-id";
 
 const outcomeOrder: AdapterOutcome[] = [
   "accepted",
@@ -210,7 +211,7 @@ function Polling({
   const [start, setStart] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const request = useRef(crypto.randomUUID());
+  const request = useRef(clientId());
   const deployed = !!adapter.applied_revision_uuid && polling?.state !== "not_deployed";
   const refresh = () =>
     Promise.all([
@@ -238,7 +239,7 @@ function Polling({
     setBusy(true);
     setError(null);
     try {
-      await api.resumeAdapterPolling(org, adapter.uuid, { request_uuid: crypto.randomUUID() });
+      await api.resumeAdapterPolling(org, adapter.uuid, { request_uuid: clientId() });
       toast.success("Resume requested. Polling restarts from the committed cursor.");
       await refresh();
     } catch (reason) {
@@ -322,7 +323,7 @@ function Polling({
           size="sm"
           disabled={!canReset || !deployed || busy}
           onClick={() => {
-            request.current = crypto.randomUUID();
+            request.current = clientId();
             setStart(localInput(Date.now() - 3_600_000));
             setError(null);
             setOpen(true);

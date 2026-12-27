@@ -463,7 +463,11 @@ Geofence deployments use the same outbox, generation fencing and acknowledgement
 as DAGs. Changing the device's applied configuration or applied generation suspends
 the rule (`binding_changed`) until it is activated against the new binding; replacing or
 disabling freezes it (`superseded`, `disabled`) without inventing a clear. A new
-execution starts unknown; episodes are not carried across versions.
+execution starts unknown; episodes are not carried across versions. A geofence rule
+whose own definition or state cannot be evaluated is suspended on its own, with the
+error as the runtime's stored reason, and the others are still evaluated. A rule the
+running build cannot read (an unknown version or a different definition hash, as after
+a rollback) suspends nothing: evaluation is retried until a build that reads it runs.
 
 The v1 endpoints (`GET/POST /workflows`, `PUT {w}`, `simulate`, `deployments`,
 `transitions`) still check `Device.view`, `Device.manage` and `Device.activate`,

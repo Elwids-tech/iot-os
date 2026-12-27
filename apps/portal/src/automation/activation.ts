@@ -23,6 +23,33 @@ export function activationUnavailableReason({ busy, empty, saved, live, stale, m
   return undefined
 }
 
+type CommandGrant = { expires_at: string | null }
+export type DeployOperation = { operation_uuid: string; target_state: string; draft_revision: number; expected_generation: number; command_grants: CommandGrant[] }
+
+/**
+ * Whether two sets of grants are the same choice. An expiry is counted from the click, in whole
+ * days, so the same choice made again differs by far less than the half day that sets them apart.
+ */
+function sameGrants(sent: CommandGrant[], now: CommandGrant[]) {
+  return sent.length === now.length && sent.every((grant, index) => {
+    const { expires_at: before, ...was } = grant
+    const { expires_at: after, ...is } = now[index]
+    const sameExpiry = before === null || after === null ? before === after : Math.abs(Date.parse(after) - Date.parse(before)) < 43_200_000
+    return sameExpiry && JSON.stringify(was) === JSON.stringify(is)
+  })
+}
+
+/**
+ * The unconfirmed deployment request that a new click may send again: only one that asks for the
+ * same thing. A failed activation must never be what Disable sends.
+ */
+export function repeatable(pending: DeployOperation | undefined, target: "active" | "inactive", draftRevision: number, grants: CommandGrant[]): DeployOperation | undefined {
+  return pending?.target_state === target && pending.draft_revision === draftRevision && sameGrants(pending.command_grants, grants) ? pending : undefined
+}
+
+/** The API answered that it will not run this request, so there is nothing to confirm or resend. */
+export const refused = (status: number) => status >= 400 && status < 500
+
 /**
  * Whether a running automation has graph edits or a saved revision that is not running yet. Layout
  * edits (positions, node names) never reach the runtime, so they alone leave nothing to apply.

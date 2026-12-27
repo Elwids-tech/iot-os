@@ -12,8 +12,9 @@
  * contracts/push-payload.md).
  */
 import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute } from "workbox-precaching"
-import { NavigationRoute, registerRoute } from "workbox-routing"
+import { registerRoute } from "workbox-routing"
 import { NetworkFirst } from "workbox-strategies"
+import { isConsentPath } from "./pwa/consent-path"
 import { fallbackNotification, safePath, toNotification } from "./pwa/notification"
 
 declare const self: ServiceWorkerGlobalScope & { __WB_MANIFEST: Array<{ url: string; revision: string | null }> }
@@ -23,7 +24,7 @@ cleanupOutdatedCaches()
 
 // Every page is the single-page app, answered from the precached shell. /connect keeps
 // going to nginx, which adds the headers that stop the approval page being framed.
-registerRoute(new NavigationRoute(createHandlerBoundToURL("/index.html"), { denylist: [/^\/connect\/?$/] }))
+registerRoute(({ request, url }) => request.mode === "navigate" && !isConsentPath(url.pathname), createHandlerBoundToURL("/index.html"))
 
 // Deployment settings are always fetched fresh; the last copy is used only to start the
 // offline screen when the network is down. It names the API, so the worker keeps a copy

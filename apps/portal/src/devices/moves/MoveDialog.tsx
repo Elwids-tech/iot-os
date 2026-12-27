@@ -27,6 +27,7 @@ import { Confirm } from "./Confirm"
 import { Done } from "./Done"
 import { WhatComesAlong } from "./WhatComesAlong"
 import { WhereTo, type MoveTarget } from "./WhereTo"
+import { clientId } from "../../lib/client-id"
 
 /** A device the move starts from, as the list or the device page has it. */
 export type MoveSelection = Pick<Device, "uuid" | "name" | "code" | "lifecycle">
@@ -119,7 +120,7 @@ export function MoveDialog({
     retry: false,
   })
   // One operation per reviewed request: a retried Move returns the same move.
-  const operation = useMemo(() => crypto.randomUUID(), [review.data?.preview_hash])
+  const operation = useMemo(() => clientId(), [review.data?.preview_hash])
 
   const confirm = async (current: DeviceMoveReview) => {
     setBusy(true)

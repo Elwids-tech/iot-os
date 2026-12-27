@@ -11,7 +11,7 @@ import { formatAge } from "@iot-os/ui/lib/format"
 import { BellIcon, ChevronRightIcon, CpuIcon, LayoutGridIcon, ScanSearchIcon, StarIcon, WorkflowIcon } from "lucide-react"
 import { api } from "../lib/api"
 import { useDashboardCapabilities } from "../dashboards/access"
-import { RequestError } from "../components/forms"
+import { LoadError, RequestError } from "../components/forms"
 import { useRuntimeStatus } from "../components/RuntimeStatus"
 
 /** The organization's front page: fleet health and what needs someone's attention. */
@@ -63,7 +63,7 @@ export default function HomePage({ organizationName }: { organizationName: strin
             </CardContent>
           </Card>
           <div className="flex flex-col gap-6">
-            <Card>
+            {canViewDashboards && <Card>
               <CardHeader>
                 <CardTitle><h2>Dashboards</h2></CardTitle>
                 <CardDescription>Starred first, then recently viewed</CardDescription>
@@ -87,11 +87,13 @@ export default function HomePage({ organizationName }: { organizationName: strin
                   ) : (
                     <p className="text-sm text-muted-foreground">No dashboards yet. <Link className="text-primary underline underline-offset-4" to={path("dashboards")}>Create one</Link> to watch devices together.</p>
                   )
+                ) : dashboards.error ? (
+                  <LoadError error={dashboards.error} what="dashboards" onRetry={() => dashboards.refetch()} busy={dashboards.isFetching} />
                 ) : (
                   <Skeleton className="h-24" />
                 )}
               </CardContent>
-            </Card>
+            </Card>}
             <Card>
               <CardHeader>
                 <CardTitle><h2>Recent commands</h2></CardTitle>

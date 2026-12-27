@@ -18,6 +18,7 @@ import { TONE_COLOR } from "./profileDisplay"
 import { PRESETS as CARDS } from "./presets"
 import { rowsError } from "./statRows"
 import { MAX_BOARD_READINGS } from "./stateWords"
+import { clientId } from "../lib/client-id"
 
 export const DEFAULT_VIEW: DashboardView = {
   range: { mode: "relative", preset: "6h" },
@@ -115,7 +116,7 @@ export const dashboardPath = (org: string, id?: string) =>
   `/organizations/${encodeURIComponent(org)}/dashboards${id ? "/" + encodeURIComponent(id) : ""}`
 export function newWidget(type: DashboardWidget["type"]): DashboardWidget {
   return {
-    id: crypto.randomUUID(),
+    id: clientId(),
     schema_version: 2,
     type,
     title: PANEL_LABELS[type],

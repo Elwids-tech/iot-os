@@ -33,6 +33,7 @@ import {
   Section,
 } from "./shared"
 import type { DeviceOperation } from "./DeviceWorkspace"
+import { clientId } from "../lib/client-id"
 
 const outstanding = (c: DeviceCommand) =>
   ["prepared", "pending", "sent"].includes(c.status)
@@ -158,7 +159,7 @@ export function CommandsSection({
                         proposed,
                       ])
                     if (request.current?.signature !== signature)
-                      request.current = { signature, key: crypto.randomUUID() }
+                      request.current = { signature, key: clientId() }
                     const command = await run(() =>
                       api.prepareDeviceCommand(org, device.uuid, {
                         configuration_uuid: configuration.uuid,

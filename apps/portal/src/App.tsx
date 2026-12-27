@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react"
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react"
 import {
   ApiError,
   NOT_AVAILABLE_HERE_EVENT,
@@ -133,7 +133,7 @@ import { AlertBellProvider } from "./alerts/bell/AlertBellProvider"
 import { AlertBell } from "./alerts/bell/AlertBell"
 import { useConnection } from "./pwa/connection"
 import { useInstallApp } from "./pwa/useInstallApp"
-import { clearPersonalState } from "./pwa/personal-state"
+import { clearPersonalState, clearPersonalStorage } from "./pwa/personal-state"
 import { SIGNED_OUT_HERE, unsubscribeHere } from "./pwa/push"
 import { PushNavigation, PushSync } from "./pwa/PushSync"
 import { standalone } from "./pwa/install"
@@ -380,7 +380,30 @@ function Session() {
   useEffect(() => {
     if (unreachable && connection.state === "online") void refetch()
   }, [unreachable, connection.state, refetch])
-  if (query.isPending)
+  // A session that ends under an open workspace keeps it: unsaved work stays behind the
+  // recovery dialog. The sign-in page is for when there is no workspace to keep.
+  const lapsed = query.error instanceof ApiError && query.error.status === 401
+  // Nor when impersonating: the administrator has no password of this person's to restore it with.
+  const keepWorkspace = lapsed && query.data !== undefined && !query.data.impersonation && !refusedHere
+  const signedOutNow = lapsed && !keepWorkspace
+  useEffect(() => {
+    if (signedOutNow && expired) setExpired(false)
+  }, [signedOutNow, expired])
+  // Whose page this is. Someone else answering `GET me` (signed in from another tab) gets a
+  // fresh page, never this one's drafts or cache. Sign-in pages start over.
+  const signInPage = signedOutNow || isNotAvailableHere(query.error)
+  const current = signInPage ? undefined : query.data?.id
+  const [person, setPerson] = useState<number>()
+  if (person !== current && (person === undefined || current === undefined)) setPerson(current)
+  const switched = person !== undefined && current !== undefined && person !== current
+  // Leaving impersonation changes the person too, and already goes to its own page.
+  const departing = useRef(false)
+  useEffect(() => {
+    if (!switched || departing.current) return
+    clearPersonalStorage()
+    window.location.replace("/")
+  }, [switched])
+  if (query.isPending || switched)
     return (
       <main
         className="mx-auto flex max-w-4xl flex-col gap-5 p-8"
@@ -390,14 +413,14 @@ function Session() {
         <Skeleton className="h-64 w-full" />
       </main>
     )
-  if (query.error instanceof ApiError && query.error.status === 401)
-    return <Login notAvailableHere={refusedHere} />
+  if (signedOutNow) return <Login notAvailableHere={refusedHere} />
   if (isNotAvailableHere(query.error)) return <Login notAvailableHere />
   // Started offline: nothing from an earlier session is shown, the cache lives in memory
   // only (FR-012). Offline later, the open page stays with its offline notice (FR-013).
   if (unreachable && !query.data)
     return <OfflineScreen retrying={query.isFetching} onRetry={() => void refetch()} />
-  if (query.error && !unreachable)
+  // A later read that fails (the server is busy or broken) leaves a loaded workspace alone.
+  if (query.error && !query.data)
     return (
       <main className="mx-auto max-w-lg p-8">
         <RequestError error={query.error} />
@@ -419,7 +442,7 @@ function Session() {
         <Route path="connect" element={<Suspense fallback={<PageFallback />}><ConnectPage /></Suspense>} />
         {/* Required two-step that is not set up yet: only setup and sign-out (spec 034). */}
         <Route path="account/security/setup" element={<Suspense fallback={<PageFallback />}><SetupRequiredPage /></Suspense>} />
-        <Route element={<PortalShell user={user} />}>
+        <Route element={<PortalShell user={user} departing={departing} />}>
           <Route path="notifications" element={<Suspense fallback={<PageFallback />}><NotificationCenter /></Suspense>} />
           {/* The test push opens My notifications without naming an organization. */}
           <Route path="settings/my-notifications" element={<Suspense fallback={<PageFallback />}><MyNotificationsRedirect /></Suspense>} />
@@ -468,12 +491,14 @@ function Session() {
           />
         </Route>
       </Routes>
-      {expired && (
+      {(expired || keepWorkspace) && (
         <SessionRecovery
           email={user.email}
           onRecovered={async () => {
             setExpired(false)
             window.dispatchEvent(new Event("iot-session-restored"))
+            // Whatever failed while signed out loads again, the session included.
+            await cache.invalidateQueries({ predicate: query => query.state.status === "error" })
             await cache.invalidateQueries({ predicate: query => query.queryKey[0] === "assistant" })
             await cache.invalidateQueries({ queryKey: ["organization"] })
             await cache.invalidateQueries({ queryKey: ["profile"] })
@@ -1128,15 +1153,18 @@ function WithAssistant({ organization, page, children }: { organization?: Organi
   )
 }
 
-function PortalShell({ user }: { user: AuthenticatedUser }) {
+/** `departing` says this page is leaving for another one, so a change of person is expected. */
+type ShellProps = { user: AuthenticatedUser; departing: MutableRefObject<boolean> }
+
+function PortalShell({ user, departing }: ShellProps) {
   return (
     <PanelProvider>
-      <PortalShellContent user={user} />
+      <PortalShellContent user={user} departing={departing} />
     </PanelProvider>
   )
 }
 
-function PortalShellContent({ user }: { user: AuthenticatedUser }) {
+function PortalShellContent({ user, departing }: ShellProps) {
   const params = useParams()
   const org = user.organizations.find(
     (item) => item.uuid === params.organizationUuid,
@@ -1173,9 +1201,11 @@ function PortalShellContent({ user }: { user: AuthenticatedUser }) {
   const [leaving, setLeaving] = useState(false)
   async function leaveImpersonation() {
     setLeaving(true)
+    departing.current = true
     try {
       window.location.assign(await api.leaveImpersonation())
     } catch (error) {
+      departing.current = false
       setLeaving(false)
       setLogoutError(error)
       throw error

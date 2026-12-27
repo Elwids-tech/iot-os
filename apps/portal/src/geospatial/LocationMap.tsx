@@ -88,6 +88,8 @@ export function LocationMap({ devices, polygon, selected, onSelect, showLabels =
     instance.on("contextmenu", (event: MapMouseEvent) => {
       if (!editable || !values.current.onVerticesChange) return
       event.preventDefault()
+      // The person placed this point where they are looking: the view stays.
+      fitted.current = "editor"
       values.current.onVerticesChange([...values.current.vertices, [event.lngLat.lng, event.lngLat.lat]])
       values.current.onSelectedVertex?.(values.current.vertices.length)
     })
@@ -172,11 +174,12 @@ export function LocationMap({ devices, polygon, selected, onSelect, showLabels =
       devices.forEach((device) => device.latest?.point && bounds.extend([device.latest.point.longitude, device.latest.point.latitude]))
       devices.forEach((device) => device.trail.segments.forEach((segment) => segment.forEach(({ point }) => bounds.extend([point.longitude, point.latitude]))))
       // A picker keeps the user's zoom after the first fit; it only pans to an off-screen pick.
-      const fitKey = JSON.stringify(ring)
+      // An editor fits once, when the fence first appears; refitting would undo the person's pan and zoom.
+      const fitKey = editable ? "editor" : JSON.stringify(ring)
       if (picking && fitted.current === fitKey) {
         const point = devices[0]?.latest?.point
         if (point && !instance.getBounds().contains([point.longitude, point.latitude])) instance.easeTo({ center: [point.longitude, point.latitude], duration: 200 })
-      } else if (!bounds.isEmpty()) {
+      } else if (!(editable && fitted.current) && !bounds.isEmpty()) {
         fitted.current = fitKey
         // Padding larger than a small map can't fit; scale it down to leave the map a third.
         const { clientWidth: width, clientHeight: height } = instance.getContainer()

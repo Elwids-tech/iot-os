@@ -115,3 +115,22 @@ test("the checkbox is a 44 px target on a 360 px phone", async ({ page }) => {
   await page.mouse.click(box.x + box.width / 2 - 21, box.y + box.height / 2 - 21)
   await expect(checkbox).toBeChecked()
 })
+
+test("screens that failed while signed out load once the session is back", async ({ page }) => {
+  const { errors } = await setup(page, { signedIn: true })
+  let expired = true
+  await page.route("**/api/**/dashboards*", (route) =>
+    expired ? route.fulfill({ status: 401, json: { message: "Unauthenticated." } }) : route.fallback(),
+  )
+  await page.route("**/api/v1/auth/login", (route) => {
+    expired = false
+    return route.fallback()
+  })
+  await page.goto(`/organizations/${organization}/dashboards`)
+  const dialog = page.getByRole("dialog", { name: "Restore your session" })
+  await dialog.getByLabel("Session password").fill("correct-horse")
+  await dialog.getByRole("button", { name: "Restore session" }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByText("Your session expired")).toHaveCount(0)
+  expect(errors).toEqual([])
+})

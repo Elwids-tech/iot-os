@@ -16,8 +16,10 @@ const type = (name: string, label: string, inputs: object, outputs: object, conf
   type: name, label, inputs, outputs, config_schema, stateful: false, permissions: [], simulation: true,
 })
 
-async function setup(page: Page, { mute = null as Mute, activate = true, refuse = false } = {}) {
-  const state = { mute, sent: [] as unknown[], writes: [] as string[], errors: [] as string[] }
+async function setup(page: Page, { mute = null as Mute, activate = true, refuse = false, running = false } = {}) {
+  const person = { id: 1, name: "Operator", email: "operator@example.test", impersonation: null as null | object }
+  // Who `GET me` answers with, and how: a test signs someone else in or ends the session here.
+  const state = { person, session: 200, mute, deploys: [] as { operation_uuid: string; target_state: string }[], sent: [] as unknown[], writes: [] as string[], errors: [] as string[] }
   page.on("pageerror", (error) => state.errors.push(error.message))
   page.on("console", (message) => {
     if (message.type() === "error" && !message.text().includes("Failed to load resource")) state.errors.push(message.text())
@@ -34,13 +36,16 @@ async function setup(page: Page, { mute = null as Mute, activate = true, refuse 
   const automation = () => ({
     uuid: flow, name: "Cold room", draft_revision: 2, definition_hash: "a", layout: null, layout_revision: 0,
     deployment_generation: 0, deployment_status: "draft", archived_at: null, moved_to: null, commands_held: null, alert_mute: state.mute,
+    ...(running ? { deployment_generation: 1, deployment_status: "applied", desired_deployment_uuid: "d1", applied_deployment_uuid: "d1", active_revision: 1 } : {}),
   })
   await page.route("**/api/**", async (route) => {
     const request = route.request(), path = new URL(request.url()).pathname
     const json = (body: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) })
     if (request.method() !== "GET") state.writes.push(`${request.method()} ${path.split("/").pop()}`)
     if (path === "/api/v1/me")
-      return json({ data: { id: 1, name: "Operator", email: "operator@example.test", email_verified_at: "2026-01-01", capabilities: { platform_administration: false }, organizations: [context] } })
+      return state.session === 200
+        ? json({ data: { ...state.person, email_verified_at: "2026-01-01", capabilities: { platform_administration: false }, organizations: [context] } })
+        : json({ message: state.session === 401 ? "Unauthenticated." : "Server error." }, state.session)
     if (path.endsWith("/context")) return json({ data: context })
     if (path.endsWith("/dag/settings")) return json({ data: { enabled: true, stopped: false, revision: 1 } })
     if (path.endsWith("/dag/node-types"))
@@ -54,6 +59,11 @@ async function setup(page: Page, { mute = null as Mute, activate = true, refuse 
           operator: { type: "string", required: true, enum: ["gt", "gte", "lt", "lte", "eq"] }, value: { type: "number", required: true },
         }),
       ] })
+    if (path.endsWith("/dag/validate")) return json({ valid: true, diagnostics: [] })
+    if (path.endsWith("/deployments") && request.method() === "POST") {
+      state.deploys.push(request.postDataJSON())
+      return state.deploys.length === 1 ? json({ message: "The runtime did not answer." }, 503) : json({ data: automation() })
+    }
     if (path.endsWith("/alert-mute")) {
       const body = request.postDataJSON()
       state.sent.push(body)
@@ -148,6 +158,142 @@ test("a refused mute says why and changes nothing", async ({ page }) => {
   await page.getByRole("menuitem", { name: "Until I unmute" }).click()
   await expect(page.getByText("The automation is archived.")).toBeVisible()
   await expect(node.getByRole("button", { name: "Mute this alert" })).toBeVisible()
+})
+
+test("Disable after a failed activation asks to disable, not to activate again", async ({ page }) => {
+  const state = await setup(page, { running: true })
+  await page.goto(`${base}/${flow}`)
+  await page.getByRole("button", { name: "Save and apply" }).click()
+  await expect(page.getByText("Deployment response was not confirmed.", { exact: false })).toBeVisible()
+  await page.getByRole("button", { name: "Disable", exact: true }).click()
+  await expect.poll(() => state.deploys.length).toBe(2)
+  expect(state.deploys.map((d) => d.target_state)).toEqual(["active", "inactive"])
+  expect(state.deploys[1].operation_uuid).not.toBe(state.deploys[0].operation_uuid)
+})
+
+const bo = { id: 2, name: "Bo", email: "bo@example.test", impersonation: null }
+const title = (page: Page) => page.getByRole("textbox", { name: "Name", exact: true })
+const recovery = (page: Page) => page.getByRole("dialog", { name: "Restore your session" })
+
+/** The editor with an unsaved rename, the clock held so the session read can be made stale. */
+async function edited(page: Page) {
+  const state = await setup(page)
+  await page.clock.install()
+  await page.goto(`${base}/${flow}`)
+  await title(page).click()
+  await title(page).fill("Cold room, renamed")
+  return state
+}
+
+/** Past the session's cache time, coming back online reads it again. */
+async function readSessionAgain(page: Page) {
+  await page.clock.fastForward(61_000)
+  const read = page.waitForResponse("**/api/v1/me")
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("offline"))
+    window.dispatchEvent(new Event("online"))
+  })
+  await read
+}
+
+/** Fails on any question the page asks while leaving, and on a password asked of `email`. */
+async function watch(page: Page, email: string) {
+  const asked: string[] = []
+  page.on("dialog", (dialog) => { asked.push(dialog.type()); void dialog.accept() })
+  page.on("console", (message) => { if (message.text() === "asked for the other person") asked.push(message.text()) })
+  await page.evaluate((email) => {
+    new MutationObserver(() => {
+      if (document.querySelector('[role="dialog"]')?.textContent?.includes(email)) console.log("asked for the other person")
+    }).observe(document.body, { subtree: true, childList: true, characterData: true })
+  }, email)
+  return asked
+}
+
+async function expectTheirOwnWorkspace(page: Page) {
+  await expect(page.getByRole("button", { name: /\bBo$/ }).first()).toBeVisible()
+  await expect(recovery(page)).toHaveCount(0)
+  await expect(page.locator('input[value="Cold room, renamed"]')).toHaveCount(0)
+  expect(new URL(page.url()).pathname).not.toContain(flow)
+}
+
+test("a session found expired under an edited automation keeps the edit", async ({ page }) => {
+  const state = await edited(page)
+  await page.route("**/sanctum/csrf-cookie", (route) => route.fulfill({ status: 204 }))
+  await page.route("**/api/v1/auth/login", (route) => {
+    state.session = 200
+    return route.fulfill({ json: { data: { id: 1 } } })
+  })
+  state.session = 401
+  await readSessionAgain(page)
+  await recovery(page).getByLabel("Session password").fill("correct-horse")
+  await recovery(page).getByRole("button", { name: "Restore session" }).click()
+  await expect(recovery(page)).toBeHidden()
+  await expect(title(page)).toHaveValue("Cold room, renamed")
+  expect(state.errors).toEqual([])
+})
+
+test("someone else signing in elsewhere gets their own workspace, not the edit left here", async ({ page }) => {
+  const state = await edited(page)
+  const asked = await watch(page, bo.email)
+  state.session = 401
+  await readSessionAgain(page)
+  await expect(recovery(page)).toBeVisible()
+  state.person = bo
+  state.session = 200
+  await readSessionAgain(page)
+  await expectTheirOwnWorkspace(page)
+  expect(asked).toEqual([])
+})
+
+test("a recovery dialog opened by another request never asks for the next person's password", async ({ page }) => {
+  const state = await edited(page)
+  const asked = await watch(page, bo.email)
+  // Another request found the session gone; the session itself was not read again.
+  await page.evaluate(() => window.dispatchEvent(new Event("iot-session-expired")))
+  await expect(recovery(page)).toBeVisible()
+  // The same person answering keeps the page and the edit.
+  await readSessionAgain(page)
+  await expect(recovery(page)).toContainText("operator@example.test")
+  await expect(page.locator('input[value="Cold room, renamed"]')).toHaveCount(1)
+  state.person = bo
+  await readSessionAgain(page)
+  await expectTheirOwnWorkspace(page)
+  expect(asked).toEqual([])
+})
+
+test("an impersonation started in another tab reloads; leaving one here returns to where it started", async ({ page, baseURL }) => {
+  const state = await edited(page)
+  await watch(page, bo.email)
+  const operator = state.person
+  const impersonation = { impersonator: { id: 1, name: "Operator", email: "operator@example.test" }, started_at: "2026-10-01T00:00:00Z" }
+  state.person = { ...bo, impersonation }
+  await readSessionAgain(page)
+  await expect(page.getByText("You are impersonating Bo")).toBeVisible()
+  await expect(page.locator('input[value="Cold room, renamed"]')).toHaveCount(0)
+
+  await page.goto(`${base}/${flow}`)
+  await title(page).waitFor()
+  await page.route("**/admin-return", (route) => route.fulfill({ contentType: "text/html", body: "<h1>Administration</h1>" }))
+  await page.route("**/api/v1/auth/impersonation", async (route) => {
+    // The session is the administrator's again before the answer arrives.
+    state.person = operator
+    await readSessionAgain(page)
+    await route.fulfill({ json: { data: { return_url: new URL("/admin-return", baseURL).href } } })
+  })
+  await page.getByRole("button", { name: "Leave impersonation" }).click()
+  await expect(page.getByRole("heading", { name: "Administration" })).toBeVisible()
+  await page.waitForTimeout(500)
+  expect(new URL(page.url()).pathname).toBe("/admin-return")
+})
+
+test("a session read that fails leaves the loaded workspace and its edit", async ({ page }) => {
+  const state = await edited(page)
+  for (const status of [500, 503, 429]) {
+    state.session = status
+    await readSessionAgain(page)
+    await expect(title(page)).toHaveValue("Cold room, renamed")
+    await expect(page.getByRole("button", { name: "Retry connection" })).toHaveCount(0)
+  }
 })
 
 test("nodes are connected and changes undone from the keyboard", async ({ page }) => {

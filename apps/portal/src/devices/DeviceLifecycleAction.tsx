@@ -17,6 +17,7 @@ import { Confirm } from "../components/forms"
 import { api } from "../lib/api"
 import { lifecycleStorageKey, reconcileDevice } from "./lifecycle"
 import { devicePath } from "./shared"
+import { clientId } from "../lib/client-id"
 
 /**
  * Resume or deactivate a device. Returns the menu action, the confirm dialog and the
@@ -139,7 +140,7 @@ export function useDeviceLifecycle({
             const profile = working ? configurationProfile(working) : null
             setReview({
               request: {
-                operation_uuid: crypto.randomUUID(),
+                operation_uuid: clientId(),
                 expected_generation: device.deployment_generation,
                 target_state,
               },
