@@ -1527,6 +1527,10 @@ The portal is a progressive web app (spec 033,
   a default client certificate under `~/Library/Preferences/node-opcua-default-nodejs`
   (or `~/.config` on Linux) for discovery and unencrypted sessions too. The connector
   library gives every client a store under the runtime's data folder or a temporary one.
+- **A 64-bit integer is two numbers.** node-opcua decodes Int64 and UInt64 as `[high, low]`,
+  both unsigned, and `Number()` of that is NaN: an energy counter previewed correctly and
+  stored nothing. Read values through `plain` (`lib/opcua/value.cjs`). A `Variant` made
+  with such a pair needs its `arrayType`, or the constructor throws.
 - **`ObjectIds` is not exported by `node-opcua-client`** (`VariableIds` is). Compare
   standard nodes by number, as `lib/opcua/nodes.cjs` does for `FolderType` (61).
 - **node-opcua cannot dial a bracketed IPv6 literal** (`opc.tcp://[::1]:4840` fails

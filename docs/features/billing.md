@@ -505,7 +505,8 @@ card**, which open Stripe's page, and **Remove**, which asks first), a **Pay** b
 each invoice still owed (awaiting payment or failed), and **Pay** in the invoice's sheet,
 focused when an email's link opens an unpaid invoice. Back from Stripe (`card=saved`,
 `paid=1`), the page asks again every two seconds, up to 20 times, until Stripe's event
-has arrived, then says the card was saved or the payment received. A past due account
+has arrived, then says the card was saved or the payment received. While a card is being
+replaced, the old one stays shown until the new one arrives. A past due account
 shows a notice that nothing is restricted. With payments off there is no Card panel or
 Pay button.
 

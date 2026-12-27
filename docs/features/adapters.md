@@ -151,8 +151,15 @@ under **Build → Device adapters** for users with `Device.manage`.
   status, a redacted excerpt, the first 20 records and the next cursor, and moves
   nothing. It is limited to 6 a minute per adapter, shared with the assistant.
 - The first deployment asks where the cursor starts (1 hour back by default, at most
-  30 days). **Reset cursor** and **Resume** redeploy the applied revision; reset is
-  audited. Records fetched again are deduplicated by `messageId`.
+  30 days). If that deployment fails, the next one can choose again, until the source has
+  run. A time with an offset is kept as the same moment in UTC. **Reset cursor** and
+  **Resume** redeploy the applied revision; reset is audited. Records fetched again are
+  deduplicated by `messageId`.
+- A revision with another kind of cursor starts again: a token source without a cursor,
+  a timestamp or a window at the start chosen last, at most 30 days back. Rolled back to
+  the kind it had, it goes on where it was, unless the cursor was reset or a start was
+  chosen since. Any other redeployment or restart goes on from the committed cursor. A window, and a start the
+  vendor has not answered yet, are written in the revision's time format.
 
 ### OPC UA
 
@@ -170,13 +177,23 @@ reviewed point map instead of a decoder ([spec 038](../../specs/038-opc-ua-conne
 - Each equipment of the map is one source, named by its display name with parent names
   added until unique (**L03-Z2 / L03-VAV-2**), with its path as the source id. Nothing is
   stored until it is activated; the Devices tab activates any number of them at once,
-  as one queued batch and one redeployment (`candidates/activate`, up to 200).
+  as one queued batch and one redeployment (`candidates/activate`, up to 200). A source
+  that is refused, at the billing account's device limit for one, fails with its reason
+  and the rest go on; a batch that stops halfway still redeploys for what it activated.
 - A value the server calls bad is published as null with `quality: bad` and the
   server's reason, and stored as unknown with it; an uncertain value keeps its value
   with `quality: uncertain` ([source quality](devices.md#measurements-and-history)). A
   report of nothing but bad values is not hearing from the device, so a dead controller
   goes offline by the normal rule. The automatic **Offline after** uses the rhythm as
   its poll interval.
+- A 64-bit integer is read as a number. Past 2^53 a number is the nearest a double
+  holds, as in the preview; for an integer parameter, which is kept exactly, such a value
+  is bad with **The value does not fit integer**.
+- The names of a multi-state point stand at the numbers the server gives them
+  (`EnumValues`), so a list that starts at 1 has no name for 0, and a command that may
+  send 0 does not pass the review. Numbers below 0 or past 63 in a list with gaps show no
+  names. A label kept for a command is replaced when it is the server's name for another
+  number.
 - The runtime reports the connection's state and counts every minute, the points it
   could not collect, and a server certificate that no longer matches the accepted one;
   collecting through that connection then stops until a person accepts the new
