@@ -1455,7 +1455,8 @@ test("an OPC UA server connects, has its certificate reviewed, and is browsed wi
   await page.getByLabel("Password").fill("test-only-password");
   await page.getByRole("button", { name: "Save and continue" }).click();
   await expect(page.getByText("Certificate", { exact: false }).first()).toBeVisible();
-  expect(sent.find((r) => r.path === "" && r.body)?.body).toMatchObject({ security_policy: "Basic256Sha256", security_mode: "SignAndEncrypt", identity: "username", username: "operator" });
+  // "Certificate" is on the page before the connection is sent, so wait for the request itself.
+  await expect.poll(() => sent.find((r) => r.path === "" && r.body)?.body).toMatchObject({ security_policy: "Basic256Sha256", security_mode: "SignAndEncrypt", identity: "username", username: "operator" });
 
   // The server's offer: the strongest is chosen, the broken one is refused, unencrypted asks first.
   await page.getByRole("button", { name: "Ask the server" }).click();
@@ -1580,8 +1581,8 @@ test("a point map is picked from one equipment, applied to similar ones, given a
   await page.getByRole("checkbox", { name: "Zone temperature" }).click();
   await page.getByRole("checkbox", { name: "Temperature setpoint" }).click();
   await page.getByRole("button", { name: "Use 2 points" }).click();
-  await expect.poll(() => sent.suggest).toBeDefined();
-  expect(sent.suggest.points.map((p: any) => p.node)).toEqual([`nsu=${ns};s=L03-VAV-2.zone_temperature`, `nsu=${ns};s=L03-VAV-2.temperature_setpoint`]);
+  // The route records the request after the click returns, so wait for it.
+  await expect.poll(() => sent.suggest?.points.map((p: any) => p.node)).toEqual([`nsu=${ns};s=L03-VAV-2.zone_temperature`, `nsu=${ns};s=L03-VAV-2.temperature_setpoint`]);
 
   const readings = page.getByRole("table", { name: "Readings" });
   await expect(readings.getByLabel("Key of reading 1")).toHaveValue("zone_temperature");

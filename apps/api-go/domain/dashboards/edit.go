@@ -53,6 +53,8 @@ func SettingOf(kind string, config *php.Object, name string) php.Value {
 	switch name {
 	case "alert_limits", "range_labels", "trend", "show_trails", "show_labels":
 		return true
+	case "stacked":
+		return false
 	case "trail_window":
 		return "24h"
 	case "bucket":

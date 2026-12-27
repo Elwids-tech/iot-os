@@ -65,7 +65,9 @@ Asked to compare 2 to 4 devices or one device's periods, or for one reading's av
 running time over a period, the assistant calls `compare`: the
 platform calculates every figure ([comparison](devices.md#comparing-readings)) and a reply
 shows the chart and the table below its text, usually before the text is there. `show_panel`
-shows one chart. Both store a **view** (`assistant_views`): a dashboard panel or a
+shows one chart: up to 8 readings, or what up to 30 counters used, stacked with their total
+when there are many. The model does not get that total, so its text names no figure from it.
+Both store a **view** (`assistant_views`): a dashboard panel or a
 comparison, naming devices, readings and a period, never a reading. The portal reads again
 as the person who looks ([`views`](../../apps/portal/src/assistant/views)), so a device they
 may no longer open leaves only the title.

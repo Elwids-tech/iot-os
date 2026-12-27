@@ -69,6 +69,16 @@ describe("dashboard templates", () => {
     expect(widgets[2].config).toMatchObject({ min: 0, max: 300 })
   })
 
+  it("adds up the energy of more meters than are easy to compare", () => {
+    const energy = [parameter("energy.imported", { unit: "kWh", kind: "counter" })]
+    const usage = (count: number) =>
+      template("energy").build(Array.from({ length: count }, (_, n) => device(`m${n}`, energy))).find((w) => w.type === "consumption")!
+    expect(usage(12).config.sources).toHaveLength(12)
+    expect(usage(12).config.stacked).toBe(true)
+    expect("stacked" in usage(4).config).toBe(false)
+    expect(usage(40).config.sources).toHaveLength(30)
+  })
+
   it("drops panels whose parameters are missing and keeps device health", () => {
     expect(template("energy").build([device("a", [parameter("other")])])).toEqual([])
     const gps = template("gps").build([device("a", [parameter("other")])])

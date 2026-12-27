@@ -92,6 +92,17 @@ describe("panels from suggestions", () => {
   it("names multi-parameter panels after their device", () => {
     expect(panelFor("timeseries", [candidate({ unit: "V" }), candidate({ unit: "V" })]).title).toBe("Line 2 meter · Time series")
   })
+
+  it("adds up the usage of many meters, and keeps a few or one device's counters apart", () => {
+    const energy = { label: "Energy", unit: "kWh", kind: "counter" } as const
+    const meters = (count: number) => Array.from({ length: count }, (_, n): Candidate => ({ ...candidate(energy), device: { uuid: `d${n}`, name: `Meter ${n}` } }))
+    expect(panelFor("consumption", meters(5)).config.stacked).toBe(true)
+    expect(panelFor("consumption", meters(5)).config.sources).toHaveLength(5)
+    expect("stacked" in panelFor("consumption", meters(4)).config).toBe(false)
+    expect("stacked" in panelFor("consumption", Array.from({ length: 6 }, () => candidate(energy))).config).toBe(false)
+    expect(incompatibility("consumption", meters(30))).toBeNull()
+    expect(incompatibility("consumption", meters(31))).toBe("Shows up to 30 counters.")
+  })
 })
 
 describe("profile display hints", () => {

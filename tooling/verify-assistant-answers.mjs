@@ -254,6 +254,11 @@ const questions = [
       assert.ok(widgets.some(({ type, config }) => type === 'consumption' && config.sources.length === 2), 'the energy used: ' + widgets.map(({ type }) => type))
       assert.equal(defaults.range.preset, '7d')
     } },
+  { id: 'together', ask: 'Make me a dashboard for the last 7 days with the water all my water meters used together each day.', never: [claimsSaved],
+    check: ({ conversation }) => {
+      const { widgets } = drafted(conversation).document
+      assert.deepEqual(widgets.map(({ type, config }) => [type, config.sources.length, config.stacked]), [['consumption', 3, true]], 'one panel that adds the three meters up')
+    } },
   { id: 'change-dashboard', after: 'new-dashboard', ask: 'Add the pressure of Compressor 1 to it.', never: [claimsSaved],
     check: (answered) => {
       const widgets = panelsOf(answered)

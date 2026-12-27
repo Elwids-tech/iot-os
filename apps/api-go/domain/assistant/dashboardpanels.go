@@ -64,6 +64,7 @@ func panelSchema() *php.Object {
 		"columns", described("controls: cards in a row.", "enum", enumerated("auto", "1", "2", "3", "4"), "type", "string"),
 		"bucket", described("consumption: the step of its bars.", "enum", enumerated(dashboards.Buckets()...), "type", "string"),
 		"period", described("consumption, state_history with layout board: the dashboard's own period or a calendar one. 12mo is for consumption.", "enum", enumerated("dashboard", "today", "7d", "month", "12mo"), "type", "string"),
+		"stacked", yes("consumption: put the counters on top of each other, so that each bar is what they used together, with the total of the period above. Usual for more than four devices. Not for counters that do not add up, such as energy in and out, or a main meter with the meters behind it."),
 		"alert_limits", yes("timeseries: draw the limits of the automations that watch these readings."),
 		"align", described("status.", "enum", enumerated("left", "center", "right"), "type", "string"),
 		"value_size", described("status.", "enum", enumerated("auto", "sm", "md", "lg", "xl"), "type", "string"),
@@ -110,9 +111,9 @@ func panelSchema() *php.Object {
 		"panel_ids", list("Several panels to change in the same way, instead of panel_id.", object("type", "string")),
 		"title", text("What it shows, in the person's language, without figures."),
 		"description", text("A line under the title. Empty removes it."),
-		"type", described("Of readings: status (the latest values, large), gauge (up to 4 numbers on a scale), timeseries (numbers of one unit over time, and the one for a comparison this conversation showed), consumption (what up to 4 counters used in each step), table (the latest values in rows), controls (writable values the person can set), state_history (on/off or named states over time; its layout board is the one for which of several machines are running), color_history. Without readings: text, device_health (whether devices are online, needs devices), location (a map, needs devices), alerts (what one automation raised, needs automation_uuid). Leave out for the one that fits the readings best.",
+		"type", described("Of readings: status (the latest values, large), gauge (up to 4 numbers on a scale), timeseries (numbers of one unit over time, and the one for a comparison this conversation showed), consumption (what up to 30 counters used in each step, and together when stacked), table (the latest values in rows), controls (writable values the person can set), state_history (on/off or named states over time; its layout board is the one for which of several machines are running), color_history. Without readings: text, device_health (whether devices are online, needs devices), location (a map, needs devices), alerts (what one automation raised, needs automation_uuid). Leave out for the one that fits the readings best.",
 			"enum", enumerated(dashboards.PanelTypes()...), "type", "string"),
-		"readings", described("What it shows. For a panel that is there: all it shows from now on.", "type", "array", "minItems", 1, "maxItems", 20, "items", reading),
+		"readings", described("What it shows. For a panel that is there: all it shows from now on.", "type", "array", "minItems", 1, "maxItems", maxPanelReadings, "items", reading),
 		"devices", list("device_health, location: the devices.", object("type", "string", "format", "uuid")),
 		"text", text("text: plain text, at most 4000 characters."),
 		"automation_uuid", id("alerts: from find_items or on_page."),
@@ -132,13 +133,13 @@ func panelRules() [][2]string {
 		{"panels.*", "array:panel_id,panel_ids,title,description,type,readings,devices,text,automation_uuid,geofence_uuid,settings,reading_settings,place"},
 		{"panels.*.panel_id", "nullable|string|max:100"}, {"panels.*.panel_ids", "nullable|array|max:100"}, {"panels.*.panel_ids.*", "required|string|max:100"},
 		{"panels.*.title", "nullable|string|max:120"}, {"panels.*.description", "nullable|string|max:1000"}, {"panels.*.type", in(dashboards.PanelTypes()...)},
-		{"panels.*.readings", "nullable|array|min:1|max:20"}, {"panels.*.readings.*", "array:device_uuid,parameter_uuid"},
+		{"panels.*.readings", "nullable|array|min:1|max:" + strconv.Itoa(maxPanelReadings)}, {"panels.*.readings.*", "array:device_uuid,parameter_uuid"},
 		{"panels.*.readings.*.device_uuid", "required|uuid"}, {"panels.*.readings.*.parameter_uuid", "required|uuid"},
 		{"panels.*.devices", "nullable|array|min:1|max:50"}, {"panels.*.devices.*", "required|uuid"},
 		{"panels.*.text", "nullable|string|max:4000"}, {"panels.*.automation_uuid", "nullable|uuid"}, {"panels.*.geofence_uuid", "nullable|uuid"},
 		{"panels.*.settings", "nullable|array"},
 		{"panels.*.settings.min", "nullable|numeric"}, {"panels.*.settings.max", "nullable|numeric"}, {"panels.*.settings.columns", in("auto", "1", "2", "3", "4")},
-		{"panels.*.settings.bucket", in(dashboards.Buckets()...)}, {"panels.*.settings.period", in("dashboard", "today", "7d", "month", "12mo")},
+		{"panels.*.settings.bucket", in(dashboards.Buckets()...)}, {"panels.*.settings.period", in("dashboard", "today", "7d", "month", "12mo")}, {"panels.*.settings.stacked", "nullable|boolean"},
 		{"panels.*.settings.align", in("left", "center", "right")}, {"panels.*.settings.value_size", in("auto", "sm", "md", "lg", "xl")},
 		{"panels.*.settings.unit_style", in("small", "full", "raised", "name", "hidden")}, {"panels.*.settings.detail", in("range", "change", "average", "none")},
 		{"panels.*.settings.color_mode", in("value", "background", "none")}, {"panels.*.settings.value_layout", in("stacked", "side")},
@@ -148,7 +149,7 @@ func panelRules() [][2]string {
 		{"panels.*.settings.order", in(dashboards.BoardOrders()...)}, {"panels.*.settings.text_size", in(dashboards.BoardTextSizes()...)}, {"panels.*.settings.preset", in(append(dashboards.StatPresets(), "none")...)},
 		{"panels.*.settings.compare_limit", "nullable|numeric|between:0,100"},
 		{"panels.*.settings.show_trails", "nullable|boolean"}, {"panels.*.settings.show_labels", "nullable|boolean"},
-		{"panels.*.reading_settings", "nullable|array|max:20"},
+		{"panels.*.reading_settings", "nullable|array|max:" + strconv.Itoa(maxPanelReadings)},
 		{"panels.*.reading_settings.*", "array:device_uuid,parameter_uuid,label,decimals,shorten,row,color,ranges,state_colors,running_states,state_names,follow_thresholds"},
 		{"panels.*.reading_settings.*.device_uuid", "nullable|uuid"}, {"panels.*.reading_settings.*.parameter_uuid", "nullable|uuid"},
 		{"panels.*.reading_settings.*.label", "nullable|string|max:120"}, {"panels.*.reading_settings.*.decimals", "nullable|integer|between:0,10"},
@@ -399,6 +400,9 @@ func ofReadings(ctx context.Context, in *access.Context, asked, was *php.Object,
 	}
 	if is != rules.String(built.Values["type"]) {
 		config = fresh
+	} else if is == "consumption" && fresh.Values["stacked"] != nil && !dashboards.Stacks(sourceReadings(old)) {
+		// It compared a few and now shows many, as a new panel would.
+		config.Set("stacked", true)
 	}
 	config.Set("sources", sources)
 	panel.Set("type", built.Values["type"])
@@ -407,6 +411,15 @@ func ofReadings(ctx context.Context, in *access.Context, asked, was *php.Object,
 	}
 
 	return config, nil, nil
+}
+
+func sourceReadings(sources php.List) []dashboards.Reading {
+	readings := make([]dashboards.Reading, len(sources))
+	for i, source := range sources {
+		readings[i] = readingOf(source)
+	}
+
+	return readings
 }
 
 func readingOf(one php.Value) dashboards.Reading {

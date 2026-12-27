@@ -67,6 +67,17 @@ export function seriesColor(color: string) {
   return index < 0 ? color : `var(--widget-series-${index + 1})`
 }
 export const NEUTRAL: DashboardBand = { label: "Current", color: "#64748b" }
+/** Consumption: the most counters one panel shows (the API accepts the same). */
+export const MAX_COUNTERS = 30
+/** The most counters whose bars are easy to compare beside each other. */
+const SIDE_BY_SIDE = 4
+/**
+ * Whether a new consumption panel adds its counters up: more than a few, each of a device of
+ * its own. Two counters of one device, such as energy in and out, do not add up to anything.
+ * The API has the same rule (`Stacks`).
+ */
+export const stacksUsage = (sources: Pick<DashboardSource, "device_uuid">[]) =>
+  sources.length > SIDE_BY_SIDE && new Set(sources.map((s) => s.device_uuid)).size === sources.length
 /** State history: the most values one parameter can colour (the API accepts the same). */
 export const MAX_STATE_COLORS = 50
 /**
@@ -212,8 +223,8 @@ export function widgetError(widget: DashboardWidget): string | null {
   if (widget.type === "consumption") {
     if (widget.config.sources.some((s) => !numeric(s)))
       return "Consumption requires counter parameters."
-    if (widget.config.sources.length > 4)
-      return "A consumption panel shows up to 4 counters."
+    if (widget.config.sources.length > MAX_COUNTERS)
+      return `A consumption panel shows up to ${MAX_COUNTERS} counters.`
     if (new Set(widget.config.sources.map((s) => s.unit ?? "")).size > 1)
       return "Use counters with the same unit, or add a separate panel."
     if ((widget.config.period ?? "dashboard") !== "dashboard" && (widget.config.bucket ?? "auto") !== "auto")

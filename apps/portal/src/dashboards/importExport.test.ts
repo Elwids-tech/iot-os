@@ -112,6 +112,18 @@ describe("import", () => {
     expect(parse(withWidget({ ...chart, config: { sources: [source], limits: [{ value: 25 }] } })).errors).not.toEqual([])
   })
 
+  it("carries a consumption panel's stacking only when it is on", () => {
+    const usage = { id: "u", schema_version: 2, type: "consumption", title: "Energy use", description: "", config: { sources: [source], bucket: "auto", period: "7d" } }
+    const file = exportFile({ ...withWidget({ ...usage, config: { ...usage.config, stacked: true } }), uuid: "x" } as unknown as Dashboard)
+    expect(parse(file).errors).toEqual([])
+    expect(parse(file).definitions[0].widgets[0].config.stacked).toBe(true)
+    expect("stacked" in parse(withWidget({ ...usage, config: { ...usage.config, stacked: false } })).definitions[0].widgets[0].config).toBe(false)
+    expect("stacked" in parse(withWidget(usage)).definitions[0].widgets[0].config).toBe(false)
+    expect(parse(withWidget({ ...usage, config: { ...usage.config, stacked: "yes" } })).errors[0]).toContain("stacked must be a boolean.")
+    // No other panel takes it.
+    expect(parse(withWidget({ id: "s", schema_version: 2, type: "status", title: "Stat", description: "", config: { sources: [source], stacked: true } })).errors).not.toEqual([])
+  })
+
   it("carries a gauge's range values switch only when it is off", () => {
     const gauge = { id: "g", schema_version: 2, type: "gauge", title: "Gauge", description: "", config: { sources: [source], min: 0, max: 100 } }
     const off = { ...gauge, config: { ...gauge.config, range_labels: false } }

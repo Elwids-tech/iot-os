@@ -94,6 +94,14 @@ describe("per-parameter thresholds", () => {
     panel.config.sources[1].unit = "C";
     expect(widgetError(panel)).toBeNull();
   });
+  it("takes up to 30 counters of one unit in a consumption panel", () => {
+    const panel = newWidget("consumption");
+    const meters = (count: number) => Array.from({ length: count }, (_, n) => ({ ...source, device_uuid: `d${n}`, unit: "kWh" }));
+    panel.config.sources = meters(30);
+    expect(widgetError(panel)).toBeNull();
+    panel.config.sources = meters(31);
+    expect(widgetError(panel)).toBe("A consumption panel shows up to 30 counters.");
+  });
   it("defaults new control panels to a responsive card grid", () => {
     expect(newWidget("controls").config.columns).toBe("auto");
     expect(newWidget("status").config.columns).toBeUndefined();

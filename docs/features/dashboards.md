@@ -112,7 +112,7 @@ keys.
 | `controls` | Writable parameters that follow reported state ([devices](devices.md#commands-and-controls)) | sources, `columns` |
 | `device_health` | Presence and last seen | `devices` (1–50), no sources |
 | `timeseries` | Numeric history, several same-unit series, [alert limits](#alert-limits) | sources, `alert_limits` |
-| `consumption` | Counter usage as bars | 1–4 counter sources of one unit, `bucket`, `period` |
+| `consumption` | Counter usage as bars, side by side or [added up](#latest-values-versus-history) | 1–30 counter sources of one unit, `bucket`, `period`, `stacked` |
 | `state_history` | Time in boolean or enum states, or a [board or wall](#state-board-and-wall) of them | sources, `layout`, `order`, `text_size`, `period`; `state_colors`, `running_values`, `state_labels` per source |
 | `color_history` | Reported colours as a timeline | sources |
 | `location` | GPS map: devices with location bindings (the editor sets up missing ones), trails, optional geofence | `location_device_uuids`, `geofence_uuid`, `show_trails`, `show_labels`, `trail_window` (legacy: `workflow_uuid`) |
@@ -248,7 +248,17 @@ A State history panel can show many readings at once ([spec 051](../../specs/051
   handled. Period is the dashboard range or a calendar period (Today, Last 7 days,
   This month, Last 12 months); days, weeks (from Monday) and months start in the
   device's reporting time zone. Partial buckets are hatched; buckets without
-  readings stay empty; totals are never summed across counters.
+  readings stay empty. Side by side, totals are never summed across counters.
+  With `stacked` (absent when off) the counters add up: a bar is what they used
+  together, the total of the period stands above the chart, and the legend lists the
+  largest first. The panel shows no total until every counter has answered, and says
+  how many it leaves out because they have no readings. A new panel of more than four
+  counters, each of its own device, starts stacked (`Stacks` in the API, `stacksUsage`
+  in the portal). Two counters of one device, such as energy in and out, stay side by
+  side, as nothing says that they add up. A main meter stacked with the meters behind
+  it counts their use twice: the platform cannot tell, so the assistant is told to
+  leave it out. The browser asks for each counter by itself,
+  so the runtime sees one request per counter and refresh.
 - **Location and alerts** read live state independently of the time range. A
   missing, stale, invalid or historical fix never implies a safe location; unknown
   accuracy stays unknown. Acknowledging an alert does not clear its condition.

@@ -13,9 +13,11 @@ import {
   appendLayout,
   appliedParameters,
   COLORS,
+  MAX_COUNTERS,
   NEUTRAL,
   numeric,
   PANEL_LABELS,
+  stacksUsage,
 } from "./model"
 import { clientId } from "../lib/client-id"
 
@@ -62,6 +64,14 @@ function panel(
     config: { sources: sources(pairs), ...config },
   }
 }
+
+/** Counters read as usage per period: a few side by side, many meters added up. */
+const usagePanel = (id: string, title: string, pairs: Pair[]) =>
+  panel(id, "consumption", title, pairs, {
+    bucket: "auto",
+    period: "dashboard",
+    ...(stacksUsage(sources(pairs)) && { stacked: true }),
+  })
 
 function byKeys(devices: DeviceDetail[], keys: string[]): Pair[] {
   return devices.flatMap((device) => {
@@ -117,11 +127,8 @@ export const TEMPLATES: DashboardTemplate[] = [
           { min: 0, max: 300 },
         ),
         panel("energy-status", "status", "Energy", byKeys(devices, ENERGY)),
-        // Energy counters read as usage per period; a panel compares up to 4.
-        panel("energy-usage", "consumption", "Energy use", byKeys(devices, ENERGY).slice(0, 4), {
-          bucket: "auto",
-          period: "dashboard",
-        }),
+        // Energy in and out of one meter do not add up, so those stay side by side.
+        usagePanel("energy-usage", "Energy use", byKeys(devices, ENERGY).slice(0, MAX_COUNTERS)),
       ]),
   },
   {
@@ -185,7 +192,7 @@ function healthPanel(devices: DeviceDetail[], title: string): DashboardWidget {
 
 /**
  * A status panel per parameter group, a time series per group and unit
- * (charts need one unit), consumption for counters (up to 4 per panel), and
+ * (charts need one unit), consumption for counters (up to 30 per panel), and
  * one controls panel for writable parameters.
  * `groupOf` maps a parameter uuid to its profile group label.
  */
@@ -221,16 +228,16 @@ export function profilePanels(
         ),
       )
     for (const [unit, list] of counters)
-      for (let start = 0; start < list.length; start += 4)
+      for (let start = 0; start < list.length; start += MAX_COUNTERS) {
+        const part = list.slice(start, start + MAX_COUNTERS)
         widgets.push(
-          panel(
+          usagePanel(
             `usage-${group}-${unit}-${start}`,
-            "consumption",
-            `${group || "Usage"}${unit ? ` (${unit})` : ""}${list.length > 4 ? ` ${start / 4 + 1}` : ""}`,
-            list.slice(start, start + 4),
-            { bucket: "auto", period: "dashboard" },
+            `${group || "Usage"}${unit ? ` (${unit})` : ""}${list.length > MAX_COUNTERS ? ` ${start / MAX_COUNTERS + 1}` : ""}`,
+            part,
           ),
         )
+      }
   }
   return usable([
     ...widgets,

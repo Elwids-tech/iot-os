@@ -38,6 +38,29 @@ var ParameterPanels = []string{"status", "gauge", "timeseries", "consumption", "
 var hintedPanels = map[string]string{"stat": "status", "state": "status", "gauge": "gauge", "meter": "gauge", "timeseries": "timeseries",
 	"consumption": "consumption", "state_timeline": "state_history", "table": "table", "color": "color_history", "control": "controls"}
 
+const (
+	// MaxCounters is how many counters a consumption panel shows.
+	MaxCounters = 30
+	// sideBySide is the most counters whose bars are easy to compare beside each other.
+	sideBySide = 4
+)
+
+// Stacks is whether a new consumption panel of these readings adds them up: more than a few,
+// each of a device of its own. Two counters of one device, such as energy in and out, do not
+// add up to anything.
+func Stacks(readings []Reading) bool {
+	seen := map[string]bool{}
+	for _, reading := range readings {
+		device := strings.ToLower(reading.Device)
+		if seen[device] {
+			return false
+		}
+		seen[device] = true
+	}
+
+	return len(readings) > sideBySide
+}
+
 func (c Candidate) numeric() bool {
 	return isOneOf(get(c.Parameter, "data_type"), "number", "integer")
 }
@@ -143,6 +166,15 @@ func validationRange(parameter *php.Object) (low, high *float64) {
 	return low, high
 }
 
+func readingsOf(candidates []Candidate) []Reading {
+	readings := make([]Reading, len(candidates))
+	for i, candidate := range candidates {
+		readings[i] = Reading{Device: candidate.Device, Parameter: rules.String(get(candidate.Parameter, "uuid"))}
+	}
+
+	return readings
+}
+
 func every(candidates []Candidate, is func(Candidate) bool) bool {
 	return !slices.ContainsFunc(candidates, func(c Candidate) bool { return !is(c) })
 }
@@ -178,8 +210,8 @@ func Incompatible(kind string, candidates []Candidate) string {
 		if !every(candidates, Candidate.counter) {
 			return "Needs counter parameters."
 		}
-		if len(candidates) > 4 {
-			return "Shows up to 4 counters."
+		if len(candidates) > MaxCounters {
+			return "Shows up to " + strconv.Itoa(MaxCounters) + " counters."
 		}
 		if !oneUnit(candidates) {
 			return "Needs parameters with one unit."
@@ -253,7 +285,11 @@ func Suggest(candidates []Candidate) []Suggestion {
 		ranged := every(candidates, func(c Candidate) bool { _, _, known := c.scale(); return known })
 		// Running totals read best as usage per period, with meter resets handled.
 		if counters {
-			add("consumption", either("Usage per hour, day or month, with meter resets handled.", "Compares usage per period, with meter resets handled."))
+			several := "Compares usage per period, with meter resets handled."
+			if Stacks(readingsOf(candidates)) {
+				several = "Adds up usage per period and lists each counter’s, with meter resets handled."
+			}
+			add("consumption", either("Usage per hour, day or month, with meter resets handled.", several))
 		}
 		if single {
 			if ranged && !counters {
@@ -416,6 +452,9 @@ func Compose(ctx context.Context, organization int64, ask Ask) (*php.Object, []P
 	case "consumption":
 		settings.Set("bucket", "auto")
 		settings.Set("period", "dashboard")
+		if Stacks(ask.Readings) {
+			settings.Set("stacked", true)
+		}
 	case "gauge":
 		least, most, known := 0.0, 100.0, false
 		for _, candidate := range candidates {
