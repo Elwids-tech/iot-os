@@ -89,6 +89,8 @@ export type StatusWidgetConfig = {
   bucket?: ConsumptionBucket;
   /** Consumption, and State history on a board (not 12mo). The window: the dashboard range, or a calendar period in each device's time zone. */
   period?: ConsumptionPeriod;
+  /** Consumption: the counters on top of each other, with their total. Side by side is the absent key. */
+  stacked?: boolean;
 };
 export type ConsumptionBucket = "auto" | "15m" | "1h" | "1d" | "1w" | "1mo";
 export type ConsumptionPeriod = "dashboard" | "today" | "7d" | "month" | "12mo";

@@ -199,6 +199,46 @@ func Test_assistant_shows_a_chart(t *testing.T) {
 	}
 }
 
+// What a dozen meters used is one chart that adds them up; other charts stay small.
+func Test_assistant_shows_what_many_meters_used(t *testing.T) {
+	client, provider := scriptedTalks(t, nil)
+	exec(t, client, recordedSQL(t, "boards.setup"))
+	exec(t, client, `update public.organizations set assistant_readings_enabled = true where slug = 'acme-manufacturing'`)
+	admin := signedInPerson(t, client, "admin@example.test")
+	meters, talk := moreMeters(t, client, 31), talkTo(t, admin)
+	panel := func(kind, parameter string, count int, more map[string]any) called {
+		var sources []any
+		for _, meter := range meters[:count] {
+			sources = append(sources, map[string]any{"device_uuid": meter, "parameter_uuid": parameter})
+		}
+		with := map[string]any{"type": kind, "title": "Meters", "sources": sources, "period": map[string]any{"preset": "7d"}}
+		for name, value := range more {
+			with[name] = value
+		}
+
+		return called{"show_panel", with}
+	}
+	calls := []called{
+		panel("consumption", energyUsed, 12, nil),
+		panel("consumption", energyUsed, 3, nil),
+		panel("consumption", energyUsed, 3, map[string]any{"stacked": true}),
+		panel("consumption", energyUsed, 31, nil),
+		panel("timeseries", temperature, 9, nil),
+		panel("timeseries", temperature, 2, map[string]any{"stacked": true}),
+	}
+	provider.writes(ask(t, admin, talk, "What did the meters use?", nil), said{calls: calls, in: 10, out: 5}, said{text: "Here. [guide:none]", in: 10, out: 5})
+	given := provider.results(1)
+	for i, answer := range given[len(given)-len(calls):] {
+		if (i > 2) != strings.Contains(answer, `"code":"invalid_input"`) {
+			t.Errorf("call %d answered %s", i, answer)
+		}
+	}
+	stacked := value[string](t, client, `select string_agg(jsonb_array_length(definition->'config'->'sources') || ' ' || coalesce(definition->'config'->>'stacked', 'apart'), ', ' order by id) from public.assistant_views`)
+	if stacked != "12 true, 3 apart, 3 true" {
+		t.Errorf("the reply shows %s", stacked)
+	}
+}
+
 // A figure nothing confirms is written again once, unseen, then named.
 func Test_assistant_corrects_its_figures(t *testing.T) {
 	client, provider := scriptedTalks(t, nil)

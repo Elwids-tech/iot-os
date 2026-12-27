@@ -219,7 +219,9 @@ every figure equals one calculated separately from the same readings.
    **Then** the chart updates without a new reply, and a note says when the text above was
    written for another period.
 9. **Given** a request to rank or total many devices, **Then** the assistant says it cannot
-   do that yet and offers the nearest comparison it can make.
+   do that yet and offers the nearest comparison it can make. What up to 30 counters used is
+   the exception since 2026-12-26: a stacked usage panel shows their total and each one's use,
+   and the assistant names no figure from it.
 
 ---
 
@@ -493,7 +495,8 @@ opens the dashboard, marks **Share**, and moves to the next step when the person
   confirmed by the owner). This
   follows agent access, which is also off by default, because stored
   readings would go to the AI provider for the first time.
-- Two to four devices keeps a comparison readable and matches the limit of a usage panel.
+- Two to four devices keeps a comparison readable. A usage panel had the same limit until
+  2026-12-26; since then it takes up to 30 counters, stacked when they are more than four.
 - The assistant answers when asked. It does not start conversations or watch in the
   background.
 - The full page and the panel use one provider and model, chosen by the platform's
@@ -519,7 +522,8 @@ Each step is useful by itself and can be released alone:
 ## Out of Scope
 
 - Totals, averages and rankings across many devices, and panels with formulas. They need
-  queries resolved on the server (spec 019's second phase).
+  queries resolved on the server (spec 019's second phase). The total of up to 30 counters is
+  not among them: the panel adds up what the runtime gives for each.
 - Forecasts, anomaly detection and alerts the assistant raises by itself.
 - Scheduled or emailed reports, and sharing a conversation with another person.
 - Working in several organizations in one conversation.

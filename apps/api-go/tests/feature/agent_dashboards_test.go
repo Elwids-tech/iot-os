@@ -2,6 +2,7 @@ package feature_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -366,15 +367,14 @@ func Test_agent_copy_dashboard(t *testing.T) {
 	}
 }
 
-// The case the copies are for: one dashboard onto a hundred meters of one profile in a
-// single call, whose answer fits what an agent is sent.
-func Test_agent_copy_dashboard_onto_a_hundred(t *testing.T) {
-	client, keys := setupDrafting(t)
+// moreMeters adds meters of Second meter's profile, "Meter 1" and on, and answers their UUIDs.
+func moreMeters(t *testing.T, client *laraveltest.Client, count int) []string {
+	t.Helper()
 	exec(t, client, `do $$
 	    declare
 	        second public.devices := (select d from public.devices d where d.uuid = '00000000-0000-4000-8000-0000000db1d4');
 	    begin
-	        insert into public.devices select made.* from generate_series(1, 100) as n,
+	        insert into public.devices select made.* from generate_series(1, `+strconv.Itoa(count)+`) as n,
 	          lateral jsonb_populate_record(second, jsonb_build_object('id', (select max(id) from public.devices) + n,
 	              'uuid', ('00000000-0000-4000-8000-0000000dc' || lpad(n::text, 3, '0'))::uuid, 'code', 'meter-' || n, 'name', 'Meter ' || n,
 	              'applied_configuration_uuid', ('00000000-0000-4000-8000-0000000dd' || lpad(n::text, 3, '0'))::uuid,
@@ -384,12 +384,25 @@ func Test_agent_copy_dashboard_onto_a_hundred(t *testing.T) {
 	          select ('00000000-0000-4000-8000-0000000dd' || lpad(n::text, 3, '0'))::uuid,
 	                 (select id from public.devices where uuid = ('00000000-0000-4000-8000-0000000dc' || lpad(n::text, 3, '0'))::uuid),
 	                 c.device_profile_artifact_id, c.revision, c.definition_hash, c.definition, c.created_at
-	            from generate_series(1, 100) as n, public.device_configurations c where c.uuid = '00000000-0000-4000-8000-0000000db1c4';
+	            from generate_series(1, `+strconv.Itoa(count)+`) as n, public.device_configurations c where c.uuid = '00000000-0000-4000-8000-0000000db1c4';
 	    end $$`)
+	meters := make([]string, count)
+	for i := range meters {
+		meters[i] = fmt.Sprintf("00000000-0000-4000-8000-0000000dc%03d", i+1)
+	}
+
+	return meters
+}
+
+// The case the copies are for: one dashboard onto a hundred meters of one profile in a
+// single call, whose answer fits what an agent is sent.
+func Test_agent_copy_dashboard_onto_a_hundred(t *testing.T) {
+	client, keys := setupDrafting(t)
+	made := moreMeters(t, client, 100)
 	d := newDrafting(t, client, keys, "admin@example.test", "draft")
 	var meters []any
-	for n := 1; n <= 100; n++ {
-		meters = append(meters, map[string]any{"device_uuid": "00000000-0000-4000-8000-0000000dc" + strings.Repeat("0", 3-len(strconv.Itoa(n))) + strconv.Itoa(n)})
+	for _, meter := range made {
+		meters = append(meters, map[string]any{"device_uuid": meter})
 	}
 	text, failed := d.send("copy_dashboard", map[string]any{"source_dashboard_uuid": board, "devices": meters})
 	var got toolAnswer

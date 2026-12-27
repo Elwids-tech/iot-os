@@ -64,7 +64,7 @@ const CONFIG_KEYS: Partial<Record<DashboardWidget["type"], string[]>> = {
   table: ["sources"],
   text: ["sources", "text"],
   device_health: ["sources", "devices"],
-  consumption: ["sources", "bucket", "period"],
+  consumption: ["sources", "bucket", "period", "stacked"],
   timeseries: ["sources", "columns", "workflow_uuid", "alert_limits"],
   state_history: ["sources", "columns", "workflow_uuid", "layout", "order", "text_size", "period"],
 }
@@ -287,6 +287,9 @@ function readWidget(value: unknown, path: string): DashboardWidget {
   if (type === "consumption") {
     if (c.bucket !== undefined) config.bucket = oneOf(c.bucket, `${at}.bucket`, ["auto", "15m", "1h", "1d", "1w", "1mo"] as const)
     if (c.period !== undefined) config.period = oneOf(c.period, `${at}.period`, ["dashboard", "today", "7d", "month", "12mo"] as const)
+    if (c.stacked !== undefined && typeof c.stacked !== "boolean") fail(`${at}.stacked`, "must be a boolean.")
+    // Side by side is the absent key; only "stacked" is carried.
+    if (c.stacked) config.stacked = true
   }
   if (type === "state_history") {
     // The usual choice is the absent key, and timelines have no others.

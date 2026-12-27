@@ -831,7 +831,7 @@ test("consumption panels show counter usage per day in the site's time zone", as
   // Three bars for the three days with readings, drawn as SVG paths.
   await expect.poll(() => chart.locator("svg path[fill]").count()).toBeGreaterThanOrEqual(3)
   // A screen-reader table carries every day; days without readings stay empty, not zero.
-  const rows = panel.locator("table.sr-only tbody tr")
+  const rows = panel.locator(".sr-only table tbody tr")
   await expect(rows).toHaveCount(7)
   await expect(rows.nth(2)).toContainText("4.25 kWh (partial)")
   await expect(rows.nth(6)).toContainText("No readings")
@@ -850,6 +850,78 @@ test("consumption panels show counter usage per day in the site's time zone", as
   const saved = dashboards[0].widgets.find((w) => w.type === "consumption")!
   expect(saved.config).toMatchObject({ period: "7d", bucket: "auto" })
   expect(saved.config.sources.map((s) => s.parameter_uuid)).toEqual([energyParameter])
+  expect(errors).toEqual([])
+})
+
+test("a stacked consumption panel adds up a dozen meters and stays readable", async ({ page }, info) => {
+  const { dashboards, calls, errors } = await setup(page)
+  // Meter 12 has no readings. The others used 10, 20 … 110 kWh on the first day and 5 kWh each so far on the second.
+  const meters = Array.from({ length: 12 }, (_, n) => `77777777-7777-4777-8777-${String(n + 1).padStart(12, "0")}`)
+  await page.route("**/measurements/increase?**", (route) => {
+    const url = new URL(route.request().url())
+    const meter = meters.findIndex((uuid) => url.pathname.includes(uuid)) + 1
+    const from = Date.parse(url.searchParams.get("from")!)
+    return route.fulfill({ json: { data: {
+      from: url.searchParams.get("from"), to: url.searchParams.get("to"), bucket: url.searchParams.get("bucket"), timezone: "America/Toronto", unit: "kWh",
+      points: meter === 12 ? [] : [meter * 10, 5].map((increase, day) => ({ at: new Date(from + day * 86400000 + 43200000).toISOString(), increase, samples: 96, resets: 0, partial: day === 1 })),
+    } } })
+  })
+  const palette = ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#9085e9"]
+  dashboards[0].widgets = [{
+    id: "usage", schema_version: 2, type: "consumption", title: "Energy of all meters", description: "",
+    config: {
+      stacked: true, period: "7d", bucket: "auto",
+      sources: meters.map((device_uuid, n) => ({ ...structuredClone(source), device_uuid, device_name: `Meter ${n + 1}`, parameter_uuid: energyParameter, label: "Energy", unit: "kWh", precision: 0, color: palette[n % 6], thresholds: [] })),
+    },
+  }]
+  dashboards[0].layouts = { lg: [{ i: "usage", x: 0, y: 0, w: 8, h: 18 }] }
+  await page.goto(basePath + "/first")
+
+  const panel = page.locator(".react-grid-item")
+  await expect(panel.getByText(/^715\s*kWh$/)).toBeVisible()
+  await expect(panel.getByText("Last 7 days so far · 11 counters together · per day")).toBeVisible()
+  await expect(panel.getByRole("note")).toContainText("1 of 12 counters has no readings here, so the total leaves it out.")
+  // The largest first, by device alone, and the one without readings last.
+  const legend = panel.getByRole("list", { name: "Chart legend" }).getByRole("listitem")
+  await expect(legend).toHaveCount(12)
+  await expect(legend.first()).toHaveText(/^Meter 11\s*Total 115 kWh$/)
+  await expect(legend.last()).toHaveText(/^Meter 12\s*Total —$/)
+  const days = panel.locator(".sr-only table tbody tr")
+  await expect(days.first().locator("td").first()).toHaveText("660 kWh")
+  await expect(days.last().locator("td").first()).toHaveText("No readings")
+
+  // The tooltip leads with the total and keeps to the largest.
+  const chart = panel.getByRole("img", { name: /^Energy of all meters: kWh per day/ })
+  await expect(chart.locator("svg")).toBeVisible()
+  const box = (await chart.boundingBox())!
+  await page.mouse.move(box.x + box.width * 0.12, box.y + box.height * 0.6)
+  await expect(chart.getByText("4 more")).toBeVisible()
+  await expect(chart.getByText("660 kWh")).toBeVisible()
+  await expect(chart.getByText("Meter 3", { exact: true })).toHaveCount(0)
+  await page.screenshot({ path: info.outputPath("consumption-stacked.png") })
+  await page.mouse.move(0, 0)
+  const audit = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze()
+  expect(audit.violations.map((v) => ({ id: v.id, nodes: v.nodes.map((n) => n.target) }))).toEqual([])
+
+  // On a phone, the table's many columns stay hidden without making the page wider.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(panel.getByText(/^715\s*kWh$/)).toBeVisible()
+  await page.waitForFunction(() => document.querySelector(".react-grid-item")!.getBoundingClientRect().right <= 390)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+  await page.screenshot({ path: info.outputPath("consumption-phone.png") })
+  await page.setViewportSize({ width: 1440, height: 1000 })
+
+  // The editor's choice between the two: side by side has no total.
+  await page.goto(basePath + "/first?edit-panel=usage")
+  await expect(page.getByRole("radio", { name: "Stacked", exact: true })).toBeChecked()
+  await page.screenshot({ path: info.outputPath("consumption-editor.png") })
+  await page.getByRole("radio", { name: "Side by side", exact: true }).click()
+  await expect(page.getByText(/^715\s*kWh$/)).toHaveCount(0)
+  await page.getByRole("button", { name: "Apply to dashboard", exact: true }).click()
+  await page.getByRole("button", { name: "Save dashboard", exact: true }).click()
+  await expect.poll(() => calls.writes).toBe(1)
+  expect("stacked" in dashboards[0].widgets[0].config).toBe(false)
+  expect(dashboards[0].widgets[0].config.sources).toHaveLength(12)
   expect(errors).toEqual([])
 })
 

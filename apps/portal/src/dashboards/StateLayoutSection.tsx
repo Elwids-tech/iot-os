@@ -21,7 +21,7 @@ const HELP = {
 }
 
 /** One of two or three, where the usual one is the absent key. */
-function Segments({ label, value, options, help, onChange }: { label: string; value: string; options: Record<string, string>; help?: string; onChange: (value: string) => void }) {
+export function Segments({ label, value, options, help, onChange }: { label: string; value: string; options: Record<string, string>; help?: string; onChange: (value: string) => void }) {
   return (
     <Field>
       <FieldLabel>{label}</FieldLabel>

@@ -43,7 +43,7 @@ func documentRules(updating bool) [][2]string {
 		{"widgets.*.type", "required|in:" + panelTypes},
 		{"widgets.*.title", "required|string|max:120"},
 		{"widgets.*.description", "nullable|string|max:1000"},
-		{"widgets.*.config", "required|array:sources,columns,workflow_uuid,min,max,text,devices,location_device_uuids,geofence_uuid,show_trails,show_labels,trail_window,bucket,period,alert_limits,range_labels,align,value_size,unit_style,detail,color_mode,value_layout,trend,layout,rows,preset,compare_limit,order,text_size"},
+		{"widgets.*.config", "required|array:sources,columns,workflow_uuid,min,max,text,devices,location_device_uuids,geofence_uuid,show_trails,show_labels,trail_window,bucket,period,stacked,alert_limits,range_labels,align,value_size,unit_style,detail,color_mode,value_layout,trend,layout,rows,preset,compare_limit,order,text_size"},
 		{"widgets.*.config.sources", "present|array|max:100"},
 		{"widgets.*.config.workflow_uuid", "sometimes|uuid"},
 		{"widgets.*.config.location_device_uuids", "sometimes|array|max:100"},
@@ -73,6 +73,7 @@ func documentRules(updating bool) [][2]string {
 		{"widgets.*.config.columns", "sometimes|in:auto,1,2,3,4"},
 		{"widgets.*.config.bucket", "sometimes|in:" + consumptionBuckets},
 		{"widgets.*.config.period", "sometimes|in:" + consumptionPeriods},
+		{"widgets.*.config.stacked", "sometimes|boolean"},
 		{"widgets.*.config.min", "required_if:widgets.*.type,gauge|numeric"},
 		{"widgets.*.config.max", "required_if:widgets.*.type,gauge|numeric"},
 		{"widgets.*.config.text", "required_if:widgets.*.type,text|string|max:4000"},
@@ -150,7 +151,7 @@ var panelSettings = map[string][]string{
 	"table":         {"sources"},
 	"text":          {"sources", "text"},
 	"device_health": {"sources", "devices"},
-	"consumption":   {"sources", "bucket", "period"},
+	"consumption":   {"sources", "bucket", "period", "stacked"},
 	"timeseries":    {"sources", "columns", "workflow_uuid", "alert_limits"},
 	"state_history": {"sources", "columns", "workflow_uuid", "layout", "order", "text_size", "period"},
 }
@@ -421,6 +422,14 @@ func checkPanel(ctx context.Context, organization int64, path string, widget *ph
 			config.Set("trend", false)
 		}
 	}
+	// Bars stand side by side unless the panel adds them up; "side by side" is the absent key.
+	if stacked, found := config.Get("stacked"); found {
+		if filterBoolean(stacked) {
+			config.Set("stacked", true)
+		} else {
+			config.Delete("stacked")
+		}
+	}
 	sources, _ := php.ObjectOf(get(config, "sources"))
 	switch kind {
 	case "text":
@@ -553,8 +562,8 @@ func checkPanel(ctx context.Context, organization int64, path string, widget *ph
 	}
 	config.Set("sources", php.Array(sources))
 	if kind == "consumption" {
-		if len(sources.Keys) > 4 {
-			return &refused{path + ".config.sources", "A consumption panel shows up to 4 counters."}, nil
+		if len(sources.Keys) > MaxCounters {
+			return &refused{path + ".config.sources", "A consumption panel shows up to " + strconv.Itoa(MaxCounters) + " counters."}, nil
 		}
 		period, bucket := "dashboard", "auto"
 		if value, found := config.Get("period"); found && value != nil {

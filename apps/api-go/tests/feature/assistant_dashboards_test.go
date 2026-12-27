@@ -475,6 +475,60 @@ func Test_assistant_sets_everything_a_panel_has(t *testing.T) {
 	}
 }
 
+// What many meters used goes in one panel, and their bars add up (the assistant stopped at
+// four counters).
+func Test_assistant_adds_up_many_counters(t *testing.T) {
+	d := dashboardTalk(t)
+	meters := moreMeters(t, d.client, 31)
+	used := func(meters []string) (readings []any) {
+		for _, meter := range meters {
+			readings = append(readings, map[string]any{"device_uuid": meter, "parameter_uuid": energyUsed})
+		}
+
+		return readings
+	}
+	made := d.drafts(map[string]any{"name": "Energy", "panels": []any{
+		map[string]any{"title": "All meters", "type": "consumption", "readings": used(meters[:30]), "settings": map[string]any{"period": "today"}},
+		map[string]any{"title": "Four meters", "type": "consumption", "readings": used(meters[:4])},
+		map[string]any{"title": "Whatever fits", "readings": used(meters[:12])},
+	}})
+	if made.Error != "" || len(made.Data.Panels) != 3 {
+		t.Fatalf("it answered %+v", made)
+	}
+	all, four, fits := made.Data.Panels[0], made.Data.Panels[1], made.Data.Panels[2]
+	if len(all.Readings) != 30 || all.Settings["stacked"] != true || all.Settings["period"] != "today" {
+		t.Errorf("thirty meters are %d readings with %+v", len(all.Readings), all.Settings)
+	}
+	if four.Settings["stacked"] != false {
+		t.Errorf("four meters are drawn with %+v", four.Settings)
+	}
+	if fits.Type != "consumption" || fits.Settings["stacked"] != true {
+		t.Errorf("twelve counters fit %s with %+v", fits.Type, fits.Settings)
+	}
+
+	draft := made.Data.Dashboard.UUID
+	// More meters on a panel that compared a few make it add them up, unless told otherwise.
+	more := d.drafts(map[string]any{"dashboard_uuid": draft, "panels": []any{map[string]any{"panel_id": four.ID, "readings": used(meters[:8])}}})
+	if len(more.Data.Changes) != 1 || strings.Join(more.Data.Changes[0].What, ",") != "readings,stacked" {
+		t.Errorf("eight meters answered %+v", more)
+	}
+	apart := d.drafts(map[string]any{"dashboard_uuid": draft, "panels": []any{map[string]any{"panel_id": four.ID, "settings": map[string]any{"stacked": false}}}})
+	if len(apart.Data.Changes) != 1 || strings.Join(apart.Data.Changes[0].What, ",") != "stacked" {
+		t.Errorf("side by side answered %+v", apart)
+	}
+	still := d.drafts(map[string]any{"dashboard_uuid": draft, "panels": []any{map[string]any{"panel_id": four.ID, "readings": used(meters[:9])}}})
+	if len(still.Data.Changes) != 1 || strings.Join(still.Data.Changes[0].What, ",") != "readings" {
+		t.Errorf("a ninth meter answered %+v", still)
+	}
+	many := d.drafts(map[string]any{"dashboard_uuid": draft, "panels": []any{map[string]any{"title": "Too many", "type": "consumption", "readings": used(meters)}}})
+	if many.Code != "invalid_input" {
+		t.Errorf("31 meters answered %+v", many)
+	}
+	if stacked := d.dashboard(d.saved(), `d.widgets->0->'config'->>'stacked' || ' ' || coalesce(d.widgets->1->'config'->>'stacked', 'none')`); stacked != "true none" {
+		t.Errorf("it is saved stacked %s", stacked)
+	}
+}
+
 func Test_assistant_finds_items_by_name(t *testing.T) {
 	d := dashboardTalk(t)
 	for _, kind := range []string{"automation", "place", "profile", "data_source", "gateway", "geofence"} {

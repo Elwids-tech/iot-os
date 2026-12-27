@@ -35,6 +35,7 @@ const parts: Record<string, string> = {
   alert_limits: "alert limits",
   bucket: "step of the bars",
   period: "period",
+  stacked: "whether the counters are stacked",
   columns: "cards in a row",
   show_trails: "trails",
   show_labels: "labels",
