@@ -84,6 +84,7 @@ export * from "./thresholds"
 export type * from "./security"
 export type * from "./sign-up"
 export type * from "./sign-in-apps"
+export type * from "./platform-settings"
 export * from "./return-addresses"
 
 export type Organization = {
@@ -323,6 +324,8 @@ export type AuthenticatedUser = {
     manage_tickets?: boolean
     /** Super administrators open sign-up and choose how staff hear of it (spec 035). Older payloads omit it. */
     manage_sign_up?: boolean
+    /** Super administrators turn the platform's features on and off (spec 049). Absent for anyone else. */
+    manage_platform_settings?: boolean
     /** Owns at least one billing account (spec 023). Older payloads omit it. */
     billing_accounts?: boolean
     /** Manages the platform's sign-in applications (spec 052). Absent while the platform does not offer them. */
@@ -1542,6 +1545,21 @@ export class ApiClient {
       method: "PUT",
       body: JSON.stringify(values),
     }).then((response) => response.data)
+  }
+
+  /** The platform's features and what is in effect, for super administrators (spec 049). */
+  platformSettings() {
+    return this.data<import("./platform-settings").PlatformSetting[]>("/api/v1/admin/platform-settings")
+  }
+
+  /** Turns a feature on or off; a stale `revision` answers 409. */
+  savePlatformSetting({ key, revision }: Pick<import("./platform-settings").PlatformSetting, "key" | "revision">, value: boolean) {
+    return this.data<import("./platform-settings").PlatformSetting>(`/api/v1/admin/platform-settings/${key}`, "PUT", { value, revision })
+  }
+
+  /** Follows the server's value again; the same answers as saving one. */
+  resetPlatformSetting({ key, revision }: Pick<import("./platform-settings").PlatformSetting, "key" | "revision">) {
+    return this.data<import("./platform-settings").PlatformSetting>(`/api/v1/admin/platform-settings/${key}?revision=${revision}`, "DELETE")
   }
 
   /** Sign-ups, newest first (spec 035). */

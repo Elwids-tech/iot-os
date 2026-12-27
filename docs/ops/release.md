@@ -297,7 +297,7 @@ every command after `validate`, waiting up to 1800 s for another holder (45 s fo
 for initialization, backup and recovery jobs.
 
 Commands: `init`, `passport-keys` (adds Passport keys to an existing environment
-file), `webpush-keys` (adds the push key pair to an existing environment file),
+file, as `deploy` does), `webpush-keys` (adds the push key pair to an existing environment file),
 `passkeys-secret` (adds the passkeys secret to an existing environment file),
 `validate`, `render`, `deploy`, `backup`, `restore`,
 `certificates`, `staging`, `metrics`, `monitoring_heartbeat`, `smoke`. Upgrades of a

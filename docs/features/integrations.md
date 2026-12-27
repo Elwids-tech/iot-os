@@ -368,9 +368,10 @@ A partner application, such as a digital twin, can act for the person in front o
 command, read a command and acknowledge an alert, logged as that person "through" the
 application. An application token never can, whatever its abilities.
 
-- **Off by default, twice.** `IOT_PARTNER_CONNECTIONS_ENABLED` for the deployment, and
-  each organization's switch beside agent access in **Settings → AI apps**
-  (administrators).
+- **Off by default, twice.** **Partner connections** for the platform, in the admin app
+  under [Platform features](platform-settings.md), which starts as
+  `IOT_PARTNER_CONNECTIONS_ENABLED` says; and each organization's switch beside agent
+  access in **Settings → AI apps** (administrators).
 - **The application's client.** A manager of the application calls
   `POST .../applications/{application}/partner-client` with its return addresses (https,
   or http on localhost). That makes a confidential OAuth client (authorization code with

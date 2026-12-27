@@ -17,8 +17,10 @@ An application that must also read data or send commands is an
 
 ## Switching it on
 
-`IOT_SIGN_IN_APPLICATIONS_ENABLED=false` is the default. While it is off, every route
-answers 404 and neither app shows anything about it. It needs:
+A super administrator turns **Sign-in apps** on in the admin app, under
+[Platform features](platform-settings.md). It starts as `IOT_SIGN_IN_APPLICATIONS_ENABLED`
+says (`false`). While it is off, every route answers 404 and neither app shows anything
+about it, except the switch. It needs:
 
 - `APP_URL`, the public address of the API. It is the **issuer** that every application
   is set up with, so changing it later means setting each of them up again.

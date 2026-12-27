@@ -15,6 +15,7 @@ var activityActions = map[string]catalogued{
 	"organization.updated":                       {"updated organization", kindOf("organization")},
 	"sign_up.completed":                          {"signed up and created", kindOf("organization")},
 	"sign_up_settings.updated":                   {"changed the sign-up settings", nil},
+	"platform_settings.updated":                  {"changed a platform feature", nil},
 	"organization.deleted":                       {"deleted organization", kindOf("organization")},
 	"organization.timezone.updated":              {"changed the time zone of", kindOf("organization")},
 	"organization.permissions_updated":           {"changed the permission ceiling of", kindOf("organization")},

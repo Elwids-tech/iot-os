@@ -84,11 +84,11 @@ func Effective(ctx context.Context) Values {
 	}
 
 	return Values{
-		Agents:               on(saved[Agents], server.Agents),
-		Partners:             on(saved[PartnerConnections], server.Partners),
-		SignInApps:           on(saved[SignInApps], server.SignInApps),
-		Assistant:            on(saved[Assistant], server.Assistant),
-		AssistantHelp:        on(saved[AssistantHelp], server.AssistantHelp),
+		Agents:               On(saved[Agents], server.Agents),
+		Partners:             On(saved[PartnerConnections], server.Partners),
+		SignInApps:           On(saved[SignInApps], server.SignInApps),
+		Assistant:            On(saved[Assistant], server.Assistant),
+		AssistantHelp:        On(saved[AssistantHelp], server.AssistantHelp),
 		PlatformName:         preferred(saved[PlatformName], server.PlatformName),
 		PlatformSite:         preferred(saved[PlatformURL], server.PlatformSite),
 		AgentRedirectDomains: preferred(saved[AgentRedirectDomains], server.AgentRedirectDomains),
@@ -109,7 +109,7 @@ func WritesToBuildings(ctx context.Context) (bool, error) {
 		value = json.RawMessage(*saved[0])
 	}
 
-	return on(value, settings.From(ctx).Server.BuildingWrites), nil
+	return On(value, settings.From(ctx).Server.BuildingWrites), nil
 }
 
 // Forget drops what this process kept, so that it uses a value it saved at once. Call it
@@ -155,9 +155,17 @@ func kept(ctx context.Context) (map[string]json.RawMessage, error) {
 	return saved, nil
 }
 
-// on is a switch's value: the saved one, else the server's. One saved as anything but true
+// ServerSwitches are the server's values of the switches an administrator can change, by
+// key.
+func ServerSwitches(ctx context.Context) map[string]bool {
+	server := settings.From(ctx).Server
+
+	return map[string]bool{Agents: server.Agents, PartnerConnections: server.Partners, SignInApps: server.SignInApps}
+}
+
+// On is a switch's value: the saved one, else the server's. One saved as anything but true
 // or false is off.
-func on(saved json.RawMessage, server bool) bool {
+func On(saved json.RawMessage, server bool) bool {
 	if saved == nil {
 		return server
 	}

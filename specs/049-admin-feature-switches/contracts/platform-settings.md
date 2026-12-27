@@ -7,7 +7,7 @@ this is what it must say.
 
 Session cookie, as other admin operations. Anyone else gets 403, a signed-out caller 401.
 Unsafe methods need the anti-forgery token (419). Limit: 30 a minute for each person on
-the two that change something.
+the two that change something, on a count of their own.
 
 ### `GET /api/v1/admin/platform-settings`
 
@@ -74,8 +74,8 @@ prerequisite. 240 a minute for each address. `Cache-Control: no-store`.
 
 ## Capability
 
-`/me` gains `capabilities.manage_platform_settings`, true for super administrators, which
-the admin app uses to show the page.
+`/me` gains `capabilities.manage_platform_settings`, true for super administrators and
+absent for anyone else, which the admin app uses to show the page.
 
 ## Unchanged
 

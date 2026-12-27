@@ -771,6 +771,32 @@ class ReleaseTests(unittest.TestCase):
                     again.deploy(None)
             self.assertEqual(secret, release.read_env(path)['PASSKEYS_USER_HANDLE_SECRET'])
 
+    def test_a_deploy_generates_missing_signing_keys_and_later_ones_keep_them(self):
+        def deploy(path):
+            deployment = release.Deployment(path, None)
+            with patch.object(deployment, 'validate', side_effect=ValueError('stop')):
+                with self.assertRaisesRegex(ValueError, 'stop'):
+                    deployment.deploy(None)
+            return {key: deployment.env.get(key) for key in release.PASSPORT_KEYS}
+        with tempfile.TemporaryDirectory() as temp:
+            path = self.deployment(temp).env_path
+            before = release.read_env(path)
+            self.assertFalse(any(before.get(key) for key in release.PASSPORT_KEYS))
+            first = deploy(path)
+            self.assertTrue(first['PASSPORT_PRIVATE_KEY'].startswith('-----BEGIN PRIVATE KEY-----'))
+            # The rest of the file is as it was, and a second deploy keeps the pair.
+            self.assertEqual({**before, **first}, release.read_env(path))
+            self.assertEqual(first, deploy(path))
+            self.assertEqual({**before, **first}, release.read_env(path))
+        # Half a pair is a mistake to repair, never a reason for a new one.
+        with tempfile.TemporaryDirectory() as temp:
+            path = self.deployment(temp).env_path
+            with path.open('a') as file: file.write('PASSPORT_PUBLIC_KEY="kept"\n')
+            before = path.read_text()
+            with self.assertRaisesRegex(ValueError, 'Only one Passport key'):
+                release.Deployment(path, None).deploy(None)
+            self.assertEqual(before, path.read_text())
+
     def test_restore_refuses_a_different_passkeys_secret(self):
         with tempfile.TemporaryDirectory() as temp:
             deployment = self.deployment(temp)
@@ -826,14 +852,24 @@ class ReleaseTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             deployment = self.deployment(temp)
             discovery = 'https://api.staging.example.test/.well-known/oauth-protected-resource/mcp'
-            with patch.object(release.urllib.request, 'urlopen', return_value=Ok()) as opened:
+            # The API says whether they are on: the environment file has only the starting value.
+            deployment.env['IOT_AGENTS_ENABLED'] = 'true'
+            says = lambda line: MagicMock(stdout='starting\n'+line+'\n')
+            with patch.object(release.urllib.request, 'urlopen', return_value=Ok()) as opened, patch.object(deployment, 'api_command', return_value=says('IOT-RELEASE-PROBE {"config": [false]}')) as asked:
                 deployment.smoke()
+                command, request = asked.call_args.args
+                self.assertEqual('deployment:probe', command)
+                self.assertEqual({'config': [['agents.enabled', True]]}, json.loads(base64.b64decode(request.removeprefix('--request='))))
                 self.assertNotIn(discovery, [call.args[0] for call in opened.call_args_list])
                 # The installed app's manifest (spec 033) is always checked.
                 self.assertIn('https://app.staging.example.test/manifest.webmanifest', [call.args[0] for call in opened.call_args_list])
-                deployment.env['IOT_AGENTS_ENABLED'] = 'true'
+                deployment.env['IOT_AGENTS_ENABLED'] = 'false'
+                asked.return_value = says('IOT-RELEASE-PROBE {"config": [true]}')
                 deployment.smoke()
                 self.assertIn(discovery, [call.args[0] for call in opened.call_args_list])
+                asked.return_value = says('nothing')
+                with self.assertRaisesRegex(RuntimeError, 'did not say whether agents.enabled'):
+                    deployment.smoke()
 
     def smoke(self, answers):
         """Runs the smoke check on a clock of its own; `answers` says what each request meets:
@@ -850,7 +886,7 @@ class ReleaseTests(unittest.TestCase):
             return response
         with tempfile.TemporaryDirectory() as temp:
             deployment = self.deployment(temp)
-            with patch.object(release.urllib.request, 'urlopen', side_effect=urlopen), patch.object(release.time, 'monotonic', side_effect=lambda: now[0]), patch.object(release.time, 'sleep', side_effect=lambda seconds: now.__setitem__(0, now[0]+seconds)):
+            with patch.object(deployment, 'setting_is', return_value=False), patch.object(release.urllib.request, 'urlopen', side_effect=urlopen), patch.object(release.time, 'monotonic', side_effect=lambda: now[0]), patch.object(release.time, 'sleep', side_effect=lambda seconds: now.__setitem__(0, now[0]+seconds)):
                 deployment.smoke()
 
     def test_smoke_waits_for_a_proxy_that_is_still_starting(self):
