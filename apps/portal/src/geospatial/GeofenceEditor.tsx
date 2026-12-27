@@ -35,8 +35,8 @@ type Saved = { data: Geofence; activation: GeofenceActivationBatch }
 type Content = Omit<GeofenceInput, "operation_uuid" | "expected_revision">
 
 /** What the form holds of a fence; a new one starts empty. */
-function formOf(fence: Geofence | undefined, activation?: GeofenceActivationBatch) {
-  const assignments = fence ? assignedTo(fence, activation) : []
+function formOf(fence: Geofence | undefined) {
+  const assignments = fence ? assignedTo(fence) : []
   return {
     name: fence?.name ?? "",
     vertices: (fence?.geometry.coordinates[0] ?? []).slice(0, -1),
@@ -66,12 +66,6 @@ export function GeofenceEditor({ onBecoming }: { onBecoming: (uuid: string) => v
     queryFn: () => api.geofence(organizationUuid, geofenceUuid!),
     enabled: Boolean(geofenceUuid),
   })
-  // Read before the form is filled when a device failed: it says whether that one was being taken off.
-  const activation = useQuery({
-    queryKey: ["geofence-activation", organizationUuid, geofenceUuid, activationUuid],
-    queryFn: () => api.geofenceActivation(organizationUuid, geofenceUuid!, activationUuid!),
-    enabled: Boolean(geofenceUuid && activationUuid && existing.data?.assignments.some(({ status }) => status === "failed")),
-  })
   const bindings = useQuery({ queryKey: ["location-bindings", organizationUuid], queryFn: () => api.locationBindings(organizationUuid) })
   const deviceName = (uuid: string) => bindings.data?.data.find((binding) => binding.device_uuid === uuid)?.device_name
 
@@ -86,9 +80,8 @@ export function GeofenceEditor({ onBecoming }: { onBecoming: (uuid: string) => v
   const policyOf = (device: string) => own?.[device] ?? policy
   // What the form was filled from: saving sends this revision, so a newer one is never overwritten unseen.
   const [base, setBase] = useState<{ revision: number; form: string }>()
-  const waiting = !base && activation.isLoading
-  function fill(fence: Geofence | undefined, asked = activation.data) {
-    const next = formOf(fence, asked)
+  function fill(fence: Geofence | undefined) {
+    const next = formOf(fence)
     setName(next.name)
     setVertices(next.vertices)
     setDevices(next.devices)
@@ -107,10 +100,10 @@ export function GeofenceEditor({ onBecoming }: { onBecoming: (uuid: string) => v
   useUnsaved(dirty)
   const { setDirty } = useDirtyContext()
   useEffect(() => {
-    if ((geofenceUuid && !existing.data) || waiting) return
+    if (geofenceUuid && !existing.data) return
     // Someone else saved: follow it unless this form has changes of its own.
     if (!base || (newer && !dirty)) fill(existing.data)
-  }, [existing.data, geofenceUuid, waiting, base, newer, dirty])
+  }, [existing.data, geofenceUuid, base, newer, dirty])
 
   const validation = useMemo(() => validateVertices(vertices), [vertices])
   function changeVertices(next: number[][]) {
@@ -146,13 +139,34 @@ export function GeofenceEditor({ onBecoming }: { onBecoming: (uuid: string) => v
       mounted.current = false
     }
   }, [])
-  // Kept until the API answers: it knows a save sent again by its ID and content, and makes nothing twice.
-  // It refuses an ID it knows with other content, so other content gets a new one.
-  const attempt = useRef<{ id: string; signature: string } | null>(null)
-  function update(uuid: string, expected_revision: number, content: Content) {
-    const signature = JSON.stringify([uuid, expected_revision, content])
-    if (attempt.current?.signature !== signature) attempt.current = { id: clientId(), signature }
-    return api.updateGeofence(organizationUuid, uuid, { operation_uuid: attempt.current.id, expected_revision, ...content })
+  // Changes that were sent and not answered, the last first: one of them may be what is stored now.
+  // The API knows a change sent again by its ID and content, and makes nothing twice. It refuses
+  // an ID it knows with other content, so other content gets a new one.
+  const unanswered = useRef<{ operation_uuid: string; expected_revision: number; content: Content }[]>([])
+  async function update(uuid: string, expected_revision: number, content: Content): Promise<Saved> {
+    const isSame = (one: Content) => JSON.stringify(one) === JSON.stringify(content)
+    const send = ({ content, ...request }: (typeof unanswered.current)[number]) => api.updateGeofence(organizationUuid, uuid, { ...request, ...content })
+    const change = unanswered.current.find((one) => one.expected_revision === expected_revision && isSame(one.content)) ?? { operation_uuid: clientId(), expected_revision, content }
+    const earlier = unanswered.current.filter((one) => one !== change)
+    unanswered.current = [change, ...earlier]
+    try {
+      const saved = await send(change)
+      unanswered.current = []
+      return saved
+    } catch (error) {
+      if (!isRefusal(error)) throw error
+      unanswered.current = earlier
+      // Refused for its revision: the fence changed, by one of the earlier changes or by someone else.
+      if (!isRefusal(error, 409) || !earlier.length || (await api.geofence(organizationUuid, uuid)).revision === expected_revision) throw error
+      const stored = await firstKnown(earlier, send)
+      unanswered.current = []
+      if (!stored) throw error
+      if (isSame(stored.sent.content)) return stored.saved
+      const { geofence_revision } = stored.saved.activation
+      // The form's edits are over that one from here on, whatever becomes of this save.
+      setBase((base) => base && { ...base, revision: geofence_revision })
+      return update(uuid, geofence_revision, content)
+    }
   }
   // A new fence is made under one ID however often it is edited and sent, so that it is made once.
   const making = useRef<{ id: string; sent: Content[] }>({ id: clientId(), sent: [] })
@@ -167,7 +181,7 @@ export function GeofenceEditor({ onBecoming }: { onBecoming: (uuid: string) => v
       if (!isRefusal(error, 409) || !earlier.length) throw error
       // The ID is taken: an earlier request made the fence, though its answer never came. Only the
       // same content gets that fence back, and with the ID taken no other makes anything.
-      const made = await firstKnown(earlier, send)
+      const made = (await firstKnown(earlier, send))?.saved
       if (!made) throw error
       try {
         return await update(made.data.uuid, made.activation.geofence_revision, content)
@@ -182,7 +196,7 @@ export function GeofenceEditor({ onBecoming }: { onBecoming: (uuid: string) => v
     `/organizations/${encodeURIComponent(organizationUuid)}/geofences/${encodeURIComponent(data.uuid)}?activation=${encodeURIComponent(activation.uuid)}`
   /** The form stays as it is, and is from here on the saved fence's: what differs is unsaved. */
   function goOnAs(result: Saved) {
-    setBase({ revision: result.activation.geofence_revision, form: textOf(formOf(result.data, result.activation)) })
+    setBase({ revision: result.activation.geofence_revision, form: textOf(formOf(result.data)) })
     if (!geofenceUuid) onBecoming(result.data.uuid)
     navigate(addressOf(result), { replace: true, state: { keepsPage: true } })
   }
@@ -208,12 +222,11 @@ export function GeofenceEditor({ onBecoming }: { onBecoming: (uuid: string) => v
       if (geofenceUuid) void existing.refetch()
     },
     onSuccess: async (result, sent) => {
-      attempt.current = null
       toast.success("Geofence saved and activation started")
       if (!mounted.current) {
         // They stay where they went; what was read about this fence is still replaced below.
       } else if (latest.current === sent) {
-        fill(result.data, result.activation)
+        fill(result.data)
         // Saved: opening the saved fence is not leaving unsaved work behind.
         setDirty(false)
         navigate(addressOf(result))
@@ -226,7 +239,7 @@ export function GeofenceEditor({ onBecoming }: { onBecoming: (uuid: string) => v
   })
 
   const back = { to: `/organizations/${organizationUuid}/geofences`, label: "Geofences" }
-  const unread = !access.data ? access : geofenceUuid && !existing.data ? existing : waiting ? activation : null
+  const unread = !access.data ? access : geofenceUuid && !existing.data ? existing : null
   if (unread)
     return (
       <WorkspacePage title={geofenceUuid ? "Geofence" : "New geofence"} back={back}>
@@ -276,7 +289,8 @@ export function GeofenceEditor({ onBecoming }: { onBecoming: (uuid: string) => v
       notices={
         <>
           <RequestError error={existing.error ?? save.error} />
-          {newer && dirty && (
+          {/* After a lost answer the newer one may be this form's own; saving again tells. */}
+          {newer && dirty && !unanswered.current.length && (
             <Alert>
               <AlertTitle>This geofence was changed since you opened it</AlertTitle>
               <AlertDescription>Your edits are still here and cannot be saved over the newer version. Reload discards them.</AlertDescription>
@@ -417,15 +431,16 @@ export function GeofenceEditor({ onBecoming }: { onBecoming: (uuid: string) => v
   )
 }
 
-const isRefusal = (error: unknown, ...statuses: number[]) => error instanceof ApiError && statuses.includes(error.status)
+/** The API answered, and stored nothing. */
+const isRefusal = (error: unknown, status?: number) => error instanceof ApiError && (status ? error.status === status : error.status >= 400 && error.status < 500)
 
-/** The answer to the request that the API knows; undefined when it knows none of them. */
-async function firstKnown(contents: Content[], send: (content: Content) => Promise<Saved>) {
-  for (const content of contents) {
+/** The request that the API knows, with its answer; undefined when it knows none of them. */
+async function firstKnown<Sent>(requests: Sent[], send: (request: Sent) => Promise<Saved>) {
+  for (const sent of requests) {
     try {
-      return await send(content)
+      return { sent, saved: await send(sent) }
     } catch (error) {
-      if (!isRefusal(error, 409, 422)) throw error
+      if (!isRefusal(error)) throw error
     }
   }
 }

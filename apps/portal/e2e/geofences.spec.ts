@@ -13,7 +13,7 @@ async function setup(page: Page, devices: Record<string, boolean> = { view: true
   const fence = {
     uuid: fenceId, name: "Yard", revision: 1, created_at: stamp, updated_at: stamp,
     geometry: { type: "Polygon", coordinates: [[[-114.001, 50.999], [-113.999, 50.999], [-113.999, 51.001], [-114.001, 50.999]]] },
-    assignments: [{ uuid: "a1", status: "applied", policy, device: { uuid: deviceId, name: "Tracker" } }],
+    assignments: [{ uuid: "a1", status: "active", target: "active", policy, device: { uuid: deviceId, name: "Tracker" } }],
   }
   const made = "32222222-2222-4222-8222-222222222222"
   type Sent = { operation_uuid: string; expected_revision: number; name: string; assignments: { device_uuid: string; policy: typeof policy }[] }
@@ -21,6 +21,8 @@ async function setup(page: Page, devices: Record<string, boolean> = { view: true
   const state = {
     fence, created: undefined as typeof fence | undefined, made: [] as Sent[], versions: [] as string[], refuseRemovals: false,
     posts: [] as Sent[], puts: [] as Sent[], errors: [] as string[], activation: undefined as unknown,
+    /** The changes the API stored, by their ID, each with the activation it made. */
+    changes: new Map<string, unknown>(),
     create(body: Sent) {
       state.made.push(body)
       state.versions.push(body.name)
@@ -35,8 +37,8 @@ async function setup(page: Page, devices: Record<string, boolean> = { view: true
       const next = {
         ...of, name: body.name, revision: of.revision + 1,
         assignments: [
-          ...of.assignments.map((assignment) => ({ ...assignment, status: kept(assignment.device.uuid) ? "pending" : left, policy: kept(assignment.device.uuid)?.policy ?? assignment.policy })),
-          ...added.map((one, index) => ({ uuid: `n${index}`, status: "pending", policy: one.policy, device: { uuid: one.device_uuid, name: "Added" } })),
+          ...of.assignments.map((assignment) => ({ ...assignment, status: kept(assignment.device.uuid) ? "pending" : left, target: kept(assignment.device.uuid) ? "active" : "inactive", policy: kept(assignment.device.uuid)?.policy ?? assignment.policy })),
+          ...added.map((one, index) => ({ uuid: `n${index}`, status: "pending", target: "active", policy: one.policy, device: { uuid: one.device_uuid, name: "Added" } })),
         ],
       }
       state.activation = {
@@ -47,6 +49,7 @@ async function setup(page: Page, devices: Record<string, boolean> = { view: true
           diagnostic: assignment.status === "failed" ? "Wait for the pending deployment." : null,
         })),
       }
+      state.changes.set(body.operation_uuid, state.activation)
       return next
     },
   }
@@ -72,19 +75,20 @@ async function setup(page: Page, devices: Record<string, boolean> = { view: true
     }
     if (url.endsWith(`/geofences/${made}`) && request.method() === "PUT") {
       const body = request.postDataJSON()
-      const known = state.puts.some((put) => put.operation_uuid === body.operation_uuid)
+      const known = state.changes.get(body.operation_uuid)
       state.puts.push(body)
-      if (!known && body.expected_revision !== state.created!.revision) return json({ message: "The geofence changed. Reload before saving." }, 409)
-      if (!known) state.created = state.change(state.created!, body)
+      if (known) return json({ data: state.created, activation: known })
+      if (body.expected_revision !== state.created!.revision) return json({ message: "The geofence changed. Reload before saving." }, 409)
+      state.created = state.change(state.created!, body)
       return json({ data: state.created, activation: state.activation })
     }
     if (url.endsWith(`/geofences/${made}`)) return json({ data: state.created })
     if (url.endsWith(`/geofences/${fenceId}`) && request.method() === "PUT") {
       const body = request.postDataJSON()
       // As the API: an ID it knows is answered with what was made, and nothing more is.
-      const known = state.puts.some((put) => put.operation_uuid === body.operation_uuid)
+      const known = state.changes.get(body.operation_uuid)
       state.puts.push(body)
-      if (known) return json({ data: state.fence, activation: { uuid: "b1", geofence_revision: state.fence.revision, status: "succeeded", items: [], created_at: stamp, updated_at: stamp } })
+      if (known) return json({ data: state.fence, activation: known })
       if (body.expected_revision !== state.fence.revision) return json({ message: "The geofence changed. Reload before saving." }, 409)
       state.fence = state.change(state.fence, body)
       return json({ data: state.fence, activation: state.activation })
@@ -246,8 +250,8 @@ async function loseAnswer(page: Page, method: "POST" | "PUT", state: Awaited<Ret
       if (arrived && !state.made.some((one) => one.operation_uuid === body.operation_uuid)) state.create(body)
     } else {
       state.puts.push(body)
-      if (state.created) state.created = state.change(state.created, body)
-      else state.fence = state.change(state.fence, body)
+      if (arrived && state.created) state.created = state.change(state.created, body)
+      else if (arrived) state.fence = state.change(state.fence, body)
     }
     await route.abort("connectionreset")
   })
@@ -338,19 +342,70 @@ test("a changed fence saved again after a lost answer is saved, not refused as s
   expect(state.errors).toEqual([])
 })
 
-test("other edits after a lost answer are a request of their own", async ({ page }) => {
+const changedNotice = (page: Page) => page.getByText("This geofence was changed since you opened it")
+for (const arrived of [true, false]) {
+  test(`a fence edited again after a lost answer is saved with the last edit, when the first ${arrived ? "was stored" : "never arrived"}`, async ({ page }) => {
+    const state = await setup(page)
+    await page.goto(`${path}/${fenceId}`)
+    await name(page).fill("Yard east")
+    await loseAnswer(page, "PUT", state, arrived)
+    await save(page).click()
+    await expect(dropped(page)).toBeVisible()
+    await name(page).fill("Yard west")
+    // The newer version is the form's own, and nobody is told that it is someone else's.
+    await expect(changedNotice(page)).toHaveCount(0)
+    await save(page).click()
+    await expect(page).toHaveURL(/activation=b1$/)
+    await expect(name(page)).toHaveValue("Yard west")
+    await expect(page.getByText("Unsaved changes")).toHaveCount(0)
+    expect(state.fence.name).toBe("Yard west")
+    // An ID is never sent with other content: the API would refuse it.
+    expect(state.versions).toEqual(arrived ? ["Yard east", "Yard west"] : ["Yard west"])
+    expect(state.errors).toEqual([])
+  })
+}
+
+test("an edit that never arrived does not come back with the next one", async ({ page }) => {
+  const state = await setup(page)
+  await page.goto(`${path}/${fenceId}`)
+  await loseAnswer(page, "PUT", state)
+  // Over the version whose answer was lost, once the page has found it.
+  let cut = 0
+  await page.route("**/geofences/*", (route) => {
+    if (cut || route.request().method() !== "PUT" || route.request().postDataJSON().expected_revision !== 2) return route.fallback()
+    cut++
+    return route.abort("connectionreset")
+  })
+  for (const edit of ["Yard east", "Yard west"]) {
+    await name(page).fill(edit)
+    await save(page).click()
+    await expect(save(page)).toBeEnabled()
+    await expect(dropped(page)).toBeVisible()
+  }
+  expect(cut).toBe(1)
+  await name(page).fill("Yard south")
+  await save(page).click()
+  await expect(page).toHaveURL(/activation=b1$/)
+  expect(state.versions).toEqual(["Yard east", "Yard south"])
+  expect(state.errors).toEqual([])
+})
+
+test("an edit after a lost answer never overwrites what someone else saved since", async ({ page }) => {
   const state = await setup(page)
   await page.goto(`${path}/${fenceId}`)
   await name(page).fill("Yard east")
   await loseAnswer(page, "PUT", state)
   await save(page).click()
-  await expect(page.getByText("The connection dropped before the server answered.")).toBeVisible()
-  // The API refuses an ID it knows with other content.
+  await expect(dropped(page)).toBeVisible()
+  state.fence = { ...state.fence, name: "Named by a colleague", revision: 3 }
   await name(page).fill("Yard west")
   await save(page).click()
-  await expect.poll(() => state.puts.length).toBe(2)
-  expect(state.puts[1].operation_uuid).not.toBe(state.puts[0].operation_uuid)
-  expect(state.puts[1].name).toBe("Yard west")
+  await expect(changedNotice(page)).toBeVisible()
+  await expect(name(page)).toHaveValue("Yard west")
+  expect(state.fence.name).toBe("Named by a colleague")
+  expect(state.versions).toEqual(["Yard east"])
+  await page.getByRole("button", { name: "Reload" }).click()
+  await expect(name(page)).toHaveValue("Named by a colleague")
   expect(state.errors).toEqual([])
 })
 
@@ -361,7 +416,7 @@ const spareRule = { outside_for_seconds: 600, max_gap_seconds: 300, minimum_samp
 function ownRules(state: Awaited<ReturnType<typeof setup>>) {
   state.fence.assignments = [
     state.fence.assignments[0],
-    { uuid: "a2", status: "applied", policy: spareRule, device: { uuid: spareId, name: "Spare" } },
+    { uuid: "a2", status: "active", target: "active", policy: spareRule, device: { uuid: spareId, name: "Spare" } },
   ]
 }
 const rulesSent = (put: { assignments: { device_uuid: string; policy: typeof policy }[] }) => put.assignments.map((assignment) => [assignment.device_uuid, assignment.policy])
@@ -451,9 +506,11 @@ for (const refused of [false, true]) {
       await expect(removal).toContainText(refused ? "Failed" : "Succeeded")
     }
     await isOff()
-    // Opened again at this address, too.
+    // Opened again at this address, and from the list, which says nothing of the activation.
     await page.reload()
     await isOff()
+    await page.goto(`${path}/${fenceId}`)
+    await expect(picker).toContainText("1 selected")
     await name(page).fill("Yard east")
     await save(page).click()
     await expect.poll(() => state.puts.length).toBe(2)

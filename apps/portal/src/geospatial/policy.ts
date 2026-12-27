@@ -1,4 +1,4 @@
-import type { Geofence, GeofenceActivationBatch, GeofencePolicy } from "@iot-os/api-client"
+import type { Geofence, GeofencePolicy } from "@iot-os/api-client"
 
 const same = (one: GeofencePolicy, other: GeofencePolicy) =>
   one.outside_for_seconds === other.outside_for_seconds &&
@@ -6,17 +6,8 @@ const same = (one: GeofencePolicy, other: GeofencePolicy) =>
   one.minimum_samples === other.minimum_samples &&
   one.uncertainty_metres === other.uncertainty_metres
 
-/**
- * What is assigned to a fence, without the devices taken off it. Those stay listed until the
- * runtime has turned their rule off: as `removing`, or as `failed` when it refused to. A rule it
- * refused to turn on is `failed` too, and only `activation`, of the same revision, tells the two apart.
- */
-export function assignedTo(fence: Geofence, activation?: GeofenceActivationBatch): Geofence["assignments"] {
-  const items = activation?.geofence_revision === fence.revision ? activation.items : []
-  return fence.assignments.filter(
-    ({ uuid, status }) => status !== "removing" && !(status === "failed" && items.some((item) => item.assignment_uuid === uuid && item.target === "inactive")),
-  )
-}
+/** What is assigned to a fence, without the devices taken off it: those stay listed until the runtime has turned their rule off. */
+export const assignedTo = (fence: Geofence): Geofence["assignments"] => fence.assignments.filter(({ target }) => target !== "inactive")
 
 /**
  * Each device's own rule, by device, when a fence's devices do not all share one. The API keeps a

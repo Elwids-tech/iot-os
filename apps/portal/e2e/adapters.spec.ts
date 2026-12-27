@@ -688,7 +688,7 @@ test("leaving a new adapter while it is saved for the first time does not bring 
 /** The API for a new adapter it makes under the request's own id, while the first answer is lost, or the first request itself. */
 async function losingFirstAnswer(page: Page, current: () => any, arrives = true) {
   let first = true;
-  const state = { adapter: undefined as any, password: undefined as string | undefined };
+  const state = { adapter: undefined as any, password: undefined as string | undefined, /** How many drafts to store without an answer; the revisions whose next draft is to be lost on the way, in turn. */ lostDrafts: 0, cut: [] as number[] };
   const refused = (message: string) => ({ status: 409, json: { message } });
   await page.route("**/device-adapters", (route) => {
     if (route.request().method() !== "POST") return route.fallback();
@@ -705,13 +705,18 @@ async function losingFirstAnswer(page: Page, current: () => any, arrives = true)
     state.password = secrets?.password;
     return lost ? route.abort() : route.fulfill({ status: 201, json: { data: state.adapter } });
   });
-  await page.route(/\/device-adapters\/[0-9a-f-]{36}$/, (route) => {
+  await page.route(/\/api\/.*\/device-adapters\/[0-9a-f-]{36}$/, (route) => {
     if (route.request().url().split("/").at(-1) !== state.adapter?.uuid) return route.fulfill({ status: 404, json: { message: "Not Found" } });
     if (route.request().method() === "PUT") {
       const { draft_revision, secrets, ...values } = route.request().postDataJSON();
+      if (state.cut[0] === draft_revision) {
+        state.cut.shift();
+        return route.abort();
+      }
       if (draft_revision !== state.adapter.draft_revision) return route.fulfill(refused("The adapter changed. Refresh before saving."));
       state.adapter = { ...state.adapter, ...values, draft_revision: draft_revision + 1 };
       state.password = secrets?.password ?? state.password;
+      if (state.lostDrafts-- > 0) return route.abort();
     }
     return route.fulfill({ json: { data: state.adapter } });
   });
@@ -761,6 +766,80 @@ test("a password changed after a new adapter's first answer was lost is saved", 
   expect(state.password).toBe("corrected");
   expect(errors).toEqual([]);
 });
+
+test("a new adapter whose next answer is lost too is saved with the last change", async ({ page }) => {
+  const { errors, current } = await setup(page);
+  const state = await losingFirstAnswer(page, current);
+  state.lostDrafts = 1;
+  await startAdapter(page, "Workshop meter");
+  for (const next of ["Workshop meter, east", "Workshop meter, west"]) {
+    await page.getByRole("button", { name: "Save connection", exact: true }).click();
+    await expect(page.getByText(/The connection dropped/)).toBeVisible();
+    await page.getByLabel("Adapter name", { exact: true }).fill(next);
+  }
+  // The two after that do not even arrive: one before the page knows that its last draft is stored, and one after.
+  state.cut = [1, 2];
+  for (const left of [1, 0]) {
+    await page.getByRole("button", { name: "Save connection", exact: true }).click();
+    await expect.poll(() => state.cut.length).toBe(left);
+    await expect(page.getByText(/The connection dropped/)).toBeVisible();
+  }
+  await page.getByRole("button", { name: "Save connection", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Workshop meter, west" })).toBeVisible();
+  await expect(page).toHaveURL(`${base}/${state.adapter.uuid}`);
+  expect(state.adapter).toMatchObject({ name: "Workshop meter, west", draft_revision: 3 });
+  expect(errors).toEqual([]);
+});
+
+test("a password that never arrived does not replace the one a colleague set since", async ({ page }) => {
+  const { errors, current } = await setup(page);
+  const state = await losingFirstAnswer(page, current);
+  const save = page.getByRole("button", { name: "Save connection", exact: true });
+  await startAdapter(page, "Workshop meter", "Vendor MQTT broker");
+  await page.getByLabel("Broker URL").fill("mqtts://broker.example.com:8883");
+  await page.getByLabel("Username").fill("workshop");
+  await page.getByLabel("Password").fill("mistyped");
+  await save.click();
+  await expect(page.getByText(/The connection dropped/)).toBeVisible();
+  await page.getByLabel("Password").fill("corrected");
+  state.cut = [1];
+  await save.click();
+  await expect.poll(() => state.cut.length).toBe(0);
+  await expect(page.getByText(/The connection dropped/)).toBeVisible();
+  // Their draft reads the same as this one: a password is never shown.
+  state.password = "set by a colleague";
+  state.adapter = { ...state.adapter, draft_revision: 2 };
+  await save.click();
+  await expect(page.getByText("The adapter changed. Refresh before saving.")).toBeVisible();
+  expect(state.password).toBe("set by a colleague");
+  expect(errors).toEqual([]);
+});
+
+for (const colleague of [false, true]) {
+  test(`a draft changed again after a lost answer ${colleague ? "does not overwrite what a colleague saved since" : "is saved"}`, async ({ page }) => {
+    const { errors, current } = await setup(page);
+    const state = await losingFirstAnswer(page, current);
+    state.adapter = current();
+    state.lostDrafts = 1;
+    await page.goto(base + "/" + id);
+    await page.getByRole("tab", { name: "Source", exact: true }).click();
+    const field = page.getByLabel("Adapter name", { exact: true });
+    const save = page.getByRole("button", { name: "Save connection", exact: true });
+    await field.fill("Meter, east");
+    await save.click();
+    await expect(page.getByText(/The connection dropped/)).toBeVisible();
+    expect(state.adapter).toMatchObject({ name: "Meter, east", draft_revision: 2 });
+    // The same number of drafts, and not the one that was sent.
+    if (colleague) state.adapter = { ...state.adapter, name: "Named by a colleague" };
+    await field.fill("Meter, west");
+    await save.click();
+    if (colleague) await expect(page.getByText("The adapter changed. Refresh before saving.")).toBeVisible();
+    else await expect(page.getByText("Unsaved changes", { exact: true })).toHaveCount(0);
+    await expect(field).toHaveValue("Meter, west");
+    expect(state.adapter).toMatchObject(colleague ? { name: "Named by a colleague", draft_revision: 2 } : { name: "Meter, west", draft_revision: 3 });
+    expect(errors).toEqual([]);
+  });
+}
 
 test("a retry after a lost first answer does not overwrite what a colleague changed since", async ({ page }) => {
   const { errors, current } = await setup(page);
