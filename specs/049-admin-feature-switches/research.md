@@ -94,8 +94,8 @@ the container's values stand. A portal address keeps using the API's
 
 **Rationale**: Both apps take these from container variables written at start-up, so a
 saved value would never reach them. The portal's nginx already sends an address's
-`runtime-config.js` to the API, but the admin app's nginx has no API upstream, and the
-local stack serves both apps with Vite.
+`runtime-config.js` to the API, but the admin app's nginx has no API upstream, and Vite,
+which serves both apps while someone works on them, has no such rule either.
 
 **Alternatives**: Proxying `runtime-config.js` to the API on every host: needs an
 upstream and a fallback in both images and nothing for local development. Fetching after
