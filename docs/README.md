@@ -94,7 +94,7 @@ on, in Spec Kit specs under `specs/` with the project constitution at
 | [`packages/ui`](../packages/ui/README.md) | `@iot-os/ui` design-system kit |
 | [`packages/charts`](../packages/charts) | `@iot-os/charts`, ECharts wrapper and option builders |
 | [`packages/api-client`](../packages/api-client) | Hand-written TypeScript client for the API |
-| [`packages/auth`](../packages/auth) | Shared password-recovery and invitation pages |
+| [`packages/auth`](../packages/auth) | Shared account pages: password recovery, invitations, two-step sign-in, passkeys and identity confirmation |
 | [`packages/workflow-editor`](../packages/workflow-editor) | React Flow automation editor |
 | [`packages/integration-sdk`](../packages/integration-sdk/README.md) | Server-side SDK for the integration API |
 | [`contracts`](../contracts/README.md) | JSON Schemas, golden fixtures and the pinned Sparkplug protobuf shared by the API, the runtime and TypeScript |

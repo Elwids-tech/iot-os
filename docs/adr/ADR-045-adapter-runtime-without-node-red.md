@@ -37,7 +37,8 @@ What is left for Node-RED:
 
 1. **Deploying.** The manager reads `/flows`, replaces one adapter's nodes and posts
    the result with the `flows` deployment type, so only changed nodes restart
-   ([`manager.cjs`](../../services/adapters/manager.cjs), `admin` and `deploy`).
+   ([`runtimes.cjs`](../../services/adapters/lib/manager/runtimes.cjs), `admin`, and
+   [`adapters.cjs`](../../services/adapters/lib/manager/adapters.cjs), `deploy`).
 2. **Remembering.** `flows.json` and the encrypted `flows_cred.json` in `/data`
    restart the adapters after a container restart without Laravel. The encryption key
    sits beside them in the tenant's `manager.json` on the same host.
@@ -63,7 +64,7 @@ image healthcheck reported every tenant runtime unhealthy (both noted in the
 | Tenants' fixed vendor topics do not collide | One broker per tenant | Give each tenant its own topic namespace on one broker |
 | A device can publish only its adapter's topics; default deny | Dynamic Security clients and roles on the tenant broker, own CA and port | Keep per-tenant identities, CA and port on one broker |
 | Tenant decoder code cannot reach the host | QuickJS in a worker, in `lib/decoder.cjs` | Nothing: this is not a container property |
-| One tenant cannot starve another | 512 MiB and 1 CPU on the runtime, 256 MiB and 0.5 CPU on the broker (`manager.cjs`) | Schedule decoding and bound memory per tenant in process |
+| One tenant cannot starve another | 512 MiB and 1 CPU on the runtime, 256 MiB and 0.5 CPU on the broker (`lib/manager/tenants.cjs`) | Schedule decoding and bound memory per tenant in process |
 | One tenant's crash stops only its adapters | Separate processes | Nothing equivalent: one uncaught error is a node death for every tenant |
 | One tenant's source and platform credentials are not in another's process | Separate containers and `/data` directories | Nothing equivalent |
 | Polling budget of 60 requests a minute per organization | One process per organization: the bucket is a module global (`budget` in `nodes/adapter.js`) | Key it by tenant |

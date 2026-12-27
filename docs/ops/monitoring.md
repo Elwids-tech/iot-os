@@ -10,6 +10,15 @@ release [`deploy/release/monitoring`](../../deploy/release/monitoring), rendered
 [`tooling/release/monitoring.py`](../../tooling/release/monitoring.py). Incident
 steps are in the [incident runbook](incident-runbook.md).
 
+A release runs the local dashboard and the local alert rules, with longer durations, and
+adds the rules only a release has
+([`alerts.yml`](../../deploy/release/monitoring/alerts.yml)). Change a rule in the file
+that has it: rendering stops when both name the same one, except `TelemetryStalled`,
+whose expression a release replaces. CI checks both sets with
+[`check_alert_rules.py`](../../tooling/release/check_alert_rules.py) (it needs Docker),
+and [`test_monitoring_rules.py`](../../tooling/release/test_monitoring_rules.py) fails
+when a rule or a panel reads a metric nothing exports.
+
 ## Signals
 
 - **Scrapes**: protected API operations metrics (`/internal/ops/metrics`,
@@ -112,7 +121,7 @@ monitoring services with `local.py stop`; never `down -v`.
 
 Grafana is at `https://ops.<DOMAIN>` over the VPN with a generated password
 (anonymous access off). The dashboard shows host resources, workers, queues, stream
-capacity, simulator persistence, workflow executions and logs. `/up` is liveness;
+capacity, simulator persistence, workflow evaluation and logs. `/up` is liveness;
 `/health/ready` checks database and runtime readiness; `/internal/ops/metrics` is
 blocked at public ingress.
 
@@ -123,7 +132,8 @@ Same-host monitoring cannot report a dead host. Configure:
 - `MONITORING_HEARTBEAT_URL`: `elwids-monitoring-heartbeat.timer` pings it every
   minute only when probes, scrapes, inventory, rule evaluation, recent SMTP and the
   log canary are healthy. Set the provider deadline to five minutes. A ship withholds
-  it too, so expect the provider to report while a release ships.
+  it too, so expect the provider to report while a release ships. While the setting is
+  empty the timer only notes that nothing outside the host watches it.
 - `BACKUP_HEARTBEAT_URL`: pinged only after an off-host backup, retention and
   service restart succeed. Set the deadline to 26 hours.
 
