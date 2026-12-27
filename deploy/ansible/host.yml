@@ -125,9 +125,11 @@
           [Service]
           Type=oneshot
           UMask=0077
+          TimeoutStopSec={{ item.stop | default('90s') }}
           ExecStart=/usr/bin/python3 {{ checkout }}/tooling/release/manage.py {{ item.command }} --env {{ private_dir }}/environment --manifest {{ private_dir }}/current-release.json {{ item.extra }}
       loop:
-        - {name: backup, command: backup, extra: '--backup-env /srv/iot/private/backup.env'}
+        # Stopped midway, it first restarts the platform, whose workers may take 150 s to stop.
+        - {name: backup, command: backup, extra: '--backup-env /srv/iot/private/backup.env', stop: 10min}
         - {name: metrics, command: metrics, extra: ''}
         - {name: certificates, command: certificates, extra: ''}
         - {name: monitoring, command: monitoring_heartbeat, extra: ''}

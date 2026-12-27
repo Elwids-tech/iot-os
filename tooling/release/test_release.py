@@ -1,9 +1,12 @@
 import base64
+import contextlib
 import fcntl
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
+import signal
 import subprocess
 import tempfile
 import threading
@@ -38,6 +41,11 @@ class ReleaseTests(unittest.TestCase):
                 deployment.compose('config','--quiet')
             self.assertIn(release.RELEASE/'compose.adapters.yml', run.call_args.args[0])
             self.assertIn('webhook-receiver', run.call_args.kwargs['env']['EXPECTED_SERVICES'].split(','))
+
+    def test_the_platforms_networks_reach_what_checks_opcua_ranges(self):
+        overlay = yaml.safe_load((release.RELEASE/'compose.adapters.yml').read_text())['services']
+        for service in ('api', 'assistant-worker', 'adapter-worker'):
+            self.assertEqual(overlay[service]['environment']['IOT_ADAPTER_PLATFORM_RANGES'], '${IOT_ADAPTER_PLATFORM_RANGES:-}', service)
 
     def test_every_adapter_overlay_service_is_started_and_expected(self):
         overlay = yaml.safe_load((release.RELEASE/'compose.adapters.yml').read_text())['services']
@@ -705,6 +713,98 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(calls[-2], ('up','-d','--no-recreate','--wait','nats'))
             self.assertEqual(calls[-1], ('start','api','runtime'))
             self.assertEqual(list((root/'private').glob('checkpoint-*')), [])
+
+    def backup_events(self, temp, fail=(), terminate=(), by=signal.SIGTERM, **backup):
+        """Runs a backup with every outside call recorded in order; `fail` names the steps
+        that raise, `terminate` those during which the process is sent `by`."""
+        deployment = self.deployment(temp)
+        deployment.config.mkdir()
+        (deployment.state/'metrics').mkdir(parents=True)
+        deployment.env['IOT_ADAPTERS_ENABLED'] = 'true'
+        events = []
+        def step(name):
+            events.append(name)
+            if name in terminate:
+                signal.pthread_kill(threading.main_thread().ident, by)
+            if name in fail:
+                raise RuntimeError(name+' failed')
+        def compose(*args, **kwargs):
+            step(' '.join(args) if kwargs.get('start_new_session') and args[0] == 'stop' else ' '.join(args[:2]))
+        def restic(_backup_env, command, *args, **kwargs):
+            step('restic '+command)
+        def run(args, **kwargs):
+            if args[0] == 'docker':
+                step('docker '+args[1])
+        with patch.object(deployment, 'compose', side_effect=compose), patch.object(deployment, 'restic', side_effect=restic), patch.object(release, 'run', side_effect=run), patch.object(deployment, 'database_command', side_effect=lambda *args, **kwargs: step('dump')), patch.object(deployment, 'running', return_value=['nats', 'api']), patch.object(deployment, 'adapter_containers', return_value=['tenant-runtime']), patch.object(deployment, 'ping_heartbeat') as ping, patch.object(release.shutil, 'copy2'), patch.object(release.time, 'sleep'):
+            # Stands in for the default, which would end the test run.
+            ignore = lambda *_: None
+            previous = signal.signal(by, ignore)
+            try:
+                deployment.release_text = '{}'
+                deployment.backup('private-env', **backup)
+                error = None
+            except (RuntimeError, SystemExit) as raised:
+                error = str(raised)
+            finally:
+                self.assertIs(signal.signal(by, previous), ignore)
+        self.assertEqual(list(deployment.config.glob('checkpoint-*')), [])
+        return events, error, ping.called, (deployment.state/'metrics/backup.prom').exists()
+
+    def test_backup_resumes_the_platform_before_the_upload_and_prune(self):
+        with tempfile.TemporaryDirectory() as temp:
+            events, error, pinged, measured = self.backup_events(temp)
+        self.assertEqual((error, pinged, measured), (None, True, True))
+        self.assertEqual(events[-5:], ['up -d', 'start api', 'docker start', 'restic backup', 'restic forget'])
+
+    def test_a_deploy_checkpoint_is_uploaded_before_anything_writes_again(self):
+        with tempfile.TemporaryDirectory() as temp:
+            events, error, _, _ = self.backup_events(temp, resume_first=False)
+        self.assertIsNone(error)
+        self.assertEqual(events[-5:], ['restic backup', 'restic forget', 'up -d', 'start api', 'docker start'])
+
+    def test_a_failed_restart_still_resumes_tenants_uploads_and_removes_the_checkpoint(self):
+        for failing in ('up -d', 'start api', 'docker start'):
+            with self.subTest(failing), tempfile.TemporaryDirectory() as temp:
+                events, error, pinged, measured = self.backup_events(temp, fail=(failing,))
+                self.assertEqual((error, pinged, measured), (failing+' failed', False, True))
+                self.assertIn('docker start', events)
+                self.assertEqual(events[-2:], ['restic backup', 'restic forget'])
+
+    def test_a_failed_restart_is_reported_when_the_upload_fails_too(self):
+        with tempfile.TemporaryDirectory() as temp, contextlib.redirect_stderr(io.StringIO()) as printed:
+            _, error, _, _ = self.backup_events(temp, fail=('start api', 'restic backup'))
+        self.assertEqual(error, 'restic backup failed')
+        self.assertIn('Services did not restart: start api failed', printed.getvalue())
+
+    def test_a_terminated_backup_restarts_the_platform_and_removes_the_checkpoint(self):
+        restarted = ['up -d', 'start api', 'docker start']
+        for during, backup in (('dump', {}), ('up -d', {}), ('restic backup', {}), ('restic backup', {'resume_first': False})):
+            with self.subTest(during=during, **backup), tempfile.TemporaryDirectory() as temp:
+                events, error, pinged, _ = self.backup_events(temp, terminate=(during,), **backup)
+                self.assertEqual((error, pinged), ('Stopped by SIGTERM', False))
+                self.assertEqual([event for event in events if event in restarted], restarted)
+                # Nothing new is started once the process is asked to stop.
+                self.assertNotIn('restic forget', events)
+                self.assertEqual('restic backup' in events, during == 'restic backup')
+
+    def test_ctrl_c_and_a_closed_terminal_end_a_backup_the_same_way(self):
+        for by in (signal.SIGINT, signal.SIGHUP):
+            for during in ('stop api', 'up -d'):
+                with self.subTest(by=by.name, during=during), tempfile.TemporaryDirectory() as temp:
+                    events, error, _, _ = self.backup_events(temp, terminate=(during,), by=by)
+                    self.assertEqual(error, 'Stopped by '+by.name)
+                    self.assertEqual(events[-3:], ['up -d', 'start api', 'docker start'])
+
+    def test_a_stop_cut_short_is_waited_for_before_the_restart(self):
+        with tempfile.TemporaryDirectory() as temp:
+            events, _, _, _ = self.backup_events(temp, terminate=('stop api',))
+        self.assertEqual(events[events.index('stop api')+1:], ['stop nats api', 'docker stop', 'up -d', 'start api', 'docker start'])
+
+    def test_a_failed_upload_leaves_the_platform_running_and_no_checkpoint(self):
+        with tempfile.TemporaryDirectory() as temp:
+            events, error, pinged, measured = self.backup_events(temp, fail=('restic backup',))
+        self.assertEqual((error, pinged, measured), ('restic backup failed', False, False))
+        self.assertLess(events.index('docker start'), events.index('restic backup'))
 
     def hold_operation_lock(self, deployment, seconds):
         deployment.config.mkdir(parents=True, exist_ok=True)

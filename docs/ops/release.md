@@ -462,10 +462,18 @@ lets command deadlines settle, stops writers and then NATS, and captures a
 Timescale-aware database dump plus cold NATS, broker, application, simulator,
 certificate and Caddy state, the environment and the exact manifest, encrypted with
 Restic. Previously running services restart even after an error, and writers wait
-for NATS to be healthy. Retention is seven daily and four weekly checkpoints. The
-pause is at least 45 seconds plus dump and upload time, so the nightly backup is a
-planned outage. Recovery target: up to 24 hours of data loss, restored within one
-working day. WAL archiving and point-in-time recovery are not configured.
+for NATS to be healthy. The checkpoint is uploaded and old ones pruned after the
+restart, and its local copy is removed whether or not that succeeds. A checkpoint
+that was captured completely is uploaded even when a service fails to restart; the
+command still fails. Stopping the command (`systemctl stop`, Ctrl-C, a closed terminal)
+still restarts the services and removes the copy, which can take a few minutes. A SIGKILL or power loss can leave services stopped and a
+`checkpoint-*` directory in `CONFIG_DIR` holding the database dump and every secret;
+nothing removes it, so delete it once you do not need it to restore from. Retention
+is seven daily and four weekly checkpoints. The pause is at least 45 seconds plus
+dump and archive time, so the nightly backup is a planned outage. The checkpoint a
+deploy takes is uploaded before anything restarts, so its pause also includes the
+upload. Recovery target: up to 24 hours of data loss, restored within one working
+day. WAL archiving and point-in-time recovery are not configured.
 
 Restore, never into the live state directory:
 

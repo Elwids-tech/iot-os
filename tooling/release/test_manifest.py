@@ -149,7 +149,8 @@ class DeployTests(unittest.TestCase):
         def database(*args, **kwargs):
             calls.append(("database",) + args + ((kwargs["input"].decode(),) if "input" in kwargs else ()))
 
-        current = type("Current", (), {"backup": lambda self, env: None})
+        # The checkpoint a deploy takes keeps the platform stopped until it is off the host.
+        current = type("Current", (), {"backup": lambda _, env, resume_first: self.assertFalse(resume_first)})
         with patch.object(deployment, "validate"), patch.object(deployment, "render"), patch.object(deployment, "layout"), \
                 patch.object(deployment, "restic"), patch.object(deployment, "broker_init"), patch.object(deployment, "wait"), \
                 patch.object(deployment, "smoke"), patch.object(deployment, "compose", side_effect=compose), \

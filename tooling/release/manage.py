@@ -17,6 +17,7 @@ from pathlib import Path
 import re
 import secrets
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -36,10 +37,14 @@ IMAGES = ("API_IMAGE", "API_WEB_IMAGE", "PORTAL_IMAGE", "ADMIN_IMAGE", "RUNTIME_
 ADAPTER_IMAGES = ("ADAPTER_MANAGER_IMAGE", "ADAPTER_RUNTIME_IMAGE")
 WRITERS = ("api", "default-worker", "alerts-worker", "assistant-worker", "webhooks-worker", "automation-worker", "scheduler", "runtime")
 SECRET_KEYS = ("API_DB_PASSWORD", "RUNTIME_DB_PASSWORD", "POSTGRES_PASSWORD", "DEVICE_RUNTIME_TOKEN", "NATS_PASSWORD", "GRAFANA_PASSWORD", "IOT_METRICS_TOKEN")
+# How a person or systemd asks a command to stop: a closed terminal, Ctrl-C, `systemctl stop`.
+STOP_SIGNALS = (signal.SIGHUP, signal.SIGINT, signal.SIGTERM)
 # The device broker: Mosquitto with Dynamic Security, changed only through broker-admin (ADR-019).
 BROKER = "mqtt"
 # Services compose.adapters.yml adds; the receiver idles until IOT_WEBHOOK_PUBLIC_URL routes traffic to it.
 ADAPTER_SERVICES = ("adapter-manager", "adapter-worker", "webhook-receiver")
+# What a backup stops.
+QUIESCED = ("adapter-manager", "adapter-worker", "caddy", "simulator", "gps-simulator", BROKER, "broker-admin", *WRITERS, "nats")
 BROKER_UID = 1883
 BROKER_KEYS = ("DEVICE_BROKER_ADMIN_TOKEN", "MOSQUITTO_ADMIN_PASSWORD")
 # The password of the API's own database role (api-go-role.sql).
@@ -186,6 +191,25 @@ def run(args, **kwargs):
     if result.returncode:
         raise RuntimeError(f"{Path(str(args[0])).name} failed (exit {result.returncode}); inspect private service logs locally")
     return result
+
+
+@contextlib.contextmanager
+def stops_cleanly():
+    """SIGTERM and SIGHUP end Python without running `finally`, and a second Ctrl-C ends
+    the `finally` itself. Raise once and ignore the rest, so that what has to be put back
+    and removed is. One already ignored, as under nohup, stays ignored."""
+    previous = {number: signal.getsignal(number) for number in STOP_SIGNALS if signal.getsignal(number) is not signal.SIG_IGN}
+    def stop(number, _):
+        for each in previous:
+            signal.signal(each, signal.SIG_IGN)
+        raise SystemExit("Stopped by "+signal.Signals(number).name)
+    for number in previous:
+        signal.signal(number, stop)
+    try:
+        yield
+    finally:
+        for number, handler in previous.items():
+            signal.signal(number, handler)
 
 
 class Deployment:
@@ -515,7 +539,7 @@ class Deployment:
             # Back up with the currently running release, not new images.
             current = Deployment(self.env_path, old_manifest)
             if checkpoint_current:
-                current.backup(backup_env)
+                current.backup(backup_env, resume_first=False)
             shutil.copy2(old_manifest, self.config / "previous-release.json")
         private_write(self.config / "DEPLOYMENT_INCOMPLETE", self.release_text)
         # Quiesce before migrations and guarantee one runtime across release changes.
@@ -600,45 +624,95 @@ class Deployment:
             raise ValueError("Use an off-host encrypted S3 or SFTP repository")
         return run(["restic", *args], env={**os.environ, **env}, **kwargs)
 
-    def backup(self, backup_env):
+    def backup(self, backup_env, resume_first=True):
+        """Take a recovery checkpoint with every writer stopped, then send it off the host.
+
+        The platform resumes before the upload and prune: the checkpoint is a complete
+        local copy by then. A deploy passes resume_first=False, which keeps the time
+        between its checkpoint and the migrations short. Writers still run for a moment
+        in between, and what they write then is not in the checkpoint.
+        """
         if (self.config / "DEPLOYMENT_INCOMPLETE").exists():
             raise ValueError("An incomplete deployment must be reconciled before creating a recovery checkpoint")
         # Preflight remote access before any downtime; do not initialize repositories implicitly.
         self.restic(backup_env, "snapshots", "--json", stdout=subprocess.DEVNULL)
         running = self.running()
         tenants = self.adapter_containers()
-        checkpoint = Path(tempfile.mkdtemp(prefix="checkpoint-", dir=self.config))
-        try:
-            if self.adapters_enabled:
-                self.compose("stop", "adapter-manager", "adapter-worker", stdout=subprocess.DEVNULL)
-                if tenants: run(["docker", "stop", "--time", "20", *tenants], stdout=subprocess.DEVNULL)
-            self.compose("stop", "caddy", "simulator", "gps-simulator", BROKER, "broker-admin", stdout=subprocess.DEVNULL)
-            # Expire command deadlines while the runtime can still reconcile outcomes.
-            time.sleep(45)
-            self.compose("stop", *WRITERS, stdout=subprocess.DEVNULL)
-            self.compose("stop", "nats", stdout=subprocess.DEVNULL)
-            with (checkpoint / "database.dump").open("wb") as stream:
-                self.database_command("pg_dump", "-U", "postgres", "-d", "iot", "-Fc", stdout=stream)
-            # Broker and JetStream files are copied only while their owners are stopped.
-            run(["tar", "-C", self.state, "-czf", checkpoint / "state.tar.gz", "app", "nats", "mosquitto", "simulators", "simulator-config", "mqtt-certs", "caddy", *(["device-adapters"] if self.adapters_enabled else [])], stdout=subprocess.DEVNULL)
-            shutil.copy2(self.env_path, checkpoint / "environment")
-            private_write(checkpoint / "release.json", self.release_text)
-            private_write(checkpoint / "checkpoint.json", json.dumps({"format": 1, "created_at": time.time(), "project": self.env["COMPOSE_PROJECT_NAME"], "quiesced": True}))
-            self.restic(backup_env, "backup", checkpoint, "--tag", self.env["COMPOSE_PROJECT_NAME"], "--tag", "iot-checkpoint-v1", stdout=subprocess.DEVNULL)
-            self.restic(backup_env, "forget", "--tag", self.env["COMPOSE_PROJECT_NAME"], "--group-by", "tags", "--keep-daily", "7", "--keep-weekly", "4", "--prune", stdout=subprocess.DEVNULL)
-            private_write(self.state / "metrics/backup.prom", f"iot_backup_success_timestamp_seconds {int(time.time())}\n", 0o644)
-        finally:
-            # Restart only services that were running before the maintenance window.
-            if running:
-                dependencies = [name for name in ("nats", BROKER) if name in running]
-                if dependencies:
-                    self.compose("up", "-d", "--no-recreate", "--wait", *dependencies, stdout=subprocess.DEVNULL)
-                remaining = [name for name in running if name not in dependencies]
-                if remaining:
-                    self.compose("start", *remaining, stdout=subprocess.DEVNULL)
-            if tenants: run(["docker", "start", *tenants], stdout=subprocess.DEVNULL)
-            shutil.rmtree(checkpoint)
+        with stops_cleanly():
+            checkpoint = Path(tempfile.mkdtemp(prefix="checkpoint-", dir=self.config))
+            try:
+                captured = False
+                try:
+                    if self.adapters_enabled:
+                        self.compose("stop", "adapter-manager", "adapter-worker", stdout=subprocess.DEVNULL)
+                        if tenants: run(["docker", "stop", "--time", "20", *tenants], stdout=subprocess.DEVNULL)
+                    self.compose("stop", "caddy", "simulator", "gps-simulator", BROKER, "broker-admin", stdout=subprocess.DEVNULL)
+                    # Expire command deadlines while the runtime can still reconcile outcomes.
+                    time.sleep(45)
+                    self.compose("stop", *WRITERS, stdout=subprocess.DEVNULL)
+                    self.compose("stop", "nats", stdout=subprocess.DEVNULL)
+                    with (checkpoint / "database.dump").open("wb") as stream:
+                        self.database_command("pg_dump", "-U", "postgres", "-d", "iot", "-Fc", stdout=stream)
+                    # Broker and JetStream files are copied only while their owners are stopped.
+                    run(["tar", "-C", self.state, "-czf", checkpoint / "state.tar.gz", "app", "nats", "mosquitto", "simulators", "simulator-config", "mqtt-certs", "caddy", *(["device-adapters"] if self.adapters_enabled else [])], stdout=subprocess.DEVNULL)
+                    shutil.copy2(self.env_path, checkpoint / "environment")
+                    private_write(checkpoint / "release.json", self.release_text)
+                    private_write(checkpoint / "checkpoint.json", json.dumps({"format": 1, "created_at": time.time(), "project": self.env["COMPOSE_PROJECT_NAME"], "quiesced": True}))
+                    captured = True
+                    if not resume_first:
+                        self.upload_checkpoint(backup_env, checkpoint)
+                except SystemExit:
+                    self.finish_stopping(running, tenants)
+                    raise
+                finally:
+                    # A request to stop that arrives now waits until the services are back.
+                    signal.pthread_sigmask(signal.SIG_BLOCK, STOP_SIGNALS)
+                    try:
+                        self.resume(running, tenants)
+                    except Exception as error:
+                        # Said now: an upload that fails too would be the only error shown.
+                        print("Services did not restart: "+str(error), file=sys.stderr)
+                        raise
+                    finally:
+                        signal.pthread_sigmask(signal.SIG_UNBLOCK, STOP_SIGNALS)
+                        # A complete checkpoint is sent even when a service did not come back.
+                        if captured and resume_first:
+                            self.upload_checkpoint(backup_env, checkpoint)
+            finally:
+                # It holds the database and every secret, so it is removed however the
+                # backup ends, short of SIGKILL or power loss. A folder one of those leaves
+                # is the operator's to remove: it may be what they restore from.
+                shutil.rmtree(checkpoint)
         self.ping_heartbeat("BACKUP_HEARTBEAT_URL")
+
+    def finish_stopping(self, running, tenants):
+        """Wait out a stop that was cut short. Docker carries it on by itself, and starting a
+        container that is still stopping does nothing: it would exit and stay down."""
+        # A session of its own: Ctrl-C reaches every process of the terminal's.
+        quiet = {"stdout": subprocess.DEVNULL, "start_new_session": True}
+        stopping = [name for name in running if name in QUIESCED]
+        if stopping:
+            self.compose("stop", *stopping, **quiet)
+        if tenants:
+            run(["docker", "stop", "--time", "20", *tenants], **quiet)
+
+    def resume(self, running, tenants):
+        """Restart only what was running before the maintenance window."""
+        quiet = {"stdout": subprocess.DEVNULL, "start_new_session": True}
+        try:
+            dependencies = [name for name in ("nats", BROKER) if name in running]
+            if dependencies:
+                self.compose("up", "-d", "--no-recreate", "--wait", *dependencies, **quiet)
+            remaining = [name for name in running if name not in dependencies]
+            if remaining:
+                self.compose("start", *remaining, **quiet)
+        finally:
+            if tenants: run(["docker", "start", *tenants], **quiet)
+
+    def upload_checkpoint(self, backup_env, checkpoint):
+        self.restic(backup_env, "backup", checkpoint, "--tag", self.env["COMPOSE_PROJECT_NAME"], "--tag", "iot-checkpoint-v1", stdout=subprocess.DEVNULL)
+        self.restic(backup_env, "forget", "--tag", self.env["COMPOSE_PROJECT_NAME"], "--group-by", "tags", "--keep-daily", "7", "--keep-weekly", "4", "--prune", stdout=subprocess.DEVNULL)
+        private_write(self.state / "metrics/backup.prom", f"iot_backup_success_timestamp_seconds {int(time.time())}\n", 0o644)
 
     def restore(self, backup_env, snapshot, destination):
         if self.external_database:
