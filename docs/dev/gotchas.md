@@ -22,6 +22,10 @@ Things that have cost time before. Add to this list when something surprises you
   each role, so it refused `iot_api_go`, while a database on the same host accepts any.
   Compare the settings of `deploy/release/compose.yml` with what is read, and try such
   changes with `APP_ENV=staging` and the roles of `deploy/release`.
+- **An insert waits for the rows its foreign keys name.** It takes a key-share lock on
+  each, which a `select ... for update` on the organization blocks, as a device move and
+  adapter tenant creation hold one. Before a lock that every organization shares, take the
+  row lock (`for key share`) first, or one held organization stops them all.
 - **A rename breaks the deployment's own release checks.** `ship.py` counts key
   tables before and after, and a deployment's `checks.json` names tables and
   columns. When a migration renames one (spec 009: `sites` → `legacy_sites`,
@@ -240,6 +244,10 @@ Things that have cost time before. Add to this list when something surprises you
   the key the Stripe CLI keeps in its own config: it belongs to whatever account the
   CLI signed in to. `stripe listen` prints a fresh `whsec_…` each session, so update
   `STRIPE_WEBHOOK_SECRET` and rebuild when it changes ([card payments](../ops/billing-payments.md)).
+- **A job dispatched inside a transaction can be lost without an error.** `queue.Dispatch`
+  pushes after the commit, and `db.Transaction` only reports a push that fails then: it
+  returns nil. Where the change records that the job is owed (a `billing_notices` row,
+  an issued invoice), queue it with `apps/api-go/support/outbox` instead.
 
 ## NATS JetStream
 
@@ -876,6 +884,11 @@ Things that have cost time before. Add to this list when something surprises you
   as page errors, and URL mocks such as `**/assistant/**` and `**/dashboards/**` also
   answer the dev server's `/src/assistant/…` and `/src/dashboards/…` modules with JSON,
   so lazy pages fail to load. Leave out `studio.spec.ts`, which needs a live API.
+- **`toHaveURL` passes before the new route has rendered.** The address changes first
+  and React renders the route in a transition. After an assertion that the old page
+  satisfies too, a `goBack()` can cancel that render and leave the old page up, on a
+  loaded machine only. Wait for something only the new page has, as the new-geofence
+  case in `apps/portal/e2e/geofences.spec.ts` does.
 - **Day headings against the real clock fail just after midnight.** The admin
   activity spec dated its entries 4 to 90 minutes before `Date.now()` and expected
   "Today", so a release build that reached it at 00:02 UTC failed all three tries (the
@@ -1035,6 +1048,10 @@ Things that have cost time before. Add to this list when something surprises you
 
 ## UI
 
+- **A text box whose value comes from the address drops keystrokes.** React Router
+  applies an address change in a transition, so the next key can be typed over the
+  old value. Hold the text in the box and write the address after a pause
+  (`apps/admin/src/hooks/use-search-draft.ts`).
 - **Tailwind only generates classes from the folders it scans.** `globals.css` lists
   them with `@source`: the kit, every app, `workflow-editor` and `auth`. A class that
   appears only in another workspace package is silently missing from the built CSS.

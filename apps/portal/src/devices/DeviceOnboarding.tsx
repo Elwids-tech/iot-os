@@ -79,6 +79,7 @@ import {
   via,
 } from "./shared";
 import { ConnectionKit } from "./ConnectionKit";
+import { readMissing } from "./model";
 import { OnboardSource, sourceIsIdentifier, sourceLabel } from "./OnboardSource";
 import { clientId } from "../lib/client-id";
 
@@ -271,36 +272,43 @@ function DeviceOnboardingForm() {
   const configuredAt = setup?.device.configurations.find(
     (c) => c.uuid === setup.device.applied_configuration_uuid,
   )?.created_at;
+  const storedKey = [
+    "onboarding-stored",
+    org,
+    deviceUuid,
+    setup?.device.applied_configuration_uuid,
+  ];
+  type Stored = Awaited<
+    ReturnType<
+      typeof readMissing<
+        (typeof parameters)[number],
+        Awaited<ReturnType<typeof api.deviceHistoryRecords>>["data"][number]
+      >
+    >
+  >;
   const stored = useQuery({
-    queryKey: [
-      "onboarding-stored",
-      org,
-      deviceUuid,
-      setup?.device.applied_configuration_uuid,
-    ],
+    queryKey: storedKey,
     enabled: !!applied && !!configuredAt && parameters.length > 0,
-    queryFn: async () => {
-      const results = await Promise.all(
-        parameters.map((p) =>
-          api.deviceHistoryRecords(org, deviceUuid!, {
-            parameter_uuid: p.uuid,
-            from: configuredAt!,
-            to: new Date().toISOString(),
-            limit: 10,
-            page_size: 10,
-          }),
-        ),
-      );
-      return results.map((r, i) => ({
-        parameter: parameters[i],
-        reading: r.data.find(
-          (row) =>
-            row.configuration_uuid ===
-              setup!.device.applied_configuration_uuid &&
-            row.quality === "good",
-        ),
-      }));
-    },
+    queryFn: () =>
+      readMissing(
+        parameters,
+        cache.getQueryData<Stored>(storedKey),
+        async (p) =>
+          (
+            await api.deviceHistoryRecords(org, deviceUuid!, {
+              parameter_uuid: p.uuid,
+              from: configuredAt!,
+              to: new Date().toISOString(),
+              limit: 10,
+              page_size: 10,
+            })
+          ).data.find(
+            (row) =>
+              row.configuration_uuid ===
+                setup!.device.applied_configuration_uuid &&
+              row.quality === "good",
+          ),
+      ),
     refetchInterval: (q) =>
       q.state.data?.every((row) => row.reading) ? false : 2000,
     refetchIntervalInBackground: false,

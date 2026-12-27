@@ -337,6 +337,8 @@ export interface StreamOptions {
 const POSITION = /^(0|[1-9][0-9]{0,19})$/;
 const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CLOSE_NOW = ["lifetime", "grant_changed", "credentials_changed"];
+/** The platform writes a keepalive after 60 s of silence; a connection quiet for this long is dead. */
+const STREAM_IDLE_MS = 150000;
 interface SseFrame { event: string; id: string | null; data: string }
 /** Parses server-sent event frames; a frame cut off by the end of the body is never yielded. */
 async function* sseFrames(body: ReadableStream<Uint8Array>): AsyncGenerator<SseFrame> {
@@ -344,7 +346,10 @@ async function* sseFrames(body: ReadableStream<Uint8Array>): AsyncGenerator<SseF
   let buffer = ""; let event = ""; let id: string | null = null; let data: string[] = [];
   try {
     while (true) {
-      const { value, done } = await reader.read();
+      // Timed only while waiting for bytes, never while the consumer works. Cancelling
+      // ends the read, so a half-open connection is left and resumed like a dropped one.
+      const idle = setTimeout(() => void reader.cancel().catch(() => undefined), STREAM_IDLE_MS);
+      const { value, done } = await reader.read().finally(() => clearTimeout(idle));
       buffer += done ? decoder.decode() : decoder.decode(value, { stream: true });
       let index: number;
       while ((index = buffer.indexOf("\n")) !== -1) {

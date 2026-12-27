@@ -132,7 +132,7 @@ test("lists what is out of automatic, why one was not released, and what was ove
   await expect(dialog).toContainText("Sends Auto to Mode, which puts the equipment back in automatic.")
   await dialog.getByRole("button", { name: "Release" }).click()
   await expect(row("L03 blind group east")).toHaveCount(0)
-  expect(calls).toContainEqual({ method: "POST", path: `/api/v1/organizations/${org}/devices/${blind}/overrides/release`, body: { parameter_uuid: mode } })
+  await expect.poll(() => calls).toContainEqual({ method: "POST", path: `/api/v1/organizations/${org}/devices/${blind}/overrides/release`, body: { parameter_uuid: mode } })
 
   await page.getByRole("radio", { name: "Ended" }).click()
   await expect(row("L03 blind group east")).toContainText("Released when its time ended")
@@ -147,7 +147,7 @@ test("the duration offered first is the organization's, changed by a person who 
   await picker.click()
   await page.getByRole("option", { name: /Until the next morning/ }).click()
   await expect(picker).toContainText("Until the next morning")
-  expect(calls).toContainEqual({ method: "PUT", path: `/api/v1/organizations/${org}/settings/override-duration`, body: { default_duration: "next_morning" } })
+  await expect.poll(() => calls).toContainEqual({ method: "PUT", path: `/api/v1/organizations/${org}/settings/override-duration`, body: { default_duration: "next_morning" } })
   expect(errors).toEqual([])
 })
 

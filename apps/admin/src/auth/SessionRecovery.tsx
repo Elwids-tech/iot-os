@@ -37,6 +37,7 @@ export function useSessionRecovery() {
 
   function settle(signedIn: boolean) {
     setExpired(false)
+    if (signedIn) apiClient.sessionRestored()
     waiting.current?.resolve(signedIn)
     waiting.current = null
   }

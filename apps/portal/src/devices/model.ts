@@ -507,3 +507,23 @@ export function offlineAfterText(
     return `Automatic, learning (${Math.min(state.readings_counted ?? 0, 3)} of 3 readings)`
   return "Automatic"
 }
+
+/**
+ * The first reading of each parameter, asking again only for those without one: a
+ * parameter that never reports must not keep every other one asked for.
+ */
+export function readMissing<P extends { uuid: string }, R>(
+  parameters: P[],
+  known: Array<{ parameter: P; reading?: R }> | undefined,
+  read: (parameter: P) => Promise<R | undefined>,
+): Promise<Array<{ parameter: P; reading?: R }>> {
+  return Promise.all(
+    parameters.map(
+      async (parameter) =>
+        known?.find((row) => row.parameter.uuid === parameter.uuid && row.reading) ?? {
+          parameter,
+          reading: await read(parameter),
+        },
+    ),
+  )
+}

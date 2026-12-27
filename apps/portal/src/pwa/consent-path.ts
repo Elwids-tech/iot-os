@@ -1,7 +1,8 @@
 /**
- * Whether the router draws the agent consent page (`/connect`) for this path. It ignores case,
+ * Whether the router draws a consent page for this path: an AI agent asking to connect
+ * (`/connect`) or a sign-in to another application (`/authorize`). It ignores case,
  * trailing slashes and percent encoding, so the service worker must too: only nginx sends the
- * headers that stop that page being framed.
+ * headers that stop those pages being framed.
  */
 export function isConsentPath(pathname: string): boolean {
   let path = pathname
@@ -10,5 +11,5 @@ export function isConsentPath(pathname: string): boolean {
   } catch {
     // A malformed escape: the router reads the path as it is.
   }
-  return /^\/connect\/*$/i.test(path)
+  return /^\/(connect|authorize)\/*$/i.test(path)
 }

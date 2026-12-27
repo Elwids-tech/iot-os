@@ -194,7 +194,8 @@ of two schemas:
 **Deployment.** An immutable activation (or disable) snapshot of a workflow
 revision, with its generation and, for DAGs, exact-value **command grants**
 approved by a user with `Device.command`. `stopped_reason`: `superseded`,
-`disabled`, `binding_changed`, `device_review_required`. `automation_deployments`
+`disabled`, `binding_changed`, `device_review_required`, `evaluation_failed`,
+`device_moved`. `automation_deployments`
 
 **Scenario.** A saved, timed test case for a v2 workflow, run in simulation with
 expected outputs and actions. `automation_scenarios`

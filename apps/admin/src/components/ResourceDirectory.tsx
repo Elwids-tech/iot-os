@@ -5,11 +5,12 @@ import { useUrlState } from "@iot-os/ui/hooks/use-url-state"
 import { DirectoryError } from "./DirectoryStates"
 import { OrganizationSelect, useOrganizationName } from "./OrganizationSelect"
 import { useDirectory, useDirectoryParameters } from "../hooks/use-directory"
+import { useSearchDraft } from "../hooks/use-search-draft"
 
 /**
  * One admin directory endpoint as DataTable props: search and the
- * organization filter live in the URL, apply as you type, and page on the
- * server. Pages add columns, actions and their CollectionPage.
+ * organization filter live in the URL, apply once typing pauses, and page on
+ * the server. Pages add columns, actions and their CollectionPage.
  */
 export function useDirectoryTable<T>(
   load: (query: DirectoryQuery) => Promise<PaginatedResponse<T>>,
@@ -19,6 +20,7 @@ export function useDirectoryTable<T>(
   const query = useDirectoryParameters()
   const { data, error, reload } = useDirectory(load, query)
   const organizationName = useOrganizationName(byOrganization ? query.organization : undefined)
+  const [search, setSearch] = useSearchDraft(query.search ?? "", (value) => url.set({ search: value }))
   const organizationFilter = useMemo<DataFilter<T>[]>(
     () =>
       byOrganization
@@ -49,8 +51,8 @@ export function useDirectoryTable<T>(
     search: {
       label: "Search",
       placeholder: searchPlaceholder,
-      value: query.search ?? "",
-      onChange: (value: string) => url.set({ search: value }),
+      value: search,
+      onChange: setSearch,
     },
     filters: organizationFilter,
     filtered: Boolean(query.search || query.organization),

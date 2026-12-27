@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import type { Geofence, GeofenceInput, GeofencePolicy } from "@iot-os/api-client"
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@iot-os/ui/components/alert"
@@ -20,7 +20,7 @@ import { Skeleton } from "@iot-os/ui/components/skeleton"
 import { MapPinIcon, PlusIcon, Redo2Icon, SaveIcon, Trash2Icon, Undo2Icon } from "lucide-react"
 import { toast } from "sonner"
 import { api } from "../lib/api"
-import { LoadError, RequestError } from "../components/forms"
+import { LoadError, Pager, RequestError } from "../components/forms"
 import { useDeviceOrganization } from "../devices/shared"
 import { HierarchyTabs } from "../hierarchy/shared"
 import { closeRing, validateVertices } from "./geometry"
@@ -44,8 +44,15 @@ function GeofenceDirectory() {
   const { organizationUuid = "" } = useParams()
   const { capabilities } = useDeviceOrganization()
   const [search, setSearch] = useState("")
-  const query = useQuery({ queryKey: ["geofences", organizationUuid], queryFn: () => api.geofences(organizationUuid) })
-  type Fence = NonNullable<typeof query.data>["data"][number]
+  // Every page: the table searches by fence or device name over what it holds, and the API's search knows only fence names.
+  // The third part is an object, which no search text of the pickers that share this key can equal.
+  const query = useQuery({ queryKey: ["geofences", organizationUuid, { every: true }], queryFn: async () => {
+    const first = await api.geofences(organizationUuid)
+    const fences = [...first.data]
+    for (let page = 2; page <= first.meta.last_page; page++) fences.push(...(await api.geofences(organizationUuid, "", page)).data)
+    return fences
+  } })
+  type Fence = Geofence
   const columns: DataColumn<Fence>[] = [
     {
       id: "geofence",
@@ -101,7 +108,7 @@ function GeofenceDirectory() {
         id="geofences"
         label="Geofences"
         noun={["geofence", "geofences"]}
-        rows={query.data?.data}
+        rows={query.data}
         rowKey={(fence) => fence.uuid}
         rowHref={(fence) => fence.uuid}
         columns={columns}
@@ -131,7 +138,8 @@ function GeofenceEditor() {
   const activation = useQuery({ queryKey: ["geofence-activation", organizationUuid, geofenceUuid, activationUuid],
     queryFn: () => api.geofenceActivation(organizationUuid, geofenceUuid!, activationUuid!), enabled: Boolean(geofenceUuid && activationUuid),
     refetchInterval: (query) => query.state.data?.status === "pending" ? 2_000 : false })
-  const events = useQuery({ queryKey: ["geofence-events", organizationUuid, geofenceUuid], queryFn: () => api.geofenceEvents(organizationUuid, geofenceUuid!), enabled: Boolean(geofenceUuid) })
+  const [eventPage, setEventPage] = useState(1)
+  const events = useQuery({ queryKey: ["geofence-events", organizationUuid, geofenceUuid, eventPage], queryFn: () => api.geofenceEvents(organizationUuid, geofenceUuid!, eventPage), enabled: Boolean(geofenceUuid), placeholderData: keepPreviousData })
   const [name, setName] = useState("")
   const [vertices, setVertices] = useState<number[][]>([])
   const [history, setHistory] = useState<number[][][]>([]), [future, setFuture] = useState<number[][][]>([])
@@ -223,7 +231,8 @@ function GeofenceEditor() {
     {activation.data && <Card><CardHeader><div className="flex items-center justify-between gap-3"><div><CardTitle>Activation status</CardTitle><CardDescription>Revision {activation.data.geofence_revision} deploys independently to each device.</CardDescription></div><Badge variant={activation.data.status === "succeeded" ? "secondary" : activation.data.status === "partial_failure" ? "destructive" : "outline"}>{activation.data.status.replace("_", " ")}</Badge></div></CardHeader>
       <CardContent className="grid gap-2 md:grid-cols-2">{activation.data.items.map((item) => <div className="flex items-center gap-3 rounded-box border p-3" key={item.id}><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{bindings.data?.data.find((binding) => binding.device_uuid === item.device_uuid)?.device_name ?? item.device_uuid}</p><p className="text-muted-foreground text-xs">{item.target} · {item.status}{item.diagnostic ? ` · ${item.diagnostic}` : ""}</p></div>{item.status === "failed" && <Button size="sm" variant="outline" disabled={retry.isPending} onClick={() => retry.mutate(item.id)}>Retry</Button>}</div>)}</CardContent></Card>}
     {geofenceUuid && <Card><CardHeader><CardTitle>Event history</CardTitle><CardDescription>Boundary crossings and sustained wandering transitions.</CardDescription></CardHeader><CardContent>
-      {!events.data?.data.length ? <p className="text-muted-foreground text-sm">No geofence events have been recorded yet.</p> : <div className="grid gap-2">{events.data.data.map((event) => <div className="flex flex-wrap items-center gap-2 rounded-box border p-3" key={event.uuid}><Badge variant="outline">{event.type.replaceAll("_", " ")}</Badge><span className="text-sm">{bindings.data?.data.find((binding) => binding.device_uuid === event.device_uuid)?.device_name ?? event.device_uuid}</span><time className="text-muted-foreground ml-auto text-xs" dateTime={event.occurred_at}>{new Date(event.occurred_at).toLocaleString()}</time></div>)}</div>}
+      {events.isPending ? <Skeleton className="h-16 w-full" /> : !events.data?.data.length ? !events.error && <p className="text-muted-foreground text-sm">No geofence events have been recorded yet.</p> : <div className="grid gap-2">{events.data.data.map((event) => <div className="flex flex-wrap items-center gap-2 rounded-box border p-3" key={event.uuid}><Badge variant="outline">{event.type.replaceAll("_", " ")}</Badge><span className="text-sm">{bindings.data?.data.find((binding) => binding.device_uuid === event.device_uuid)?.device_name ?? event.device_uuid}</span><time className="text-muted-foreground ml-auto text-xs" dateTime={event.occurred_at}>{new Date(event.occurred_at).toLocaleString()}</time></div>)}</div>}
+      {(events.data?.meta.last_page ?? 1) > 1 && <Pager page={eventPage} pages={events.data!.meta.last_page} onPage={setEventPage} />}
     </CardContent></Card>}
     </WorkspacePage>
   </>

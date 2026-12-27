@@ -336,10 +336,7 @@ func workflowReport(ctx context.Context, kind string, p payload, now time.Time) 
 		default:
 			reason = rules.String(rules.From(given))
 		}
-		stopped := "binding_changed"
-		if strings.HasPrefix(reason, "device_review_required") {
-			stopped = "device_review_required"
-		}
+		stopped := stoppedReason(reason)
 		if _, err := db.Exec(ctx, `update public.automation_deployments set stopped_reason = ? where id = ?`, stopped, target.deployment.ID); err != nil {
 			return nil, err
 		}
@@ -353,6 +350,25 @@ func workflowReport(ctx context.Context, kind string, p payload, now time.Time) 
 	}
 
 	return deploymentOutcome(ctx, target, p, now)
+}
+
+// stoppedReason is what is recorded of a suspension. The runtime sends a binding's
+// failure by name and any other fault as its error's text, which must not read as a
+// changed device. A report without a reason is taken as the binding's.
+func stoppedReason(reason string) string {
+	if reason == "" {
+		return "binding_changed"
+	}
+	if strings.HasPrefix(reason, reviewRequired) {
+		return reviewRequired
+	}
+	for _, binding := range []string{"binding_changed", "binding unavailable", "unmapped or incompatible binding"} {
+		if strings.HasPrefix(reason, binding) {
+			return "binding_changed"
+		}
+	}
+
+	return "evaluation_failed"
 }
 
 // transitionOf is the payload's transition when it belongs to the execution it names.

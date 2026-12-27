@@ -222,7 +222,18 @@ func openStreamSession(ctx context.Context, application *Application, devices in
 	var refused *web.Response
 	limits := settings.From(ctx)
 	err := db.Transaction(ctx, func(ctx context.Context) error {
+		// The session's foreign key needs the organization's row, which a device move and
+		// others hold for long: an opening waits for it here, before the platform's turn
+		// below. It comes before the application's row, in the order they are locked.
+		if _, err := db.Select[int64](ctx, `select id from public.organizations where id = ? for key share`, application.OrganizationID); err != nil {
+			return err
+		}
 		if _, err := db.Select[int64](ctx, `select id from public.integration_applications where id = ? for update`, application.ID); err != nil {
+			return err
+		}
+		// That row holds off only this application's openings: the organization's and the
+		// platform's counts need every opening to take its turn.
+		if _, err := db.Exec(ctx, `select pg_advisory_xact_lock(hashtext('integration_streams'), 0)`); err != nil {
 			return err
 		}
 		now := date.Now(ctx).UTC()
@@ -518,8 +529,11 @@ func (s *streamRelay) shouldStop(ctx context.Context) {
 		s.reason = streamLifetime
 	case !now.Before(s.nextCheck):
 		s.nextCheck = now.Add(streamRecheck)
+		// A stream that cannot be checked may no longer be allowed: it closes, and the
+		// client reconnects from its position.
 		if err := s.recheck(ctx); err != nil {
-			slog.ErrorContext(ctx, "a telemetry stream's session could not be closed", "error", err)
+			slog.ErrorContext(ctx, "a telemetry stream could not be checked again, so it is closed", "error", err)
+			s.reason = streamRuntimeUnavailable
 		}
 	}
 	if s.reason == "" && !s.lastWrite.Add(streamKeepalive).After(now) {

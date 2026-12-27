@@ -170,10 +170,11 @@ jobs:
       # Unit tests only: admin's test script is Playwright, which runs in the e2e job.
       - name: Unit tests
         run: pnpm --filter @iot-os/portal --filter @iot-os/ui --filter @iot-os/api-client --filter @iot-os/charts --filter @iot-os/workflow-editor --filter @iot-os/integration-sdk --filter @iot-os/vertical-demo test
-      # The component gallery and the SDK's example app; the example reads the SDK's built types.
+      # The component gallery and the SDK's example app; the example reads the SDK's built types,
+      # and its build enforces the boundary that keeps core frontend code out of it.
       - run: pnpm --filter @iot-os/integration-sdk build
       - run: pnpm --filter @iot-os/storybook --filter @iot-os/vertical-demo typecheck
-      - run: pnpm --filter @iot-os/portal --filter @iot-os/admin build
+      - run: pnpm --filter @iot-os/portal --filter @iot-os/admin --filter @iot-os/vertical-demo build
 
   docs:
     name: Docs site (spec 013)

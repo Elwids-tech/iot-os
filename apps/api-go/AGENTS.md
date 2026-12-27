@@ -14,6 +14,7 @@ Read the root [AGENTS.md](../../AGENTS.md) first.
 - `domain/<name>` what the application does, one package for each domain: `devices`, `adapters`, `assistant`, `billing` and so on
 - `support/api` the response layer: timestamps, error bodies, validation messages, cache headers, rate limits, cross-origin rules
 - `support/stateful` a session only for requests from the application's own pages; `support/settings` the deployment's settings; `support/php` PHP's forms of stored values (class names, JSON, serialized data)
+- `support/outbox` queues a job in the caller's transaction, so a change cannot stand without it
 - `support/input` a request's fields as Laravel's middleware leaves them, and a refusal carried out of a transaction
 - `support/pdf` typesets invoices and credit notes; their text is compared with a recorded one (`tests.SamePDF`, `API_GO_KEEP_PDFS=<folder>` keeps both to look at)
 - `support/build` the database's owner: the claim of one the PHP application left, the process guard, the schema check
@@ -45,8 +46,9 @@ the template database `api_go_template` there in seconds: the
 recorded answers with their schema and permissions, frozen in
 `tests/template/frozen.sql.gz`, then the platform's migrations since, the changes to the
 answers in [`tests/template/changes`](tests/template/changes/README.md), the runtime's
-migrations and this application's role. Each test package
-copies the template, and each test runs in a transaction that is rolled back. A template
+migrations and this application's role. Each test package copies the template, and each
+test runs in a transaction that is rolled back; `tests.NewCommitted` gives a test a copy
+of its own without that transaction, to see one request wait for another. A template
 built from other sources than the checkout has stops the tests with the command to run.
 
 The application's clock stands at the moment the answers were recorded

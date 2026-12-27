@@ -493,6 +493,7 @@ and a private env file (keep it under `.local/`) with:
 | `IOT_ADAPTER_DOCKER_NETWORK` | Network tenant containers join (default `iot-os-dev_internal`) |
 | `IOT_ADAPTER_PUBLIC_HOST`, `IOT_ADAPTER_BIND_ADDRESS` | Hostname in kits and the interface tenant brokers bind to (`localhost` / `127.0.0.1` for simulators) |
 | `IOT_ADAPTER_PORT_BASE`, `IOT_ADAPTER_PORT_LIMIT` | Tenant broker port range (default 19000–19999) |
+| `IOT_ADAPTER_PLATFORM_RANGES` | The platform's own network subnets, comma separated. An organization cannot be allowed an OPC UA range that reaches one. Empty by default: set it before allowing private ranges |
 | `IOT_WEBHOOK_PUBLIC_URL` | The webhook receiver's public address (`http://localhost:8095` locally); empty disables webhook sources |
 | `IOT_WEBHOOK_RECEIVER_TOKEN` | Bearer token for the receiver's reports to the API; at least 32 random bytes |
 | `IOT_ADAPTER_ALLOW_PRIVATE_BROKERS` | Development only: lets vendor brokers and polling reach private addresses, and polling use plain HTTP, for simulators |
@@ -530,7 +531,9 @@ tenant containers and restart only those that were running
   and HMAC secrets and is backed up with the rest of the adapter state.
 - **Polling** needs outbound HTTPS from the tenant runtime containers to the vendor
   APIs.
-- Tenant certificates last one year; renewal is manual.
+- Tenant certificates last one year; renewal is manual
+  ([steps](../ops/incident-runbook.md#tenant-certificates)). adapter-manager logs a
+  warning from 30 days before expiry and counts them on its `/health`.
 - Tenant containers are recreated from the configured image on the next deploy if
   its digest changed.
 - Known risks (Docker socket on the manager, tenant containers on the platform

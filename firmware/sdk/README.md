@@ -77,6 +77,9 @@ is lost, because the birth asks `on_birth` for the current values.
 - `on_command` and `on_event` run with the lock released, so they may publish.
 - `on_birth` runs with the lock held: only `iotos_put_*` and `iotos_put_at` on its
   writer are allowed there.
+- While `iotos_poll` connects it holds the lock, so writer and device calls from other
+  tasks wait: up to `IOTOS_CONNECT_TIMEOUT_MS` for each attempt, and longer if name
+  resolution hangs.
 
 ## Ports
 

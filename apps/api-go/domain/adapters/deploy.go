@@ -763,7 +763,10 @@ func deploy(ctx context.Context, op *operationRow, a *adapterRow) error {
 	// The webhook receiver learns the route; the deployment stands whatever it answers.
 	fresh, err := adapterByID(ctx, a.ID)
 	if err == nil && fresh != nil && fresh.IngestID != nil {
-		if _, err := syncWebhook(ctx, fresh); err != nil {
+		if refused, err := syncWebhook(ctx, fresh); err != nil || refused != nil {
+			if err == nil {
+				err = errSyncRefused
+			}
 			slog.WarnContext(ctx, "The webhook route was not synced after a deployment.", "adapter_uuid", a.UUID, "error", err)
 		}
 	}

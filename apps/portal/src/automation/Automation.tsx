@@ -168,9 +168,23 @@ export default function AutomationRoutes() {
 }
 function Workspace() {
   const { organizationUuid: org = "", workflowUuid = "new" } = useParams();
-  return <Editor key={`${org}:${workflowUuid}`} org={org} id={workflowUuid} />;
+  const navigate = useNavigate();
+  // A new editor for every automation opened, but not when a first save gives this one its
+  // address: what was typed while it was saving stays on the page.
+  const at = `${org}:${workflowUuid}`;
+  const [editor, setEditor] = useState({ at, key: 0, moving: "" });
+  // Compared with the address the router shows, which follows a moment after the move is asked for.
+  if (editor.at !== at) setEditor({ at, key: editor.key + (at === editor.moving ? 0 : 1), moving: "" });
+  const moveTo = useCallback(
+    (uuid: string) => {
+      setEditor((current) => ({ ...current, moving: `${org}:${uuid}` }));
+      navigate(url(org, uuid), { replace: true, state: { keepsPage: true } });
+    },
+    [org, navigate],
+  );
+  return <Editor key={editor.key} org={org} id={workflowUuid} onCreated={moveTo} />;
 }
-function Editor({ org, id }: { org: string; id: string }) {
+function Editor({ org, id, onCreated }: { org: string; id: string; onCreated: (uuid: string) => void }) {
   const [tab, setTab] = useState("editor");
   const [evidenceTarget, setEvidenceTarget] = useState<(EvidenceTarget & { sequence: number })>();
   const assistant = useAssistantActions();
@@ -216,6 +230,13 @@ function Editor({ org, id }: { org: string; id: string }) {
     JSON.stringify({ positions: {} }),
   );
   const initialized = useRef(false);
+  const current = useRef(graph);
+  current.current = graph;
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const [pendingOperation, setPendingOperation] = useState<DeployOperation>();
   const registry = useQuery({
     queryKey: ["automation-registry", org],
@@ -396,9 +417,14 @@ function Editor({ org, id }: { org: string; id: string }) {
       w = response.data;
       initialized.current = true;
       setSaved(w);
-      setGraph(w.workflow);
-      setHistory([]);
-      setFuture([]);
+      // Edits made while it was saving stay, and stay unsaved.
+      if (current.current === graph) {
+        setGraph(w.workflow);
+        setHistory([]);
+        setFuture([]);
+      }
+      // Not after the page was left: that would bring it back.
+      if (!saved && mounted.current) onCreated(w.uuid);
     }
     if (layoutDirty) {
       const response = await api.automation<{ data: Saved }>(
@@ -411,7 +437,8 @@ function Editor({ org, id }: { org: string; id: string }) {
       setSaved(w);
       setLayoutSaved(JSON.stringify(layout));
     }
-    if (id !== "new") await detail.refetch();
+    // Read again once everything is written: a new automation is first read between its two writes.
+    await queryClient.invalidateQueries({ queryKey: ["automation", org, w.uuid] });
     return w;
   }
   async function simulate() {

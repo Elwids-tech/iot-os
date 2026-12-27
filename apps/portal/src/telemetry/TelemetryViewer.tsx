@@ -2,7 +2,7 @@ import { Status } from "@iot-os/ui/components/status-mark"
 import { useEffect, useState } from "react"
 import { useSearchParams } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import type { TelemetryCapture, TelemetrySample } from "@iot-os/api-client"
+import { ApiError, type TelemetryCapture, type TelemetrySample } from "@iot-os/api-client"
 import {
   ActivityIcon,
   DownloadIcon,
@@ -117,7 +117,9 @@ function Viewer() {
     queryKey: ["telemetry-capture", org, captureId],
     queryFn: () => api.telemetryCapture(org, captureId),
     enabled: allowed && Boolean(captureId),
-    refetchInterval: 1000,
+    // Every second while it runs: a stopped or expired capture no longer changes, and a deleted one is gone.
+    refetchInterval: (query) =>
+      query.state.data?.stopped || (query.state.error instanceof ApiError && query.state.error.status === 404) ? false : 1000,
     retry: false,
   })
   const session = capture.data
