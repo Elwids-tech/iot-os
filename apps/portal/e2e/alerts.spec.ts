@@ -577,6 +577,14 @@ async function pick(page: Page, label: string, option: string) {
   await page.getByRole("option", { name: option, exact: true }).click();
 }
 
+/** No accessibility violations, once what fades in has settled: mid-fade its contrast is lower. */
+async function expectAccessible(page: Page) {
+  await page.waitForFunction(() =>
+    document.getAnimations().every((animation) => animation.playState !== "running" || animation.effect?.getTiming().iterations === Infinity),
+  );
+  expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze()).violations).toEqual([]);
+}
+
 test("filters the list, then acknowledges, assigns, retries and comments in the detail", async ({
   page,
 }) => {
@@ -720,7 +728,7 @@ test("filters the list, then acknowledges, assigns, retries and comments in the 
   await expect(detail.getByText("Checked with dispatch.")).toBeVisible();
 
   expect(errors).toEqual([]);
-  expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze()).violations).toEqual([]);
+  await expectAccessible(page);
 });
 
 test("the sheet steps through the list, closes to its row, and leaves the assistant within reach", async ({ page }) => {
@@ -832,12 +840,12 @@ test("notification settings live in Settings, list the email state and disable a
   await detail.getByRole("button", { name: "Save notification settings" }).click();
   await expect(detail.getByText("Notification settings saved.")).toBeVisible();
   expect(state.saved).toMatchObject({ notify_on_clear: false, recipient_ids: [1] });
-  expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze()).violations).toEqual([]);
+  await expectAccessible(page);
   await page.getByRole("link", { name: "Back to Notifications" }).click();
   await expect(row).toContainText("No email");
 
   expect(errors).toEqual([]);
-  expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze()).violations).toEqual([]);
+  await expectAccessible(page);
 });
 
 test("a lost deployment response is resolved before retrying, so it is never sent twice", async ({
@@ -921,14 +929,14 @@ test("mobile shows one pane at a time without sideways scroll", async ({ page })
   await expect(page.getByRole("heading", { level: 1, name: "GPS demo geofence — GPS tracker" })).toBeVisible();
   await expect(page.getByRole("list", { name: "Alerts", exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze()).violations).toEqual([]);
+  await expectAccessible(page);
   await page.getByRole("link", { name: "Back to Alerts" }).click();
   await expect(page.getByRole("list", { name: "Alerts", exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.goto(`${settings}/${geofence}`);
   await expect(page.getByRole("heading", { level: 1, name: "GPS demo geofence" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze()).violations).toEqual([]);
+  await expectAccessible(page);
   expect(errors).toEqual([]);
 });
 
@@ -1022,7 +1030,7 @@ test("an automation alert says what crossed its limit and charts the reading aro
   expect(asked[0].searchParams.get("parameter_uuid")).toBe(voltageReading);
   expect(Date.parse(asked[0].searchParams.get("from")!)).toBeLessThan(Date.parse(state.alerts[1].activated_at!));
   expect(errors).toEqual([]);
-  expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze()).violations).toEqual([]);
+  await expectAccessible(page);
 });
 
 test("acknowledges whole sources after confirming and single selected alerts directly", async ({
@@ -1058,11 +1066,7 @@ test("acknowledges whole sources after confirming and single selected alerts dir
   expect(state.acknowledgements.at(-1)).toEqual({ alert_uuids: [alertIds.a2] });
   await expect(page.getByRole("checkbox", { name: "Select Phase voltage band — Energy meter, occurrence 2" })).toBeDisabled();
   expect(errors).toEqual([]);
-  // The toast fades in: measure its contrast once it has settled.
-  await page.waitForFunction(() =>
-    document.getAnimations().every((animation) => animation.playState !== "running" || animation.effect?.getTiming().iterations === Infinity),
-  );
-  expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze()).violations).toEqual([]);
+  await expectAccessible(page);
 });
 
 test("the event log lives in Alerts, email preferences in Settings, and old links redirect", async ({
@@ -1092,7 +1096,7 @@ test("the event log lives in Alerts, email preferences in Settings, and old link
   await expect(log).toContainText("Cold room sensor is offline");
   await expect(log.getByRole("row").nth(1)).toContainText("Device offline");
   await expect(page.getByRole("group", { name: "Active filters" })).toContainText("Type: Device offline");
-  expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze()).violations).toEqual([]);
+  await expectAccessible(page);
 
   await expect(page.getByRole("tab", { name: "Email preferences" })).toHaveCount(0);
   await page.goto(`${base}/preferences`);
@@ -1103,7 +1107,7 @@ test("the event log lives in Alerts, email preferences in Settings, and old link
   await expect(page.getByText("All alert emails are off")).toBeVisible();
   expect(state.preferences.email_enabled).toBe(false);
   await expect(page.getByRole("button", { name: "Turn off all emails" })).toBeDisabled();
-  expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze()).violations).toEqual([]);
+  await expectAccessible(page);
 
   await page.goto(`/organizations/${org}/notifications?tab=preferences`);
   await expect(page).toHaveURL(new RegExp(`/organizations/${org}/settings/my-notifications$`));
@@ -1145,7 +1149,7 @@ test("device offline alerts list beside automations, filter by kind and explain 
   // Nothing is sent in this release: no email delivery and no workflow settings to link to.
   await expect(detail.getByText("No email or push was requested for this alert.")).toBeVisible();
   await expect(detail.getByRole("link", { name: "Notification settings" })).toHaveCount(0);
-  expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze()).violations).toEqual([]);
+  await expectAccessible(page);
 
   // Phones: one device alert, its last heard and observed times and the automatic threshold.
   await page.setViewportSize({ width: 375, height: 812 });
@@ -1166,7 +1170,7 @@ test("device offline alerts list beside automations, filter by kind and explain 
   await narrow.getByRole("button", { name: "This device has gone offline 2 times" }).click();
   await expect(narrow.getByRole("list", { name: "Recent occurrences" })).toContainText("Stopped");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze()).violations).toEqual([]);
+  await expectAccessible(page);
 
   await narrow.getByRole("link", { name: "Occurrence 1" }).click();
   await expect(page.getByRole("region", { name: "Alert detail" }).getByText("Monitoring stopped")).toBeVisible();
