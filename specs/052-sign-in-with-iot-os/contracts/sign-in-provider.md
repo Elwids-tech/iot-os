@@ -123,4 +123,16 @@ Parameters: `id_token_hint`, `post_logout_redirect_uri`, `state`.
 
 Creating answers `client_id`, `client_secret` (only here and on replacing it) and the
 `issuer`. The admin list includes organizations' applications, which an administrator
-may turn off but not edit.
+may turn off but not edit; their organization cannot turn them on again. `trusted` is
+for a super administrator to set when registering, and cannot change; only a super
+administrator changes or removes such an application.
+
+## Partner applications asking who the person is
+
+A partner client (ADR-033) may add `openid`, `profile` and `email` to its scopes. The
+connect page names what it learns, and one approval covers both. The token answer then
+has `id_token` and `scope`, and the identity endpoint answers, while the connection is
+live, the organization allows partner applications and the person is a member. When one
+of those stops, only the identity stops: its tokens are refused where they always were.
+The ID token has no `sid`. An AI agent's client that asks for `openid` gets
+`invalid_scope`.

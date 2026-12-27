@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { addressesIn, returnAddressProblem } from "./model"
+import { addressesIn, returnAddressProblem } from "./return-addresses"
 
 describe("return addresses", () => {
   it("reads one on each line", () => {

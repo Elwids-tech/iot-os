@@ -24,7 +24,8 @@ func Issuer(ctx context.Context) string {
 }
 
 // IdentityToken signs who the person is, for one application. It has no `jti`, so the
-// platform never takes one for an access token.
+// platform never takes one for an access token. A partner application's names no sign-in
+// (`sid`): the person's connection with it is what ends.
 func IdentityToken(ctx context.Context, key *rsa.PrivateKey, client string, user int64, session Session, nonce string, scopes []string) (string, error) {
 	said, err := about(ctx, user, scopes)
 	if err != nil {
@@ -46,7 +47,7 @@ func IdentityToken(ctx context.Context, key *rsa.PrivateKey, client string, user
 		Issued   int64  `json:"iat"`
 		AuthTime *int64 `json:"auth_time,omitempty"`
 		Nonce    string `json:"nonce,omitempty"`
-		SID      string `json:"sid"`
+		SID      string `json:"sid,omitempty"`
 		*claims
 	}{Issuer(ctx), client, at.Add(identityLifetime).Unix(), at.Unix(), signedIn, nonce, session.SID, said})
 	if err != nil {

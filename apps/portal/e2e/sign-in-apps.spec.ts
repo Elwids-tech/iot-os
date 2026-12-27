@@ -279,6 +279,15 @@ test("an app is changed, turned off and on, and removed", async ({ page }) => {
   expect(errors).toEqual([])
 })
 
+test("an app the platform turned off is not turned on here", async ({ page }) => {
+  const { state } = await setup(page)
+  state.applications.push(existing({ enabled: false, stopped_by_platform: true }))
+  await page.goto(`/organizations/${org}/settings/sign-in-apps`)
+  await expect(page.getByRole("cell", { name: "Off, by the platform", exact: true })).toBeVisible()
+  await page.getByRole("button", { name: "Actions for Shift log" }).click()
+  await expect(page.getByRole("menuitem")).toHaveText(["Edit", "Who signed in", "Replace secret", "Remove"])
+})
+
 test("a change somebody else got to first is refused in the editor", async ({ page }) => {
   const { state } = await setup(page)
   state.applications.push(existing())

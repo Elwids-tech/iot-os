@@ -119,6 +119,9 @@ function Decision({ request }: { request: AgentAuthorization }) {
   const [level, setLevel] = useState<AgentAccessLevel>(request.access_levels[0] ?? "read")
   // Older payloads omit it: an AI agent.
   const application = request.application ?? null
+  // What a partner application also asked to know of the person (spec 052).
+  const scopes = request.identity_scopes ?? []
+  const learns = scopes.length > 0 && [scopes.includes("profile") && "your name", scopes.includes("email") && "your email address", "your account's ID here"].filter(Boolean).join(", ").replace(/, ([^,]*)$/, " and $1")
   const [done, setDone] = useState<"approved" | "denied" | null>(null)
   const options = useMemo(
     () =>
@@ -195,6 +198,7 @@ function Decision({ request }: { request: AgentAuthorization }) {
               Approve only if you just started this from {application.name}. It can send commands to the devices it was
               granted and acknowledge their alerts, with your permissions, and the activity log names you, through{" "}
               {application.name}. You can disconnect it at any time under Settings → AI apps.
+              {learns && <span className="mt-2 block">It also learns who you are: {learns}.</span>}
             </AlertDescription>
           </Alert>
         ) : (

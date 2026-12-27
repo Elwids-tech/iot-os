@@ -1,13 +1,11 @@
 import { useMemo, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { KeyRoundIcon, PlusIcon, ShieldAlertIcon } from "lucide-react"
-import type { RegisteredSignInApplication, SignInApplication, SignInRecord } from "@iot-os/api-client"
-import { Alert, AlertDescription, AlertTitle } from "@iot-os/ui/components/alert"
+import { KeyRoundIcon, PlusIcon } from "lucide-react"
+import { addressesIn, returnAddressProblem, type RegisteredSignInApplication, type SignInApplication, type SignInRecord } from "@iot-os/api-client"
 import { Button } from "@iot-os/ui/components/button"
 import { ChoiceCard } from "@iot-os/ui/components/choice-card"
 import { CopyText } from "@iot-os/ui/components/copy-text"
 import { DataTable, type DataColumn } from "@iot-os/ui/components/data-table"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@iot-os/ui/components/dialog"
 import { DropdownMenuItem } from "@iot-os/ui/components/dropdown-menu"
 import { EmptyState } from "@iot-os/ui/components/empty-state"
 import { FieldGroup, FieldLegend, FieldSet } from "@iot-os/ui/components/field"
@@ -15,6 +13,7 @@ import { TextareaField, ValueField } from "@iot-os/ui/components/form-fields"
 import { RelativeTime } from "@iot-os/ui/components/freshness"
 import { RadioGroup } from "@iot-os/ui/components/radio-group"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@iot-os/ui/components/sheet"
+import { SignInCredentials } from "@iot-os/ui/components/sign-in-credentials"
 import { Skeleton } from "@iot-os/ui/components/skeleton"
 import { StatusMark } from "@iot-os/ui/components/status-mark"
 import { CollectionPage } from "@iot-os/ui/templates/collection-page"
@@ -24,7 +23,7 @@ import { Confirm, EditorSheet, LoadError, RequestError, SaveBar, TextField, fiel
 import { DeviceEmpty } from "../devices/shared"
 import { useUnsavedContribution } from "../lib/unsaved"
 import { useAdministration } from "../members/shared"
-import { addressesIn, endedBecause, returnAddressProblem } from "./model"
+import { endedBecause } from "./model"
 
 /** Settings, Sign-in apps: applications this organization's members sign in to (spec 052). */
 export function SignInApplications() {
@@ -71,7 +70,12 @@ function Directory({ org, organization }: { org: string; organization: string })
         header: "Status",
         mobile: "badge",
         value: (app) => (app.enabled ? "On" : "Off"),
-        cell: (app) => (app.enabled ? <StatusMark tone="good">On</StatusMark> : <StatusMark tone="muted">Off</StatusMark>),
+        cell: (app) =>
+          app.enabled ? (
+            <StatusMark tone="good">On</StatusMark>
+          ) : (
+            <StatusMark tone="muted">{app.stopped_by_platform ? "Off, by the platform" : "Off"}</StatusMark>
+          ),
       },
       {
         id: "returns",
@@ -135,7 +139,8 @@ function Directory({ org, organization }: { org: string; organization: string })
               {app.enabled ? (
                 <DropdownMenuItem onSelect={() => setAsking({ what: "off", app })}>Turn off</DropdownMenuItem>
               ) : (
-                <DropdownMenuItem onSelect={() => turnOn.mutate(app)}>Turn on</DropdownMenuItem>
+                // Only the platform's administrators turn on what they turned off.
+                !app.stopped_by_platform && <DropdownMenuItem onSelect={() => turnOn.mutate(app)}>Turn on</DropdownMenuItem>
               )}
               <DropdownMenuItem variant="destructive" onSelect={() => setAsking({ what: "remove", app })}>
                 Remove
@@ -166,7 +171,7 @@ function Directory({ org, organization }: { org: string; organization: string })
           }}
         />
       )}
-      <Credentials shown={shown} onClose={() => setShown(null)} />
+      <SignInCredentials shown={shown} onClose={() => setShown(null)} />
       <SignIns org={org} app={signInsOf} onClose={() => setSignInsOf(null)} />
       <Confirm
         open={asking?.what === "off"}
@@ -365,43 +370,5 @@ function SignIns({ org, app, onClose }: { org: string; app: SignInApplication | 
         </div>
       </SheetContent>
     </Sheet>
-  )
-}
-
-/** What to paste into the application. The secret is only ever here, so nothing but Done closes it. */
-function Credentials({ shown, onClose }: { shown: { app: RegisteredSignInApplication; replaced: boolean } | null; onClose: () => void }) {
-  const app = shown?.app
-  return (
-    <Dialog open={shown !== null}>
-      <DialogContent showCloseButton={false}>
-        <DialogHeader>
-          <DialogTitle>{shown?.replaced ? `New secret for ${app?.name}` : `${app?.name} is ready`}</DialogTitle>
-          <DialogDescription>
-            {shown?.replaced ? "Paste it into the app's sign-in settings in place of the old one." : "Paste these into the app's sign-in settings, often called OpenID Connect or OAuth."}
-          </DialogDescription>
-        </DialogHeader>
-        {app && (
-          <FieldGroup>
-            {!shown?.replaced && <ValueField label="Issuer" value={app.issuer} mono copy help={`Apps that ask for a discovery address take ${app.issuer}/.well-known/openid-configuration`} />}
-            <ValueField label="Client ID" value={app.client_id} mono copy />
-            {app.client_secret ? (
-              <>
-                <ValueField label="Client secret" value={app.client_secret} mono copy />
-                <Alert>
-                  <ShieldAlertIcon />
-                  <AlertTitle>Copy the secret now</AlertTitle>
-                  <AlertDescription>It is not shown again.</AlertDescription>
-                </Alert>
-              </>
-            ) : (
-              <p className="text-body text-muted-foreground">It has no secret. The app must use PKCE with S256.</p>
-            )}
-          </FieldGroup>
-        )}
-        <DialogFooter>
-          <Button onClick={onClose}>Done</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   )
 }

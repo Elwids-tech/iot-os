@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -121,7 +122,7 @@ func ConsentCurrent(r *web.Request) *web.Response {
 		shownApplication = map[string]string{"uuid": partner.UUID, "name": partner.Name}
 	}
 
-	return web.JSON(map[string]any{"data": map[string]any{
+	data := map[string]any{
 		"auth_token": token,
 		"client": map[string]any{
 			"name": name,
@@ -134,7 +135,13 @@ func ConsentCurrent(r *web.Request) *web.Response {
 		"organizations": shown,
 		"access_levels": levels,
 		"application":   shownApplication,
-	}})
+	}
+	// What a partner application also learns of the person (spec 052).
+	if learns := signin.Scopes(request.Scopes); slices.Contains(learns, signin.OpenID) {
+		data["identity_scopes"] = learns
+	}
+
+	return web.JSON(map[string]any{"data": data})
 }
 
 // ConsentApprove answers `POST /v1/agent-authorizations/approve` (`consent.approve`):
@@ -222,7 +229,16 @@ func ConsentApprove(r *web.Request) *web.Response {
 	}
 
 	request.User = strconv.FormatInt(user.ID, 10)
-	location, err := issueCode(ctx, request)
+	with := []php.Value{}
+	if slices.Contains(request.Scopes, signin.OpenID) {
+		if at := authentication.ProvedAt(r); !at.IsZero() {
+			with = append(with, "auth_time", php.Int(at.Unix()))
+		}
+		if request.Nonce != nil {
+			with = append(with, "nonce", *request.Nonce)
+		}
+	}
+	location, err := issueCode(ctx, request, with...)
 	if err != nil {
 		return web.Fail(err)
 	}

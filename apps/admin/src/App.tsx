@@ -28,6 +28,7 @@ import { PlansPage } from "./pages/PlansPage"
 import { PortalAddressesPage } from "./pages/PortalAddressesPage"
 import { RolePermissionsPage } from "./pages/RolePermissionsPage"
 import { RolesPage } from "./pages/RolesPage"
+import { SignInApplicationsPage } from "./pages/SignInApplicationsPage"
 import { UsersPage } from "./pages/UsersPage"
 import { RetentionPage } from "./pages/RetentionPage"
 import { AssistantPage } from "./pages/AssistantPage"
@@ -219,6 +220,7 @@ function Workspace({ user, onSignOut }: { user: AuthenticatedUser; onSignOut: ()
             <Route path="roles" element={<RolesPage />} />
             <Route path="roles/new" element={<NewRolePage />} />
             <Route path="roles/:roleId" element={<RolePermissionsPage />} />
+            {user.capabilities.sign_in_apps ? <Route path="sign-in-apps" element={<SignInApplicationsPage user={user} />} /> : null}
             <Route path="activity" element={<ActivityPage />} />
           </>
         ) : null}

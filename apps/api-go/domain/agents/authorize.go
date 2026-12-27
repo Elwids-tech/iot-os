@@ -16,6 +16,7 @@ import (
 
 	"app/domain/authentication"
 	"app/domain/branding"
+	"app/domain/signin"
 	"app/support/api"
 	"app/support/php"
 	"app/support/settings"
@@ -43,8 +44,9 @@ type pending struct {
 	Method    *string  `json:"method"`
 	// User is the person who started it, as Passport's bridge user has their id.
 	User string `json:"user"`
-	// Nonce, Refusal and Again are a sign-in application's only: what its ID token repeats,
-	// why the person is not let in, and the request's own address.
+	// Nonce is what the ID token repeats, for whoever asks who the person is. Refusal and
+	// Again are a sign-in application's only: why the person is not let in, and the
+	// request's own address.
 	Nonce   *string `json:"nonce,omitempty"`
 	Refusal string  `json:"refusal,omitempty"`
 	Again   string  `json:"again,omitempty"`
@@ -190,9 +192,27 @@ func validateAuthorization(r *web.Request) (*pending, *oauthError, error) {
 		return nil, failure, nil
 	}
 	if scope != nil {
+		partner := false
+		if settings.From(ctx).SignInApps {
+			kind, err := signin.KindOf(ctx, found.ID)
+			if err != nil {
+				return nil, nil, err
+			}
+			partner = kind == signin.Partner
+		}
 		for _, item := range strings.Split(*scope, " ") {
 			if item == "" {
 				continue
+			}
+			if partner {
+				// It acts for the person, and may also learn who they are (spec 052). Renewal,
+				// which `offline_access` asks for, is always given.
+				if len(signin.Scopes([]string{item})) > 0 && !slices.Contains(held.Scopes, item) {
+					held.Scopes = append(held.Scopes, item)
+				}
+				if item == "offline_access" || slices.Contains(held.Scopes, item) {
+					continue
+				}
 			}
 			if !knownScope(item) {
 				failure := invalidScope(item)
@@ -202,6 +222,10 @@ func validateAuthorization(r *web.Request) (*pending, *oauthError, error) {
 			}
 			held.Scopes = append(held.Scopes, item)
 		}
+	}
+
+	if nonce, _ := query.Values["nonce"].(string); nonce != "" && slices.Contains(held.Scopes, signin.OpenID) {
+		held.Nonce = &nonce
 	}
 
 	challenge, failure := parseParam(query, "code_challenge", nil)

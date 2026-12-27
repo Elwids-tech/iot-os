@@ -46,6 +46,8 @@ export type AgentAuthorization = {
   access_levels: AgentAccessLevel[]
   /** For a partner application acting for the person (ADR-033); null for an AI agent. */
   application: { uuid: string; name: string } | null
+  /** What a partner application also learns of the person (spec 052). Absent when it asked for nothing. */
+  identity_scopes?: import("./sign-in-apps").SignInScope[]
 }
 
 export type AgentAuthorizationDecision = { redirect_to: string }
