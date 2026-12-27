@@ -728,6 +728,17 @@ export class ApiClient {
    * change is never held or sent again: it fails, and the person repeats it.
    */
   waitForSession: (() => Promise<boolean>) | null = null
+  /** How many times the app has restored an ended session. */
+  private restored = 0
+
+  /**
+   * The person signed in again in place. A request of the ended session that answers
+   * 401 only now does not ask for another sign-in: a read is sent once more.
+   */
+  sessionRestored(): void {
+    this.restored++
+  }
+
   /** Held reads by address, so one that polled while waiting is sent only once. */
   private readonly heldReads = new Map<string, Promise<unknown>>()
 
@@ -3654,6 +3665,7 @@ export class ApiClient {
       headers.set("Content-Type", "application/json")
     }
 
+    const session = this.restored
     const response = await this.send(`${this.baseUrl}${path}`, {
       ...init,
       credentials: "include",
@@ -3666,6 +3678,10 @@ export class ApiClient {
       if (response.status === 419 && !resumed && !isGuestPath(path) && (await this.resume()))
         return this.request<T>(path, init, true)
       if ((response.status === 401 || response.status === 419) && !isGuestPath(path) && typeof window !== "undefined") {
+        if (session !== this.restored) {
+          if (!resumed && (init.method ?? "GET").toUpperCase() === "GET") return this.request<T>(path, init, true)
+          throw new ApiError(response.status, payload)
+        }
         window.dispatchEvent(new Event("iot-session-expired"))
         if (this.waitForSession && !resumed && (init.method ?? "GET").toUpperCase() === "GET")
           return this.holdRead<T>(path, init, new ApiError(response.status, payload), this.waitForSession())

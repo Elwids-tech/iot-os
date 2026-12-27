@@ -53520,6 +53520,46 @@
                 "type": "string"
               }
             }
+          },
+          "push_devices_elsewhere": {
+            "type": "integer",
+            "description": "How many browsers the person has push on in at portal addresses, where it must be turned on again (spec 036)."
+          },
+          "impersonation": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The super administrator acting as this person, or null. The apps show it and offer to leave.",
+            "required": [
+              "impersonator",
+              "started_at"
+            ],
+            "properties": {
+              "impersonator": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "name",
+                  "email"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "integer"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": "string"
+                  }
+                }
+              },
+              "started_at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
           }
         }
       },

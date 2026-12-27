@@ -171,7 +171,8 @@ for await (const event of client.telemetryStream({ devices, signal })) {
 **Resume and reset.** Positions are opaque strings: compare them for equality, never
 compute with them. The iterator remembers the last `reading` position and reconnects
 with it (`Last-Event-ID`) after the platform's hourly `closed` (`lifetime`), after a
-`grant_changed` or `credentials_changed` close, after a dropped connection or a 503,
+`grant_changed` or `credentials_changed` close, after a dropped connection, one that
+has sent nothing for 150 s (the platform writes a keepalive after 60 s) or a 503,
 so the join is gapless: every retained event after the position arrives first, then
 live ones. Pass `after` to resume a position you stored. When that position is older
 than what the platform retains (eight days, or the organization's retention when

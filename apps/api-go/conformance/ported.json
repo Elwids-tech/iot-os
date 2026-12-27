@@ -122,7 +122,7 @@
       "ported_in": "365"
     },
     "v1.auth.two-step": {
-      "contract": "sha256:92db61ecea08da8bed01a630c3781063fc235c101c5eee38e9e04a303f3cc5b2",
+      "contract": "sha256:b48afc81fd96e630184d545d1f305bd931df44694437002a89aeea9b545a16ba",
       "ported_in": "372"
     },
     "v1.auth.logout": {
@@ -166,7 +166,7 @@
       "ported_in": "373"
     },
     "v1.auth.passkeys": {
-      "contract": "sha256:7278615d17c1851b017b115a31ef9c621278e12c88a65842991ef9d534bbe620",
+      "contract": "sha256:5be8d83006a8025f8ce71cda8b018864819bda152502ae5d044dcba543ea13ec",
       "ported_in": "373"
     },
     "v1.auth.passkeys.options": {
