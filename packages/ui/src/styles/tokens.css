@@ -47,6 +47,7 @@
   --color-widget-critical: var(--widget-critical);
   --color-widget-info: var(--widget-info);
   --color-widget-track: var(--widget-track);
+  --color-control-fill: var(--control-fill);
   --color-widget-series-1: var(--widget-series-1);
   --color-widget-series-2: var(--widget-series-2);
   --color-widget-series-3: var(--widget-series-3);
@@ -243,6 +244,10 @@
   --widget-bar: 0.7;
   /* How much of the critical colour washes a card past a critical limit. */
   --widget-wash: 8%;
+  /* What a device control is set to: the filled part of its bar, the chosen segment. A tint, so
+     a filled primary stays the button that sends. */
+  --control-tint: 24%;
+  --control-fill: color-mix(in srgb, var(--primary) var(--control-tint), var(--sunken));
 }
 
 .dark {
@@ -251,6 +256,7 @@
   --widget-area: 0.3;
   --widget-bar: 0.5;
   --widget-wash: 13%;
+  --control-tint: 34%;
   color-scheme: dark;
   --wordmark-from: #2f8fe0;
   --wordmark-mid: #1fb2e6;

@@ -22,15 +22,13 @@ export function ControlsPanel({ org, widget, preview }: PanelProps) {
     }, new Map<string, typeof widget.config.sources>()),
   )
   return (
-    <div className="flex h-full flex-col gap-5 overflow-auto">
+    <div className="flex h-full flex-col gap-4 overflow-auto">
       {groups.map(([deviceUuid, sources]) => (
-        <section key={deviceUuid} className="flex flex-col gap-2">
-          <h3 className="text-meta text-muted-foreground">
-            {sources[0]?.device_name ?? "Device"}
-          </h3>
+        <section key={deviceUuid}>
           <DeviceControls
             org={org}
             deviceUuid={deviceUuid}
+            title={sources[0]?.device_name ?? "Device"}
             allowed={capabilities.command}
             preview={preview}
             sources={sources}

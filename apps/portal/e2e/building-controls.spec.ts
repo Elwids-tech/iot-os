@@ -94,7 +94,7 @@ test("a setpoint set in automatic offers to take the equipment out of automatic 
   expect(sent).toEqual([])
   expect((await new AxeBuilder({ page }).include(".device-controls-container").analyze()).violations).toEqual([])
 
-  await hint.getByRole("button", { name: "Take out of automatic for 1 hour and set 60" }).click()
+  await hint.getByRole("button", { name: "Take out of automatic for 1 hour and set 60 %" }).click()
   await expect.poll(() => sent.length).toBe(2)
   // The mode first, with its override time, then the setpoint: two commands, each logged.
   expect(sent[0]).toMatchObject({ parameter_uuid: profile.parameters[2].uuid, value: 1, override: { duration: "one_hour" } })
@@ -130,12 +130,12 @@ test("set only sends the value alone, and out of automatic nothing is asked", as
   const setpoint = page.getByRole("spinbutton", { name: "Position setpoint" })
   await setpoint.fill("30")
   await setpoint.press("Enter")
-  await page.getByRole("button", { name: "Set 30 only" }).click()
+  await page.getByRole("button", { name: "Set 30 % only" }).click()
   await expect.poll(() => sent.length).toBe(1)
   expect(sent[0]).toMatchObject({ parameter_uuid: profile.parameters[1].uuid, value: 30 })
 
   state.mode = 1
-  await expect.poll(async () => (await page.getByRole("status").allTextContents()).join(" ")).not.toContain("Applying")
+  await expect.poll(async () => (await page.getByRole("status").allTextContents()).join(" ")).not.toContain("Setting to")
   await setpoint.fill("40")
   await setpoint.press("Enter")
   await expect.poll(() => sent.length).toBe(2)

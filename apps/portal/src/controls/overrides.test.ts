@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { DeviceOverride } from "@iot-os/api-client"
 import { durationEnd } from "@iot-os/ui/components/duration-picker"
-import { durationLabel, overrideBy, overrideDurations, overrideState, overrideUntil } from "./overrides"
+import { durationLabel, overrideBy, overrideDurations, overrideEnds, overrideState, overrideUntil } from "./overrides"
 
 const override = (values: Partial<DeviceOverride> = {}): DeviceOverride => ({
   uuid: "0f3e2d1c-4b5a-4c6d-8e7f-90a1b2c3d4e5",
@@ -61,6 +61,16 @@ describe("overrides", () => {
     expect(overrideUntil(override({ made: "building", release_at: null }))).toBe("Until somebody puts it back")
     expect(overrideUntil(override({ release_failed_at: "2026-12-01T14:00:30.000000Z" }))).toMatch(/^Was due /)
     expect(overrideUntil(override())).not.toMatch(/^Was due /)
+  })
+
+  it("says when it goes back in a few words beside a control", () => {
+    const now = new Date(2026, 11, 1, 10, 0).getTime()
+    const at = (hours: number) => new Date(now + hours * 3_600_000).toISOString()
+    expect(overrideEnds(override({ release_at: null }), now)).toBe("until released")
+    expect(overrideEnds(override({ release_at: at(4) }), now)).toBe("until 14:00")
+    expect(overrideEnds(override({ release_at: at(20) }), now)).toMatch(/^until \D+ 06:00$/)
+    expect(overrideEnds(override({ release_at: at(24 * 30) }), now)).toContain("2026")
+    expect(overrideEnds(override({ release_at: at(-1), release_failed_at: at(-1) }), now)).toBe("was due 09:00")
   })
 
   it("names the day when a duration ends on another one", () => {

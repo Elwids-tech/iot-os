@@ -189,7 +189,7 @@ test("direct controls preserve actual state, deduplicate edits, and receive loca
   const controls = await setup(page)
   await page.goto(`${path}/devices/${deviceId}/controls`)
   await page.getByRole("switch", { name: "Power" }).click()
-  await expect(page.getByText("Applying true…", { exact: true })).toBeVisible()
+  await expect(page.getByText("Setting to On…", { exact: true })).toBeVisible()
   await expect(page.getByRole("switch", { name: "Power" })).toBeDisabled()
   await expect(page.getByRole("switch", { name: "Power" })).toBeEnabled()
   await expect(
@@ -259,16 +259,22 @@ test("direct controls preserve actual state, deduplicate edits, and receive loca
       )
     }),
   ).toBeGreaterThanOrEqual(4.5)
-  await page.getByLabel("Color", { exact: true }).fill("#aabbcc")
-  await page.getByLabel("Color", { exact: true }).press("Enter")
-  await expect.poll(() => controls.state.color).toBe("#AABBCC")
-  await expect(page.getByLabel("Color picker")).toBeEnabled()
-  await page.getByLabel("Color picker").fill("#112233")
-  await expect.poll(() => controls.state.color).toBe("#112233")
+  const color = page.getByRole("button", { name: /^Color:/ })
+  for (const [typed, taken] of [["#aabbcc", "#AABBCC"], ["112233", "#112233"]]) {
+    await color.click()
+    await page.getByRole("textbox", { name: "Color, as a code" }).fill(typed)
+    await page.getByRole("textbox", { name: "Color, as a code" }).press("Enter")
+    await expect.poll(() => controls.state.color).toBe(taken)
+    await expect(color).toHaveText(taken)
+    await expect(color).toBeEnabled()
+  }
   const slider = page.getByRole("slider", { name: "Brightness", exact: true })
   await expect(slider).toBeEnabled()
   expect((await slider.boundingBox())!.height).toBeGreaterThan(0)
+  // An arrow moves the choice; Enter sends it once, however many steps it took.
   await slider.press("ArrowRight")
+  expect(controls.sendCount).toBe(5)
+  await slider.press("Enter")
   await expect.poll(() => controls.state.brightness).toBe(43)
   expect(controls.sendCount).toBe(6)
   expect(controls.errors).toEqual([])
@@ -294,7 +300,7 @@ test("dashboard controls disable offline and editing, without losing pending out
   controls.outcome = "uncertain"
   await page.getByRole("switch", { name: "Power" }).click()
   await expect(
-    page.getByText("Update could not be confirmed.", { exact: true }),
+    page.getByRole("alert").filter({ hasText: "Setting to Off could not be confirmed. It may still have reached the device." }),
   ).toBeVisible()
   expect(controls.sendCount).toBe(2)
   await page
@@ -314,10 +320,15 @@ test("dashboard controls disable offline and editing, without losing pending out
   expect(controls.sendCount).toBe(2)
   expect(controls.errors).toEqual([])
 })
-test("view-only controls remain disabled and accessible", async ({ page }) => {
+test("view-only controls show the state with nothing to press, and stay accessible", async ({ page }) => {
   await setup(page, false)
   await page.goto(`${path}/devices/${deviceId}/controls`)
-  await expect(page.getByRole("switch", { name: "Power" })).toBeDisabled()
+  await expect(page.getByText("View only. You need permission to send commands.")).toBeVisible()
+  const controls = page.locator(".device-controls-container")
+  await expect(controls.locator('[data-slot="control-tile"]')).toHaveCount(4)
+  await expect(controls.locator("button, input, [role=switch], [role=radio]")).toHaveCount(0)
+  await expect(controls).toContainText("solid")
+  await expect(controls).toContainText("#FF0000")
   const results = await new AxeBuilder({ page }).analyze()
   expect(results.violations).toEqual([])
   await page.setViewportSize({ width: 390, height: 844 })
