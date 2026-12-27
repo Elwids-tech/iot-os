@@ -867,15 +867,25 @@ class Deployment:
             return # Never deploy a staging-CA certificate or restart the broker.
         target = self.state / "mqtt-certs"
         target.mkdir(parents=True, exist_ok=True)
-        changed = False
+        written = 0
         for filename in ("fullchain.pem", "privkey.pem"):
             content = (Path("/etc/letsencrypt/live") / domain / filename).read_text()
-            changed = changed or not (target / filename).exists() or (target / filename).read_text() != content
-            private_write(target / filename, content, 0o640)
+            # Written only when it changed: its time says below whether the broker has read it.
+            if not (target / filename).exists() or (target / filename).read_text() != content:
+                private_write(target / filename, content, 0o640)
             os.chown(target / filename, BROKER_UID, BROKER_UID)
-        if changed and BROKER in self.running():
-            # Restart reopens certificates even if their path did not change.
+            written = max(written, (target / filename).stat().st_mtime)
+        # Restart reopens certificates even if their path did not change. A broker that has
+        # run since before they were written still needs one, also when it was an earlier run
+        # that wrote them and then failed or was stopped.
+        if BROKER in self.running() and self.started_at(BROKER) < written:
             self.compose("restart", BROKER, stdout=subprocess.DEVNULL)
+
+    def started_at(self, service):
+        """When a running service's container last started, as a Unix time."""
+        container = self.compose("ps", "--quiet", service, stdout=subprocess.PIPE, text=True).stdout.strip()
+        started = run(["docker", "inspect", "--format", "{{.State.StartedAt}}", container], stdout=subprocess.PIPE, text=True).stdout.strip()
+        return datetime.fromisoformat(started).timestamp()
 
     def staging(self):
         if self.env.get("DEPLOY_ENVIRONMENT") != "staging" or self.env.get("IOT_STAGING_DEMO_ENABLED") != "true":
