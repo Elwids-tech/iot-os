@@ -500,6 +500,8 @@ module.exports = function (RED) {
     const dedup = new DedupLog(path.join(dir, `dedup-${adapter}.log`));
     const observedFile = path.join(dir, `observed-${adapter}.json`);
     const newest = readJson(observedFile, {});
+    // Sources previewed from retained messages only: never published, but previewed.
+    const retainedOnly = new Set();
     const bdFile = path.join(dir, `bdseq-${adapter}.json`);
     let bdSeq = ((readJson(bdFile, { bdSeq: -1 }).bdSeq ?? -1) + 1) % 256;
     writeJson(bdFile, { bdSeq }, 0o644);
@@ -632,9 +634,11 @@ module.exports = function (RED) {
         return;
       }
       // The device chooses its identifier, so a source past the capacity is refused
-      // before anything is recorded or previewed for it.
+      // before anything is recorded or previewed for it. Retained ids are limited on
+      // their own as well: a live device never loses its place to them.
       const previous = sources.get(id);
-      if (sources.size >= 1000 && !previous) {
+      const tooManyRetained = input.retained && retainedOnly.size >= 1000 && !retainedOnly.has(id);
+      if (!previous && (sources.size >= 1000 || tooManyRetained)) {
         report({ kind: "diagnostic", message: "Adapter discovery capacity reached" });
         summary.failed++;
         return;
@@ -661,7 +665,11 @@ module.exports = function (RED) {
         received_at: input.receivedAt,
       });
       // Retained data remains preview evidence and must not create live readings.
-      if (input.retained) return;
+      if (input.retained) {
+        if (!previous) retainedOnly.add(id);
+        return;
+      }
+      retainedOnly.delete(id);
       const accumulated = new Map((previous?.metrics || []).map((m) => [m.name, m]));
       for (const [index, metric] of metrics.entries())
         if (!historical || !accumulated.has(metric.name))
