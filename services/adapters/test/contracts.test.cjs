@@ -345,6 +345,31 @@ function callbackNode(types, posted) {
   };
 }
 
+// The adapters declare only the parts of Sparkplug they use.
+test("the adapters' Sparkplug messages are those of the pinned protobuf", () => {
+  const protobuf = require("protobufjs");
+  const { Payload } = require("../lib/sparkplug.cjs");
+  const folder = path.resolve(__dirname, "../../../contracts/sparkplug");
+  const pinned = protobuf.loadSync(path.join(folder, "sparkplug_b.proto")).lookupType("org.eclipse.tahu.protobuf.Payload");
+  let checked = 0;
+  const compare = (ours, theirs) => {
+    for (const field of ours.fieldsArray) {
+      const other = theirs.fields[field.name];
+      assert.ok(other, `${ours.fullName}.${field.name} is not in the pinned protobuf`);
+      assert.deepEqual([field.id, field.type.split(".").pop(), field.repeated], [other.id, other.type.split(".").pop(), other.repeated], `${ours.fullName}.${field.name}`);
+      checked++;
+    }
+    for (const nested of ours.nestedArray) compare(nested, theirs.lookupType(nested.name));
+  };
+  compare(Payload, pinned);
+  assert.ok(checked >= 30, `${checked} fields compared`);
+  // And another encoder's bytes read the same.
+  const read = (name) => Payload.decode(fs.readFileSync(path.join(folder, "fixtures", name))).metrics.find((m) => Number(m.alias) === 1);
+  const expected = JSON.parse(fs.readFileSync(path.join(folder, "fixtures/expected.json"), "utf8")).meter_alias_1;
+  assert.equal(read("dbirth-meter.bin").name, expected.name);
+  assert.equal(read("ddata-alias.bin").doubleValue, expected.value);
+});
+
 test("events the runtime nodes send match runtime-event.v1: a failure, outcome counts, health and polling runs", async () => {
   const types = nodes();
   const posted = [];

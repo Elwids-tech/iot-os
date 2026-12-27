@@ -251,3 +251,32 @@ test("a sourceDeviceId with a NUL character fails its result and no other", () =
   assert.equal(failures.length, 2);
   assert.match(failures[0].error, /NUL/);
 });
+
+// The documented limit, whatever the content: the input holds it parsed, as bytes and as
+// base64, inside the sandbox's 16 MiB.
+test("a payload at the 1 MiB limit is decoded, and one over it is refused", async () => {
+  const { decode, inputFromMessage } = require("../lib/decoder.cjs");
+  const size = 1024 * 1024;
+  const text = '[{"id":"WM-1042","v":12.5}' + ',{"id":"WM-1042","v":12.5}'.repeat(40000);
+  for (const payload of [Buffer.alloc(size, 0xff), Buffer.from(text.padEnd(size - 1) + "]")]) {
+    assert.equal(payload.length, size);
+    const result = await decode("(input) => ({ size: input.bytes.length, records: input.payload?.length ?? 0 })", inputFromMessage(payload, "t"));
+    assert.deepEqual(result, { size, records: payload[0] === 0xff ? 0 : 40001 });
+  }
+  assert.throws(() => inputFromMessage(Buffer.alloc(size + 1), "t"), /1 MiB/);
+});
+
+test("a message the flow could not take on does not stop the ones after it", async () => {
+  const types = require("./fake-red.cjs")();
+  const node = new types["iot-adapter-decoder"]({ adapter_uuid: "30000000-0000-4000-8000-000000000001", code: "(input) => ({ sourceDeviceId: 'WM-1042', metrics: [{ name: 'flow_rate', value: input.payload.v }] })", profile });
+  const sent = [];
+  const errors = [];
+  node.error = (message) => errors.push(message);
+  const feed = (v, send) => new Promise((resolve) => node.handlers.input({ inputs: [{ payload: { v } }] }, send, resolve));
+  await feed(1, () => {
+    throw Error("a node after this one failed");
+  });
+  assert.deepEqual(errors, ["A payload was not decoded: a node after this one failed"]);
+  await feed(2, (message) => sent.push(message));
+  assert.ok(sent.some((message) => message[0]?.decoded[0].metrics[0].value === 2));
+});

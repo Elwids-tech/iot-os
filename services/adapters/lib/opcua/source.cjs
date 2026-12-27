@@ -273,7 +273,10 @@ class Sources {
     }
     shared.registrations.get(adapter)?.stop();
     const registration = new Registration(adapter, map, profile, handlers, writeSettingsOf(body, { pkiRoot: this.pkiRoot, allowPrivate: this.allowPrivate() }));
-    if (body.write?.rate) shared.rate = { perSecond: body.write.rate.per_second, burst: body.write.rate.burst };
+    if (body.write?.rate) {
+      shared.rate = { perSecond: body.write.rate.per_second, burst: body.write.rate.burst };
+      if (shared.bucket) Object.assign(shared.bucket, shared.rate);
+    }
     shared.add(registration);
     return async () => {
       const current = this.shared.get(uuid);
