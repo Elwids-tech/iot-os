@@ -236,6 +236,9 @@ func (a *Application) log() *slog.Logger {
 	return a.Logger
 }
 
+// streamWriteTimeout is how long one frame may wait for the client to take it.
+var streamWriteTimeout = 30 * time.Second
+
 // sseWriter writes server-sent event frames and flushes each one to the client.
 type sseWriter struct {
 	w  http.ResponseWriter
@@ -244,8 +247,8 @@ type sseWriter struct {
 
 func newSSEWriter(w http.ResponseWriter) *sseWriter {
 	rc := http.NewResponseController(w)
-	// The server's 10-second write deadline would end a stream; this handler lifts it.
-	_ = rc.SetWriteDeadline(time.Time{})
+	// The server's 10-second write deadline would end a stream; each frame gets its own.
+	_ = rc.SetWriteDeadline(time.Now().Add(streamWriteTimeout))
 	header := w.Header()
 	header.Set("Content-Type", "text/event-stream; charset=utf-8")
 	header.Set("Cache-Control", "no-store")
@@ -264,6 +267,7 @@ func (s *sseWriter) flush() error {
 }
 
 func (s *sseWriter) write(frame string) error {
+	_ = s.rc.SetWriteDeadline(time.Now().Add(streamWriteTimeout))
 	if _, err := io.WriteString(s.w, frame); err != nil {
 		return err
 	}
