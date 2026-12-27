@@ -601,6 +601,184 @@ test("first-time onboarding saves, tests, reviews and protects an unsaved decode
   expect(errors).toEqual([]);
 });
 
+/** Holds the answer to one write until the returned function is called. */
+async function held(page: Page, url: string, method: string) {
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(url, async (route) => {
+    if (route.request().method() === method) await gate;
+    return route.fallback();
+  });
+  return release;
+}
+/** Types over all of the decoder. */
+async function writeDecoder(page: Page, code: string) {
+  await page.locator(".cm-content[contenteditable=true]").first().click();
+  await page.keyboard.press("ControlOrMeta+A");
+  await page.keyboard.insertText(code);
+}
+
+test("text typed while a draft is saving stays, unsaved, and goes with the next save", async ({ page }) => {
+  const { errors, requests, current } = await setup(page);
+  const release = await held(page, `**/device-adapters/${id}`, "PUT");
+  await page.goto(base + "/" + id);
+  await page.getByRole("tab", { name: "Source", exact: true }).click();
+  await page.getByLabel("Adapter name", { exact: true }).fill("Meter, renamed");
+  await page.getByRole("tab", { name: "Decoder" }).click();
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await writeDecoder(page, "function decode() { return []; }");
+  release();
+  await expect(page.getByRole("button", { name: "Save draft" })).toBeEnabled();
+  await expect(page.getByRole("heading", { level: 1, name: "Meter, renamed" })).toBeVisible();
+  await expect(page.locator(".cm-content").first()).toHaveText("function decode() { return []; }");
+  await expect(page.getByText("Unsaved changes", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByText("Unsaved changes", { exact: true })).toHaveCount(0);
+  const saves = requests.filter((one) => one.path.endsWith(id)).map((one) => one.body);
+  expect(saves.map((one) => one.draft_revision)).toEqual([1, 2]);
+  expect(current().code).toBe("function decode() { return []; }");
+  expect(current().name).toBe("Meter, renamed");
+  expect(errors).toEqual([]);
+});
+
+/** Fills in the first step of a new adapter. */
+async function startAdapter(page: Page, name: string, source?: string) {
+  await page.goto(base + "/new");
+  if (source) await page.getByRole("radio", { name: source }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByLabel("Adapter name", { exact: true }).fill(name);
+  await page.getByRole("combobox", { name: "Published device profile" }).click();
+  await page.getByRole("option", { name: "Water meter · revision 1" }).click();
+}
+
+test("text typed while a new adapter is saved for the first time stays when it gets its address", async ({ page }) => {
+  const { errors, current } = await setup(page);
+  const release = await held(page, "**/device-adapters", "POST");
+  await startAdapter(page, "Workshop meter");
+  await page.getByRole("button", { name: "Save connection", exact: true }).click();
+  await page.getByLabel("Adapter name", { exact: true }).fill("Workshop meter, east");
+  release();
+  await expect(page).toHaveURL(base + "/" + id);
+  await expect(page.getByLabel("Adapter name", { exact: true })).toHaveValue("Workshop meter, east");
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(page.getByText("Unsaved changes", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Save connection", exact: true }).click();
+  await expect(page.getByText("Unsaved changes", { exact: true })).toHaveCount(0);
+  expect(current().name).toBe("Workshop meter, east");
+  expect(errors).toEqual([]);
+});
+
+test("leaving a new adapter while it is saved for the first time does not bring the person back", async ({ page }) => {
+  const { errors } = await setup(page);
+  const release = await held(page, "**/device-adapters", "POST");
+  await startAdapter(page, "Workshop meter");
+  await page.getByRole("button", { name: "Save connection", exact: true }).click();
+  await page.getByRole("navigation", { name: "Workspace" }).getByRole("link", { name: "Hierarchy", exact: true }).click();
+  await page.getByRole("button", { name: "Discard and leave" }).click();
+  await expect(page.getByRole("heading", { name: "Hierarchy", exact: true, level: 1 })).toBeVisible();
+  const answered = page.waitForResponse((response) => response.url().endsWith("/device-adapters") && response.request().method() === "POST");
+  release();
+  await answered;
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(/\/hierarchy$/);
+  expect(errors).toEqual([]);
+});
+
+/** The API for a new adapter it makes under the request's own id, while the first answer is lost, or the first request itself. */
+async function losingFirstAnswer(page: Page, current: () => any, arrives = true) {
+  let first = true;
+  const state = { adapter: undefined as any, password: undefined as string | undefined };
+  const refused = (message: string) => ({ status: 409, json: { message } });
+  await page.route("**/device-adapters", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    const { request_uuid, secrets, ...values } = route.request().postDataJSON();
+    const lost = first;
+    first = false;
+    if (lost && !arrives) return route.abort();
+    if (state.adapter) {
+      // A repeat is compared by everything but its secrets, which are left as they were.
+      const same = Object.entries(values).every(([key, value]) => JSON.stringify(state.adapter[key]) === JSON.stringify(value));
+      return route.fulfill(same ? { status: 201, json: { data: state.adapter } } : refused("This adapter setup request was already used."));
+    }
+    state.adapter = { ...current(), ...values, uuid: request_uuid, status: "draft", applied_revision_uuid: null, desired_revision_uuid: null };
+    state.password = secrets?.password;
+    return lost ? route.abort() : route.fulfill({ status: 201, json: { data: state.adapter } });
+  });
+  await page.route(/\/device-adapters\/[0-9a-f-]{36}$/, (route) => {
+    if (route.request().url().split("/").at(-1) !== state.adapter?.uuid) return route.fulfill({ status: 404, json: { message: "Not Found" } });
+    if (route.request().method() === "PUT") {
+      const { draft_revision, secrets, ...values } = route.request().postDataJSON();
+      if (draft_revision !== state.adapter.draft_revision) return route.fulfill(refused("The adapter changed. Refresh before saving."));
+      state.adapter = { ...state.adapter, ...values, draft_revision: draft_revision + 1 };
+      state.password = secrets?.password ?? state.password;
+    }
+    return route.fulfill({ json: { data: state.adapter } });
+  });
+  return state;
+}
+
+test("a new adapter whose first answer was lost is saved with what was changed since", async ({ page }) => {
+  const { errors, current } = await setup(page);
+  const state = await losingFirstAnswer(page, current);
+  await startAdapter(page, "Workshop meter");
+  await page.getByRole("button", { name: "Save connection", exact: true }).click();
+  await expect(page.getByText(/The connection dropped/)).toBeVisible();
+  await page.getByLabel("Adapter name", { exact: true }).fill("Workshop meter, east");
+  await page.getByRole("button", { name: "Save connection", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Workshop meter, east" })).toBeVisible();
+  await expect(page).toHaveURL(`${base}/${state.adapter.uuid}`);
+  expect(state.adapter).toMatchObject({ name: "Workshop meter, east", draft_revision: 2 });
+  expect(errors).toEqual([]);
+});
+
+test("a new adapter whose first save never arrived is made by the next one", async ({ page }) => {
+  const { errors, current } = await setup(page);
+  const state = await losingFirstAnswer(page, current, false);
+  await startAdapter(page, "Workshop meter");
+  await page.getByRole("button", { name: "Save connection", exact: true }).click();
+  await expect(page.getByText(/The connection dropped/)).toBeVisible();
+  expect(state.adapter).toBeUndefined();
+  await page.getByRole("button", { name: "Save connection", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Workshop meter" })).toBeVisible();
+  await expect(page).toHaveURL(`${base}/${state.adapter.uuid}`);
+  expect(state.adapter).toMatchObject({ name: "Workshop meter", draft_revision: 1 });
+  expect(errors).toEqual([]);
+});
+
+test("a password changed after a new adapter's first answer was lost is saved", async ({ page }) => {
+  const { errors, current } = await setup(page);
+  const state = await losingFirstAnswer(page, current);
+  await startAdapter(page, "Workshop meter", "Vendor MQTT broker");
+  await page.getByLabel("Broker URL").fill("mqtts://broker.example.com:8883");
+  await page.getByLabel("Username").fill("workshop");
+  await page.getByLabel("Password").fill("mistyped");
+  await page.getByRole("button", { name: "Save connection", exact: true }).click();
+  await expect(page.getByText(/The connection dropped/)).toBeVisible();
+  await page.getByLabel("Password").fill("corrected");
+  await page.getByRole("button", { name: "Save connection", exact: true }).click();
+  await expect(page).toHaveURL(`${base}/${state.adapter.uuid}`);
+  expect(state.password).toBe("corrected");
+  expect(errors).toEqual([]);
+});
+
+test("a retry after a lost first answer does not overwrite what a colleague changed since", async ({ page }) => {
+  const { errors, current } = await setup(page);
+  const state = await losingFirstAnswer(page, current);
+  await startAdapter(page, "Workshop meter");
+  await page.getByRole("button", { name: "Save connection", exact: true }).click();
+  await expect(page.getByText(/The connection dropped/)).toBeVisible();
+  Object.assign(state.adapter, { name: "Named by a colleague", draft_revision: 2 });
+  await page.getByLabel("Adapter name", { exact: true }).fill("Workshop meter, east");
+  await page.getByRole("button", { name: "Save connection", exact: true }).click();
+  await expect(page.getByText("The adapter changed. Refresh before saving.")).toBeVisible();
+  expect(state.adapter).toMatchObject({ name: "Named by a colleague", draft_revision: 2 });
+  // What was typed is still in the form.
+  await expect(page).toHaveURL(base + "/new");
+  await expect(page.getByLabel("Adapter name", { exact: true })).toHaveValue("Workshop meter, east");
+  expect(errors).toEqual([]);
+});
+
 test("hardware kit download and discovered serial activation stay in the tenant workbench", async ({
   page,
 }) => {

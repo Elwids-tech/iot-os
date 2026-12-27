@@ -1035,6 +1035,50 @@ test("an administrator who may not manage organizations chooses one on Settings 
   expect(directory).toEqual([])
 })
 
+test("a refused retention reduction says why in the dialog that asked for it", async ({ page, consoleMessages }) => {
+  await mockApi(page, { user: retentionKeeper })
+  let days = 400
+  let revision = 1
+  let refusal: { status: number; message: string } | null = { status: 503, message: "The device runtime is unavailable." }
+  await page.route("**/api/v1/admin/settings/telemetry-retention", (route) => {
+    if (route.request().method() === "PUT") {
+      if (refusal) return route.fulfill({ status: refusal.status, json: { message: refusal.message } })
+      days = (route.request().postDataJSON() as { days: number }).days
+      revision++
+    }
+    return route.fulfill({ json: { data: { days, source: "platform", override_days: days, revision, platform_days: days, cleanup: null, cleanup_failures: 0 } } })
+  })
+  await page.goto("/settings/retention")
+  await page.getByRole("spinbutton", { name: "Retention in days" }).fill("30")
+  await page.getByRole("button", { name: "Save retention" }).click()
+  const dialog = page.getByRole("alertdialog", { name: "Reduce measurement retention?" })
+  await dialog.getByRole("button", { name: "Confirm reduction" }).click()
+  await expect(dialog.getByRole("alert")).toContainText("The device runtime is unavailable.")
+
+  // Someone else saved first: the dialog's numbers are out of date, so loading theirs closes it.
+  refusal = { status: 409, message: "Retention settings changed. Reload before saving." }
+  days = 200
+  revision = 2
+  await dialog.getByRole("button", { name: "Confirm reduction" }).click()
+  await expect(dialog.getByRole("alert")).toContainText("Retention settings changed.")
+  refusal = null
+  await dialog.getByRole("button", { name: "Load saved settings" }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole("spinbutton", { name: "Retention in days" })).toHaveValue("200")
+  await expect(page.getByRole("alert")).toHaveCount(0)
+
+  await page.getByRole("spinbutton", { name: "Retention in days" }).fill("30")
+  await page.getByRole("button", { name: "Save retention" }).click()
+  // The dialog opens without the earlier refusal.
+  await expect(dialog.getByRole("alert")).toHaveCount(0)
+  await dialog.getByRole("button", { name: "Confirm reduction" }).click()
+  await expect(page.getByText("Retention settings saved")).toBeVisible()
+  await expect(dialog).toHaveCount(0)
+
+  expect(consoleMessages.map((message) => /status of (\d+)/.exec(message)?.[1])).toEqual(["503", "409"])
+  consoleMessages.length = 0
+})
+
 test("a platform role that opens no admin page says so", async ({ page }) => {
   await mockApi(page, { user: { ...retentionKeeper, capabilities: { ...retentionKeeper.capabilities, manage_retention: false } } })
   await page.goto("/")
@@ -1668,6 +1712,26 @@ test("asks before discarding a new role", async ({ page }) => {
   await expect(page).toHaveURL(new RegExp(`/roles\\?organization=${organizations[1].uuid}$`))
 })
 
+test("leaving while a new role is created ends at that role, with nothing left to discard", async ({ page }) => {
+  await mockApi(page)
+  let answer = () => {}
+  await page.route("**/api/v1/organizations/*/roles", async (route) => {
+    if (route.request().method() === "POST") await new Promise<void>((resolve) => (answer = resolve))
+    return route.fallback()
+  })
+  await page.goto(`/roles/new?organization=${organizations[0].uuid}`)
+  await page.getByRole("textbox", { name: "Role name" }).fill("Site Operator")
+  await page.getByRole("checkbox", { name: "View organization" }).check()
+  await page.getByRole("button", { name: "Create role" }).click()
+  await page.getByRole("link", { name: "Back to Roles" }).click()
+  const guard = page.getByRole("alertdialog", { name: "Discard this new role?" })
+  await expect(guard).toBeVisible()
+  answer()
+  await expect(page).toHaveURL(/\/roles\/4$/)
+  await expect(page.getByRole("heading", { name: "Site Operator" })).toBeVisible()
+  await expect(guard).toHaveCount(0)
+})
+
 test("creates an organization, adds a role and invites someone with it", async ({ page }) => {
   await mockApi(page)
   await page.goto("/organizations")
@@ -1912,6 +1976,7 @@ async function mockTickets(page: Page) {
     timeline: [message("m-1", "The pump meter page is **empty**.", false), { ...event("e-1", "created", null, null), actor: { id: 4, name: "Acme Member" } }],
   }
   let conflictNext = false
+  const others: { uuid: string; number: number; title: string }[] = []
   const requests: { method: string; path: string; body: string | null }[] = []
   const summary = () => ({
     uuid: ticket.uuid, number: ticket.number, title: ticket.title, type: ticket.type, status: ticket.status, priority: ticket.priority,
@@ -1927,7 +1992,10 @@ async function mockTickets(page: Page) {
     if (path === "/api/v1/admin/tickets/summary") return fulfillJson(route, { data: { awaiting: ticket.awaiting_team ? 1 : 0 } })
     if (path === "/api/v1/admin/tickets/assignees") return fulfillJson(route, { data: [{ id: 1, name: "Platform Super Admin", email: "super-admin@example.test" }] })
     if (path === "/api/v1/admin/tickets")
-      return fulfillJson(route, { data: [summary()], meta: { current_page: 1, last_page: 1, total: 1, per_page: 50, awaiting: ticket.awaiting_team ? 1 : 0 } })
+      return fulfillJson(route, { data: [summary(), ...others.map((other) => ({ ...summary(), ...other }))], meta: { current_page: 1, last_page: 1, total: 1 + others.length, per_page: 50, awaiting: ticket.awaiting_team ? 1 : 0 } })
+    const other = others.find((each) => path.startsWith(`/api/v1/admin/tickets/${each.uuid}`))
+    if (other) return path.endsWith("/read") ? route.fulfill({ status: 204 }) : fulfillJson(route, { data: path.endsWith("/people") ? [] : { ...ticket, ...other } })
+    if (path === `/api/v1/admin/tickets/${ticketUuid}` && method === "DELETE") return route.fulfill({ status: 204 })
     if (path === `/api/v1/admin/tickets/${ticketUuid}/read`) return route.fulfill({ status: 204 })
     if (path === `/api/v1/admin/tickets/${ticketUuid}/people`) return fulfillJson(route, { data: [] })
     if (path === `/api/v1/admin/tickets/${ticketUuid}` && method === "GET") return fulfillJson(route, { data: ticket })
@@ -1962,7 +2030,7 @@ async function mockTickets(page: Page) {
     }
     return fulfillJson(route, { message: "Not found" }, 404)
   })
-  return { requests, field, conflict: () => { conflictNext = true } }
+  return { requests, field, conflict: () => { conflictNext = true }, alsoList: (other: (typeof others)[number]) => { others.push(other) } }
 }
 
 const ticketTeam = { ...superAdmin, capabilities: { ...superAdmin.capabilities, manage_tickets: true } }
@@ -2019,6 +2087,94 @@ test("reloads a ticket another super administrator changed first", async ({ page
   expect(consoleMessages).toHaveLength(1)
   expect(consoleMessages[0]).toContain("status of 409")
   consoleMessages.length = 0
+})
+
+test("opening another ticket asks before a typed reply is lost", async ({ page }) => {
+  await mockApi(page, { user: ticketTeam })
+  const tickets = await mockTickets(page)
+  const other = { uuid: "aaaaaaaa-2222-4222-8222-222222222222", number: 43, title: "Gateway drops off at night" }
+  tickets.alsoList(other)
+  await page.goto(`/tickets/${ticketUuid}`)
+  const reply = page.getByRole("textbox", { name: "Reply to the reporter" })
+  await reply.fill("Which serial number is on the meter?")
+  // Filters leave the open ticket where it is, so they ask nothing.
+  await page.getByRole("radio", { name: "All" }).click()
+  await expect(page).toHaveURL(/state=all/)
+  await expect(reply).toContainText("Which serial number")
+
+  await page.getByRole("link", { name: /Gateway drops off at night/ }).click()
+  const ask = page.getByRole("alertdialog", { name: "Discard your message?" })
+  await ask.getByRole("button", { name: "Keep editing" }).click()
+  await expect(page).toHaveURL(new RegExp(`/tickets/${ticketUuid}`))
+  await expect(reply).toContainText("Which serial number")
+
+  await page.getByRole("link", { name: /Gateway drops off at night/ }).click()
+  await ask.getByRole("button", { name: "Discard changes" }).click()
+  await expect(page).toHaveURL(new RegExp(`/tickets/${other.uuid}`))
+  await expect(page.getByRole("heading", { name: /Gateway drops off at night/ })).toBeVisible()
+  await expect(reply).toHaveText("")
+
+  // With nothing typed there is nothing to ask, and neither once it is sent.
+  await page.getByRole("link", { name: /Pump meter shows no readings/ }).click()
+  await expect(page.getByRole("heading", { name: /Pump meter shows no readings/ })).toBeVisible()
+  await reply.fill("Which firmware is on it?")
+  await page.getByRole("button", { name: "Send reply" }).click()
+  await expect(page.locator('[data-slot="thread-message"]').filter({ hasText: "Which firmware" })).toBeVisible()
+  await page.getByRole("link", { name: /Gateway drops off at night/ }).click()
+  await expect(page).toHaveURL(new RegExp(`/tickets/${other.uuid}`))
+})
+
+test("opening another ticket while a reply is being sent goes on once it is sent", async ({ page, consoleMessages }) => {
+  await mockApi(page, { user: ticketTeam })
+  const tickets = await mockTickets(page)
+  const other = { uuid: "aaaaaaaa-2222-4222-8222-222222222222", number: 43, title: "Gateway drops off at night" }
+  tickets.alsoList(other)
+  let refuse = true
+  let answer = () => {}
+  await page.route("**/api/v1/admin/tickets/*/messages", async (route) => {
+    await new Promise<void>((resolve) => (answer = resolve))
+    return refuse ? fulfillJson(route, { message: "The reply could not be sent." }, 500) : route.fallback()
+  })
+  await page.goto(`/tickets/${ticketUuid}`)
+  const reply = page.getByRole("textbox", { name: "Reply to the reporter" })
+  await reply.fill("Which firmware is on it?")
+  const ask = page.getByRole("alertdialog", { name: "Discard your message?" })
+  const sendAndLeave = async () => {
+    const sent = page.waitForRequest("**/messages")
+    await page.getByRole("button", { name: "Send reply" }).click()
+    await sent
+    await page.getByRole("link", { name: /Gateway drops off at night/ }).click()
+    await expect(ask).toBeVisible()
+    answer()
+  }
+  // Not sent after all: the question stands.
+  await sendAndLeave()
+  await expect(page.getByText("The reply could not be sent.")).toBeVisible()
+  await expect(ask).toBeVisible()
+  await ask.getByRole("button", { name: "Keep editing" }).click()
+  await expect(reply).toContainText("Which firmware")
+  expect(consoleMessages.map((message) => /status of (\d+)/.exec(message)?.[1])).toEqual(["500"])
+  consoleMessages.length = 0
+
+  refuse = false
+  await sendAndLeave()
+  await expect(page).toHaveURL(new RegExp(`/tickets/${other.uuid}`))
+  await expect(page.getByRole("heading", { name: /Gateway drops off at night/ })).toBeVisible()
+  await expect(ask).toHaveCount(0)
+  await expect(reply).toHaveText("")
+})
+
+test("deleting a ticket does not ask about the reply typed on it", async ({ page }) => {
+  await mockApi(page, { user: ticketTeam })
+  const tickets = await mockTickets(page)
+  await page.goto(`/tickets/${ticketUuid}`)
+  await page.getByRole("textbox", { name: "Reply to the reporter" }).fill("Never mind")
+  await page.getByRole("button", { name: "Delete ticket" }).click()
+  await page.getByRole("alertdialog", { name: "Delete ticket #42?" }).getByRole("button", { name: "Delete ticket" }).click()
+  await expect(page.getByText("Ticket #42 deleted.")).toBeVisible()
+  await expect(page).toHaveURL(/\/tickets$/)
+  await expect(page.getByRole("alertdialog")).toHaveCount(0)
+  expect(tickets.requests.some((request) => request.method === "DELETE")).toBe(true)
 })
 
 test("platform administrators do not see support tickets", async ({ page }) => {

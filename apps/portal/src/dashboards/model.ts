@@ -196,7 +196,7 @@ export function widgetError(widget: DashboardWidget): string | null {
   if (!widget.config.sources.length) return widget.config.preset ? "Choose the device this card shows." : "Add at least one parameter."
   if (widget.type === "status") {
     const limit = widget.config.compare_limit
-    if (limit !== undefined && !(limit >= 0 && limit <= 100)) return "The limit must be from 0 to 100 percent."
+    if (limit !== undefined && !(limit >= 0 && limit <= 100)) return "The limit must be more than 0 and at most 100 percent."
     const rows = rowsError(widget.config)
     if (rows) return rows
   }

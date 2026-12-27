@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type Page, type Route } from "@playwright/test"
 
 // The admin app's session: signing out, and a session that ended elsewhere.
 
@@ -75,6 +75,37 @@ test("a sign-out the server did not carry out keeps the person signed in and say
   await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible()
   expect(errors).toEqual([])
 })
+
+for (const [what, answer] of [
+  ["answers with a server error", (route: Route) => route.fulfill({ status: 503, json: { message: "Service Unavailable" } })],
+  ["cannot be reached", (route: Route) => route.abort("connectionrefused")],
+] as const) {
+  test(`opening admin while the API ${what} offers to try again, not to sign in`, async ({ page }) => {
+    await mockApi(page)
+    let down = true
+    await page.route("**/api/v1/me", (route) => (down ? answer(route) : route.fallback()))
+    await page.goto("/organizations")
+
+    await expect(page.getByRole("alert")).toContainText("Could not load administration")
+    await expect(page.getByRole("button", { name: "Sign in", exact: true })).toHaveCount(0)
+    // Still down: it says so again.
+    await page.getByRole("button", { name: "Try again" }).click()
+    await expect(page.getByRole("alert")).toContainText("Could not load administration")
+
+    down = false
+    await page.getByRole("button", { name: "Try again" }).click()
+    await expect(page.getByRole("heading", { name: "Organizations" })).toBeVisible()
+  })
+}
+
+for (const status of [401, 419]) {
+  test(`opening admin signed out (${status}) shows the sign-in page`, async ({ page }) => {
+    await mockApi(page)
+    await page.route("**/api/v1/me", (route) => route.fulfill({ status, json: { message: "Unauthenticated." } }))
+    await page.goto("/organizations")
+    await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible()
+  })
+}
 
 test("signing out of a session that has already ended shows the sign-in page", async ({ page }) => {
   const state = await mockApi(page)

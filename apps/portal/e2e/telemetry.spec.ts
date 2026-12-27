@@ -15,7 +15,8 @@ test("capture, filtering, stage evidence, AI review, suspension and export", asy
   let started = false,
     suspended = false,
     stopped = false,
-    reads = 0
+    reads = 0,
+    refusal = ""
   const at = new Date().toISOString()
   const sample = {
     id: sampleId,
@@ -139,6 +140,7 @@ test("capture, filtering, stage evidence, AI review, suspension and export", asy
     }
     if (p.endsWith("/telemetry-captures/" + id)) {
       if (m === "POST") {
+        if (refusal) return json({ message: refusal }, 422)
         if (body.action === "suspend") {
           expect(body.confirm).toBe(true)
           suspended = true
@@ -203,6 +205,15 @@ test("capture, filtering, stage evidence, AI review, suspension and export", asy
     evidence: { kind: "capture", capture_uuid: id, message_id: sampleId },
   })
   await assistant.getByRole("button", { name: "Close assistant" }).click()
+  // A refusal shows in the dialog that asked for it, and goes with it.
+  refusal = "This device moved to another gateway."
+  await page.getByRole("button", { name: "Suspend…", exact: true }).click()
+  const suspend = page.getByRole("alertdialog", { name: "Suspend this device’s ingestion?" })
+  await suspend.getByRole("button", { name: "Suspend until capture ends" }).click()
+  await expect(suspend.getByRole("alert")).toContainText(refusal)
+  await suspend.getByRole("button", { name: "Cancel" }).click()
+  await expect(page.getByText(refusal)).toHaveCount(0)
+  refusal = ""
   await page.getByRole("button", { name: "Suspend…", exact: true }).click()
   await page.getByRole("button", { name: "Suspend until capture ends" }).click()
   await expect(

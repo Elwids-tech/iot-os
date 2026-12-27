@@ -32,6 +32,11 @@ export function useDiscardGuard(dirty: boolean, copy: { title: string; descripti
     return () => window.removeEventListener("beforeunload", warn)
   }, [dirty])
 
+  // What was being saved when it asked has been saved since: leaving loses nothing any more.
+  useEffect(() => {
+    if (!dirty && blocker.state === "blocked") blocker.proceed()
+  }, [dirty, blocker])
+
   function guard(action: () => void) {
     if (dirty) setPending(() => action)
     else action()

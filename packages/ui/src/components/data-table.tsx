@@ -234,7 +234,10 @@ export type DataTableProps<T> = {
    * so a record sheet can step through the rows as they stand.
    */
   onOrder?: (keys: string[]) => void
-  /** Adds Export CSV to Bulk actions, saved as `<exportName>-<date>.csv`. */
+  /**
+   * Adds Export CSV to Bulk actions, saved as `<exportName>-<date>.csv`: every selected row,
+   * those of other pages as last loaded. Not with `selectAll`, which selects rows never loaded.
+   */
   exportName?: string
   /** Menu items for one row, shown behind a ⋯ button; return null for none. */
   rowActions?: (row: T) => React.ReactNode
@@ -558,6 +561,12 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
   const total = pagination?.total ?? processed?.length ?? 0
   const selectedIds = Object.keys(rowSelection).filter((key) => rowSelection[key])
   const selectedRows = table.getSelectedRowModel().rows.map((row) => row.original)
+  // A selection spans the pages of a server table, which holds one at a time: Export CSV
+  // writes the rows of the others as they were last loaded.
+  const picked = React.useRef(new Map<string, T>())
+  const pickedNow = new Map(selectedRows.map((row) => [rowKey(row), row]))
+  for (const [key, row] of picked.current) if (rowSelection[key] && !pickedNow.has(key)) pickedNow.set(key, row)
+  picked.current = pickedNow
   const clearSelection = () => table.resetRowSelection(true)
   const hasSummary = visible.some((column) => column.summary)
   const span = visible.length + (selectable ? 1 : 0) + (rowActions ? 1 : 0)
@@ -729,7 +738,7 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
       <DropdownMenuContent align="start" className="w-56">
         {bulkItems}
         {exportName && (
-          <DropdownMenuItem onSelect={() => download(exportName, toCsv(visible, selectedRows))}>
+          <DropdownMenuItem onSelect={() => download(exportName, toCsv(visible, [...pickedNow.values()]))}>
             <DownloadIcon />
             Export CSV
           </DropdownMenuItem>

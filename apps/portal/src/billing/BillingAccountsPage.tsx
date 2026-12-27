@@ -536,7 +536,8 @@ export default function BillingAccountsPage() {
         </Panel>
       ) : null}
       <BrandingPanel accountUuid={account.uuid} accountName={account.name} />
-      <AddressesPanel accountUuid={account.uuid} />
+      {/* A name typed for one account is not another's. The usage panel beside it has the plain key. */}
+      <AddressesPanel key={`addresses-${account.uuid}`} accountUuid={account.uuid} />
       <Panel aria-labelledby="billing-organizations">
         <PanelHeader>
           <PanelTitle id="billing-organizations">Organizations</PanelTitle>

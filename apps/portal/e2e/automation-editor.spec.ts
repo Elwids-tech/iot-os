@@ -590,3 +590,67 @@ test("test scenarios say why they could not be loaded or saved", async ({ page }
   await expect(page.getByText("Name the scenario.", { exact: true })).toBeVisible()
   await expect(page.getByText("The API request failed.")).toHaveCount(0)
 })
+
+test("Stop all actions refused for a newer setting says so in its dialog, and works when pressed again", async ({ page }) => {
+  const state = await setup(page)
+  const settings = { enabled: true, stopped: false, revision: 1 }
+  const sent: number[] = []
+  await page.route("**/dag/settings", (route) => {
+    if (route.request().method() !== "PUT") return route.fulfill({ json: { data: settings } })
+    const body = route.request().postDataJSON() as typeof settings
+    sent.push(body.revision)
+    if (body.revision !== settings.revision) return route.fulfill({ status: 409, json: { message: "Settings changed." } })
+    Object.assign(settings, body, { revision: settings.revision + 1 })
+    return route.fulfill({ json: { data: settings } })
+  })
+  await page.goto(base)
+  await page.getByRole("button", { name: "Automation settings" }).click()
+  await page.getByRole("menuitem", { name: "Stop all automation actions…" }).click()
+  const dialog = page.getByRole("alertdialog", { name: "Stop all automation actions?" })
+  // Someone else saves a setting while the dialog is open.
+  settings.revision = 2
+  await dialog.getByRole("button", { name: "Stop all actions" }).click()
+  await expect(dialog.getByRole("alert")).toContainText("Someone else changed these settings a moment ago")
+  await dialog.getByRole("button", { name: "Stop all actions" }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByText("Automation actions are stopped", { exact: true })).toBeVisible()
+  expect(sent).toEqual([1, 2])
+  expect(state.errors).toEqual([])
+})
+
+test("stopping or resuming again after the answer was lost finds it done, and blames nobody", async ({ page }) => {
+  const state = await setup(page)
+  const settings = { enabled: true, stopped: false, revision: 1 }
+  const answers: string[] = []
+  await page.route("**/dag/settings", (route) => {
+    if (route.request().method() !== "PUT") return route.fulfill({ json: { data: settings } })
+    const body = route.request().postDataJSON() as typeof settings
+    if (body.revision !== settings.revision) {
+      answers.push("refused")
+      return route.fulfill({ status: 409, json: { message: "Settings changed." } })
+    }
+    // Stored, but the answer never arrives.
+    answers.push("lost")
+    Object.assign(settings, body, { revision: settings.revision + 1 })
+    return route.abort()
+  })
+  await page.goto(base)
+  await page.getByRole("button", { name: "Automation settings" }).click()
+  await page.getByRole("menuitem", { name: "Stop all automation actions…" }).click()
+  const dialog = page.getByRole("alertdialog", { name: "Stop all automation actions?" })
+  await dialog.getByRole("button", { name: "Stop all actions" }).click()
+  await expect(dialog.getByRole("alert")).toContainText("The connection dropped")
+  await dialog.getByRole("button", { name: "Stop all actions" }).click()
+  await expect(dialog).toHaveCount(0)
+  const stopped = page.getByText("Automation actions are stopped", { exact: true })
+  await expect(stopped).toBeVisible()
+
+  const resume = page.getByRole("button", { name: "Resume", exact: true })
+  await resume.click()
+  await expect(page.getByText(/The connection dropped/)).toBeVisible()
+  await resume.click()
+  await expect(stopped).toHaveCount(0)
+  await expect(page.getByText(/Someone else changed|The connection dropped/)).toHaveCount(0)
+  expect(answers).toEqual(["lost", "refused", "lost", "refused"])
+  expect(state.errors).toEqual([])
+})

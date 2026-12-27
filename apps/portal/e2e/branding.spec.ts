@@ -247,6 +247,30 @@ test("an owner claims a name, is told when one is taken, renames it and removes 
   expect(errors).toEqual([])
 })
 
+test("a portal name typed for one billing account is not left in another's form", async ({ page }) => {
+  const { errors } = await setup(page, { allowed: true, addressesDomain: "example.com", productName: "Acme Monitor" })
+  const second = { uuid: "d0000000-0000-4000-8000-000000000002", name: "Example Services" }
+  await page.route("**/api/v1/billing-accounts", (route) =>
+    route.fulfill({ json: { data: [account, second].map((each) => ({ ...each, plan: null, allowances: [], usage: [], organization_limit: 10, organizations_count: 0, organizations: [] })) } }),
+  )
+  await page.goto("/billing")
+  const panel = page.getByRole("region", { name: "Addresses" })
+  const name = panel.getByRole("textbox", { name: "Name" })
+  await name.fill("example-integrations")
+
+  await page.getByRole("combobox", { name: "Billing account" }).click()
+  await page.getByRole("option", { name: second.name }).click()
+  // The typed name is unsaved work, so leaving it asks.
+  await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Discard and leave" }).click()
+  await expect(page).toHaveURL(new RegExp(`account=${second.uuid}`))
+  await expect(panel.getByText(".example.com")).toBeVisible()
+  await expect(name).toHaveValue("")
+  await expect(panel.getByRole("button", { name: "Claim address" })).toBeDisabled()
+  // The other panels follow the account too, each once.
+  await expect(page.getByRole("region", { name: "Usage", exact: true })).toHaveCount(1)
+  expect(errors).toEqual([])
+})
+
 test("a name waits for the brand's product name", async ({ page }) => {
   const { errors } = await setup(page, { allowed: true, addressesDomain: "example.com" })
   await page.goto("/billing")

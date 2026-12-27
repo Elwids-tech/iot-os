@@ -380,6 +380,32 @@ test("levels, the switch and organizations save together; tests and removal ask 
   expect(state.errors).toEqual([])
 })
 
+test("an organization that failed to save after the levels did stays chosen, and saving again stores it", async ({ page }) => {
+  const state = await setup(page, { settings: { enabled: true, levels: defaults, revision: 3 } })
+  let failures = 1
+  await page.route(`**/notifications/push/organizations/${other}`, (route) =>
+    failures-- > 0 ? route.fulfill({ status: 500, json: { message: "Server Error" } }) : route.fallback(),
+  )
+  await page.goto(myNotifications)
+  const warning = page.getByRole("switch", { name: "Warning", exact: true }), second = page.getByRole("switch", { name: "Second site" })
+  await warning.click()
+  await second.click()
+  await page.getByRole("button", { name: "Save changes" }).click()
+  await expect(page.getByText("Server Error")).toBeVisible()
+  await expect(warning).not.toBeChecked()
+  await expect(second).not.toBeChecked()
+  await expect(page.getByText("Unsaved changes")).toBeVisible()
+
+  await page.getByRole("button", { name: "Save changes" }).click()
+  await expect(page.getByText("No unsaved changes", { exact: true }).or(page.getByText("Saved", { exact: true }))).toBeVisible()
+  await expect(page.getByText("Your push settings changed in another window")).toHaveCount(0)
+  await expect(second).not.toBeChecked()
+  // What was stored the first time is not sent again.
+  expect(state.puts).toHaveLength(1)
+  expect(state.organizationPuts).toEqual([{ uuid: other, enabled: false }])
+  expect(state.errors).toEqual([])
+})
+
 test.describe("on iPhone in Safari", () => {
   test.use({ userAgent: iPhone, viewport: { width: 390, height: 844 } })
 

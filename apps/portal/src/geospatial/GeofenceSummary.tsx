@@ -1,18 +1,24 @@
 import type { Geofence } from "@iot-os/api-client"
 import { PropertyList } from "@iot-os/ui/templates/entity-page"
+import { DeviceRules } from "./DeviceRules"
 import { FenceDevice } from "./FenceDevice"
+import { assignedTo, ownPolicies } from "./policy"
 
-/** A fence's devices and rule, for someone who may not change them. */
+/** A fence's devices and rule, or each device's own rule, for someone who may not change them. */
 export function GeofenceSummary({ org, fence }: { org: string; fence: Geofence }) {
-  const policy = fence.assignments[0]?.policy
+  const assignments = assignedTo(fence)
+  const own = ownPolicies(assignments)
+  const policy = own ? undefined : assignments[0]?.policy
   return (
     <PropertyList
       items={[
         {
           label: "Assigned GPS devices",
-          value: fence.assignments.length ? (
+          value: own ? (
+            <DeviceRules org={org} rules={assignments.map(({ device, policy }) => ({ ...device, policy }))} />
+          ) : assignments.length ? (
             <ul className="flex flex-col gap-1">
-              {fence.assignments.map(({ uuid, device }) => (
+              {assignments.map(({ uuid, device }) => (
                 <li key={uuid}>
                   <FenceDevice org={org} uuid={device.uuid} name={device.name} />
                 </li>

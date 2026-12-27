@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test"
+import { test, expect, type Locator, type Page } from "@playwright/test"
 import { codeFor, fakeAccount, me, PASSWORD, serve, type FakeAccount } from "./support/two-step-api"
 
 /** Two-step sign-in with an authenticator app (spec 034, US1), against a mocked API. */
@@ -194,6 +194,100 @@ test("make new recovery codes, then turn two-step off", async ({ page }) => {
   await expect(page).toHaveURL(/\/organizations\//)
   expect(errors).toEqual([])
 })
+
+/** Neither Escape nor a corner button closes the dialog; a press beside it does not either. */
+async function staysOpen(page: Page, dialog: Locator) {
+  await page.keyboard.press("Escape")
+  await page.mouse.click(5, 5)
+  // A dialog that closes fades out first.
+  await page.waitForTimeout(500)
+  await expect(dialog.getByRole("list", { name: "Recovery codes" }).getByRole("listitem")).toHaveCount(8)
+  await expect(dialog.getByRole("button", { name: "Close" })).toHaveCount(0)
+}
+
+test("recovery codes, shown once, are not closed by accident", async ({ page }) => {
+  const account = fakeAccount()
+  const { errors } = await serve(page, account, "laptop", { signedIn: true })
+  await page.goto("/account/security")
+  await page.getByRole("button", { name: "Set up" }).click()
+  const confirm = page.getByRole("dialog", { name: "Confirm it's you" })
+  await confirm.getByLabel("Password").fill(PASSWORD)
+  await confirm.getByRole("button", { name: "Confirm" }).click()
+  const setup = page.getByRole("dialog", { name: "Set up two-step sign-in" })
+  const setupKey = (await setup.getByTestId("two-step-setup-key").textContent())!.trim()
+  await setup.getByLabel("2. Enter the six-digit code the app shows").fill(codeFor(setupKey))
+  await expect(setup.getByText("Two-step sign-in is on")).toBeVisible()
+  await staysOpen(page, setup)
+  await setup.getByRole("checkbox", { name: "I have saved these codes" }).check()
+  await setup.getByRole("button", { name: "Done" }).click()
+  await expect(setup).toHaveCount(0)
+
+  await page.getByRole("button", { name: "Make new codes" }).click()
+  const fresh = page.getByRole("dialog", { name: "New recovery codes" })
+  await expect(fresh).toBeVisible()
+  await staysOpen(page, fresh)
+  await fresh.getByRole("checkbox", { name: "I have saved these codes" }).check()
+  await fresh.getByRole("button", { name: "Done" }).click()
+  await expect(fresh).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
+/** Every button of the dialog can be brought into view whole. */
+async function buttonsReachable(dialog: Locator) {
+  await expect(dialog).toBeVisible()
+  for (const button of await dialog.getByRole("button").all()) {
+    await button.scrollIntoViewIfNeeded()
+    await expect(button).toBeInViewport({ ratio: 0.99 })
+  }
+}
+
+for (const [width, height] of [[320, 568], [375, 553], [667, 375]] as const) {
+  test(`every step of two-step sign-in can be finished on a ${width} by ${height} phone`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    const account = fakeAccount()
+    const { errors } = await serve(page, account, "laptop", { signedIn: true })
+    await page.goto("/account/security")
+    await page.getByRole("button", { name: "Set up" }).click()
+    const confirm = page.getByRole("dialog", { name: "Confirm it's you" })
+    await buttonsReachable(confirm)
+    await confirm.getByLabel("Password").fill(PASSWORD)
+    await confirm.getByRole("button", { name: "Confirm" }).click()
+
+    const setup = page.getByRole("dialog", { name: "Set up two-step sign-in" })
+    await buttonsReachable(setup)
+    await setup.getByRole("button", { name: "Cancel" }).click()
+    await expect(setup).toHaveCount(0)
+    await page.getByRole("button", { name: "Set up" }).click()
+    await setup.getByRole("button", { name: "Turn on" }).click()
+    await expect(setup.getByText("Enter all six digits.")).toBeVisible()
+    const setupKey = (await setup.getByTestId("two-step-setup-key").textContent())!.trim()
+    await setup.getByLabel("2. Enter the six-digit code the app shows").fill(codeFor(setupKey))
+    await expect(setup.getByText("Two-step sign-in is on")).toBeVisible()
+    await buttonsReachable(setup)
+    await setup.getByRole("checkbox", { name: "I have saved these codes" }).check()
+    await setup.getByRole("button", { name: "Done" }).click()
+    await expect(setup).toHaveCount(0)
+
+    // The message covers the button below it for a moment, and longer under a mouse.
+    await page.mouse.move(0, 0)
+    await expect(page.locator("[data-sonner-toast]")).toHaveCount(0, { timeout: 15_000 })
+    await page.getByRole("button", { name: "Make new codes" }).click()
+    const fresh = page.getByRole("dialog", { name: "New recovery codes" })
+    await buttonsReachable(fresh)
+    await fresh.getByRole("checkbox", { name: "I have saved these codes" }).check()
+    await fresh.getByRole("button", { name: "Done" }).click()
+    await expect(fresh).toHaveCount(0)
+
+    await page.mouse.move(0, 0)
+    await expect(page.locator("[data-sonner-toast]")).toHaveCount(0, { timeout: 15_000 })
+    await page.getByRole("button", { name: "Turn off" }).click()
+    const off = page.getByRole("alertdialog")
+    await buttonsReachable(off)
+    await off.getByRole("button", { name: "Turn off" }).click()
+    await expect(page.getByText("Two-step sign-in is off")).toBeVisible()
+    expect(errors).toEqual([])
+  })
+}
 
 test("a wrong password is refused and Cancel changes nothing", async ({ page }) => {
   const account = fakeAccount()

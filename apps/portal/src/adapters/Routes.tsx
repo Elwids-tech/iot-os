@@ -2,13 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
-import type {
-  AdapterDraft,
-  AdapterFixture,
-  AdapterProfile,
-  AdapterSource,
-  AdapterSourceType,
-  DeviceAdapter,
+import {
+  ApiError,
+  type AdapterDraft,
+  type AdapterFixture,
+  type AdapterProfile,
+  type AdapterSource,
+  type AdapterSourceType,
+  type DeviceAdapter,
 } from "@iot-os/api-client";
 import { Button } from "@iot-os/ui/components/button";
 import { DataTable, RowLink, type DataColumn } from "@iot-os/ui/components/data-table";
@@ -156,8 +157,8 @@ export default function AdapterRoutes() {
   return (
     <Routes>
       <Route index element={<Directory />} />
-      <Route path="new" element={<Workbench key="new" />} />
-      <Route path=":adapterUuid" element={<Existing />} />
+      <Route path="new" element={<Adapter />} />
+      <Route path=":adapterUuid" element={<Adapter />} />
     </Routes>
   );
 }
@@ -305,16 +306,25 @@ function Directory() {
 
 type AdapterRow = NonNullable<Awaited<ReturnType<typeof api.deviceAdapters>>>["data"][number];
 
-function Existing() {
+/**
+ * One adapter, or a new one. Its form is its own: going to another adapter starts it over. Not
+ * when a new adapter gets its address with edits made while it was saved: those stay.
+ */
+function Adapter() {
   const { org } = useDeviceOrganization();
   const { adapterUuid = "" } = useParams();
+  const [form, setForm] = useState({ at: adapterUuid, key: 0, becoming: "" });
+  if (form.at !== adapterUuid)
+    setForm({ at: adapterUuid, key: form.key + (adapterUuid === form.becoming ? 0 : 1), becoming: "" });
+  const becoming = useCallback((uuid: string) => setForm((current) => ({ ...current, becoming: uuid })), []);
   const query = useQuery({
     queryKey: ["adapter", org, adapterUuid],
     queryFn: () => api.deviceAdapter(org, adapterUuid),
+    enabled: Boolean(adapterUuid),
     refetchInterval: 3000,
   });
   usePageContext(query.data ? { item: { kind: "adapter", uuid: query.data.uuid, name: query.data.name } } : null);
-  if (!query.data)
+  if (adapterUuid && !query.data)
     return (
       <>
         <PageHeader title="Device adapter" back={{ to: path(org), label: "Device adapters" }} />
@@ -324,10 +334,20 @@ function Existing() {
         </div>
       </>
     );
-  return <Workbench key={adapterUuid} adapter={query.data} />;
+  return (
+    <Workbench
+      key={form.key}
+      adapter={query.data}
+      onBecoming={becoming}
+    />
+  );
 }
 
-function Workbench({ adapter }: { adapter?: DeviceAdapter }) {
+/** What the workbench holds as typed: the draft, with its samples and topics still text. */
+type Typed = { draft: AdapterDraft; fixtureText: string; topicText: string };
+
+/** `onBecoming` hears that a new adapter, saved with edits made meanwhile, is about to get its address. */
+function Workbench({ adapter, onBecoming }: { adapter?: DeviceAdapter; onBecoming: (uuid: string) => void }) {
   const { org, capabilities } = useDeviceOrganization();
   const cache = useQueryClient();
   const { setDirty: clearGlobalDirty } = useDirtyContext();
@@ -387,6 +407,8 @@ function Workbench({ adapter }: { adapter?: DeviceAdapter }) {
   const [rollback, setRollback] = useState("");
   const [rollbackSearch, setRollbackSearch] = useState("");
   const requestId = useRef(clientId());
+  // A new adapter was sent and no answer said whether it was made. It then exists under the request's id, or not at all.
+  const unanswered = useRef(false);
   const revision = useRef(adapter?.draft_revision);
   const profiles = useQuery({
     queryKey: ["adapter-profiles", org],
@@ -395,21 +417,34 @@ function Workbench({ adapter }: { adapter?: DeviceAdapter }) {
   const selected = profiles.data?.find((p) => p.uuid === draft.artifact_uuid);
   const canEdit = capabilities.manage && capabilities.connections;
 
+  const typed = useRef<Typed>({ draft, fixtureText, topicText });
+  typed.current = { draft, fixtureText, topicText };
+  // Shows what is saved. After a save, `sent` is the form it sent: what was edited since stays as
+  // it is, still unsaved, and the answer is whether anything was.
   const adopt = useCallback(
-    (next: DeviceAdapter) => {
-      setDraft({
+    (next: DeviceAdapter, sent?: Typed) => {
+      const now = typed.current;
+      const saved: AdapterDraft = {
         name: next.name,
         artifact_uuid: next.artifact_uuid,
         code: next.code,
         fixtures: next.fixtures,
         source: next.source,
-      });
-      setFixtureText(JSON.stringify(next.fixtures, null, 2));
-      setTopicText(topicsOf(next.source));
-      sourceMemory.current = {};
-      setDirty(false);
+      };
+      const edited = sent
+        ? (["name", "artifact_uuid", "code", "fixtures", "source", "secrets"] as const).filter((key) => now.draft[key] !== sent.draft[key])
+        : [];
+      const fixturesEdited = Boolean(sent && now.fixtureText !== sent.fixtureText);
+      const topicsEdited = Boolean(sent && now.topicText !== sent.topicText);
+      setDraft({ ...saved, ...Object.fromEntries(edited.map((key) => [key, now.draft[key]])) });
+      if (!fixturesEdited) setFixtureText(JSON.stringify(next.fixtures, null, 2));
+      if (!topicsEdited) setTopicText(topicsOf(next.source));
+      const kept = edited.length > 0 || fixturesEdited || topicsEdited;
+      if (!kept) sourceMemory.current = {};
+      setDirty(kept);
       revision.current = next.draft_revision;
       cache.setQueryData(["adapter", org, next.uuid], next);
+      return kept;
     },
     [cache, org],
   );
@@ -422,6 +457,14 @@ function Workbench({ adapter }: { adapter?: DeviceAdapter }) {
     setDirty(true);
     setNotice("");
   }
+  // A save answered after the person left this page does not bring them back to it.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const save = useCallback(async () => {
     setBusy(true);
     setError(null);
@@ -444,24 +487,43 @@ function Workbench({ adapter }: { adapter?: DeviceAdapter }) {
         ),
         secrets: secretsForSave(draft.source, draft.secrets),
       };
+      const create = async () => {
+        if (unanswered.current) {
+          const made = await api.deviceAdapter(org, requestId.current).catch((reason) => {
+            if (reason instanceof ApiError && reason.status === 404) return null;
+            throw reason;
+          });
+          // The form's own first save made it, so this is its next draft. The API refuses this when
+          // someone has saved another draft since.
+          if (made) return await api.saveDeviceAdapter(org, made.uuid, { ...values, draft_revision: 1 });
+        }
+        try {
+          return await api.createDeviceAdapter(org, { ...values, request_uuid: requestId.current });
+        } catch (reason) {
+          if (!(reason instanceof ApiError && reason.status >= 400 && reason.status < 500)) unanswered.current = true;
+          throw reason;
+        }
+      };
       const next = adapter
         ? await api.saveDeviceAdapter(org, adapter.uuid, {
             ...values,
             draft_revision: revision.current!,
           })
-        : await api.createDeviceAdapter(org, {
-            ...values,
-            request_uuid: requestId.current,
-          });
-      adopt(next);
+        : await create();
+      const kept = adopt(next, { draft, fixtureText, topicText });
       // A command point can give the device type a new revision (spec 040); list it.
       if (next.artifact_uuid !== draft.artifact_uuid) void cache.invalidateQueries({ queryKey: ["adapter-profiles", org] });
-      setNotice("Draft saved. Test this revision before deploying.");
-      if (!adapter) {
-        clearGlobalDirty(false);
-        navigate(path(org, next.uuid), { replace: true });
+      setNotice(
+        kept
+          ? "Draft saved, without what you changed while it was saving. Save again to keep that too."
+          : "Draft saved. Test this revision before deploying.",
+      );
+      if (!adapter && mounted.current) {
+        if (kept) onBecoming(next.uuid);
+        else clearGlobalDirty(false);
+        navigate(path(org, next.uuid), { replace: true, state: { keepsPage: kept } });
       }
-      return true;
+      return kept ? "changed" : true;
     } catch (reason) {
       setError(reason);
       return false;
@@ -475,6 +537,7 @@ function Workbench({ adapter }: { adapter?: DeviceAdapter }) {
     draft,
     fixtureText,
     navigate,
+    onBecoming,
     org,
     topicText,
   ]);

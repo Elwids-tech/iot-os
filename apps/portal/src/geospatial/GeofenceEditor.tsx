@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate, useParams, useSearchParams } from "react-router-dom"
-import type { Geofence, GeofenceInput, GeofencePolicy } from "@iot-os/api-client"
+import { ApiError, type Geofence, type GeofenceActivationBatch, type GeofenceInput, type GeofencePolicy } from "@iot-os/api-client"
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@iot-os/ui/components/alert"
 import { Button } from "@iot-os/ui/components/button"
 import { DraftBar } from "@iot-os/ui/components/draft-bar"
@@ -18,27 +18,36 @@ import { LoadError, RequestError, TextField } from "../components/forms"
 import { api } from "../lib/api"
 import { clientId } from "../lib/client-id"
 import { useDirtyContext, useUnsaved } from "../lib/unsaved"
+import { DeviceRules } from "./DeviceRules"
 import { GeofenceActivation } from "./GeofenceActivation"
 import { GeofenceEvents } from "./GeofenceEvents"
 import { GeofenceSummary } from "./GeofenceSummary"
 import { useFenceAccess } from "./access"
 import { closeRing, validateVertices } from "./geometry"
+import { assignedTo, ownPolicies } from "./policy"
 
 const LocationMap = lazy(() => import("./LocationMap").then((module) => ({ default: module.LocationMap })))
 
 const defaultPolicy: GeofencePolicy = { outside_for_seconds: 60, max_gap_seconds: 45, minimum_samples: 2, uncertainty_metres: 2 }
 
+type Saved = { data: Geofence; activation: GeofenceActivationBatch }
+/** A save as the form says it, without what tells the API which request it is. */
+type Content = Omit<GeofenceInput, "operation_uuid" | "expected_revision">
+
 /** What the form holds of a fence; a new one starts empty. */
-function formOf(fence: Geofence | undefined) {
+function formOf(fence: Geofence | undefined, activation?: GeofenceActivationBatch) {
+  const assignments = fence ? assignedTo(fence, activation) : []
   return {
     name: fence?.name ?? "",
     vertices: (fence?.geometry.coordinates[0] ?? []).slice(0, -1),
-    devices: fence?.assignments.map((assignment) => assignment.device.uuid) ?? [],
-    policy: fence?.assignments[0]?.policy ?? defaultPolicy,
+    devices: assignments.map((assignment) => assignment.device.uuid),
+    policy: assignments[0]?.policy ?? defaultPolicy,
+    // Rules saved per device are kept as they are, until someone asks for one rule.
+    own: ownPolicies(assignments),
   }
 }
 /** Two forms that say the same are the same text. */
-const textOf = ({ name, vertices, devices, policy }: ReturnType<typeof formOf>) => JSON.stringify([name, vertices, devices, policy])
+const textOf = ({ name, vertices, devices, policy, own }: ReturnType<typeof formOf>) => JSON.stringify([name, vertices, devices, policy, own])
 
 /**
  * Draws a fence on the map, chooses its devices and rule, and saves it; a saved fence shows its
@@ -57,6 +66,12 @@ export function GeofenceEditor({ onBecoming }: { onBecoming: (uuid: string) => v
     queryFn: () => api.geofence(organizationUuid, geofenceUuid!),
     enabled: Boolean(geofenceUuid),
   })
+  // Read before the form is filled when a device failed: it says whether that one was being taken off.
+  const activation = useQuery({
+    queryKey: ["geofence-activation", organizationUuid, geofenceUuid, activationUuid],
+    queryFn: () => api.geofenceActivation(organizationUuid, geofenceUuid!, activationUuid!),
+    enabled: Boolean(geofenceUuid && activationUuid && existing.data?.assignments.some(({ status }) => status === "failed")),
+  })
   const bindings = useQuery({ queryKey: ["location-bindings", organizationUuid], queryFn: () => api.locationBindings(organizationUuid) })
   const deviceName = (uuid: string) => bindings.data?.data.find((binding) => binding.device_uuid === uuid)?.device_name
 
@@ -67,20 +82,24 @@ export function GeofenceEditor({ onBecoming }: { onBecoming: (uuid: string) => v
   const [selectedVertex, setSelectedVertex] = useState<number | null>(null)
   const [devices, setDevices] = useState<string[]>([])
   const [policy, setPolicy] = useState<GeofencePolicy>(defaultPolicy)
+  const [own, setOwn] = useState<Record<string, GeofencePolicy>>()
+  const policyOf = (device: string) => own?.[device] ?? policy
   // What the form was filled from: saving sends this revision, so a newer one is never overwritten unseen.
   const [base, setBase] = useState<{ revision: number; form: string }>()
-  function fill(fence: Geofence | undefined) {
-    const next = formOf(fence)
+  const waiting = !base && activation.isLoading
+  function fill(fence: Geofence | undefined, asked = activation.data) {
+    const next = formOf(fence, asked)
     setName(next.name)
     setVertices(next.vertices)
     setDevices(next.devices)
     setPolicy(next.policy)
+    setOwn(next.own)
     setHistory([])
     setFuture([])
     setSelectedVertex(null)
     setBase({ revision: fence?.revision ?? 0, form: textOf(next) })
   }
-  const form = textOf({ name, vertices, devices, policy })
+  const form = textOf({ name, vertices, devices, policy, own })
   const latest = useRef(form)
   latest.current = form
   const dirty = Boolean(base) && form !== base?.form
@@ -88,10 +107,10 @@ export function GeofenceEditor({ onBecoming }: { onBecoming: (uuid: string) => v
   useUnsaved(dirty)
   const { setDirty } = useDirtyContext()
   useEffect(() => {
-    if (geofenceUuid && !existing.data) return
+    if ((geofenceUuid && !existing.data) || waiting) return
     // Someone else saved: follow it unless this form has changes of its own.
     if (!base || (newer && !dirty)) fill(existing.data)
-  }, [existing.data, geofenceUuid, base, newer, dirty])
+  }, [existing.data, geofenceUuid, waiting, base, newer, dirty])
 
   const validation = useMemo(() => validateVertices(vertices), [vertices])
   function changeVertices(next: number[][]) {
@@ -127,48 +146,87 @@ export function GeofenceEditor({ onBecoming }: { onBecoming: (uuid: string) => v
       mounted.current = false
     }
   }, [])
+  // Kept until the API answers: it knows a save sent again by its ID and content, and makes nothing twice.
+  // It refuses an ID it knows with other content, so other content gets a new one.
+  const attempt = useRef<{ id: string; signature: string } | null>(null)
+  function update(uuid: string, expected_revision: number, content: Content) {
+    const signature = JSON.stringify([uuid, expected_revision, content])
+    if (attempt.current?.signature !== signature) attempt.current = { id: clientId(), signature }
+    return api.updateGeofence(organizationUuid, uuid, { operation_uuid: attempt.current.id, expected_revision, ...content })
+  }
+  // A new fence is made under one ID however often it is edited and sent, so that it is made once.
+  const making = useRef<{ id: string; sent: Content[] }>({ id: clientId(), sent: [] })
+  async function create(content: Content) {
+    const { id, sent } = making.current
+    const send = (as: Content) => api.createGeofence(organizationUuid, { operation_uuid: id, expected_revision: 0, ...as })
+    const earlier = sent.filter((one) => JSON.stringify(one) !== JSON.stringify(content))
+    making.current = { id, sent: [...earlier, content] }
+    try {
+      return await send(content)
+    } catch (error) {
+      if (!isRefusal(error, 409) || !earlier.length) throw error
+      // The ID is taken: an earlier request made the fence, though its answer never came. Only the
+      // same content gets that fence back, and with the ID taken no other makes anything.
+      const made = await firstKnown(earlier, send)
+      if (!made) throw error
+      try {
+        return await update(made.data.uuid, made.activation.geofence_revision, content)
+      } catch (refused) {
+        if (mounted.current) goOnAs(made)
+        void keep(made)
+        throw refused
+      }
+    }
+  }
+  const addressOf = ({ data, activation }: Saved) =>
+    `/organizations/${encodeURIComponent(organizationUuid)}/geofences/${encodeURIComponent(data.uuid)}?activation=${encodeURIComponent(activation.uuid)}`
+  /** The form stays as it is, and is from here on the saved fence's: what differs is unsaved. */
+  function goOnAs(result: Saved) {
+    setBase({ revision: result.activation.geofence_revision, form: textOf(formOf(result.data, result.activation)) })
+    if (!geofenceUuid) onBecoming(result.data.uuid)
+    navigate(addressOf(result), { replace: true, state: { keepsPage: true } })
+  }
+  /** What was read of the fence and of the list before is replaced. */
+  function keep({ data }: Saved) {
+    cache.setQueryData(["geofence", organizationUuid, data.uuid], data)
+    return Promise.all([
+      cache.invalidateQueries({ queryKey: ["geofences", organizationUuid] }),
+      cache.invalidateQueries({ queryKey: ["geofence", organizationUuid] }),
+    ])
+  }
   const save = useMutation({
     // The form as it is sent, to tell what was edited while it was saving.
     mutationFn: async (_sent: string) => {
-      const input: GeofenceInput = {
-        operation_uuid: clientId(),
-        expected_revision: base?.revision ?? 0,
+      const content: Content = {
         name: name.trim(),
         geometry: { type: "Polygon", coordinates: [[...vertices.map((point) => [...point]), [...vertices[0]]]] },
-        assignments: devices.map((device_uuid) => ({ device_uuid, policy })),
+        assignments: devices.map((device_uuid) => ({ device_uuid, policy: policyOf(device_uuid) })),
       }
-      return existing.data ? api.updateGeofence(organizationUuid, existing.data.uuid, input) : api.createGeofence(organizationUuid, input)
+      return existing.data ? update(existing.data.uuid, base?.revision ?? 0, content) : create(content)
     },
     onError: () => {
       if (geofenceUuid) void existing.refetch()
     },
     onSuccess: async (result, sent) => {
+      attempt.current = null
       toast.success("Geofence saved and activation started")
-      const saved = result.data
-      const address = `/organizations/${encodeURIComponent(organizationUuid)}/geofences/${encodeURIComponent(saved.uuid)}?activation=${encodeURIComponent(result.activation.uuid)}`
       if (!mounted.current) {
         // They stay where they went; what was read about this fence is still replaced below.
       } else if (latest.current === sent) {
-        fill(saved)
+        fill(result.data, result.activation)
         // Saved: opening the saved fence is not leaving unsaved work behind.
         setDirty(false)
-        navigate(address)
+        navigate(addressOf(result))
       } else {
         // Edits made while it was saving stay, and stay unsaved.
-        setBase({ revision: saved.revision, form: textOf(formOf(saved)) })
-        if (!geofenceUuid) onBecoming(saved.uuid)
-        navigate(address, { replace: true, state: { keepsPage: true } })
+        goOnAs(result)
       }
-      cache.setQueryData(["geofence", organizationUuid, saved.uuid], saved)
-      await Promise.all([
-        cache.invalidateQueries({ queryKey: ["geofences", organizationUuid] }),
-        cache.invalidateQueries({ queryKey: ["geofence", organizationUuid] }),
-      ])
+      await keep(result)
     },
   })
 
   const back = { to: `/organizations/${organizationUuid}/geofences`, label: "Geofences" }
-  const unread = !access.data ? access : geofenceUuid && !existing.data ? existing : null
+  const unread = !access.data ? access : geofenceUuid && !existing.data ? existing : waiting ? activation : null
   if (unread)
     return (
       <WorkspacePage title={geofenceUuid ? "Geofence" : "New geofence"} back={back}>
@@ -306,10 +364,29 @@ export function GeofenceEditor({ onBecoming }: { onBecoming: (uuid: string) => v
                       <FieldDescription>{vertices.length} points · ring closes automatically when saved.</FieldDescription>
                     )}
                   </div>
-                  <TextField label="Outside duration" unit="seconds" min={0} max={86400} {...policyField("outside_for_seconds")} />
-                  <TextField label="Minimum samples" min={1} max={1000} {...policyField("minimum_samples")} />
-                  <TextField label="Maximum report gap" unit="seconds" min={1} max={86400} {...policyField("max_gap_seconds")} />
-                  <TextField label="Boundary uncertainty" unit="metres" min={0} max={100000} step="any" {...policyField("uncertainty_metres")} />
+                  {own ? (
+                    <div role="group" aria-label="Rules" className="flex flex-col items-start gap-3">
+                      <FieldDescription>These devices have rules of their own, and saving keeps them. A device you add gets the rule shown with it.</FieldDescription>
+                      <DeviceRules
+                        org={organizationUuid}
+                        rules={devices.map((uuid) => ({
+                          uuid,
+                          name: existing.data?.assignments.find((assignment) => assignment.device.uuid === uuid)?.device.name ?? deviceName(uuid),
+                          policy: policyOf(uuid),
+                        }))}
+                      />
+                      <Button variant="outline" size="sm" onClick={() => setOwn(undefined)}>
+                        Use one rule for all
+                      </Button>
+                    </div>
+                  ) : (
+                    <>
+                      <TextField label="Outside duration" unit="seconds" min={0} max={86400} {...policyField("outside_for_seconds")} />
+                      <TextField label="Minimum samples" min={1} max={1000} {...policyField("minimum_samples")} />
+                      <TextField label="Maximum report gap" unit="seconds" min={1} max={86400} {...policyField("max_gap_seconds")} />
+                      <TextField label="Boundary uncertainty" unit="metres" min={0} max={100000} step="any" {...policyField("uncertainty_metres")} />
+                    </>
+                  )}
                 </>
               ) : (
                 existing.data && <GeofenceSummary org={organizationUuid} fence={existing.data} />
@@ -338,6 +415,19 @@ export function GeofenceEditor({ onBecoming }: { onBecoming: (uuid: string) => v
       {geofenceUuid && <GeofenceEvents org={organizationUuid} fence={geofenceUuid} deviceName={deviceName} />}
     </WorkspacePage>
   )
+}
+
+const isRefusal = (error: unknown, ...statuses: number[]) => error instanceof ApiError && statuses.includes(error.status)
+
+/** The answer to the request that the API knows; undefined when it knows none of them. */
+async function firstKnown(contents: Content[], send: (content: Content) => Promise<Saved>) {
+  for (const content of contents) {
+    try {
+      return await send(content)
+    } catch (error) {
+      if (!isRefusal(error, 409, 422)) throw error
+    }
+  }
 }
 
 /** The editor shows the fence alone; one array, so the map does not redraw for a new one on every render. */
