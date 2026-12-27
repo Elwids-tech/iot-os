@@ -52,7 +52,7 @@ value. Nothing can be saved yet, so no behaviour changes. Blocks every later pha
 - [x] T010 [P] Read writing to buildings fresh in apps/api-go/domain/devices/overrides.go, apps/api-go/domain/adapters/ (opcuadeploy.go, views.go) and apps/api-go/domain/administration/platformadapters.go
 - [x] T011 [P] Read effective name, website and map style in apps/api-go/domain/branding/bootstrap.go, apps/api-go/domain/firmware/handlers.go and apps/api-go/domain/assistant/worker.go
 - [x] T012 [P] Report effective values from `probeSettings` in apps/api-go/commands/release.go (FR-020), and add sign-in apps, which it did not report, as `sign_in_applications.enabled`, with a test that a saved value is what a checks file sees
-- [ ] T013 Run `GOWORK=off go vet ./...`, `GOWORK=off go test -count=1 ./...` and `node tooling/api-conformance.mjs --report`; rebuild the API, its workers and `api-migrate`, and run quickstart scenario 1's "nothing else changed" check by hand
+- [x] T013 Run `GOWORK=off go vet ./...`, `GOWORK=off go test -count=1 ./...` and `node tooling/api-conformance.mjs --report`; rebuild the API, its workers and `api-migrate`, and run quickstart scenario 1's "nothing else changed" check by hand
 
 ## Phase 3: User Story 1 - AI agents, partner connections and sign-in apps (P1, PR 2) 🎯 MVP
 
