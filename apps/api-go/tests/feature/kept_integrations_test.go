@@ -17,6 +17,7 @@ import (
 	"go.laravel.com/laraveltest"
 
 	"app/domain/integrations"
+	"app/support/outbound"
 	"app/tests"
 )
 
@@ -494,13 +495,13 @@ func Test_integration_reads_TokenIDIsANumber(t *testing.T) {
 // webhooked is Event reader with a webhook to an approved host, from the start of the journal.
 func webhooked(t *testing.T) (client *laraveltest.Client, manager *tests.Browser, hook int64, dns func(...string)) {
 	t.Helper()
-	resolve := integrations.Resolve
-	t.Cleanup(func() { integrations.Resolve = resolve })
+	resolve := outbound.Resolve
+	t.Cleanup(func() { outbound.Resolve = resolve })
 	client = tests.NewWithEnv(t, map[string]string{"IOT_WEBHOOK_ALLOWED_HOSTS": "hooks.example.test"})
 	exec(t, client, recordedSQL(t, "apps.setup"))
 	exec(t, client, recordedSQL(t, "apps.events-setup"))
 	dns = func(addresses ...string) {
-		integrations.Resolve = func(context.Context, string) ([]string, error) { return addresses, nil }
+		outbound.Resolve = func(context.Context, string) ([]string, error) { return addresses, nil }
 	}
 	dns("8.8.8.8")
 	client.Freeze()
@@ -555,7 +556,7 @@ func Test_integration_webhooks_ALookupThatFailsIsTriedAgain(t *testing.T) {
 		return value[string](t, client, `select w.enabled || ' ' || d.status || ' ' || d.attempts from public.integration_webhooks w
 			join public.integration_webhook_deliveries d on d.integration_webhook_id = w.id order by d.id limit 1`)
 	}
-	integrations.Resolve = func(context.Context, string) ([]string, error) { return nil, errors.New("i/o timeout") }
+	outbound.Resolve = func(context.Context, string) ([]string, error) { return nil, errors.New("i/o timeout") }
 	tick()
 	if got := state(); got != "true pending 1" || len(receiver.Sent()) != 0 {
 		t.Fatalf("after a failed lookup: %q, %d sent", got, len(receiver.Sent()))
@@ -780,7 +781,7 @@ func Test_integration_webhooks_AFailedLookupAfterASendStaysUncertain(t *testing.
 		}
 	}
 	tick()
-	integrations.Resolve = func(context.Context, string) ([]string, error) { return nil, errors.New("i/o timeout") }
+	outbound.Resolve = func(context.Context, string) ([]string, error) { return nil, errors.New("i/o timeout") }
 	client.Travel(11 * time.Second)
 	tick()
 	got := value[string](t, client, `select d.attempts || ' ' || string_agg(a.outcome, ',' order by a.attempt) || ': ' || d.diagnostic

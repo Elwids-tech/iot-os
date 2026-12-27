@@ -12,8 +12,12 @@ describe("isConsentPath", () => {
       expect(matchRoutes([{ path: "authorize" }], path), path).not.toBeNull()
       expect(isConsentPath(path), path).toBe(true)
     }
+    for (const path of ["/sign-out", "/Sign-Out/", "/sign%2Dout"]) {
+      expect(matchRoutes([{ path: "sign-out" }], path), path).not.toBeNull()
+      expect(isConsentPath(path), path).toBe(true)
+    }
   })
   it("leaves other pages to the app shell", () => {
-    for (const path of ["/", "/connections", "/connect/x", "/authorize/x", "/authorized", "/organizations/a/connections", "/%"]) expect(isConsentPath(path), path).toBe(false)
+    for (const path of ["/", "/connections", "/connect/x", "/authorize/x", "/authorized", "/sign-out/x", "/sign-outs", "/organizations/a/connections", "/%"]) expect(isConsentPath(path), path).toBe(false)
   })
 })

@@ -14,6 +14,7 @@ import (
 	"app/domain/audit"
 	"app/domain/authentication"
 	"app/domain/authorization"
+	"app/domain/signin/ending"
 	"app/support/api"
 	"app/support/input"
 	"app/support/php"
@@ -32,6 +33,14 @@ type registered struct {
 	Client       string
 	Confidential bool
 	RedirectURIs string `db:"redirect_uris"`
+	// AfterSignOut are the addresses a person may go back to from signing out here.
+	AfterSignOut string `db:"after_sign_out"`
+	// NoticeAddress is told of sign-outs.
+	NoticeAddress *string `db:"notice_address"`
+	// The latest notice that was tried.
+	NoticeStatus *string    `db:"notice_status"`
+	NoticeAnswer *int       `db:"notice_answer"`
+	NoticeOf     *time.Time `db:"notice_of"`
 	Off          bool
 	// Stopped is off by the platform, for an organization's application.
 	Stopped        bool `db:"stopped_by_platform"`
@@ -42,7 +51,13 @@ type registered struct {
 }
 
 const registeredColumns = `a.id, a.uuid::text as uuid, a.name, a.oauth_client_id::text as client, c.secret is not null as confidential,
-	c.redirect_uris, a.disabled_at is not null as off, a.stopped_by_platform, a.trusted, a.organization_id, a.revision, a.created_at`
+	c.redirect_uris, a.post_logout_redirect_uris::text as after_sign_out, a.backchannel_logout_uri as notice_address, told.status as notice_status,
+	told.last_status as notice_answer, told.created_at as notice_of, a.disabled_at is not null as off, a.stopped_by_platform, a.trusted, a.organization_id, a.revision, a.created_at`
+
+// registeredFrom is what they are read from.
+const registeredFrom = ` from public.sign_in_applications a join public.oauth_clients c on c.id = a.oauth_client_id
+	left join lateral (select n.status, n.last_status, n.created_at from public.sign_in_notices n
+		where n.sign_in_application_id = a.id and n.attempts > 0 order by n.created_at desc, n.id desc limit 1) told on true`
 
 // view is an application in an answer.
 type view struct {
@@ -52,7 +67,13 @@ type view struct {
 	ClientID     string   `json:"client_id"`
 	Confidential bool     `json:"confidential"`
 	RedirectURIs []string `json:"redirect_uris"`
-	Enabled      bool     `json:"enabled"`
+	// AfterSignOut are where a person may go back to from signing out here.
+	AfterSignOut []string `json:"post_logout_redirect_uris"`
+	// NoticeAddress is told when somebody's sign-in ends.
+	NoticeAddress *string `json:"backchannel_logout_uri"`
+	// NoticeFailure is the latest notice while it is not delivered.
+	NoticeFailure *noticeFailure `json:"sign_out_notice_failure"`
+	Enabled       bool           `json:"enabled"`
 	// StoppedByPlatform is off until the platform turns it on again.
 	StoppedByPlatform bool   `json:"stopped_by_platform"`
 	Revision          int64  `json:"revision"`
@@ -61,11 +82,24 @@ type view struct {
 	ClientSecret *string `json:"client_secret,omitempty"`
 }
 
-func (a registered) view(ctx context.Context) view {
-	returns := []string{}
-	_ = json.Unmarshal([]byte(a.RedirectURIs), &returns)
+// noticeFailure is a sign-out an application was not told of.
+type noticeFailure struct {
+	// Answer is the status it gave; null when it did not answer.
+	Answer    *int   `json:"http_status"`
+	SignedOut string `json:"signed_out_at"`
+	Retrying  bool   `json:"retrying"`
+}
 
-	return view{UUID: a.UUID, Name: a.Name, Issuer: Issuer(ctx), ClientID: a.Client, Confidential: a.Confidential, RedirectURIs: returns,
+func (a registered) view(ctx context.Context) view {
+	returns, after := []string{}, []string{}
+	_ = json.Unmarshal([]byte(a.RedirectURIs), &returns)
+	_ = json.Unmarshal([]byte(a.AfterSignOut), &after)
+	var failure *noticeFailure
+	if a.NoticeAddress != nil && a.NoticeStatus != nil && *a.NoticeStatus != "delivered" {
+		failure = &noticeFailure{Answer: a.NoticeAnswer, SignedOut: api.Time(*a.NoticeOf), Retrying: *a.NoticeStatus == "pending"}
+	}
+
+	return view{AfterSignOut: after, NoticeAddress: a.NoticeAddress, NoticeFailure: failure, UUID: a.UUID, Name: a.Name, Issuer: Issuer(ctx), ClientID: a.Client, Confidential: a.Confidential, RedirectURIs: returns,
 		Enabled: !a.Off, StoppedByPlatform: a.Stopped, Revision: a.Revision, CreatedAt: api.Time(a.CreatedAt)}
 }
 
@@ -88,8 +122,7 @@ func Index(r *web.Request) *web.Response {
 		return refused
 	}
 	ctx := r.Context()
-	found, err := db.Select[registered](ctx, `select `+registeredColumns+` from public.sign_in_applications a
-		join public.oauth_clients c on c.id = a.oauth_client_id where a.organization_id = ? order by lower(a.name), a.id`, access.In(ctx).OrganizationID)
+	found, err := db.Select[registered](ctx, `select `+registeredColumns+registeredFrom+` where a.organization_id = ? order by lower(a.name), a.id`, access.In(ctx).OrganizationID)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -103,7 +136,55 @@ func Index(r *web.Request) *web.Response {
 
 // registering are the rules of a new application.
 var registering = [][2]string{{"name", "required|string|max:100"}, {"confidential", "required|boolean"},
-	{"redirect_uris", "required|array|min:1|max:5"}, {"redirect_uris.*", "required|string|max:2000|distinct|return_address"}}
+	{"redirect_uris", "required|array|min:1|max:5"}, {"redirect_uris.*", "required|string|max:2000|distinct|return_address"}, signOutRules[0], signOutRules[1], signOutRules[2]}
+
+// signOutRules are those of what an application says about signing out.
+var signOutRules = [3][2]string{{"post_logout_redirect_uris", "sometimes|array|max:5"}, {"post_logout_redirect_uris.*", "required|string|max:2000|distinct|return_address"},
+	{"backchannel_logout_uri", "sometimes|nullable|string|max:2000"}}
+
+// wanted is an application to register.
+type wanted struct {
+	name         string
+	confidential bool
+	returns      []string
+	afterSignOut []string
+	notice       *string
+	trusted      bool
+}
+
+// wantedIn reads and checks a registration.
+func wantedIn(fields *php.Object, more ...[2]string) (wanted, *web.Response) {
+	invalid := rules.Validate(fields, append(slices.Clone(registering), more...))
+	if invalid.Any() {
+		return wanted{}, invalid.Response()
+	}
+	name, _ := fields.Values["name"].(string)
+	asked := wanted{name: name, confidential: input.Bool(fields.Values["confidential"]), returns: addresses(fields.Values["redirect_uris"]),
+		afterSignOut: addresses(fields.Values["post_logout_redirect_uris"]), notice: noticeIn(fields)}
+
+	return asked, noticeRefused(asked.notice, asked.returns)
+}
+
+// noticeIn is the sign-out notice address given, or nil for none.
+func noticeIn(fields *php.Object) *string {
+	if address, _ := fields.Values["backchannel_logout_uri"].(string); address != "" {
+		return &address
+	}
+
+	return nil
+}
+
+func noticeRefused(address *string, returns []string) *web.Response {
+	if address == nil {
+		return nil
+	}
+	problem := noticeProblem(*address, returns)
+	if problem == "" {
+		return nil
+	}
+
+	return api.Refused("backchannel_logout_uri", problem)
+}
 
 // Store answers `POST .../sign-in-applications`: the application and its client, whose
 // secret is in this answer only. An application that cannot keep a secret gets none.
@@ -113,12 +194,11 @@ func Store(r *web.Request) *web.Response {
 	}
 	ctx := r.Context()
 	in := access.In(ctx)
-	fields := input.JSON(r)
-	if invalid := rules.Validate(fields, registering); invalid.Any() {
-		return invalid.Response()
+	asked, refused := wantedIn(input.JSON(r))
+	if refused != nil {
+		return refused
 	}
-	name, _ := fields.Values["name"].(string)
-	made, secret, refused, err := register(ctx, &in.OrganizationID, in.User.ID, name, input.Bool(fields.Values["confidential"]), addresses(fields.Values["redirect_uris"]), false)
+	made, secret, refused, err := register(ctx, &in.OrganizationID, in.User.ID, asked)
 	switch {
 	case err != nil:
 		return web.Fail(err)
@@ -160,8 +240,7 @@ func (s scope) lock(ctx context.Context, uuid string, revision int64) (registere
 	if !api.IsUUID(uuid) {
 		return registered{}, input.Refuse(api.Message(http.StatusNotFound, noApplication))
 	}
-	found, err := db.Select[registered](ctx, `select `+registeredColumns+` from public.sign_in_applications a
-		join public.oauth_clients c on c.id = a.oauth_client_id where a.uuid = ? and (? or a.organization_id = ?::bigint) for update of a`, uuid, s.platform, s.organization)
+	found, err := db.Select[registered](ctx, `select `+registeredColumns+registeredFrom+` where a.uuid = ? and (? or a.organization_id = ?::bigint) for update of a`, uuid, s.platform, s.organization)
 	switch {
 	case err != nil:
 		return registered{}, err
@@ -189,8 +268,7 @@ func (s scope) owned(held registered) error {
 
 // again is an application read after it was changed.
 func again(ctx context.Context, id int64) (registered, error) {
-	return db.SelectOne[registered](ctx, `select `+registeredColumns+` from public.sign_in_applications a
-		join public.oauth_clients c on c.id = a.oauth_client_id where a.id = ?`, id)
+	return db.SelectOne[registered](ctx, `select `+registeredColumns+registeredFrom+` where a.id = ?`, id)
 }
 
 // refusalOf is the answer a change ended with, or nil when it was made.
@@ -230,7 +308,7 @@ func (s scope) change(r *web.Request) (registered, *web.Response) {
 	fields := input.JSON(r)
 	if invalid := rules.Validate(fields, [][2]string{{"revision", "required|integer|min:1"}, {"name", "sometimes|required|string|max:100"},
 		{"redirect_uris", "sometimes|required|array|min:1|max:5"}, {"redirect_uris.*", "required|string|max:2000|distinct|return_address"},
-		{"enabled", "sometimes|required|boolean"}}); invalid.Any() {
+		signOutRules[0], signOutRules[1], signOutRules[2], {"enabled", "sometimes|required|boolean"}}); invalid.Any() {
 		return registered{}, invalid.Response()
 	}
 	var changed registered
@@ -241,13 +319,16 @@ func (s scope) change(r *web.Request) (registered, *web.Response) {
 		}
 		_, named := fields.Values["name"]
 		_, returned := fields.Values["redirect_uris"]
-		if named || returned || held.OrganizationID == nil {
+		_, after := fields.Values["post_logout_redirect_uris"]
+		_, noticed := fields.Values["backchannel_logout_uri"]
+		if named || returned || after || noticed || held.OrganizationID == nil {
 			if err := s.owned(held); err != nil {
 				return err
 			}
 		}
 		at := now(ctx)
 		details := map[string]any{}
+		shown := held.view(ctx)
 		if name, given := fields.Values["name"].(string); given && name != held.Name {
 			details["name"] = name
 			if _, err := db.Exec(ctx, `update public.sign_in_applications set name = ? where id = ?`, name, held.ID); err != nil {
@@ -255,7 +336,8 @@ func (s scope) change(r *web.Request) (registered, *web.Response) {
 			}
 		}
 		if value, given := fields.Values["redirect_uris"]; given {
-			if returns := addresses(value); !slices.Equal(returns, held.view(ctx).RedirectURIs) {
+			if returns := addresses(value); !slices.Equal(returns, shown.RedirectURIs) {
+				shown.RedirectURIs = returns
 				listed, err := json.Marshal(returns)
 				if err != nil {
 					return err
@@ -264,6 +346,32 @@ func (s scope) change(r *web.Request) (registered, *web.Response) {
 				if _, err := db.Exec(ctx, `update public.oauth_clients set redirect_uris = ? where id = ?`, string(listed), held.Client); err != nil {
 					return err
 				}
+			}
+		}
+		if after := addresses(fields.Values["post_logout_redirect_uris"]); fields.Values["post_logout_redirect_uris"] != nil && !slices.Equal(after, shown.AfterSignOut) {
+			listed, err := json.Marshal(after)
+			if err != nil {
+				return err
+			}
+			details["post_logout_redirect_uris"] = after
+			if _, err := db.Exec(ctx, `update public.sign_in_applications set post_logout_redirect_uris = ?::jsonb where id = ?`, string(listed), held.ID); err != nil {
+				return err
+			}
+		}
+		address := held.NoticeAddress
+		if noticed {
+			address = noticeIn(fields)
+		}
+		// Changed return addresses may leave the notice address behind.
+		if noticed || returned {
+			if refused := noticeRefused(address, shown.RedirectURIs); refused != nil {
+				return input.Refuse(refused)
+			}
+		}
+		if noticed && value(address) != value(held.NoticeAddress) {
+			details["backchannel_logout_uri"] = address
+			if _, err := db.Exec(ctx, `update public.sign_in_applications set backchannel_logout_uri = ? where id = ?`, address, held.ID); err != nil {
+				return err
 			}
 		}
 		if _, err := db.Exec(ctx, `update public.oauth_clients set name = (select name from public.sign_in_applications where id = ?), updated_at = ? where id = ?`,
@@ -309,7 +417,7 @@ func (s scope) turn(ctx context.Context, held registered, off bool, at time.Time
 	action, since, by := "sign_in_application.enabled", (*time.Time)(nil), (*int64)(nil)
 	if off {
 		action, since, by = "sign_in_application.disabled", &at, &s.actor
-		if err := end(ctx, held.ID, held.Client, nil, "application_off"); err != nil {
+		if err := end(ctx, held.ID, held.Client, nil, ending.ApplicationOff); err != nil {
 			return err
 		}
 	}
@@ -340,7 +448,7 @@ func (s scope) destroy(r *web.Request) *web.Response {
 		if err := s.owned(held); err != nil {
 			return err
 		}
-		if err := end(ctx, held.ID, held.Client, nil, "application_off"); err != nil {
+		if err := end(ctx, held.ID, held.Client, nil, ending.ApplicationOff); err != nil {
 			return err
 		}
 		// The client stays, revoked: without its application it would count as an agent's.
@@ -477,6 +585,14 @@ func (s scope) signIns(r *web.Request) *web.Response {
 	return web.JSON(map[string]any{"data": shown, "meta": map[string]int{"current_page": page, "last_page": max(1, (total+signInsPerPage-1)/signInsPerPage), "total": total}})
 }
 
+func value(text *string) string {
+	if text == nil {
+		return ""
+	}
+
+	return *text
+}
+
 func timeOrNil(at *time.Time) *string {
 	if at == nil {
 		return nil
@@ -505,9 +621,9 @@ func addresses(value php.Value) []string {
 
 // register makes an application with its client in one transaction, so its client is
 // never taken for an agent's (KindOf). A nil organization is the platform.
-func register(ctx context.Context, organization *int64, actor int64, name string, confidential bool, returns []string, trusted bool) (made registered, secret *string, refused *web.Response, err error) {
+func register(ctx context.Context, organization *int64, actor int64, asked wanted) (made registered, secret *string, refused *web.Response, err error) {
 	var hashed *string
-	if confidential {
+	if asked.confidential {
 		random, err := authentication.RandomString(40)
 		if err != nil {
 			return made, nil, nil, err
@@ -518,12 +634,22 @@ func register(ctx context.Context, organization *int64, actor int64, name string
 		}
 		secret, hashed = &random, &hash
 	}
-	listed, err := json.Marshal(returns)
+	listed, err := json.Marshal(asked.returns)
 	if err != nil {
 		return made, nil, nil, err
 	}
-	details := map[string]any{"confidential": confidential, "redirect_uris": slices.Clone(returns)}
-	if trusted {
+	after, err := json.Marshal(asked.afterSignOut)
+	if err != nil {
+		return made, nil, nil, err
+	}
+	details := map[string]any{"confidential": asked.confidential, "redirect_uris": slices.Clone(asked.returns)}
+	if len(asked.afterSignOut) > 0 {
+		details["post_logout_redirect_uris"] = slices.Clone(asked.afterSignOut)
+	}
+	if asked.notice != nil {
+		details["backchannel_logout_uri"] = *asked.notice
+	}
+	if asked.trusted {
 		details["trusted"] = true
 	}
 	err = db.Transaction(ctx, func(ctx context.Context) error {
@@ -543,16 +669,16 @@ func register(ctx context.Context, organization *int64, actor int64, name string
 		at := now(ctx)
 		client, err := db.SelectOne[string](ctx, `insert into public.oauth_clients (id, name, secret, provider, redirect_uris, grant_types, revoked, created_at, updated_at)
 			values (gen_random_uuid(), ?, ?, null, ?, '["authorization_code","refresh_token"]', false, ?, ?) returning id::text`,
-			name, hashed, string(listed), at.Format(time.DateTime), at.Format(time.DateTime))
+			asked.name, hashed, string(listed), at.Format(time.DateTime), at.Format(time.DateTime))
 		if err != nil {
 			return err
 		}
-		if _, err := db.Exec(ctx, `insert into public.sign_in_applications (uuid, organization_id, name, oauth_client_id, trusted, created_by, created_at, updated_at)
-			values (gen_random_uuid(), ?, ?, ?, ?, ?, ?, ?)`, organization, name, client, trusted, actor, at, at); err != nil {
+		if _, err := db.Exec(ctx, `insert into public.sign_in_applications (uuid, organization_id, name, oauth_client_id, post_logout_redirect_uris, backchannel_logout_uri,
+			trusted, created_by, created_at, updated_at) values (gen_random_uuid(), ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?)`,
+			organization, asked.name, client, string(after), asked.notice, asked.trusted, actor, at, at); err != nil {
 			return err
 		}
-		if made, err = db.SelectOne[registered](ctx, `select `+registeredColumns+` from public.sign_in_applications a
-			join public.oauth_clients c on c.id = a.oauth_client_id where a.oauth_client_id = ?`, client); err != nil {
+		if made, err = db.SelectOne[registered](ctx, `select `+registeredColumns+registeredFrom+` where a.oauth_client_id = ?`, client); err != nil {
 			return err
 		}
 

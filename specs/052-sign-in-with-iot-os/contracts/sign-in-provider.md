@@ -87,11 +87,15 @@ These access tokens are refused by `/mcp`, the integration API and every other r
 
 ## Sign-out, `GET` or `POST /oauth/logout`
 
-Parameters: `id_token_hint`, `post_logout_redirect_uri`, `state`.
+Parameters: `id_token_hint`, `client_id`, `post_logout_redirect_uri`, `state`. A `POST`
+is sent on to the same address as a `GET`: a form from another site carries no session
+cookie, so only the `GET` can tell who is signed in.
 
 - A hint signed by this platform (expired is accepted) for the person signed in: the
   session ends at once.
-- No hint, or one that does not match: a portal page asks the person first.
+- No hint, or one that does not match (another person's, or of another `client_id`): a
+  portal page, `/sign-out`, asks the person first.
+- Nobody signed in: nothing is asked.
 - The person returns to `post_logout_redirect_uri` only if it is registered for the
   hint's application; otherwise to the portal's sign-in page.
 
@@ -102,13 +106,20 @@ Parameters: `id_token_hint`, `post_logout_redirect_uri`, `state`.
 
 ```json
 {
-  "iss": "{issuer}", "aud": "{client_id}", "iat": 0, "exp": 0, "jti": "…",
+  "iss": "{issuer}", "aud": "{client_id}", "iat": 0, "exp": 120, "jti": "…",
   "sub": "42", "sid": "…",
   "events": {"http://schemas.openid.net/event/backchannel-logout": {}}
 }
 ```
 
-2xx is delivered. Anything else is retried after 10, 30, 120 and 600 seconds.
+`exp` is two minutes after `iat`. `sid` is left out when every sign-in of the person to
+the application ended at once (disconnected, removed, application turned off).
+
+2xx is delivered. Anything else is retried after 10, 30, 120 and 600 seconds, and never
+more than a day after the sign-out. An address that is not on a return address's host any
+more, or that resolves to a private address, is given up at once. Signing out never waits
+for a notice. The application's `sign_out_notice_failure` says when the last one did not
+arrive.
 
 ## Management and consent operations (OpenAPI)
 

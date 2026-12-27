@@ -96,11 +96,11 @@ follow [the API's rules](../../apps/api-go/AGENTS.md#adding-or-changing-an-opera
 
 **Independent test**: quickstart scenario 13.
 
-- [ ] T039 [US4] Write `GET` and `POST /oauth/logout` in `apps/api-go/domain/signin/logout.go` as the contract says, list it in `contracts/openapi/unlisted-routes.json`, add `end_session_endpoint` to discovery, and a confirmation page in `apps/portal/src/sign-in-apps/SignOutPage.tsx`
-- [ ] T040 [US4] End the session's sign-ins from `Logout` in `apps/api-go/domain/authentication/session.go` and those of a kept sign-in from `endKeptRecord` in `kept.go`, refusing their renewal
-- [ ] T041 [US4] Write `apps/api-go/domain/signin/notices.go`: rows on sign-out, member removal, disconnect and turning off; the logout token of the contract; delivery only to `https` on a return address's host, resolving to public addresses, connected at the address checked, no redirect; tries after 10, 30, 120 and 600 seconds; pruned after 30 days
-- [ ] T042 [US4] Run the notice delivery in the loop of `apps/api-go/commands/webhooks.go`, and show the address field and last failure in `apps/portal/src/sign-in-apps/ApplicationsPage.tsx`
-- [ ] T043 [US4] Add `apps/api-go/tests/feature/sign_in_logout_test.go`: hints, unregistered return addresses, renewal after sign-out, private and unrelated notice hosts refused, retries, and that an unreachable application never blocks sign-out
+- [X] T039 [US4] Write `GET` and `POST /oauth/logout` in `apps/api-go/domain/agents/signout.go` as the contract says, list it in `contracts/openapi/unlisted-routes.json`, add `end_session_endpoint` to discovery, and a confirmation page in `apps/portal/src/sign-in-apps/SignOutPage.tsx`
+- [X] T040 [US4] End the session's sign-ins from `Logout` in `apps/api-go/domain/authentication/session.go` and those of a kept sign-in from `endKeptRecord` in `kept.go`, refusing their renewal
+- [X] T041 [US4] Write `apps/api-go/domain/signin/ending/` and `notices.go`: rows on sign-out, member removal, disconnect and turning off; the logout token of the contract; delivery only to `https` on a return address's host, resolving to public addresses, connected at the address checked, no redirect; tries after 10, 30, 120 and 600 seconds; pruned after 30 days
+- [X] T042 [US4] Run the notice delivery in the loop of `apps/api-go/commands/webhooks.go`, and show the address field and last failure in `apps/portal/src/sign-in-apps/ApplicationsPage.tsx`
+- [X] T043 [US4] Add `apps/api-go/tests/feature/sign_in_logout_test.go`: hints, unregistered return addresses, renewal after sign-out, private and unrelated notice hosts refused, retries, and that an unreachable application never blocks sign-out
 
 ## Phase 7: Polish (PR 7)
 

@@ -13,12 +13,21 @@ export type SignInApplication = {
   confidential: boolean
   /** Where a person may be sent back to. */
   redirect_uris: string[]
+  /** Where a person may go back to after signing out here. Older payloads omit it, and the next two. */
+  post_logout_redirect_uris?: string[]
+  /** Told when a person's sign-in ends. */
+  backchannel_logout_uri?: string | null
+  /** The latest sign-out it was told of, while that is not delivered. */
+  sign_out_notice_failure?: SignOutNoticeFailure | null
   enabled: boolean
   /** The platform turned it off, and only the platform turns it on again. Older payloads omit it. */
   stopped_by_platform?: boolean
   revision: number
   created_at: string
 }
+
+/** `http_status` is what the application answered; null when it gave no answer. */
+export type SignOutNoticeFailure = { http_status: number | null; signed_out_at: string; retrying: boolean }
 
 /** An application as platform administrators read it. */
 export type PlatformSignInApplication = SignInApplication & {
@@ -31,13 +40,13 @@ export type PlatformSignInApplication = SignInApplication & {
 /** The answer to registering one: `client_secret` is never shown again. */
 export type RegisteredSignInApplication = SignInApplication & { client_secret?: string }
 
-export type SignInApplicationInput = Pick<SignInApplication, "name" | "confidential" | "redirect_uris"> & {
+export type SignInApplicationInput = Pick<SignInApplication, "name" | "confidential" | "redirect_uris" | "post_logout_redirect_uris" | "backchannel_logout_uri"> & {
   /** The platform's own only, and for a super administrator to say. */
   trusted?: boolean
 }
 
 /** Only the fields given change; `revision` is the one they were read at. */
-export type SignInApplicationChange = Partial<Pick<SignInApplication, "name" | "redirect_uris" | "enabled">> & { revision: number }
+export type SignInApplicationChange = Partial<Pick<SignInApplication, "name" | "redirect_uris" | "post_logout_redirect_uris" | "backchannel_logout_uri" | "enabled">> & { revision: number }
 
 /** Someone's sign-in to an application, for those who manage it. */
 export type SignInRecord = {

@@ -120,12 +120,14 @@ specs/052-sign-in-with-iot-os/
 ```text
 apps/api-go/
 ├── domain/signin/              # new: applications, approvals, sign-ins, notices, consent
-├── domain/agents/              # authorize, token, discovery, prune learn the new kind
+│   └── ending/                 # ends sign-ins and writes their notices, for every caller
+├── domain/agents/              # authorize, token, sign-out, discovery, prune learn the new kind
 ├── domain/integrations/        # PersonFor refuses sign-in tokens
 ├── domain/authentication/      # sign-in time, sign-out hooks
 ├── domain/administration/      # removing a member ends their sign-ins
 ├── domain/authorization/       # SignInApplication.manage
 ├── domain/audit/               # words for the new actions
+├── support/outbound/           # requests that may only reach public addresses
 ├── support/passport/           # signing the ID and logout tokens, the public key set
 ├── database/platform/          # one migration
 ├── resources/help/             # sign-in-apps.md

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react"
-import { ApiError, addressesIn, returnAddressProblem, type PlatformSignInApplication, type RegisteredSignInApplication } from "@iot-os/api-client"
+import { ApiError, addressesIn, noticeAddressProblem, noticeFailureText, returnAddressProblem, type PlatformSignInApplication, type RegisteredSignInApplication } from "@iot-os/api-client"
 import { Alert, AlertDescription } from "@iot-os/ui/components/alert"
 import { Button } from "@iot-os/ui/components/button"
 import { ChoiceCard } from "@iot-os/ui/components/choice-card"
@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { FieldGroup, FieldLegend, FieldSet } from "@iot-os/ui/components/field"
 import { SwitchField, TextField, TextareaField, ValueField } from "@iot-os/ui/components/form-fields"
 import { RadioGroup } from "@iot-os/ui/components/radio-group"
+import { SignOutAddresses } from "@iot-os/ui/components/sign-out-addresses"
 import { AlertCircleIcon } from "lucide-react"
 import { useDiscardGuard } from "../hooks/use-discard-guard"
 import { apiClient } from "../lib/api-client"
@@ -35,28 +36,38 @@ export function SignInAppDialog({
   const [kind, setKind] = useState<"server" | "device">("server")
   const [trusted, setTrusted] = useState(false)
   const [returns, setReturns] = useState(before)
+  const afterBefore = app?.post_logout_redirect_uris?.join("\n") ?? ""
+  const noticeBefore = app?.backchannel_logout_uri ?? ""
+  const [after, setAfter] = useState(afterBefore)
+  const [notice, setNotice] = useState(noticeBefore)
   const [checked, setChecked] = useState(false)
   const [errors, setErrors] = useState<Record<string, string[]> | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const addresses = addressesIn(returns)
   const problem = returnAddressProblem(addresses)
-  const dirty = name !== (app?.name ?? "") || returns !== before || kind !== "server" || trusted
+  const afterProblem = returnAddressProblem(addressesIn(after), { optional: true })
+  const noticeProblem = noticeAddressProblem(notice.trim(), addresses)
+  const signingOut = {
+    ...(after !== afterBefore ? { post_logout_redirect_uris: addressesIn(after) } : {}),
+    ...(notice !== noticeBefore ? { backchannel_logout_uri: notice.trim() || null } : {}),
+  }
+  const dirty = after !== afterBefore || notice !== noticeBefore || name !== (app?.name ?? "") || returns !== before || kind !== "server" || trusted
   const { guard, dialog } = useDiscardGuard(dirty && !busy, { title: "Discard your changes?", description: "This app is not saved." })
   const close = () => !busy && guard(onClose)
 
   async function submit(event: FormEvent) {
     event.preventDefault()
     setChecked(true)
-    if (!name.trim() || problem) return
+    if (!name.trim() || problem || afterProblem || noticeProblem) return
     setBusy(true)
     setErrors(null)
     setFormError(null)
     try {
       onSaved(
         app
-          ? await apiClient.changeSignInApplication(null, app.uuid, { revision: app.revision, name: name.trim(), redirect_uris: addresses })
-          : await apiClient.registerSignInApplication(null, { name: name.trim(), confidential: kind === "server", redirect_uris: addresses, ...(trusted ? { trusted } : {}) }),
+          ? await apiClient.changeSignInApplication(null, app.uuid, { revision: app.revision, name: name.trim(), redirect_uris: addresses, ...signingOut })
+          : await apiClient.registerSignInApplication(null, { name: name.trim(), confidential: kind === "server", redirect_uris: addresses, ...signingOut, ...(trusted ? { trusted } : {}) }),
       )
     } catch (error) {
       const invalid = validationErrors(error)
@@ -104,6 +115,15 @@ export function SignInAppDialog({
                 help="One on each line, up to 5, exactly as the app gives them. It may call them redirect or callback URLs."
                 error={(checked ? problem : undefined) ?? fieldMessages(errors, "redirect_uris")?.[0]}
                 onChange={(event) => setReturns(event.target.value)}
+              />
+              <SignOutAddresses
+                returns={after}
+                onReturnsChange={setAfter}
+                returnsError={(checked ? afterProblem : undefined) ?? fieldMessages(errors, "post_logout_redirect_uris")?.[0]}
+                notice={notice}
+                onNoticeChange={setNotice}
+                noticeError={(checked ? noticeProblem : undefined) ?? fieldMessages(errors, "backchannel_logout_uri")?.[0]}
+                failure={app?.sign_out_notice_failure ? noticeFailureText(app.sign_out_notice_failure) : undefined}
               />
               {!app && superAdministrator && (
                 <SwitchField

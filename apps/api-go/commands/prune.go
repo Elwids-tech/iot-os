@@ -107,6 +107,9 @@ func pruneAgents(ctx context.Context) (clients, activity, proposals, signIns int
 	if clients, activity, proposals, err = agents.Prune(ctx); err == nil {
 		signIns, err = signin.Prune(ctx)
 	}
+	if err == nil {
+		err = signin.PruneNotices(ctx)
+	}
 
 	return
 }

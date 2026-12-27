@@ -100,7 +100,10 @@ export function SignInApplicationsPage({ user }: { user: AuthenticatedUser }) {
         value: (app) => (app.enabled ? "On" : "Off"),
         cell: (app) =>
           app.enabled ? (
-            <StatusMark tone="good">On</StatusMark>
+            <span className="flex flex-col">
+              <StatusMark tone="good">On</StatusMark>
+              {app.sign_out_notice_failure && <span className="text-meta text-destructive">Sign-out notice failed</span>}
+            </span>
           ) : (
             <StatusMark tone="muted">{!app.organization ? "Off" : app.stopped_by_platform ? "Off, by the platform" : "Off, by the organization"}</StatusMark>
           ),

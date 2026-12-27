@@ -3,7 +3,6 @@ package signin
 import (
 	"context"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -14,7 +13,6 @@ import (
 	"app/domain/authorization"
 	"app/support/api"
 	"app/support/input"
-	"app/support/rules"
 	"app/support/settings"
 )
 
@@ -102,7 +100,7 @@ func PlatformIndex(r *web.Request) *web.Response {
 		}
 	}
 	page := api.PageNumber(r)
-	from := ` from public.sign_in_applications a join public.oauth_clients c on c.id = a.oauth_client_id
+	from := registeredFrom + `
 		left join public.organizations o on o.id = a.organization_id
 		where o.deleted_at is null and (? = '' or position(lower(?) in lower(a.name)) > 0 or position(lower(?) in lower(coalesce(o.name, ''))) > 0)`
 	args := []any{search, search, search}
@@ -133,15 +131,15 @@ func PlatformStore(r *web.Request) *web.Response {
 	}
 	ctx := r.Context()
 	fields := input.JSON(r)
-	if invalid := rules.Validate(fields, append(slices.Clone(registering), [2]string{"trusted", "sometimes|required|boolean"})); invalid.Any() {
-		return invalid.Response()
+	asked, refused := wantedIn(fields, [2]string{"trusted", "sometimes|required|boolean"})
+	if refused != nil {
+		return refused
 	}
-	trusted := input.Bool(fields.Values["trusted"])
-	if trusted && !of.super {
+	asked.trusted = input.Bool(fields.Values["trusted"])
+	if asked.trusted && !of.super {
 		return api.Message(http.StatusForbidden, "Only a super administrator can add an app that signs people in without asking.")
 	}
-	name, _ := fields.Values["name"].(string)
-	made, secret, refused, err := register(ctx, nil, of.actor, name, input.Bool(fields.Values["confidential"]), addresses(fields.Values["redirect_uris"]), trusted)
+	made, secret, refused, err := register(ctx, nil, of.actor, asked)
 	switch {
 	case err != nil:
 		return web.Fail(err)

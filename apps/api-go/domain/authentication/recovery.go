@@ -19,6 +19,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/domain/branding"
+	"app/domain/signin/ending"
 	"app/support/api"
 	"app/support/mailmessage"
 	"app/support/settings"
@@ -256,6 +257,9 @@ func endSignInsEverywhere(r *web.Request, ctx context.Context, user *User, reaso
 	now := date.Now(ctx).UTC().Truncate(time.Second)
 	if _, err := db.Exec(ctx, `update public.kept_sign_ins set ended_at = ?, end_reason = ?
 		where user_id = ? and ended_at is null and expires_at > ?`, now, reason, user.ID, now); err != nil {
+		return err
+	}
+	if err := ending.Person(ctx, user.ID, nil, 0); err != nil {
 		return err
 	}
 	if _, err := db.Exec(ctx, `delete from public.push_devices where user_id = ?`, user.ID); err != nil {
