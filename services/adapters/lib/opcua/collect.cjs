@@ -19,6 +19,7 @@ const {
 } = require("node-opcua-client");
 const { quality } = require("./quality.cjs");
 const { batches } = require("./nodes.cjs");
+const { plain } = require("./value.cjs");
 
 const DEFAULT_SAMPLE_MS = 10_000;
 const CLOCK_AHEAD_MS = 5 * 60_000;
@@ -30,7 +31,7 @@ function convert(reading, raw) {
   if (raw === null || raw === undefined) return null;
   switch (reading.data_type) {
     case "number": {
-      const number = Number(typeof raw === "bigint" ? Number(raw) : raw);
+      const number = Number(raw);
       return Number.isFinite(number) ? number * (reading.scale ?? 1) + (reading.offset ?? 0) : null;
     }
     case "boolean":
@@ -143,7 +144,7 @@ class Collector extends EventEmitter {
 
   _change(item, dataValue, source) {
     const q = quality(dataValue.statusCode);
-    const value = q.quality === "bad" ? null : convert(item.reading, dataValue.value?.value);
+    const value = q.quality === "bad" ? null : convert(item.reading, plain(dataValue.value));
     // The server applies the deadband when it can; for the rest it is applied here.
     const last = item.last;
     const withinDeadband = item.clientDeadband && last && last.quality === q.quality &&

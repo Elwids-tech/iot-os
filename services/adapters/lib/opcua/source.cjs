@@ -30,7 +30,7 @@ function shape(result, profile) {
     if (!datatype) continue;
     let { value, quality = "good", reason = null } = m;
     if (value !== null && value !== undefined && !fits(parameter.data_type, value)) {
-      if (parameter.data_type === "integer" && typeof value === "number" && Number.isFinite(value)) value = Math.round(value);
+      if (parameter.data_type === "integer" && typeof value === "number" && Number.isSafeInteger(Math.round(value))) value = Math.round(value);
       else if (parameter.data_type === "string") value = String(value);
       else [value, quality, reason] = [null, "bad", `The value does not fit ${parameter.data_type}`];
     }

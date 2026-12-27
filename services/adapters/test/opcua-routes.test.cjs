@@ -178,6 +178,21 @@ describe("the manager's OPC UA routes", live(), () => {
     assert.equal(saysNothingOfWriting("/opcua/read", {}, { reason: "unreachable" }), false);
   });
 
+  test("sets aside the state names of a runtime that may have them one off", () => {
+    const { heldAnswer } = require("../lib/manager/runtimes.cjs");
+    const mode = { data_type: "state", states: ["Off", "Auto"], writable: true };
+    const read = { points: [mode] };
+    const checked = { valid: true, equipment: [{ readings: [{ data_type: "number", states: null }, mode] }] };
+    for (const result of [read, checked]) {
+      assert.equal(heldAnswer({ held: true, result }), undefined);
+      assert.equal(heldAnswer({ held: true, states_at_numbers: true, result }), result);
+    }
+    // What has no such names is still the runtime's to answer, for a server that allows one session.
+    for (const result of [{ points: [{ data_type: "number", states: null }, { data_type: "boolean", states: ["Off", "On"] }] }, { nodes: [] }, { reason: "unreachable" }])
+      assert.equal(heldAnswer({ held: true, result }), result);
+    assert.equal(heldAnswer({ held: false }), undefined);
+  });
+
   test("refuses a private range that reaches what is never reachable", async () => {
     await assert.rejects(routes.handle("/opcua/test", body({}, {}, { private_ranges: ["127.0.0.0/8"] })), /never reachable/);
   });

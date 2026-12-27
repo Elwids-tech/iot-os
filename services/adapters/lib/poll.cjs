@@ -37,6 +37,13 @@ function formatTime(ms, format = "iso") {
   return new Date(ms).toISOString();
 }
 
+// A time formatTime wrote, in another of its formats.
+function reformatTime(text, format) {
+  const epoch = /^\d+$/.test(text) && Number(text) * (text.length > 11 ? 1 : 1000);
+  const ms = new Date(epoch === false ? text : epoch).getTime();
+  return Number.isFinite(ms) ? formatTime(ms, format) : text;
+}
+
 function fill(template, values) {
   return String(template).replace(/\{([a-z_]+)\}/g, (match, name) =>
     PLACEHOLDERS.includes(name) ? String(values[name] ?? "") : match,
@@ -441,6 +448,7 @@ module.exports = {
   pointer,
   redact,
   redirectUrl,
+  reformatTime,
   retryAfterSeconds,
   safeRequest,
   validateSettings,

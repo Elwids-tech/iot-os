@@ -1,8 +1,12 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
 const http = require("node:http");
+const os = require("node:os");
+const path = require("node:path");
 const zlib = require("node:zlib");
 const poll = require("../lib/poll.cjs");
+const nodes = require("./fake-red.cjs");
 
 const base = {
   type: "poll",
@@ -319,4 +323,98 @@ test("a redirect answer whose body never ends does not stay open", { timeout: 50
   assert.equal((await poll.safeRequest(request, { allowPrivate: true })).status, 200);
   const open = new Promise((resolve) => setTimeout(resolve, 1000, false).unref());
   assert.equal(await Promise.race([connectionClosed, open]), true, "the connection is still open");
+});
+
+// A deployed source with what an earlier revision left in its cursor file: the cursor of
+// the first request it sends, and the file then.
+async function resumed(stored, { kind = "timestamp", time_format = "iso", cursor = {} } = {}) {
+  const ADAPTER = "30000000-0000-4000-8000-000000000081";
+  const environment = { IOT_ADAPTER_DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), "poll-")), IOT_ADAPTER_ALLOW_PRIVATE_BROKERS: "true" };
+  const saved = Object.fromEntries(Object.keys(environment).map((name) => [name, process.env[name]]));
+  Object.assign(process.env, environment);
+  const file = path.join(environment.IOT_ADAPTER_DATA_DIR, `poll-${ADAPTER}.json`);
+  if (stored) fs.writeFileSync(file, JSON.stringify(stored));
+  let asked;
+  const first = new Promise((resolve) => (asked = resolve));
+  const { s, url } = await server((req, res) => {
+    asked({ sent: new URL(req.url, "http://vendor.test").searchParams.get("start"), state: JSON.parse(fs.readFileSync(file, "utf8")) });
+    res.writeHead(503).end();
+  });
+  const source = new (nodes()["iot-adapter-source"])({
+    adapter_uuid: ADAPTER,
+    revision_uuid: "30000000-0000-4000-8000-000000000082",
+    source: { ...local(url + "/history", { page: undefined, cursor: { kind, pointer: "/next" } }), interval_seconds: 0.05, time_format },
+    cursor: { generation: 1, start_at: null, fallback: null, ...cursor },
+  });
+  try {
+    return await first;
+  } finally {
+    source.handlers.close();
+    s.closeAllConnections();
+    s.close();
+    fs.rmSync(environment.IOT_ADAPTER_DATA_DIR, { recursive: true, force: true });
+    for (const [name, value] of Object.entries(saved)) value === undefined ? delete process.env[name] : (process.env[name] = value);
+  }
+}
+const daysAgo = (days) => new Date(Date.now() - days * 86400000).toISOString();
+
+test("a source whose cursor changed kind starts again, never with a cursor of the other kind", async () => {
+  const fetched = daysAgo(1);
+  const chosen = daysAgo(10);
+  const time = { generation: 1, cursor: fetched, kind: "timestamp", committed_at: fetched, run_id: "r" };
+  // The platform's own copy of the last cursor is of the old kind too.
+  const token = await resumed(time, { kind: "token", cursor: { start_at: chosen, fallback: fetched } });
+  assert.equal(token.sent, "");
+  assert.deepEqual(token.state, { generation: 1, cursor: null, kind: "token", committed_at: null, run_id: null, aside: { timestamp: time } });
+  const page = { ...time, cursor: "eyJwYWdlIjo3fQ", kind: "token" };
+  assert.equal((await resumed(page, { cursor: { start_at: chosen, fallback: page.cursor } })).sent, chosen);
+  assert.equal((await resumed(page, { kind: "window", time_format: "epoch_ms", cursor: { start_at: chosen } })).state.cursor, String(Date.parse(chosen)));
+  // A start chosen long ago is not fetched from again: 30 days, as far back as one may be chosen.
+  const old = Date.parse((await resumed(page, { cursor: { start_at: daysAgo(400) } })).sent);
+  assert.ok(Math.abs(old - Date.parse(daysAgo(30))) < 60000);
+});
+
+test("a source rolled back to the kind of cursor it had goes on where it was", async () => {
+  const page = { generation: 1, cursor: "eyJwYWdlIjo3fQ", kind: "token", committed_at: daysAgo(1), run_id: "r" };
+  const chosen = { start_at: daysAgo(10), fallback: page.cursor };
+  // Two wrong revisions, which the vendor refuses, and one of them started twice.
+  let wrong = await resumed(page, { cursor: chosen });
+  wrong = await resumed(wrong.state, { cursor: chosen });
+  wrong = await resumed(wrong.state, { kind: "window", cursor: chosen });
+  assert.equal(wrong.sent.includes(page.cursor), false);
+  const back = await resumed(wrong.state, { kind: "token", cursor: chosen });
+  assert.equal(back.sent, page.cursor);
+  const { aside: _, ...state } = back.state;
+  assert.deepEqual(state, page);
+  // A reset between them means what it says.
+  assert.equal((await resumed(wrong.state, { kind: "token", cursor: { ...chosen, generation: 2 } })).sent, "");
+  const reset = await resumed(wrong.state, { cursor: { ...chosen, generation: 2 } });
+  assert.equal((await resumed(reset.state, { kind: "token", cursor: { ...chosen, generation: 2 } })).sent, "");
+});
+
+test("a source of the same kind keeps its cursor when it is redeployed or restarted", async () => {
+  const stored = { generation: 1, cursor: "eyJwYWdlIjo3fQ", kind: "token", committed_at: daysAgo(1), run_id: "r" };
+  assert.deepEqual(await resumed(stored, { kind: "token", cursor: { start_at: daysAgo(10), fallback: "older" } }), { sent: stored.cursor, state: stored });
+  // A file that names no kind is not one of another kind.
+  const { kind: _, ...unnamed } = stored;
+  assert.equal((await resumed(unnamed, { kind: "token" })).sent, stored.cursor);
+  // A lost file is stood in for by the platform's copy.
+  assert.equal((await resumed(null, { kind: "token", cursor: { start_at: daysAgo(10), fallback: "last" } })).sent, "last");
+});
+
+test("a reset token source starts again though a run reported its old cursor meanwhile", async () => {
+  const stored = { generation: 1, cursor: "eyJwYWdlIjo3fQ", kind: "token", committed_at: daysAgo(1), run_id: "r" };
+  assert.equal((await resumed(stored, { kind: "token", cursor: { generation: 2, start_at: daysAgo(2), fallback: stored.cursor } })).sent, "");
+});
+
+test("a time the platform wrote follows a changed time format, and a vendor's stays as it came", async () => {
+  const at = "2026-10-27T09:00:00.000Z";
+  const stored = { generation: 1, cursor: at, kind: "window", committed_at: at, run_id: "r" };
+  const seconds = String(Date.parse(at) / 1000);
+  assert.equal((await resumed(stored, { kind: "window", time_format: "epoch_s" })).state.cursor, seconds);
+  assert.equal((await resumed({ ...stored, cursor: seconds }, { kind: "window", time_format: "epoch_ms" })).state.cursor, seconds + "000");
+  assert.equal((await resumed({ ...stored, cursor: seconds + "000" }, { kind: "window" })).state.cursor, at);
+  // The start of a source whose first request the vendor refused for its format.
+  assert.equal((await resumed({ ...stored, kind: "timestamp", committed_at: null, run_id: null }, { time_format: "epoch_s" })).sent, seconds);
+  assert.equal((await resumed({ ...stored, kind: "timestamp", cursor: "2026-10-27 09:00" }, { time_format: "epoch_s" })).sent, "2026-10-27 09:00");
 });

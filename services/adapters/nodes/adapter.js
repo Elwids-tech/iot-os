@@ -301,13 +301,38 @@ module.exports = function (RED) {
     };
     const file = path.join(dataDir(), `poll-${adapter}.json`);
     const deployed = config.cursor || {};
+    const kind = settings.cursor.kind;
     let state = readJson(file, null);
-    if (!state || (deployed.generation ?? 0) > (state.generation ?? 0)) {
+    // A cursor of another kind means nothing to the vendor (a time as a page token), so
+    // the source starts again. The one it had is set aside for a rollback to its kind,
+    // until a new start or a reset raises the generation.
+    const asked = (deployed.generation ?? 0) > (state?.generation ?? 0);
+    const changed = Boolean(state?.kind) && state.kind !== kind;
+    let aside = asked ? undefined : state?.aside;
+    if (changed && !asked) {
+      const { aside: _, ...left } = state;
+      aside = { ...aside, [state.kind]: left };
+    }
+    if (changed && aside?.[kind]) {
+      const { [kind]: back, ...rest } = aside;
+      state = { ...back, aside: rest };
+      writeJson(file, state);
+    } else if (!state || changed || asked) {
       let value = deployed.value ?? null;
-      if (value === null && deployed.start_at && settings.cursor.kind !== "token")
-        value = poll.formatTime(Date.parse(deployed.start_at), settings.time_format);
-      if (value === null && deployed.fallback !== undefined) value = deployed.fallback;
-      state = { generation: deployed.generation ?? 0, cursor: value, kind: settings.cursor.kind, committed_at: null, run_id: null };
+      if (value === null && deployed.start_at && kind !== "token") {
+        const start = Date.parse(deployed.start_at);
+        // Chosen for the old cursor, perhaps long ago: at most as far back as one may be chosen.
+        value = poll.formatTime(changed ? Math.max(start, Date.now() - 30 * DAY) : start, settings.time_format);
+      }
+      // The platform's copy of the last cursor is for a lost file. Beside a file it can be
+      // of the old kind, or reported by a run that ended after a reset.
+      if (value === null && !state) value = deployed.fallback ?? null;
+      state = { generation: deployed.generation ?? 0, cursor: value, kind, committed_at: null, run_id: null, aside };
+      writeJson(file, state);
+    }
+    if (typeof state.cursor === "string" && (kind === "window" || (kind === "timestamp" && !state.committed_at))) {
+      // The platform wrote this time, not the vendor: it follows a changed time format.
+      state = { ...state, cursor: poll.reformatTime(state.cursor, settings.time_format) };
       writeJson(file, state);
     }
     const interval = (settings.interval_seconds || 300) * 1000;
@@ -385,7 +410,7 @@ module.exports = function (RED) {
             run.failed += summary.failed;
           }
           const next = page.nextCursor ?? cursor;
-          state = { ...state, cursor: next, kind: settings.cursor.kind, committed_at: new Date().toISOString(), run_id: run.run_id };
+          state = { ...state, cursor: next, kind, committed_at: new Date().toISOString(), run_id: run.run_id };
           writeJson(file, state);
           more = page.more;
           if (more && next === cursor) {
@@ -894,7 +919,8 @@ module.exports = function (RED) {
     } catch {}
     if (!connection) return res.json({ held: false });
     try {
-      res.json({ held: true, result: await guarded(() => operate(connection, route, body)) });
+      // The states of a point stand at their numbers: see liveSession in lib/manager/runtimes.cjs.
+      res.json({ held: true, states_at_numbers: true, result: await guarded(() => operate(connection, route, body)) });
     } catch (error) {
       res.status(422).json({ message: String(error?.message || error).slice(0, 300) });
     }

@@ -2,7 +2,7 @@
 // and similar equipment (spec 038 PR 2).
 const assert = require("node:assert/strict");
 const { after, before, describe, test } = require("node:test");
-const { NodeClass, StatusCodes, resolveNodeId } = require("node-opcua-client");
+const { DataType, NodeClass, StatusCodes, resolveNodeId } = require("node-opcua-client");
 const { children, read, search, similar } = require("../lib/opcua/browse.cjs");
 const { open } = require("../lib/opcua/session.cjs");
 const { NAMESPACE, live, start } = require("./opcua-simulator.cjs");
@@ -52,6 +52,27 @@ test("an object whose properties come first still shows what is under it", async
   assert.deepEqual(items.map((item) => [item.name, item.has_children]), [["pump", true], ["plate", false], ["panel", true], ["bare", false]]);
   assert.equal(connection.session.released, connection.session.held, "the server's cursors are released");
   assert.deepEqual((await search(connection, null, "speed")).matches.map((m) => m.source_id), ["pump/speed"]);
+});
+
+// EnumValues names each number, which need not start at 0 nor be without gaps; what reads
+// the labels takes them by position.
+test("the names of a multi-state point stand at the numbers the server gives them", async () => {
+  const good = (value) => ({ statusCode: StatusCodes.Good, value: { value } });
+  const named = async (...states) => {
+    const session = {
+      browse: async () => [{ references: [{ browseName: { name: "EnumValues" }, nodeId: "values" }] }],
+      read: async (nodes) => (nodes[0].nodeId === "values"
+        ? [good(states.map(([value, text]) => ({ value, displayName: { text } })))]
+        : [good(2), good({ namespace: 0, value: DataType.UInt32 }), good(-1), good(3)]),
+    };
+    const [shown] = await read({ session, namespaces: ["http://opcfoundation.org/UA/", NAMESPACE], limits: {} }, [point("mode")]);
+    return [shown.data_type, shown.states];
+  };
+  assert.deepEqual(await named([[0, 0], "Off"], [[0, 1], "Auto"]), ["state", ["Off", "Auto"]]);
+  assert.deepEqual(await named([[0, 1], "Off"], [[0, 2], "Auto"], [[0, 4], "Hand"]), ["state", [null, "Off", "Auto", null, "Hand"]]);
+  // Numbers no list can hold: the state stays, without names rather than with wrong ones.
+  assert.deepEqual(await named([[0xffffffff, 0xffffffff], "Fault"], [[0, 0], "Off"]), ["state", null]);
+  assert.deepEqual(await named([[0, 0], "Off"], [[1, 0], "Remote"]), ["state", null]);
 });
 
 describe("browsing a structured server", live(), () => {

@@ -49,8 +49,18 @@ async function liveSession(route, body) {
     signal: AbortSignal.timeout(60000),
   });
   if (!response.ok) return undefined;
-  const answer = await response.json();
-  return answer.held ? answer.result : undefined;
+  return heldAnswer(await response.json());
 }
 
-module.exports = { admin, runtimeReady, liveSession };
+// What a runtime's session answered, or undefined when it holds none. A runtime runs the
+// version of its last deployment, and an older one lists the names of a point's states from
+// 0 whatever their numbers are: "Auto" would be offered for the number that means off. An
+// answer with such names is set aside, and the manager asks the server itself.
+function heldAnswer({ held, states_at_numbers: numbered, result }) {
+  if (!held) return undefined;
+  const points = [...(result?.points || []), ...(result?.equipment || []).flatMap((e) => e.readings || [])];
+  if (!numbered && points.some((p) => p.data_type === "state" && p.states)) return undefined;
+  return result;
+}
+
+module.exports = { admin, heldAnswer, runtimeReady, liveSession };
