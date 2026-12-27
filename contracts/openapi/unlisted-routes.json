@@ -66,6 +66,16 @@
       ]
     },
     {
+      "id": "sign-in.discovery",
+      "name": "sign-in.discovery",
+      "methods": [
+        "GET"
+      ],
+      "path": "/.well-known/openid-configuration",
+      "where": {},
+      "middleware": []
+    },
+    {
       "id": "POST /api/internal/adapters/events",
       "name": null,
       "methods": [
@@ -347,6 +357,16 @@
       ]
     },
     {
+      "id": "sign-in.keys",
+      "name": "sign-in.keys",
+      "methods": [
+        "GET"
+      ],
+      "path": "/oauth/jwks",
+      "where": {},
+      "middleware": []
+    },
+    {
       "id": "mcp.oauth.register",
       "name": "mcp.oauth.register",
       "methods": [
@@ -372,6 +392,17 @@
         "throttle:60,1",
         "App\\Domain\\Agents\\Http\\Middleware\\RequireMcpResource"
       ]
+    },
+    {
+      "id": "sign-in.identity",
+      "name": "sign-in.identity",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/oauth/userinfo",
+      "where": {},
+      "middleware": []
     },
     {
       "id": "sanctum.csrf-cookie",

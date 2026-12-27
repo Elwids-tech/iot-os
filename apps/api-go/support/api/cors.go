@@ -22,6 +22,12 @@ type CORS struct{}
 func (CORS) Handle(r *web.Request, next web.Next) *web.Response {
 	app := settings.From(r)
 
+	// An application that signs people in may run on any page (spec 052). These read no
+	// cookie, so any origin may call them, and none with credentials.
+	if open := []string{".well-known/openid-configuration", "oauth/jwks", "oauth/token", "oauth/userinfo"}; app.SignInApps && r.Is(open...) {
+		return middleware.HandleCORS{Paths: open, AllowedOrigins: []string{"*"}, ExposedHeaders: []string{"WWW-Authenticate"}}.Handle(r, next)
+	}
+
 	origins := app.AllowedOrigins
 	if len(origins)+len(app.AllowedOriginPatterns) == 0 {
 		// Nothing listed means nobody, where the framework would read it as everybody.

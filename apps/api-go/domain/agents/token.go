@@ -20,6 +20,7 @@ import (
 	"go.laravel.com/hash"
 	"go.laravel.com/web"
 
+	"app/domain/signin"
 	"app/support/api"
 	"app/support/passport"
 	"app/support/php"
@@ -34,9 +35,46 @@ const (
 	codeLifetime    = 10 * time.Minute
 )
 
-// TokenLimit is the token endpoint's `throttle:60,1`: counted for each address, with
+// tokenLimit is the token endpoint's `throttle:60,1`: counted for each address, with
 // every other limit written on a route.
-var TokenLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(60, "ip", func(r *web.Request) string { return r.IP() })}}
+var tokenLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(60, "ip", func(r *web.Request) string { return r.IP() })}}
+
+// signInTokenLimit counts a sign-in application apart from the rest: its server asks for
+// every person who signs in to it, from one address.
+var signInTokenLimit = api.Throttle{Name: "sign-in-token", Rules: []api.Rule{api.PerMinute(300, "client", func(r *web.Request) string {
+	return strings.ToLower(clientNamed(r)) + "|" + r.IP()
+})}}
+
+// TokenLimit is the token endpoint's limit for the client a request names.
+type TokenLimit struct{}
+
+func (TokenLimit) Handle(r *web.Request, next web.Next) *web.Response {
+	r = withInput(r)
+	if client := clientNamed(r); settings.From(r.Context()).SignInApps && api.IsUUID(client) {
+		kind, err := signin.KindOf(r.Context(), client)
+		if err != nil {
+			return web.Fail(err)
+		}
+		if kind == signin.Application {
+			return signInTokenLimit.Handle(r, next)
+		}
+	}
+
+	return tokenLimit.Handle(r, next)
+}
+
+// clientNamed is the client a token request says it is from.
+func clientNamed(r *web.Request) string {
+	if named, _ := inputOf(r).body.Values["client_id"].(string); named != "" {
+		return named
+	}
+	request := &grantRequest{fields: inputOf(r), header: r.Header.Values("Authorization")}
+	if user, _ := request.basic(); user != nil {
+		return *user
+	}
+
+	return ""
+}
 
 // Token answers `POST /oauth/token` as Passport's AccessTokenController does: an
 // authorization code, a refresh token or a client's own credentials for an access
@@ -61,6 +99,20 @@ func Token(r *web.Request) *web.Response {
 	if !isText || !found {
 		return unsupportedGrantType().response()
 	}
+	on := settings.From(ctx)
+	if client := clientNamed(r); api.IsUUID(client) {
+		kind, err := signin.KindOf(ctx, client)
+		if err != nil {
+			return web.Fail(err)
+		}
+		request.signIn = kind == signin.Application
+	}
+	switch {
+	case request.signIn && !on.SignInApps:
+		return signin.NotOffered()
+	case !request.signIn && !on.Agents && !on.Partners:
+		return notAvailable()
+	}
 	res, err := grant(r, request)
 	if failure, isOAuth := err.(*oauthError); isOAuth {
 		return failure.response()
@@ -76,6 +128,8 @@ type grantRequest struct {
 	fields *fields
 	header []string
 	key    *rsa.PrivateKey
+	// signIn is whether the client is a sign-in application's (ADR-079).
+	signIn bool
 }
 
 // oauthError is league's OAuthServerException as Passport renders it.
@@ -366,15 +420,18 @@ func (g *grantRequest) validateClient(ctx context.Context, grant string) (*clien
 
 // scopesOf is validateScopes: each scope Passport knows of, from the text split on
 // spaces or a list.
-func scopesOf(text *string) ([]string, error) {
+func (g *grantRequest) scopesOf(text *string) ([]string, error) {
 	if text == nil {
 		return []string{}, nil
 	}
 
-	return knownScopes(strings.Split(strings.TrimSpace(*text), " "))
+	return g.knownScopes(strings.Split(strings.TrimSpace(*text), " "))
 }
 
-func knownScopes(requested []string) ([]string, error) {
+func (g *grantRequest) knownScopes(requested []string) ([]string, error) {
+	if g.signIn {
+		return signin.Scopes(requested), nil
+	}
 	scopes := []string{}
 	for _, scope := range requested {
 		if scope == "" {
@@ -392,7 +449,10 @@ func knownScopes(requested []string) ([]string, error) {
 // finalized is the ScopeRepository's finalizeScopes: `*` only for a client's own
 // token, every other scope one Passport knows of. Clients here have no scopes of their
 // own, so they hold every scope.
-func finalized(scopes []string, grant string) []string {
+func (g *grantRequest) finalized(scopes []string, grant string) []string {
+	if g.signIn {
+		return scopes
+	}
 	kept := []string{}
 	for _, scope := range scopes {
 		if scope == "*" && grant != "client_credentials" {
@@ -442,10 +502,23 @@ func authorizationCode(r *web.Request, g *grantRequest) (*web.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(live) == 0 {
-		return nil, invalidGrant("Authorization code has been revoked")
+	issuedTo, isText := code.Values["client_id"].(string)
+	user := textOf(code.Values["user_id"])
+	// reused is a code offered twice: whoever has it may have it from the person or the
+	// application, so a sign-in application loses what it holds for that person.
+	reused := func() error {
+		if id, err := strconv.ParseInt(user, 10, 64); g.signIn && issuedTo == found.ID && err == nil {
+			if err := revokeTokens(ctx, id, found.ID); err != nil {
+				return err
+			}
+		}
+
+		return invalidGrant("Authorization code has been revoked")
 	}
-	if issuedTo, isText := code.Values["client_id"].(string); !isText || issuedTo != found.ID {
+	if len(live) == 0 {
+		return nil, reused()
+	}
+	if !isText || issuedTo != found.ID {
 		return nil, invalidRequest("code", "Authorization code was not issued to this client")
 	}
 	redirect, failure := g.param("redirect_uri", nil)
@@ -467,11 +540,11 @@ func authorizationCode(r *web.Request, g *grantRequest) (*web.Response, error) {
 			requested = append(requested, textOf(scope))
 		}
 	}
-	scopes, err := knownScopes(requested)
+	scopes, err := g.knownScopes(requested)
 	if err != nil {
 		return nil, err
 	}
-	scopes = finalized(scopes, "authorization_code")
+	scopes = g.finalized(scopes, "authorization_code")
 
 	verifier, failure := g.param("code_verifier", nil)
 	if failure != nil {
@@ -490,13 +563,60 @@ func authorizationCode(r *web.Request, g *grantRequest) (*web.Response, error) {
 		}
 	}
 
-	user := textOf(code.Values["user_id"])
+	spent := invalidGrant("Authorization code has been revoked")
+	res, err := redeem(ctx, `update public.oauth_auth_codes set revoked = true where id = ? and revoked = false`, codeID,
+		spent, func(ctx context.Context) (*web.Response, error) {
+			if g.signIn {
+				return issueIdentity(ctx, g, found, user, scopes, textOf(code.Values["sid"]), textOf(code.Values["nonce"]))
+			}
 
-	return redeem(ctx, `update public.oauth_auth_codes set revoked = true where id = ? and revoked = false`, codeID,
-		invalidGrant("Authorization code has been revoked"), func(ctx context.Context) (*web.Response, error) {
 			return issue(ctx, g, found, &user, scopes)
 		})
+	if err == error(spent) {
+		return nil, reused()
+	}
+
+	return res, err
 }
+
+// noIdentity refuses a sign-in application that may no longer know the person.
+func noIdentity() *oauthError {
+	return invalidGrant("The person may no longer sign in to this application.")
+}
+
+// issueIdentity is issue for a sign-in application, with who the person is, while it may
+// still know (signin.Continue).
+func issueIdentity(ctx context.Context, g *grantRequest, to *client, user string, scopes []string, sid, nonce string) (*web.Response, error) {
+	id, err := strconv.ParseInt(user, 10, 64)
+	if err != nil {
+		return nil, noIdentity()
+	}
+	app, err := signin.ByClient(ctx, to.ID)
+	if err != nil {
+		return nil, err
+	}
+	if app == nil {
+		return nil, noIdentity()
+	}
+	session, err := signin.Continue(ctx, app, id, sid, scopes)
+	if err != nil {
+		return nil, err
+	}
+	if session == nil {
+		return nil, noIdentity()
+	}
+	identity := &identity{sid: sid}
+	if slices.Contains(scopes, signin.OpenID) {
+		if identity.token, err = signin.IdentityToken(ctx, g.key, to.ID, id, *session, nonce, scopes); err != nil {
+			return nil, err
+		}
+	}
+
+	return issueWith(ctx, g, to, &user, scopes, true, identity)
+}
+
+// identity is what a sign-in application's answer has besides the tokens.
+type identity struct{ sid, token string }
 
 // redeem spends a code or refresh token and issues for it in one transaction. Of two
 // requests that both found it live, `spend` lets one through; the other is answered
@@ -604,7 +724,7 @@ func refreshToken(r *web.Request, g *grantRequest) (*web.Response, error) {
 	if failure != nil {
 		return nil, failure
 	}
-	scopes, err := scopesOf(asked)
+	scopes, err := g.scopesOf(asked)
 	if err != nil {
 		return nil, err
 	}
@@ -613,7 +733,7 @@ func refreshToken(r *web.Request, g *grantRequest) (*web.Response, error) {
 			return nil, invalidScope(scope)
 		}
 	}
-	scopes = finalized(scopes, "refresh_token")
+	scopes = g.finalized(scopes, "refresh_token")
 	var user *string
 	if id := old.Values["user_id"]; id != nil {
 		text := textOf(id)
@@ -624,6 +744,13 @@ func refreshToken(r *web.Request, g *grantRequest) (*web.Response, error) {
 		invalidRefreshToken("Token has been revoked"), func(ctx context.Context) (*web.Response, error) {
 			if _, err := db.Exec(ctx, `update public.oauth_access_tokens set revoked = true where id = ?`, textOf(old.Values["access_token_id"])); err != nil {
 				return nil, err
+			}
+			if g.signIn {
+				if user == nil {
+					return nil, noIdentity()
+				}
+
+				return issueIdentity(ctx, g, found, *user, scopes, textOf(old.Values["sid"]), "")
 			}
 
 			return issue(ctx, g, found, user, scopes)
@@ -645,26 +772,26 @@ func clientCredentials(r *web.Request, g *grantRequest) (*web.Response, error) {
 	if failure != nil {
 		return nil, failure
 	}
-	scopes, err := scopesOf(asked)
+	scopes, err := g.scopesOf(asked)
 	if err != nil {
 		return nil, err
 	}
 
-	return issueOnly(ctx, g, found, nil, finalized(scopes, "client_credentials"))
+	return issueOnly(ctx, g, found, nil, g.finalized(scopes, "client_credentials"))
 }
 
 // issue gives an access token and, when the client may refresh, a refresh token.
 func issue(ctx context.Context, g *grantRequest, to *client, user *string, scopes []string) (*web.Response, error) {
-	return issueWith(ctx, g, to, user, scopes, to.supports("refresh_token"))
+	return issueWith(ctx, g, to, user, scopes, to.supports("refresh_token"), nil)
 }
 
 func issueOnly(ctx context.Context, g *grantRequest, to *client, user *string, scopes []string) (*web.Response, error) {
-	return issueWith(ctx, g, to, user, scopes, false)
+	return issueWith(ctx, g, to, user, scopes, false, nil)
 }
 
 // issueWith stores and signs the access token as Passport's repositories and
 // league's BearerTokenResponse do, and seals the refresh token.
-func issueWith(ctx context.Context, g *grantRequest, to *client, user *string, scopes []string, refresh bool) (*web.Response, error) {
+func issueWith(ctx context.Context, g *grantRequest, to *client, user *string, scopes []string, refresh bool, who *identity) (*web.Response, error) {
 	now := date.Now(ctx).UTC()
 	id, err := passport.Identifier()
 	if err != nil {
@@ -692,6 +819,13 @@ func issueWith(ctx context.Context, g *grantRequest, to *client, user *string, s
 		return nil, err
 	}
 	body := ordered("token_type", "Bearer", "expires_in", php.Int(expires.Unix()-now.Unix()), "access_token", signed)
+	if who != nil {
+		// It may be less than the application asked for, so it is told.
+		body.Set("scope", strings.Join(scopes, " "))
+		if who.token != "" {
+			body.Set("id_token", who.token)
+		}
+	}
 	if refresh {
 		refreshID, err := passport.Identifier()
 		if err != nil {
@@ -705,6 +839,9 @@ func issueWith(ctx context.Context, g *grantRequest, to *client, user *string, s
 		payload := ordered("client_id", to.ID, "refresh_token_id", refreshID, "access_token_id", id, "scopes", stored, "user_id", nil, "expire_time", php.Int(refreshExpires.Unix()))
 		if user != nil {
 			payload.Set("user_id", *user)
+		}
+		if who != nil {
+			payload.Set("sid", who.sid)
 		}
 		sealed, err := passport.Seal([]byte(php.EncodeStored(payload, false)), settings.From(ctx).AppKey)
 		if err != nil {

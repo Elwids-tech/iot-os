@@ -336,6 +336,8 @@ class Deployment:
             raise ValueError("IOT_ASSISTANT_PROVIDER must be openai or anthropic")
         if self.env.get("IOT_AGENTS_ENABLED") == "true" and not all(self.env.get(key) for key in PASSPORT_KEYS):
             raise ValueError("Agent access enabled without Passport keys; run manage.py passport-keys")
+        if self.env.get("IOT_SIGN_IN_APPLICATIONS_ENABLED") == "true" and not all(self.env.get(key) for key in PASSPORT_KEYS):
+            raise ValueError("Sign-in apps enabled without Passport keys; run manage.py passport-keys")
         push = [bool(self.env.get(key)) for key in WEBPUSH_KEYS]
         if any(push) and not all(push):
             raise ValueError("Only one push key is set; restore the pair from backup")

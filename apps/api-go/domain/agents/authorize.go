@@ -43,6 +43,11 @@ type pending struct {
 	Method    *string  `json:"method"`
 	// User is the person who started it, as Passport's bridge user has their id.
 	User string `json:"user"`
+	// Nonce, Refusal and Again are a sign-in application's only: what its ID token repeats,
+	// why the person is not let in, and the request's own address.
+	Nonce   *string `json:"nonce,omitempty"`
+	Refusal string  `json:"refusal,omitempty"`
+	Again   string  `json:"again,omitempty"`
 }
 
 // final is where the answer goes: the address the request named, else the client's
@@ -76,6 +81,9 @@ var challengeShape = regexp.MustCompile(`^[A-Za-z0-9-._~]{43,128}$`)
 // /connect page asks them (consent.current, consent.approve, consent.deny). Nothing is
 // approved here: the PHP application never treats scopes as granted before.
 func Authorize(r *web.Request) *web.Response {
+	if res := authorizeSignIn(r); res != nil {
+		return res
+	}
 	request, failure, err := validateAuthorization(r)
 	if err != nil {
 		return web.Fail(err)
@@ -285,7 +293,8 @@ type SetUpFirst struct{}
 
 func (SetUpFirst) Handle(r *web.Request, next web.Next) *web.Response {
 	user := authentication.Current(r)
-	if user == nil {
+	// A request that may show no page is told so by its own answer (authorizeSignIn).
+	if user == nil || signInSilently(r) {
 		return next(r)
 	}
 	owed, err := authentication.SetUpRequired(r.Context(), user)

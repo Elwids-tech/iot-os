@@ -22,6 +22,8 @@ while the switch is off.
   "id_token_signing_alg_values_supported": ["RS256"],
   "code_challenge_methods_supported": ["S256"],
   "token_endpoint_auth_methods_supported": ["client_secret_basic", "client_secret_post", "none"],
+  "prompt_values_supported": ["none", "login", "consent", "select_account"],
+  "claims_parameter_supported": false,
   "request_parameter_supported": false,
   "request_uri_parameter_supported": false,
   "backchannel_logout_supported": true,
@@ -39,15 +41,16 @@ while the switch is off.
 
 | Situation | Answer |
 |---|---|
-| Unknown client, or a return address not registered | a portal page that explains; never a redirect to the given address |
+| Unknown client, an application turned off, or a return address not registered | a portal page that explains (`/authorize?problem=unknown_application`, `application_off`, `return_address`); never a redirect to the given address |
 | No `openid` scope, sign-in client | `invalid_scope` to the application |
 | Not signed in | the portal's sign-in, then back here |
 | Not admitted (not a member) | a portal page that explains, with a way back that sends `access_denied` |
 | Approval covers the request, or the application is trusted | a code, with no page |
 | Otherwise | the portal's approval page |
-| `prompt=none` and a page would be needed | `login_required` or `consent_required` |
-| `prompt=login`, or `max_age` exceeded | sign in again |
-| `prompt=consent` | the approval page |
+| `prompt=none` and a page would be needed | `login_required`, `consent_required`, `interaction_required` (two-step not set up) or `access_denied` (not admitted) |
+| `prompt=login`, or `max_age` exceeded | the portal asks for the password or passkey again (`/authorize?again=1&return=…`); the person's other work here is not signed out |
+| `prompt=consent`, `prompt=select_account` | the approval page, which offers another account |
+| An unknown scope | ignored; the token answer's `scope` says what was given |
 | `request` or `request_uri` | `request_not_supported`, `request_uri_not_supported` |
 
 `code_challenge` is required (S256) for an application without a secret. A code works
@@ -57,7 +60,8 @@ application.
 ## Token
 
 The existing endpoint and errors. For a request with `openid`, the answer adds
-`id_token`, on the first exchange and on renewal. Renewal fails with `invalid_grant`
+`id_token` and `scope`, on the first exchange and on renewal. It is limited to 300
+requests a minute for each application and address. Renewal fails with `invalid_grant`
 when the person is no longer admitted.
 
 ID token, lifetime 1 hour:

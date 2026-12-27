@@ -1,11 +1,14 @@
 package routes
 
 import (
+	"net/http"
+
 	"go.laravel.com/config"
 	"go.laravel.com/routing"
 
 	"app/domain/agents"
 	"app/domain/authentication"
+	"app/domain/signin"
 	"app/support/stateful"
 )
 
@@ -20,12 +23,18 @@ func Agents(route *routing.Router, cfg *config.Config) {
 	agentsOnly.Get("/.well-known/oauth-authorization-server/{path...}", agents.AuthorizationServer)
 	route.Middleware(agents.Deployment{}, agents.RegisterLimit).Post("/oauth/register", agents.Register)
 
-	// Shared with partner applications while either switch is on.
-	route.Middleware(agents.Deployment{Any: true}, agents.TokenLimit, agents.Resource{}).Post("/oauth/token", agents.Token)
+	// Shared with partner and sign-in applications while any switch is on.
+	route.Middleware(agents.Deployment{Any: true, SignIn: true}, agents.TokenLimit{}, agents.Resource{}).Post("/oauth/token", agents.Token)
 	// A person approves a client in their browser: the session starts once the
 	// deployment is known to offer it (RequireAgentAccess:any, then `web`).
-	route.Middleware(agents.Deployment{Any: true}, stateful.Session{}, agents.Resource{}, authentication.Personal{}, agents.SetUpFirst{}).
+	route.Middleware(agents.Deployment{Any: true, SignIn: true}, stateful.Session{}, agents.Resource{}, authentication.Personal{}, agents.SetUpFirst{}).
 		Get("/oauth/authorize", agents.Authorize).Name("passport.authorizations.authorize")
+
+	// What an application needs to sign people in with their account here (spec 052).
+	signIn := route.Middleware(signin.Offered{})
+	signIn.Get("/.well-known/openid-configuration", signin.Discovery)
+	signIn.Get("/oauth/jwks", signin.Keys)
+	route.Middleware(signin.Offered{}, signin.UserInfoLimit).Match([]string{http.MethodGet, http.MethodPost}, "/oauth/userinfo", signin.UserInfo)
 
 	// The MCP endpoint (Mcp::oauthRoutes + Mcp::web): JSON-RPC over POST, behind the
 	// agent's token and its connection; nothing is sent unasked.

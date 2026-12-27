@@ -8,9 +8,11 @@ import (
 	"net/http"
 	"net/mail"
 	"strings"
+	"time"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/crypt"
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/hash"
 	"go.laravel.com/web"
@@ -307,9 +309,26 @@ func SignInAs(r *web.Request, user *User) error {
 			return err
 		}
 	}
+	r.Session().Put(signedInAtKey, date.Now(r).Unix())
 	r.Session().Regenerate()
 
 	return nil
+}
+
+// signedInAtKey is when the person last proved who they are by signing in.
+const signedInAtKey = "auth.signed_in_at"
+
+// ProvedAt is when the person at this browser last proved who they are: by signing in, or
+// by confirming their password or passkey since. Zero when the session began before that
+// was kept.
+func ProvedAt(r *web.Request) time.Time {
+	signedIn, _ := r.Session().Value[int64](signedInAtKey)
+	confirmed, _ := r.Session().Value[int64](confirmedAtKey)
+	if last := max(signedIn, confirmed); last > 0 {
+		return time.Unix(last, 0)
+	}
+
+	return time.Time{}
 }
 
 // Account answers AuthenticatedUserResource for the person, as `v1.me` does.

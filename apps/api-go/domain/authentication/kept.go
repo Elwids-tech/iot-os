@@ -45,6 +45,7 @@ var uuidShape = regexp.MustCompile(`(?i)\A[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{
 type keptSignIn struct {
 	ID            int64
 	UserID        int64
+	CreatedAt     time.Time
 	ExpiresAt     *time.Time
 	LastUsedAt    *time.Time
 	EndedAt       *time.Time
@@ -77,7 +78,7 @@ func keptRecord(r *web.Request) (*keptSignIn, error) {
 	if !found || secret == "" || strings.Contains(secret, ".") || !uuidShape.MatchString(id) {
 		return nil, nil
 	}
-	rows, err := db.Select[keptSignIn](r, `select id, user_id, expires_at, last_used_at, ended_at, portal_address, secret_hash
+	rows, err := db.Select[keptSignIn](r, `select id, user_id, created_at, expires_at, last_used_at, ended_at, portal_address, secret_hash
 		from public.kept_sign_ins where uuid = ?::uuid`, id)
 	if err != nil || len(rows) == 0 {
 		return nil, err
@@ -91,7 +92,7 @@ func keptRecord(r *web.Request) (*keptSignIn, error) {
 }
 
 func findKept(ctx context.Context, id int64) (*keptSignIn, error) {
-	rows, err := db.Select[keptSignIn](ctx, `select id, user_id, expires_at, last_used_at, ended_at, portal_address, secret_hash
+	rows, err := db.Select[keptSignIn](ctx, `select id, user_id, created_at, expires_at, last_used_at, ended_at, portal_address, secret_hash
 		from public.kept_sign_ins where id = ?`, id)
 	if err != nil || len(rows) == 0 {
 		return nil, err
@@ -174,6 +175,7 @@ func completeSignIn(r *web.Request, user *User, remember bool, res func() *web.R
 	}
 	session := r.Session()
 	session.Forget(keptSessionKey)
+	session.Put(signedInAtKey, date.Now(r).Unix())
 	session.Regenerate()
 	// A session started on a custom domain works only there (spec 036, research R6).
 	bind(r)
@@ -315,6 +317,8 @@ func (ResumeKept) Handle(r *web.Request, next web.Next) *web.Response {
 	}
 	bind(r)
 	session.Put(keptSessionKey, record.ID)
+	// They signed in when the kept sign-in began, not now.
+	session.Put(signedInAtKey, record.CreatedAt.Unix())
 	if err := touchKept(r, record); err != nil {
 		return web.Fail(err)
 	}

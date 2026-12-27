@@ -460,8 +460,8 @@ func revokeTokens(ctx context.Context, user int64, client string) error {
 
 // issueCode is AuthCodeGrant::completeAuthorizationRequest for an approved request: a
 // code stored as Passport stores it, sealed as league seals it, and the address the
-// browser goes back to with it.
-func issueCode(ctx context.Context, request *pending) (string, error) {
+// browser goes back to with it. with is what a sign-in application's code carries besides.
+func issueCode(ctx context.Context, request *pending, with ...php.Value) (string, error) {
 	id, err := passport.Identifier()
 	if err != nil {
 		return "", err
@@ -485,6 +485,9 @@ func issueCode(ctx context.Context, request *pending) (string, error) {
 	}
 	payload := ordered("client_id", request.Client, "redirect_uri", redirect, "auth_code_id", id, "scopes", scopes,
 		"user_id", request.User, "expire_time", php.Int(expires.Unix()), "code_challenge", challenge, "code_challenge_method", method)
+	for i := 0; i+1 < len(with); i += 2 {
+		payload.Set(with[i].(string), with[i+1])
+	}
 	code, err := passport.Seal([]byte(php.EncodeStored(payload, false)), settings.From(ctx).AppKey)
 	if err != nil {
 		return "", err
