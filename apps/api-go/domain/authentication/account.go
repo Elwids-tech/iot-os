@@ -10,6 +10,7 @@ import (
 	"app/domain/branding"
 	"app/domain/organizations"
 	"app/support/api"
+	"app/support/settings"
 )
 
 // account is the signed-in person as the portal and the admin app read them.
@@ -46,6 +47,8 @@ type platformCapabilities struct {
 	ManageTickets          bool `json:"manage_tickets"`
 	ManageSignUp           bool `json:"manage_sign_up"`
 	BillingAccounts        bool `json:"billing_accounts"`
+	// SignInApps is absent while the platform does not offer them.
+	SignInApps bool `json:"sign_in_apps,omitzero"`
 }
 
 // accountOf answers with the person's own account.
@@ -83,6 +86,7 @@ func accountOf(r *web.Request, user *User, more ...map[string]any) *web.Response
 			ManageAssistant: user.IsSuperAdmin,
 			ManageTickets:   user.IsSuperAdmin,
 			ManageSignUp:    user.IsSuperAdmin,
+			SignInApps:      settings.From(r.Context()).SignInApps && allowed(authorization.PlatformManageOrganizations),
 		},
 	}
 

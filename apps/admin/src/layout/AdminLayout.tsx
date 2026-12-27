@@ -62,6 +62,7 @@ const navigationGroups = [
     { title: "Invoices", to: "/billing/invoices", icon: ReceiptTextIcon },
     { title: "Users", to: "/users", icon: UsersIcon },
     { title: "Roles", to: "/roles", icon: ShieldCheckIcon },
+    { title: "Sign-in apps", to: "/sign-in-apps", icon: AppWindowIcon },
     { title: "Activity", to: "/activity", icon: ScrollTextIcon },
     { title: "Tickets", to: "/tickets", icon: InboxIcon },
   ],
@@ -158,6 +159,7 @@ function AdminSidebar({
       group.filter(
         (item) =>
           (!organizationPaths.includes(item.to) || user.capabilities.manage_organizations) &&
+          (item.to !== "/sign-in-apps" || user.capabilities.sign_in_apps) &&
           (item.to !== "/settings/retention" || user.capabilities.manage_retention) &&
           (item.to !== "/settings/assistant" || user.capabilities.manage_assistant) &&
           (item.to !== "/tickets" || user.capabilities.manage_tickets),

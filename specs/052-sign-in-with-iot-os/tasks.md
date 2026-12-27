@@ -84,11 +84,11 @@ follow [the API's rules](../../apps/api-go/AGENTS.md#adding-or-changing-an-opera
 
 **Independent test**: quickstart scenario 11.
 
-- [ ] T034 [US3] Describe the `/v1/admin/sign-in-applications` operations in `contracts/openapi/openapi.json` and add their handlers in `apps/api-go/domain/signin/platform.go`: `PlatformAdministration.manage-organizations`; `trusted` for super administrators only; organizations' applications listed and may be turned off, not edited
-- [ ] T035 [US3] In `apps/api-go/domain/agents/signin.go` and `domain/agents/authorize.go`: admit any account to a platform application with no organization claim, and write a trusted application's approval without a page
-- [ ] T036 [US3] Let a partner client ask for identity scopes: ID token and userinfo while its `operate` connection is live, in `apps/api-go/domain/agents/token.go`, `consent.go` and `domain/signin/userinfo.go`; the connect page says it will also learn who the person is
-- [ ] T037 [P] [US3] Add `apps/admin/src/pages/SignInApplicationsPage.tsx`, its route in `apps/admin/src/App.tsx` and menu entry in `apps/admin/src/layout/AdminLayout.tsx`
-- [ ] T038 [US3] Add `apps/api-go/tests/feature/sign_in_platform_test.go` (two organizations' members, no organization revealed, non-administrators refused, partner identity) and `apps/admin/e2e/sign-in-apps.spec.ts`
+- [x] T034 [US3] Describe the `/v1/admin/sign-in-applications` operations in `contracts/openapi/openapi.json` and add their handlers in `apps/api-go/domain/signin/platform.go`: `PlatformAdministration.manage-organizations`; `trusted` for super administrators only; organizations' applications listed and may be turned off, not edited
+- [x] T035 [US3] In `apps/api-go/domain/agents/signin.go` and `domain/agents/authorize.go`: admit any account to a platform application with no organization claim, and write a trusted application's approval without a page
+- [x] T036 [US3] Let a partner client ask for identity scopes: ID token and userinfo while its `operate` connection is live, in `apps/api-go/domain/agents/token.go`, `consent.go` and `domain/signin/userinfo.go`; the connect page says it will also learn who the person is
+- [x] T037 [P] [US3] Add `apps/admin/src/pages/SignInApplicationsPage.tsx`, its route in `apps/admin/src/App.tsx` and menu entry in `apps/admin/src/layout/AdminLayout.tsx`
+- [x] T038 [US3] Add `apps/api-go/tests/feature/sign_in_platform_test.go` (two organizations' members, no organization revealed, non-administrators refused, partner identity) and `apps/admin/e2e/sign-in-apps.spec.ts`
 
 ## Phase 6: User Story 4, sign-out (P4, PR 6)
 
