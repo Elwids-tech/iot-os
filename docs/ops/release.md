@@ -459,7 +459,9 @@ The runtime must also be operational within a minute of the deploy if it was bef
 `named_routes`, in checks files written for older releases, is no longer checked and
 prints a warning: list those operations under `routes`.
 
-The checks run as `/app/api deployment:probe` in a one-off container and only read.
+The checks run as `/app/api deployment:probe` in a one-off container and only read. The
+preflight runs the new release's probe on the running release's database, so the probe
+must work without the tables this release adds.
 Update the shipped file in the pull request that adds what it checks, and keep it short:
 rows that people change during a deploy (dashboards, alerts, telemetry) do not belong in
 `unchanged`.

@@ -3,6 +3,7 @@ package feature_test
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"os"
@@ -263,6 +264,29 @@ func Test_platform_settings_saved_reach_an_operation_and_the_release_checks(t *t
 		t.Errorf("discovery answered %d after sign-in apps were saved on", status)
 	}
 	checks("true,true,true,true,true,true,true,true")
+}
+
+// ship.py asks a release before it is deployed, on the database of the one before it.
+func Test_the_release_checks_are_answered_before_the_table_exists(t *testing.T) {
+	client, owner := tests.NewCommitted(t, everythingElsewhere)
+	ctx := context.Background()
+	conn, err := pgx.Connect(ctx, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	if _, err := conn.Exec(ctx, `drop table public.platform_settings`); err != nil {
+		t.Fatal(err)
+	}
+	asked, err := json.Marshal(map[string]any{"config": [][2]any{{"agents.enabled", elsewhere.Agents}, {"sign_in_applications.enabled", elsewhere.SignInApps},
+		{"adapters.building_writes_enabled", true}, {"branding.platform_name", elsewhere.PlatformName}, {"branding.platform_url", elsewhere.PlatformSite}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := client.Command("deployment:probe --request=" + base64.StdEncoding.EncodeToString(asked))
+	if result.Code != 0 || !strings.Contains(result.Stdout, `"config":[true,true,true,true,true]`) {
+		t.Errorf("exit %d: %s%s", result.Code, result.Stdout, result.Stderr)
+	}
 }
 
 // Anything else that read the server's values would ignore what an administrator saved.

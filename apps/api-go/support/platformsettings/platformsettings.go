@@ -83,6 +83,19 @@ func Effective(ctx context.Context) Values {
 			AgentRedirectDomains: server.AgentRedirectDomains, MapStyleURL: server.MapStyleURL}
 	}
 
+	return inEffect(saved, server)
+}
+
+// Unsaved is what is in effect where nothing was ever saved, and whether the platform then
+// writes to buildings. Only the release checks ask for it: they run before a deploy too, on
+// a database that may not have the table yet.
+func Unsaved(ctx context.Context) (values Values, buildingWrites bool) {
+	server := settings.From(ctx).Server
+
+	return inEffect(nil, server), server.BuildingWrites
+}
+
+func inEffect(saved map[string]json.RawMessage, server settings.Server) Values {
 	return Values{
 		Agents:               On(saved[Agents], server.Agents),
 		Partners:             On(saved[PartnerConnections], server.Partners),

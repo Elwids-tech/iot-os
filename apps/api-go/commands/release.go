@@ -212,12 +212,20 @@ func probeText(value any) string {
 
 // probeSettings are the settings a checks file may name, by the keys they have in it. The
 // platform's features have the value in effect: what was saved in the admin app, else the
-// environment's (spec 049, FR-020).
+// environment's (spec 049, FR-020). ship.py also asks before the deploy, when the database is
+// still the running release's: without the table, nothing was saved.
 func probeSettings(ctx context.Context) (map[string]string, error) {
-	s, on := settings.From(ctx), platformsettings.Effective(ctx)
-	writes, err := platformsettings.WritesToBuildings(ctx)
+	s := settings.From(ctx)
+	on, writes := platformsettings.Unsaved(ctx)
+	saved, err := db.SelectOne[bool](ctx, `select to_regclass('public.platform_settings') is not null`)
 	if err != nil {
 		return nil, err
+	}
+	if saved {
+		on = platformsettings.Effective(ctx)
+		if writes, err = platformsettings.WritesToBuildings(ctx); err != nil {
+			return nil, err
+		}
 	}
 	api := strings.TrimRight(s.AppURL, "/")
 
