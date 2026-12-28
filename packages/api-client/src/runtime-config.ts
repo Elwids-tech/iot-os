@@ -44,9 +44,9 @@ export function runtimeBrand(): RuntimeBrand | null {
 /** The platform's own product name: the one place the web apps spell it (spec 036, FR-009). */
 export const PLATFORM_NAME = "IoT OS"
 /**
- * The name the deployment gives the platform, for its wordmark where no account's brand is
- * in effect (the sign-in pages): `PLATFORM_NAME` on the web and API containers, else
- * PLATFORM_NAME here.
+ * The platform's name, for its wordmark where no account's brand is in effect (the sign-in
+ * pages): what the API answers (loadPlatform), else `PLATFORM_NAME` on the web container,
+ * else PLATFORM_NAME here.
  */
 export function platformName(): string {
   return config()?.platform_name?.trim() || PLATFORM_NAME
@@ -63,4 +63,26 @@ export function runtimeApiUrl(fallback?: string): string | undefined {
   const configured = config()?.VITE_API_URL
   if (!configured && runtimeAddress() && typeof window !== "undefined") return window.location.origin
   return configured || fallback
+}
+
+/** How long a page waits for the platform's name before it starts without it. */
+const PATIENCE = 2_000
+
+/**
+ * Asks the platform for its name and map, which a super administrator can change (spec 049),
+ * and lays the answer over what the container was started with. Call it before the first
+ * render, so that no page shows an old name for a moment. Without an answer the container's
+ * values stand. An account's address does not ask: its `runtime-config.js` is the API's own.
+ */
+export async function loadPlatform(apiUrl: string): Promise<void> {
+  if (config()?.address) return
+  try {
+    const response = await fetch(`${apiUrl.replace(/\/+$/, "")}/api/v1/platform`, { credentials: "omit", headers: { Accept: "application/json" }, signal: AbortSignal.timeout(PATIENCE) })
+    if (!response.ok) return
+    const { data } = (await response.json()) as { data?: { name?: unknown; map_style_url?: unknown } }
+    if (typeof data?.name !== "string") return
+    window.__IOT_CONFIG__ = { ...config(), platform_name: data.name, VITE_MAP_STYLE_URL: typeof data.map_style_url === "string" ? data.map_style_url : "" }
+  } catch {
+    // Offline, too slow, or not JSON.
+  }
 }

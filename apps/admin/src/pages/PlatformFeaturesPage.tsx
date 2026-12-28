@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useState, type ReactNode } from "react"
-import { ApiError, type PlatformSetting, type PlatformSettingKey } from "@iot-os/api-client"
+import { ApiError, type PlatformPreference, type PlatformSetting, type PlatformSwitch } from "@iot-os/api-client"
 import { Alert, AlertDescription, AlertTitle } from "@iot-os/ui/components/alert"
 import {
   AlertDialog,
@@ -20,6 +20,7 @@ import { StatusMark } from "@iot-os/ui/components/status-mark"
 import { Switch } from "@iot-os/ui/components/switch"
 import { Link } from "react-router-dom"
 import { toast } from "sonner"
+import { PreferenceDialog, preferences, shownValue } from "../components/PreferenceDialog"
 import { apiClient } from "../lib/api-client"
 import { errorMessage } from "../lib/errors"
 
@@ -34,12 +35,12 @@ type About = {
   name: string
   description: string
   /** What turning it off stops; without it, turning it off is not asked about. */
-  off?: (setting: PlatformSetting) => string
+  off?: (setting: PlatformSwitch) => string
   /** What turning it on sets going, where that needs a question too. */
   on?: string
 }
 
-const features: Record<PlatformSettingKey, About> = {
+const features: Record<PlatformSwitch["key"], About> = {
   agents: {
     name: "AI agents",
     description: "People connect assistants such as Claude or ChatGPT to their organization's devices and data. Each organization also has its own switch.",
@@ -99,8 +100,11 @@ const missing: Record<NonNullable<PlatformSetting["unavailable_reason"]>, ReactN
   adapters_not_installed: "Device adapters are not installed on this server.",
 }
 
+const isSwitch = (setting: PlatformSetting): setting is PlatformSwitch => setting.key in features
+const isPreference = (setting: PlatformSetting): setting is PlatformPreference => setting.key in preferences
+
 /** A change waiting for the person: a value to save, or null to follow the server. */
-type Change = { setting: PlatformSetting; value: boolean | null }
+type Change = { setting: PlatformSwitch; value: boolean | null }
 
 const becomes = ({ setting, value }: Change) => value ?? setting.server_value
 
@@ -112,14 +116,15 @@ function question(change: Change) {
 }
 
 /**
- * The platform's features, which a super administrator turns on or off without touching the
- * server (spec 049). `onChanged` lets the app around the page follow, such as its menu.
+ * The platform's features and preferences, which a super administrator changes without
+ * touching the server (spec 049). `onChanged` lets the app around the page follow, such as its menu.
  */
 export function PlatformFeaturesPage({ onChanged }: { onChanged: () => void }) {
   const [settings, setSettings] = useState<PlatformSetting[] | null>(null)
   const [error, setError] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
   const [asking, setAsking] = useState<Change | null>(null)
+  const [editing, setEditing] = useState<PlatformPreference | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -131,15 +136,30 @@ export function PlatformFeaturesPage({ onChanged }: { onChanged: () => void }) {
   }, [])
   useEffect(() => void load(), [load])
 
+  const keep = (saved: PlatformSetting) => setSettings((current) => current?.map((each) => (each.key === saved.key ? saved : each)) ?? null)
+
+  async function follow(setting: PlatformPreference) {
+    setBusy(true)
+    setError(null)
+    try {
+      keep(await apiClient.resetPlatformSetting(setting))
+      toast.success(`${preferences[setting.key].name} follows the server`)
+    } catch (reason) {
+      setError(reason)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function apply({ setting, value }: Change) {
     setBusy(true)
     setError(null)
     try {
       const saved = value === null ? await apiClient.resetPlatformSetting(setting) : await apiClient.savePlatformSetting(setting, value)
-      setSettings((current) => current?.map((each) => (each.key === saved.key ? saved : each)) ?? null)
+      keep(saved)
       // Whether the assistant is on decides what can be said of its answers.
       if (saved.key === "assistant") void load()
-      const { name } = features[saved.key]
+      const { name } = features[setting.key]
       toast.success(value === null ? `${name} follows the server: ${saved.value ? "on" : "off"}` : `${name} turned ${saved.value ? "on" : "off"}`)
       onChanged()
     } catch (reason) {
@@ -184,7 +204,7 @@ export function PlatformFeaturesPage({ onChanged }: { onChanged: () => void }) {
               {settings ? (
                 <ul className="divide-y">
                   {settings
-                    .filter((setting) => setting.key in features)
+                    .filter(isSwitch)
                     .map((setting) => (
                       <Feature key={setting.key} setting={setting} busy={busy} onChange={(value) => change({ setting, value })} />
                     ))}
@@ -199,7 +219,35 @@ export function PlatformFeaturesPage({ onChanged }: { onChanged: () => void }) {
             </PanelContent>
           </Panel>
         )}
+        {settings?.some(isPreference) && (
+          <Panel aria-labelledby="preferences-title">
+            <PanelHeader className="flex-col items-start gap-0.5 py-3">
+              <PanelTitle id="preferences-title">Name, links and map</PanelTitle>
+              <PanelDescription>Pages that are open show a change when they are next loaded.</PanelDescription>
+            </PanelHeader>
+            <PanelContent flush>
+              <ul className="divide-y">
+                {settings.filter(isPreference).map((setting) => (
+                  <Preference key={setting.key} setting={setting} busy={busy} onEdit={() => setEditing(setting)} onFollow={() => void follow(setting)} />
+                ))}
+              </ul>
+            </PanelContent>
+          </Panel>
+        )}
       </div>
+      {editing && (
+        <PreferenceDialog
+          setting={editing}
+          onClose={() => setEditing(null)}
+          onStale={() => void load()}
+          onSaved={(saved) => {
+            keep(saved)
+            setEditing(null)
+            setError(null)
+            toast.success(`${preferences[editing.key].name} saved`)
+          }}
+        />
+      )}
       <AlertDialog open={asking !== null} onOpenChange={(open) => !open && !busy && setAsking(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -218,7 +266,49 @@ export function PlatformFeaturesPage({ onChanged }: { onChanged: () => void }) {
   )
 }
 
-function Feature({ setting, busy, onChange }: { setting: PlatformSetting; busy: boolean; onChange: (value: boolean | null) => void }) {
+/** Where a setting's value comes from, who changed it, and the way back to the server's. */
+function Origin({ setting, name, server, disabled, onFollow }: { setting: PlatformSetting; name: string; server?: string; disabled: boolean; onFollow: () => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 text-meta text-muted-foreground">
+      <span className="min-w-0 break-words">
+        {setting.source === "saved" ? "Set here" : "Follows the server's value"}
+        {setting.updated_at && (
+          <>
+            , changed{setting.updated_by && ` by ${setting.updated_by.name}`} <RelativeTime at={setting.updated_at} />
+          </>
+        )}
+        {setting.source === "saved" && server !== undefined && `. The server's value is ${server}`}.
+      </span>
+      {setting.source === "saved" && (
+        <Button variant="link" size="sm" className="h-auto px-0 text-meta" disabled={disabled} aria-label={`Use the server's value for ${name}`} onClick={onFollow}>
+          Use the server&apos;s value
+        </Button>
+      )}
+    </div>
+  )
+}
+
+function Preference({ setting, busy, onEdit, onFollow }: { setting: PlatformPreference; busy: boolean; onEdit: () => void; onFollow: () => void }) {
+  const { name, description } = preferences[setting.key]
+  const value = shownValue(setting, setting.value)
+  const differs = shownValue(setting, setting.server_value) !== value
+
+  return (
+    <li className="flex items-start gap-4 p-4">
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <h3 className="text-body font-medium">{name}</h3>
+        <p className="text-body text-muted-foreground">{description}</p>
+        <p className="text-body break-words">{value}</p>
+        <Origin setting={setting} name={name} server={differs ? shownValue(setting, setting.server_value, { inSentence: true }) : undefined} disabled={busy} onFollow={onFollow} />
+      </div>
+      <Button variant="outline" size="sm" disabled={busy} aria-label={`Edit ${name}`} onClick={onEdit}>
+        Edit
+      </Button>
+    </li>
+  )
+}
+
+function Feature({ setting, busy, onChange }: { setting: PlatformSwitch; busy: boolean; onChange: (value: boolean | null) => void }) {
   const id = useId()
   const { name, description } = features[setting.key]
   const reason = setting.unavailable_reason && missing[setting.unavailable_reason]
@@ -238,29 +328,13 @@ function Feature({ setting, busy, onChange }: { setting: PlatformSetting; busy: 
               </StatusMark>
             </p>
           )}
-          <div className="flex flex-wrap items-center gap-x-2 text-meta text-muted-foreground">
-            <span>
-              {setting.source === "saved" ? "Set here" : "Follows the server's value"}
-              {setting.updated_at && (
-                <>
-                  , changed{setting.updated_by && ` by ${setting.updated_by.name}`} <RelativeTime at={setting.updated_at} />
-                </>
-              )}
-              {setting.source === "saved" && setting.server_value !== setting.value && `. The server's value is ${setting.server_value ? "on" : "off"}`}.
-            </span>
-            {setting.source === "saved" && (
-              <Button
-                variant="link"
-                size="sm"
-                className="h-auto px-0 text-meta"
-                disabled={busy || (locked && setting.server_value)}
-                aria-label={`Use the server's value for ${name}`}
-                onClick={() => onChange(null)}
-              >
-                Use the server&apos;s value
-              </Button>
-            )}
-          </div>
+          <Origin
+            setting={setting}
+            name={name}
+            server={setting.server_value === setting.value ? undefined : setting.server_value ? "on" : "off"}
+            disabled={busy || (locked && setting.server_value)}
+            onFollow={() => onChange(null)}
+          />
         </FieldContent>
         <Switch
           id={id}

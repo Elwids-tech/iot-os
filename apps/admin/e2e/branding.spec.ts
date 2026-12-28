@@ -168,6 +168,7 @@ async function mockApi(page: Page) {
     const body = request.postDataJSON?.() ?? null
     if (method !== "GET") sent.push({ method, path, body })
 
+    if (path === "/api/v1/platform") return json(route, { data: { name: "IoT OS", url: null, map_style_url: null } })
     if (path === "/api/v1/me") return json(route, { data: superAdmin })
     if (path === "/api/v1/admin/tickets/summary") return json(route, { data: { awaiting_team: 0 } })
     if (path === "/api/v1/admin/organizations") return json(route, paginated([], url))

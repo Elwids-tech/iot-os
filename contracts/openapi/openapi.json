@@ -9509,8 +9509,8 @@
     "/v1/admin/platform-settings/{setting}": {
       "put": {
         "operationId": "platformSetting.update",
-        "summary": "Turns a feature of the platform on or off",
-        "description": "For super administrators. The value applies everywhere within 10 seconds, whatever the server's is. Turning it off deletes nothing. 422 when it cannot be turned on yet; 409 when somebody changed it since `revision`. Saving the value already saved changes nothing.",
+        "summary": "Turns a feature of the platform on or off, or changes a preference",
+        "description": "For super administrators. The value applies everywhere within 10 seconds, whatever the server's is; web pages take up a name, link or map when next loaded. Turning a feature off deletes nothing. 422 when it cannot be turned on yet, or when the value has the wrong form; 409 when somebody changed it since `revision`. Saving the value already saved changes nothing.",
         "tags": [
           "Platform settings"
         ],
@@ -9537,7 +9537,16 @@
                 ],
                 "properties": {
                   "value": {
-                    "type": "boolean"
+                    "type": [
+                      "boolean",
+                      "string",
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "True or false for a feature. `platform_name`: 1 to 60 characters. `platform_url` and `map_style_url`: an `https://` address, or empty for none. `agent_redirect_domains`: up to 50 address prefixes that start with `https://` (`http://` for `localhost`), or `*` alone for any."
                   },
                   "revision": {
                     "type": "integer",
@@ -50729,6 +50738,82 @@
         "x-schema-status": "pending"
       }
     },
+    "/v1/platform": {
+      "get": {
+        "operationId": "v1.platform.show",
+        "tags": [
+          "PortalBootstrap"
+        ],
+        "summary": "The platform's name, website and map",
+        "description": "What the web apps ask before they draw anything, on the platform's own addresses (spec 049). Public: only what a sign-in page shows anyway. Never cached.",
+        "responses": {
+          "200": {
+            "description": "The platform.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "name",
+                        "url",
+                        "map_style_url"
+                      ],
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "url": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "The platform's own website; null for none."
+                        },
+                        "map_style_url": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "The map's style; null for the built-in map."
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [],
+        "x-audience": "account",
+        "x-rate-limits": [
+          {
+            "limit": 240,
+            "per": "minute",
+            "key": "ip"
+          }
+        ]
+      }
+    },
     "/v1/portal/icons/{name}": {
       "get": {
         "operationId": "v1.portal.icons",
@@ -62529,7 +62614,7 @@
       "PlatformSetting": {
         "type": "object",
         "title": "PlatformSetting",
-        "description": "A feature of the platform, as it is in effect (spec 049).",
+        "description": "A feature or preference of the platform, as it is in effect (spec 049).",
         "required": [
           "key",
           "value",
@@ -62553,12 +62638,23 @@
               "sign_in_apps",
               "assistant",
               "assistant_help",
-              "building_writes"
+              "building_writes",
+              "platform_name",
+              "platform_url",
+              "agent_redirect_domains",
+              "map_style_url"
             ]
           },
           "value": {
-            "type": "boolean",
-            "description": "What is in effect."
+            "type": [
+              "boolean",
+              "string",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "What is in effect: true or false for a feature; text for `platform_name`, `platform_url` and `map_style_url`, where empty text is none; a list for `agent_redirect_domains`, where `*` alone is any address."
           },
           "source": {
             "type": "string",
@@ -62569,14 +62665,26 @@
             "description": "Whether the value was saved here, or is the one the server was started with."
           },
           "server_value": {
-            "type": "boolean",
+            "type": [
+              "boolean",
+              "string",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
             "description": "What applies while nothing is saved."
           },
           "saved_value": {
             "type": [
               "boolean",
+              "string",
+              "array",
               "null"
-            ]
+            ],
+            "items": {
+              "type": "string"
+            }
           },
           "revision": {
             "type": "integer",
@@ -62611,7 +62719,7 @@
           },
           "available": {
             "type": "boolean",
-            "description": "Whether it may be turned on now."
+            "description": "Whether it may be turned on now. Always true for a preference."
           },
           "unavailable_reason": {
             "type": [
@@ -62628,7 +62736,7 @@
           },
           "working": {
             "type": "boolean",
-            "description": "False while it is on without what it needs."
+            "description": "False while it is on without what it needs. Always true for a preference."
           },
           "effects": {
             "type": "object",

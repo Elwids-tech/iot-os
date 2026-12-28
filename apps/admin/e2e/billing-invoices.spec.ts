@@ -199,6 +199,7 @@ async function mockApi(
     if (method !== "GET") sent.push({ method, path, body })
     const at = new Date().toISOString()
 
+    if (path === "/api/v1/platform") return json(route, { data: { name: "IoT OS", url: null, map_style_url: null } })
     if (path === "/api/v1/me") return json(route, { data: superAdmin })
     if (path === "/api/v1/admin/users") return json(route, paginated([], url))
     if (path === "/api/v1/admin/organizations" && method === "GET") return json(route, paginated([], url))

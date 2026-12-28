@@ -1,15 +1,17 @@
 import AxeBuilder from "@axe-core/playwright"
 import { expect, test, type Page, type Route } from "@playwright/test"
 
-// Platform features (spec 049 US1 to US3), against a mocked API: a super administrator turns
-// them on or off, and is told what turning one off stops.
+// Platform features (spec 049), against a mocked API: a super administrator turns them on or
+// off, is told what turning one off stops, and changes the platform's name, links and map.
+
+type Value = boolean | string | string[]
 
 type Setting = {
   key: string
-  value: boolean
+  value: Value
   source: "saved" | "server"
-  server_value: boolean
-  saved_value: boolean | null
+  server_value: Value
+  saved_value: Value | null
   revision: number
   updated_at: string | null
   updated_by: { user_id: number; name: string } | null
@@ -102,10 +104,12 @@ async function open(page: Page, { superAdmin = true, settings }: { superAdmin?: 
     if (path === base) return json(route, { data: list })
     if (!path.startsWith(base)) return json(route, { data: [], links: {}, meta: { current_page: 1, last_page: 1, per_page: 25, total: 0 } })
     const found = list.find((each) => each.key === path.slice(base.length + 1))!
-    const body = (request.postDataJSON?.() ?? null) as { value: boolean; revision: number } | null
+    const body = (request.postDataJSON?.() ?? null) as { value: Value; revision: number } | null
     sent.push(`${method} ${found.key} ${body ? `${body.value} ${body.revision}` : url.search}`)
     const revision = body ? body.revision : Number(url.searchParams.get("revision"))
     if (revision !== found.revision) return json(route, { message: "Someone else changed this setting. Load the saved settings and try again." }, 409)
+    if (typeof body?.value === "string" && body.value.startsWith("http:"))
+      return json(route, { message: "The address must start with https://.", errors: { value: ["The address must start with https://."] } }, 422)
     const value = body ? body.value : found.server_value
     Object.assign(found, {
       value,
@@ -287,4 +291,89 @@ test("a platform administrator who is not a super administrator has no page", as
   await open(page, { superAdmin: false })
   await expect(page).toHaveURL(/\/organizations$/)
   await expect(page.getByRole("link", { name: "Platform features" })).toHaveCount(0)
+})
+
+const preferences = () => [
+  setting("agents"),
+  setting("platform_name", { value: "IoT OS", server_value: "IoT OS" }),
+  setting("platform_url", { value: "https://www.example.com", server_value: "https://www.example.com" }),
+  setting("agent_redirect_domains", { value: ["*"], server_value: ["*"] }),
+  setting("map_style_url", { value: "", server_value: "" }),
+]
+const preference = (page: Page, name: string) => page.getByRole("listitem").filter({ has: page.getByRole("heading", { name, exact: true }) })
+
+test("the platform's name is changed, and follows the server again", async ({ page }) => {
+  const { sent } = await open(page, { settings: preferences() })
+  await expect(page.getByRole("switch")).toHaveCount(1)
+  await expect(preference(page, "Map style")).toContainText("The built-in map")
+  await expect(preference(page, "Return addresses for AI agents")).toContainText("Any address")
+  await accessible(page)
+
+  await page.getByRole("button", { name: "Edit Platform name" }).click()
+  const dialog = page.getByRole("dialog", { name: "Platform name" })
+  await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled()
+  await dialog.getByLabel("Name", { exact: true }).fill(" ")
+  await dialog.getByRole("button", { name: "Save" }).click()
+  await expect(dialog).toContainText("Enter a name.")
+  await accessible(page)
+  await dialog.getByLabel("Name", { exact: true }).fill("Northwind Cloud")
+  await dialog.getByRole("button", { name: "Save" }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(preference(page, "Platform name")).toContainText("Northwind Cloud")
+  await expect(preference(page, "Platform name")).toContainText("The server's value is IoT OS.")
+  await expect(page.getByRole("switch", { name: "AI agents" })).toHaveCount(1)
+
+  await page.getByRole("button", { name: "Use the server's value for Platform name" }).click()
+  await expect(preference(page, "Platform name")).toContainText("Follows the server's value")
+  await expect(preference(page, "Platform name")).not.toContainText("Northwind Cloud")
+  expect(sent).toEqual(["PUT platform_name Northwind Cloud 0", "DELETE platform_name ?revision=1"])
+})
+
+test("an address that is refused stays in the form with the reason, and none is a choice", async ({ page }) => {
+  const { sent } = await open(page, { settings: preferences() })
+  await page.getByRole("button", { name: "Edit Website" }).click()
+  const dialog = page.getByRole("dialog", { name: "Website" })
+  await dialog.getByLabel("Address").fill("http://www.example.com")
+  await dialog.getByRole("button", { name: "Save" }).click()
+  await expect(dialog).toContainText("The address must start with https://.")
+  await expect(dialog.getByLabel("Address")).toHaveValue("http://www.example.com")
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  await page.getByRole("alertdialog", { name: "Discard your change?" }).getByRole("button", { name: "Discard" }).click()
+  await expect(preference(page, "Website")).toContainText("https://www.example.com")
+
+  await page.getByRole("button", { name: "Edit Website" }).click()
+  await dialog.getByLabel("Address").fill("")
+  await dialog.getByRole("button", { name: "Save" }).click()
+  await expect(preference(page, "Website")).toContainText("No link")
+  await expect(preference(page, "Website")).toContainText("The server's value is https://www.example.com.")
+  expect(sent).toEqual(["PUT platform_url http://www.example.com 0", "PUT platform_url  0"])
+})
+
+test("where agents may return to is narrowed to a list", async ({ page }) => {
+  const { sent } = await open(page, { settings: preferences() })
+  await page.getByRole("button", { name: "Edit Return addresses for AI agents" }).click()
+  const dialog = page.getByRole("dialog", { name: "Return addresses for AI agents" })
+  await expect(dialog.getByRole("radio", { name: /Any address/ })).toBeChecked()
+  await dialog.getByRole("radio", { name: /Only these addresses/ }).click()
+  await dialog.getByRole("button", { name: "Save" }).click()
+  await expect(dialog).toContainText("Enter at least one address.")
+  await dialog.getByLabel("Addresses", { exact: true }).fill("https://claude.ai\n\nhttp://localhost\n")
+  await accessible(page)
+  await dialog.getByRole("button", { name: "Save" }).click()
+  await expect(preference(page, "Return addresses for AI agents")).toContainText("https://claude.ai, http://localhost")
+  await expect(preference(page, "Return addresses for AI agents")).toContainText("The server's value is any address.")
+  expect(sent).toEqual(["PUT agent_redirect_domains https://claude.ai,http://localhost 0"])
+})
+
+test("the sign-in page draws the name the platform answers, and the server's without an answer", async ({ page }) => {
+  await page.route("**/sanctum/csrf-cookie", (route) => route.fulfill({ status: 204 }))
+  await page.route("**/api/v1/me", (route) => json(route, { message: "Unauthenticated." }, 401))
+  let status = 200
+  await page.route("**/api/v1/platform", (route) => json(route, { data: { name: "Northwind Cloud", url: null, map_style_url: null } }, status))
+  await page.goto("/login")
+  await expect(page.getByText("Northwind Cloud")).toBeVisible()
+  status = 503
+  await page.reload()
+  await expect(page.getByText("IoT OS", { exact: true }).first()).toBeVisible()
+  await expect(page.getByText("Northwind Cloud")).toHaveCount(0)
 })

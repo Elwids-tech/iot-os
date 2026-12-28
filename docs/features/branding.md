@@ -190,7 +190,7 @@ tab, sets the tab icon and draws the brand's logo or name while the app loads.
 
 - The sign-in, two-step, forced two-step setup, password reset and invitation pages
   show the brand's logo or name and a small **Powered by** line naming the platform,
-  which links to the platform's site where the deployment sets `PLATFORM_URL`. The
+  which links to the platform's site where one is set (`platform_url`). The
   `hide_powered_by` allowance removes the line. The brand's support link is not on
   these pages: it is in the footer of its [mail](#mail).
 - No page shows which environment it runs in (the pilot used to carry a "Staging
@@ -200,7 +200,8 @@ tab, sets the tab icon and draws the brand's logo or name while the app loads.
   portal asks for the product name before it lets an owner claim a name.
 - Where no brand is in effect (the platform's own address, or an address without one),
   the sign-in pages draw the platform's wordmark: its name in the logo's face and shade
-  (`Wordmark` in `@iot-os/ui`), as the deployment's `PLATFORM_NAME` spells it.
+  (`Wordmark` in `@iot-os/ui`), as the [platform's name](platform-settings.md#name-links-and-map)
+  spells it.
 - The installed app is the address's own: its manifest and icons are answered per
   host ([the installed app](#the-installed-app)).
 - A brand without an icon keeps the platform's tab icon, touch icon and installed-app
@@ -412,8 +413,8 @@ Brands and logos need no setting. Portal addresses read, in
 | `PORTAL_ADDRESSES_DNS_CHECK` | `off` only in development: every custom domain's record counts as found, and a deeper name under the platform's domain (`portal.acme.localhost`) may stand in for a customer's domain |
 | `PORTAL_ADDRESSES_CERTIFICATE_PROBE` | The proxy to read custom domains' certificates from, as `host:port`: `caddy:443` in a release. Empty reads nothing |
 | `PORTAL_ADDRESSES_SAME_ORIGIN` | Development only: a name's portal calls the API on its own host ([local setup](../dev/local-setup.md#portal-addresses)) |
-| `PLATFORM_NAME` | The platform's name in its sign-in wordmark and the **Powered by** line. Set on the API and on the web images, which write it into `runtime-config.js`. `IoT OS` by default |
-| `PLATFORM_URL` | The platform's own site, which the **Powered by** line links to, opened in a new tab: an `https://` address, set on the API. Empty, or anything that is not a web address, leaves the line as plain text |
+| `PLATFORM_NAME` | The platform's name in its sign-in wordmark and the **Powered by** line, until one is saved in the [admin app](platform-settings.md#name-links-and-map). Set on the API and on the web images, which write it into `runtime-config.js` for when the API does not answer. `IoT OS` by default |
+| `PLATFORM_URL` | The platform's own site, which the **Powered by** line links to, opened in a new tab, until one is saved in the [admin app](platform-settings.md#name-links-and-map): an `https://` address, set on the API. Empty, or anything that is not a web address, leaves the line as plain text |
 
 The portal image reads `PORTAL_ADDRESSES`, `PORTAL_ADDRESSES_DOMAIN` and
 `API_UPSTREAM` to decide which hosts are addresses and where their requests go.

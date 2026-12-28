@@ -197,7 +197,9 @@ Rules:
   `address` behaves as today.
 - The static file on the platform's host has neither `brand` nor `address`; both
   absent means "the platform's own address". It carries `platform_name` when the
-  deployment sets `PLATFORM_NAME`; absent, the portal uses its built-in name.
+  deployment sets `PLATFORM_NAME`; absent, the portal uses its built-in name. There the
+  web apps then ask `GET /api/v1/platform` for what is in effect
+  ([platform features](../features/platform-settings.md#name-links-and-map)).
 - Values are JSON-encoded with `JSON_HEX_TAG`, so a product name cannot close the
   script.
 - The portal keeps an address's object in `localStorage` (`iot-runtime-config`) and

@@ -166,6 +166,8 @@ test("an owner sees the plan's prices, issued invoices and credit notes, and ope
   await expect(sheet.getByRole("link", { name: "CN-0001 as CSV" })).toHaveAttribute("href", new RegExp(`/credit-notes/${noteUuid}\\.csv$`))
   await expect(sheet.getByRole("link", { name: "PDF" })).toHaveAttribute("href", /\.pdf$/)
   await expect(sheet.getByRole("link", { name: "CN-0001", exact: true })).toHaveAttribute("href", new RegExp(`/credit-notes/${noteUuid}\\.pdf$`))
+  // Colours are read once no fade is running.
+  await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"))
   const results = await new AxeBuilder({ page }).include('[role="dialog"]').analyze()
   expect(results.violations.map((violation) => violation.id)).toEqual([])
 

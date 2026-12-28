@@ -1,6 +1,6 @@
 # ADR-075: Platform Feature Switches Are Managed in the Admin App
 
-**Status:** Proposed (spec 049)
+**Status:** Accepted (spec 049)
 **Date:** 2026-12-25
 **Amends:** [ADR-018](ADR-018-agent-access-oauth.md), [ADR-033](ADR-033-partner-applications-act-for-a-person.md),
 [ADR-056](ADR-056-writing-to-a-buildings-server.md)

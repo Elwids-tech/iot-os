@@ -298,7 +298,7 @@ Access tokens are signed with an RSA key pair (`PASSPORT_PRIVATE_KEY`,
 | Setting | Default | Purpose |
 | --- | --- | --- |
 | `IOT_AGENTS_ENABLED` | `false` | Offer agent access, until a value is saved in the [admin app](platform-settings.md) |
-| `IOT_AGENTS_REDIRECT_DOMAINS` | `*` | Return addresses agents may register, as comma-separated URL prefixes (`https://claude.ai,http://localhost`), or `*` for any |
+| `IOT_AGENTS_REDIRECT_DOMAINS` | `*` | Return addresses agents may register, as comma-separated URL prefixes (`https://claude.ai,http://localhost`), or `*` for any; until a list is saved in the [admin app](platform-settings.md#name-links-and-map) |
 | `PASSPORT_PRIVATE_KEY`, `PASSPORT_PUBLIC_KEY` | none | Token signing keys (see above) |
 | `IOT_AGENTS_ACTIVITY_DAYS` | `90` | How long tool-call records are kept |
 
