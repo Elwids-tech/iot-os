@@ -112,8 +112,12 @@ Grouped by area. Links point at the decision or doc that explains the item.
   built-in offline, gateway and connection alerts for every device, with an automatic
   or per-profile and per-device offline time that accounts for polled sources, notified
   (bell, email) only through personal subscriptions and administrator routes.
-- **Notification policies** (requirement-led): reminders, cooldowns, escalation,
-  SMS or push.
+- **Alert escalation** ([spec 053](../specs/053-alert-escalation/spec.md)): when nobody
+  acknowledges an alert, a policy tells the next people step by step, until somebody does
+  or the alert clears. It also connects Telegram, Slack, Microsoft Teams, Google Chat,
+  WhatsApp, SMS, PagerDuty and Jira Service Management, and takes over those channels from
+  [spec 011](../specs/011-notification-channels/spec.md). Drafted; on-call rotas, quiet hours
+  and [phone calls](../specs/053-alert-escalation/phone-calls.md) come after, when asked for.
 - **Live alert delivery.** The bell polls every 15 s (60 s in a background tab)
   ([spec 022](../specs/022-alert-bell/spec.md)). Broadcasting the same notification
   over Laravel Reverb would make it instant, at the cost of a websocket service and
