@@ -93,6 +93,8 @@ the code as evidence.
 | [ADR-077](ADR-077-states-on-a-board.md) | What counts as running is a setting whose usual answer is on, or the states a profile calls good; a silent reading is unknown, never running or stopped; a share is of the time with data; the server calculates a board in one request | Proposed |
 | [ADR-078](ADR-078-agents-do-what-the-assistant-does.md) | A person's own agent can do over MCP what the portal's assistant can: one list of tools, with a short list of explained exceptions and a test; what it proposes waits in a conversation of the portal, and only the person applies it; no new access level | Proposed |
 | [ADR-079](ADR-079-sign-in-with-iot-os.md) | The API is also an OpenID Connect provider: sign-in applications learn who a person is and get no other access; an organization's admit its members, the platform's admit any account; one issuer on the platform's address; approval remembered; off by default; amends ADR-018 and ADR-033 | Accepted (spec 052) |
+| [ADR-080](ADR-080-alerts-escalate-until-answered.md) | Escalation policies: the API tells the next people until somebody acknowledges, the alert clears or it is muted; anyone told about an alert may acknowledge that alert with `Device.view`; people's preferences are never overridden | Proposed |
+| [ADR-081](ADR-081-alert-channels-an-organization-chooses.md) | Alert channels behind one shape: Slack, Teams, Google Chat, Telegram, WhatsApp, SMS and incident tools; channels that cost money use the organization's own account; vendors' own hosts only; the platform asks providers and opens no public address; replaces spec 011's SMS through the platform's account | Proposed |
 
 ## Template
 

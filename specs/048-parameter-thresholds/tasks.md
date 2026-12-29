@@ -144,7 +144,7 @@ with PR 4 ([order](contracts/runtime.md#order-of-release)).
 - [ ] T050 [US3] Split apps/api-go/domain/devices/alertdelivery.go into the shared core and the automation part with the existing tests unchanged
 - [ ] T051 [P] [US3] Tests: three messages for SC-002's cycle and none on easing, a second escalation is not swallowed, 30 devices give two messages each (SC-006), preferences, lost access, mute by set, device and both, in apps/api-go/tests/feature/threshold_delivery_test.go
 - [ ] T052 [US3] Migration for `threshold_mutes` in apps/api-go/database/platform/
-- [ ] T053 [US3] Recipients (at most 20 members who can view devices), `notify_on_clear`, types `activation`, `escalation:<sequence>`, `clear`, and five minute summaries per set, recipient and channel in apps/api-go/domain/devices/thresholddelivery.go
+- [ ] T053 [US3] Recipients (at most 20 members who can view devices), `notify_on_clear`, types `activation`, `worsened:<sequence>`, `clear`, and five minute summaries per set, recipient and channel in apps/api-go/domain/devices/thresholddelivery.go
 - [ ] T054 [US3] `PUT thresholds/mute` in apps/api-go/domain/thresholds/mute.go and the `thresholds` email preference in apps/api-go/domain/devices/notifications.go, with contract and api-client
 - [ ] T055 [P] [US3] contracts/push/v2/ for `alert-push` with fixtures and cases; apps/portal/src/sw.ts accepts v1 and v2 (ships before the first v2 is sent); apps/api-go/domain/devices/alertpush.go sends it
 

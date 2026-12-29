@@ -117,7 +117,7 @@ read from it. Severity has no constraint.
 
 **Decision**: split the sending code into a core (access check, preferences, send, retry) and
 a part per kind (who, what it says, muted or not). Delivery rows for a worse level use the type
-`escalation:<sequence>`. Summaries are per threshold set, recipient and channel over five
+`worsened:<sequence>`. Summaries are per threshold set, recipient and channel over five
 minutes. Threshold pushes use a new `alert-push.v2`; automation pushes stay on v1.
 
 **Rationale**: delivery is written around workflows (`domain/devices/alertdelivery.go`). The
