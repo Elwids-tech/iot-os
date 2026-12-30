@@ -1,6 +1,6 @@
 # ADR-071: Issued Reports Are Kept Beyond the Retention of Readings
 
-**Status:** Proposed
+**Status:** Proposed; amended by [ADR-082](ADR-082-reports-may-send-themselves.md)
 **Date:** 2026-12-24
 **Amends:** constitution principle VII
 
@@ -19,7 +19,8 @@ On 2026-12-24 the owner decided that issued editions are kept until a person del
   points summed over time (at most 400 for each reading and period), the alerts it lists, its texts
   and its PDF. It holds no raw readings.
 - **It is kept until a person deletes it**, or its report, or the organization is deleted. The
-  number of editions for a report is limited (260), and the person is told when it is reached.
+  number of editions for a report is limited (260, or 800 for a daily report), and the person is
+  told when it is reached.
 - **It is fixed.** The database refuses a change of its content. The PDF is stored as a file with
   its SHA-256, not drawn again, so a later release cannot alter it.
 - **Everything before issuing is working data.** Calculations that no draft uses are deleted after

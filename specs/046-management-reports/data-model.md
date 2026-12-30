@@ -46,7 +46,7 @@ Index on `(organization_id, updated_at)`.
 | `calculation_id` | uuid, null | The figures a draft shows. Null once issued |
 | `content` | jsonb, null | Set when issued ([contract](contracts/report-content.md)) |
 | `pdf_path`, `pdf_sha256`, `pdf_bytes` | varchar, char(64), integer | Set when issued |
-| `issued_by`, `issued_at` | bigint, timestamptz(0) | |
+| `issued_by`, `issued_at` | bigint, timestamptz(0) | For an automatic edition, the owner of the schedule |
 | `created_by`, `created_at`, `updated_at` | | |
 
 - Unique on `(report_id, starts_on, ends_on, version)`.
@@ -108,8 +108,8 @@ assistant (FR-023).
 | `subtitle` | Up to 160, or null |
 | `paper` | `a4` or `letter` |
 | `timezone` | A zone, or null for the rule of FR-012 |
-| `period.unit` | `week`, `month`; from step 4 also `quarter`, `year`, `dates` |
-| `period.comparison` | `previous`, `none`; from step 4 also `year_before` |
+| `period.unit` | `week`, `month`; from step 4 also `quarter`, `year`, `dates`; from step 6 also `day` |
+| `period.comparison` | `previous`, `none`; from step 4 also `year_before`; for a day also `week_before`, its default |
 | `sections` | 1 to 20, in order. Exactly one `about`, added at the end when it is missing |
 
 A section has `id` (short, unique in the report), `kind`, `title` (up to 80) and what it shows:
@@ -155,6 +155,7 @@ prepared, and are never copied.
 stateDiagram-v2
     [*] --> draft: new report, next period, schedule
     draft --> issued: a person issues
+    draft --> issued: its schedule issues (step 6, if chosen)
     issued --> [*]: a person deletes
     draft --> [*]: a person discards
     issued --> draft2: a person corrects
@@ -188,11 +189,16 @@ target. As `dashboard_shares`.
 
 ## Step 6: schedule and sending
 
-**`report_schedules`**: `report_id` (unique), `day` (`first_day`, `first_working_day`),
+**`report_schedules`**: `report_id` (unique), `day` (`first_day`, `first_working_day`; for a daily
+report `every_day`, `monday_to_friday`: the days reported on),
 `at_time`, `owner_id` (as whom it prepares), `next_run_at` (indexed), `last_period_start`,
-`paused_reason`, `remind_after_days` (3).
+`paused_reason`, `remind_after_days` (3), `automatic` (default false). `automatic` is refused while
+no edition of the report was issued by a person.
 
-`report_editions` gains `prepared_by_schedule` and `reminded_at`.
+`report_editions` gains `prepared_by_schedule`, `reminded_at`, `issued_automatically` (default
+false) and `held_reason`: why an automatic edition waits for a person. Its codes are those that
+refuse or warn when a person issues, and `low_coverage`, `changed_by_ai`, `draft_existed` and
+`earlier_period`. An edition with one is a draft; issuing clears it.
 
 **`report_recipients`**: `report_id`, `user_id` or `email` (exactly one), `added_by`,
 `stopped_at`. Unique for each target.

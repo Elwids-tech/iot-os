@@ -72,6 +72,7 @@ readable for as long as an edition has it.
   and both periods have readings for at least 90%.
 - **`marks`** are codes that point to a note: `low_coverage`, `use_after_gap`, `range_shortened`,
   `averages_differ`, `other_day_start`, `limit_not_confirmed` (drafts only).
+- **An automatic edition** has the note `issued_automatically` in **About the data**.
 - **`problem`** has a code and a sentence: `no_readings`, `unit_changed`, `took_too_long`,
   `not_kept` (retention), `device_gone`. The figure's value is then null. `no_readings` can be
   issued; the others cannot.
@@ -95,6 +96,7 @@ Each is a content document with what the drawings must agree on.
 | --- | --- |
 | `energy-month` | Months of 30 and 31 days, use per day beside the month before, a meter that was offline for two days |
 | `limits-month` | A line with its limit and a gap, alerts, a figure without a verdict for low coverage |
+| `day` | One day of 23 hours, use per hour, beside the same weekday a week earlier |
 | `running-week` | States with an unknown span, a week with a clock change |
 | `no-readings` | Every figure without readings, no logo |
 | `long` | 20 sections, long names, page breaks |
