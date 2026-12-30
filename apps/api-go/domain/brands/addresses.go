@@ -607,6 +607,9 @@ func claimName(r *web.Request, found *account, name string, actor int64) (*brand
 			}
 			details["replaced"] = current.Host
 		}
+		if err := ownBrand(ctx, found.ID); err != nil {
+			return err
+		}
 		if claimed, err = addressByID(ctx, id); err != nil {
 			return err
 		}
@@ -686,6 +689,9 @@ func claimDomain(r *web.Request, found *account, given string, actor int64) (*br
 				hex.EncodeToString(token), actor, at, at, at)
 		}
 		if err != nil {
+			return err
+		}
+		if err := ownBrand(ctx, found.ID); err != nil {
 			return err
 		}
 		if claimed, err = addressByID(ctx, id); err != nil {

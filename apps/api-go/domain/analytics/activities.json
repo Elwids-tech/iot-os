@@ -1,0 +1,271 @@
+{
+  "$comment": "What the portal may send as product analytics (spec 055, ADR-085). The API drops anything else. A detail means the same in every activity; there is no kind for free text. apps/api-go/domain/analytics/activities.json is a copy that a test keeps equal.",
+  "version": 1,
+  "limits": {
+    "count": 10000,
+    "words": 20
+  },
+  "details": {
+    "dashboard": {
+      "kind": "id",
+      "description": "The dashboard."
+    },
+    "from": {
+      "kind": "word",
+      "description": "How the person came to the dashboard.",
+      "words": ["library", "home", "place", "panel_link", "other"]
+    },
+    "mode": {
+      "kind": "word",
+      "description": "Whether it is open as a page or on a wall screen.",
+      "words": ["normal", "kiosk"]
+    },
+    "panel_count": {
+      "kind": "count",
+      "description": "Panels on the dashboard."
+    },
+    "can_edit": {
+      "kind": "flag",
+      "description": "The person may change the dashboard."
+    },
+    "method": {
+      "kind": "word",
+      "description": "How the dashboard was made.",
+      "words": ["blank", "template", "profile", "import", "duplicate", "device"]
+    },
+    "by": {
+      "kind": "word",
+      "description": "Who began the change.",
+      "words": ["person", "assistant"]
+    },
+    "panel_type": {
+      "kind": "word",
+      "description": "The kind of panel: a key of the portal's widgetRegistry.",
+      "words": ["status", "gauge", "table", "controls", "device_health", "timeseries", "consumption", "state_history", "color_history", "location", "alerts", "text"]
+    },
+    "is_new": {
+      "kind": "flag",
+      "description": "The panel is being added, not changed."
+    },
+    "result": {
+      "kind": "word",
+      "description": "How the panel editor was left.",
+      "words": ["applied", "cancelled"]
+    },
+    "reason": {
+      "kind": "word",
+      "description": "Why the dashboard could not be saved.",
+      "words": ["panel_open", "no_name", "invalid_panel", "changed_elsewhere", "refused", "unreachable"]
+    },
+    "panels_added": {
+      "kind": "count",
+      "description": "Panels added since editing began."
+    },
+    "panels_removed": {
+      "kind": "count",
+      "description": "Panels removed since editing began."
+    },
+    "access": {
+      "kind": "word",
+      "description": "Who can open the dashboard, in the API's words.",
+      "words": ["organization", "restricted"]
+    },
+    "control": {
+      "kind": "word",
+      "description": "What was changed while looking at the dashboard.",
+      "words": ["range", "compare", "refresh"]
+    },
+    "grouping": {
+      "kind": "word",
+      "description": "How the list of alerts is shown.",
+      "words": ["grouped", "individual"]
+    },
+    "filters": {
+      "kind": "words",
+      "description": "Which filters are in use, never what they are set to.",
+      "words": ["condition", "acknowledged", "assignee", "kind", "device", "place", "automation", "search"]
+    },
+    "unread": {
+      "kind": "word",
+      "description": "How many unread alerts the bell showed.",
+      "words": ["0", "1-5", "6-20", "21+"]
+    },
+    "alert": {
+      "kind": "id",
+      "description": "The alert."
+    },
+    "via": {
+      "kind": "word",
+      "description": "What led the person to the alert.",
+      "words": ["bell", "email", "push", "list", "dashboard", "other"]
+    },
+    "kind": {
+      "kind": "word",
+      "description": "The kind of alert, in the API's words.",
+      "words": ["workflow", "device_offline", "gateway_offline", "connection_lost", "override_unreleased"]
+    },
+    "condition": {
+      "kind": "word",
+      "description": "Whether the alert still holds.",
+      "words": ["active", "cleared"]
+    },
+    "acknowledged": {
+      "kind": "flag",
+      "description": "Somebody has acknowledged the alert."
+    },
+    "age": {
+      "kind": "word",
+      "description": "How long ago the alert began.",
+      "words": ["under_5m", "under_1h", "under_1d", "older"]
+    },
+    "where": {
+      "kind": "word",
+      "description": "Where in the portal it was done.",
+      "words": ["detail", "list", "occurrences", "dashboard"]
+    },
+    "count": {
+      "kind": "count",
+      "description": "How many alerts at once."
+    },
+    "to": {
+      "kind": "word",
+      "description": "Who the alert was given to.",
+      "words": ["self", "other", "nobody"]
+    },
+    "channel": {
+      "kind": "word",
+      "description": "How the alert was sent.",
+      "words": ["email", "push"]
+    },
+    "automation": {
+      "kind": "id",
+      "description": "The automation."
+    },
+    "length": {
+      "kind": "word",
+      "description": "How long the alert is muted for.",
+      "words": ["1h", "8h", "1d", "until_unmuted", "unmuted"]
+    },
+    "recipient_count": {
+      "kind": "count",
+      "description": "How many people and addresses the alert goes to."
+    },
+    "email": {
+      "kind": "flag",
+      "description": "Alerts come by email."
+    },
+    "push": {
+      "kind": "flag",
+      "description": "Alerts come as push notifications."
+    }
+  },
+  "activities": {
+    "dashboard_opened": {
+      "module": "dashboards",
+      "description": "A dashboard was opened.",
+      "requires": ["dashboard", "from", "mode", "panel_count", "can_edit"]
+    },
+    "dashboard_create_started": {
+      "module": "dashboards",
+      "description": "The person began to make a dashboard.",
+      "requires": ["method"]
+    },
+    "dashboard_created": {
+      "module": "dashboards",
+      "description": "A dashboard was made.",
+      "requires": ["dashboard", "method", "panel_count"]
+    },
+    "dashboard_edit_started": {
+      "module": "dashboards",
+      "description": "The person began to change a dashboard.",
+      "requires": ["dashboard", "by"]
+    },
+    "panel_editor_opened": {
+      "module": "dashboards",
+      "description": "The editor of a panel was opened.",
+      "requires": ["dashboard", "panel_type", "is_new"]
+    },
+    "panel_editor_closed": {
+      "module": "dashboards",
+      "description": "The editor of a panel was left.",
+      "requires": ["dashboard", "panel_type", "is_new", "result"]
+    },
+    "dashboard_save_failed": {
+      "module": "dashboards",
+      "description": "Saving a dashboard was refused or did not get through.",
+      "requires": ["dashboard", "reason"],
+      "may_have": ["panel_type"]
+    },
+    "dashboard_saved": {
+      "module": "dashboards",
+      "description": "Changes to a dashboard were saved.",
+      "requires": ["dashboard", "panels_added", "panels_removed", "panel_count"]
+    },
+    "dashboard_edit_discarded": {
+      "module": "dashboards",
+      "description": "Changes to a dashboard were given up.",
+      "requires": ["dashboard", "panels_added"]
+    },
+    "dashboard_access_changed": {
+      "module": "dashboards",
+      "description": "Who can open a dashboard was changed.",
+      "requires": ["dashboard", "access"]
+    },
+    "dashboard_view_changed": {
+      "module": "dashboards",
+      "description": "The time shown, a comparison or a refresh was chosen.",
+      "requires": ["dashboard", "control"]
+    },
+    "alerts_viewed": {
+      "module": "alerts",
+      "description": "The list of alerts was looked at.",
+      "requires": ["grouping", "filters"]
+    },
+    "alert_bell_opened": {
+      "module": "alerts",
+      "description": "The alert bell was opened.",
+      "requires": ["unread"]
+    },
+    "alert_opened": {
+      "module": "alerts",
+      "description": "An alert was opened.",
+      "requires": ["alert", "via", "kind", "condition", "acknowledged", "age"]
+    },
+    "alert_acknowledged": {
+      "module": "alerts",
+      "description": "One alert or several were acknowledged; the alert is left out for several.",
+      "requires": ["where", "count"],
+      "may_have": ["alert"]
+    },
+    "alert_assigned": {
+      "module": "alerts",
+      "description": "An alert was given to somebody, or to nobody.",
+      "requires": ["alert", "to"]
+    },
+    "alert_commented": {
+      "module": "alerts",
+      "description": "A comment was written on an alert.",
+      "requires": ["alert"]
+    },
+    "alert_delivery_retried": {
+      "module": "alerts",
+      "description": "Sending an alert was tried again.",
+      "requires": ["alert", "channel"]
+    },
+    "alert_mute_changed": {
+      "module": "alerts",
+      "description": "The alerts of an automation were muted or unmuted.",
+      "requires": ["automation", "length"]
+    },
+    "alert_recipients_saved": {
+      "module": "alerts",
+      "description": "Who an automation's alerts go to was saved.",
+      "requires": ["automation", "recipient_count"]
+    },
+    "my_notifications_saved": {
+      "module": "alerts",
+      "description": "The person saved how alerts reach them.",
+      "requires": ["email", "push"]
+    }
+  }
+}

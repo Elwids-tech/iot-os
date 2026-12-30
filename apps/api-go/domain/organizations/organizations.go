@@ -6,6 +6,7 @@ import (
 
 	"go.laravel.com/db"
 
+	"app/domain/analytics"
 	"app/domain/authorization"
 	"app/domain/branding"
 	"app/support/platformsettings"
@@ -26,11 +27,18 @@ type Organization struct {
 	// PermissionsRestricted: the organization may grant only the permissions a platform
 	// administrator chose for it (its ceiling), not the whole catalogue.
 	PermissionsRestricted bool
+	// ProductAnalytics is the organization's choice for product analytics, nil until one is
+	// made (spec 055). OwnBrand: its billing account has, or had, a brand or an address of its
+	// own, which decides until then.
+	ProductAnalytics *bool
+	OwnBrand         bool
 }
 
 const columns = `organization.id, organization.uuid::text as uuid, organization.name, organization.slug,
 	organization.billing_account_id, organization.two_step_required, organization.agent_access_enabled,
-	organization.logo_asset_id, organization.logo_dark_asset_id, organization.permissions_restricted`
+	organization.logo_asset_id, organization.logo_dark_asset_id, organization.permissions_restricted, organization.product_analytics,
+	exists (select 1 from public.billing_accounts account
+		where account.id = organization.billing_account_id and account.branded_at is not null) as own_brand`
 
 // All reads every organization, by name: what a super administrator sees.
 func All(ctx context.Context) ([]Organization, error) {
@@ -164,6 +172,8 @@ type Capabilities struct {
 		DeviceAdapters     bool `json:"device_adapters"`
 		AgentAccess        bool `json:"agent_access"`
 		PartnerConnections bool `json:"partner_connections"`
+		// ProductAnalytics: what the organization's people do in the portal is recorded.
+		ProductAnalytics bool `json:"product_analytics"`
 	} `json:"features"`
 	// SignInApps is there only while the deployment offers signing in to other applications.
 	SignInApps *struct {
@@ -204,7 +214,7 @@ func Resources(ctx context.Context, root string, list []Organization, member Mem
 		return images[*id]
 	}
 
-	adapters, on := settings.From(ctx).Adapters, platformsettings.Effective(ctx)
+	adapters, on, recording := settings.From(ctx).Adapters, platformsettings.Effective(ctx), analytics.OnDeployment(ctx)
 	resources := make([]Resource, 0, len(list))
 	for _, organization := range list {
 		resource := Resource{
@@ -216,6 +226,7 @@ func Resources(ctx context.Context, root string, list []Organization, member Mem
 			TwoStepRequired: organization.TwoStepRequired,
 			Capabilities:    capabilities(organization, member, adapters, on),
 		}
+		resource.Capabilities.Features.ProductAnalytics = recording && analytics.Included(organization.ProductAnalytics, organization.OwnBrand)
 		var brand *branding.Brand
 		if organization.BillingAccountID != nil {
 			if found, shown := brands[*organization.BillingAccountID]; shown {
