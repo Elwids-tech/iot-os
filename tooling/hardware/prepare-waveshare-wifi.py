@@ -9,21 +9,27 @@ from urllib.parse import urlparse
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--wifi", required=True, type=Path)
+    parser.add_argument("--wifi", type=Path,
+                        help="a network to build in; without one the board asks for it on its setup page")
     parser.add_argument("--gateway", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--previous-sequence", type=Path)
+    parser.add_argument("--direct", action="store_true",
+                        help="the board is a direct device, not a gateway with an rgb-light device")
     args = parser.parse_args()
-    wifi, gateway = json.loads(args.wifi.read_text()), json.loads(args.gateway.read_text())
-    if not isinstance(wifi.get("ssid"), str) or not 1 <= len(wifi["ssid"].encode()) <= 32:
-        raise ValueError("SSID must contain 1 to 32 UTF-8 bytes")
-    if not isinstance(wifi.get("password"), str) or not 8 <= len(wifi["password"].encode()) <= 63:
-        raise ValueError("WPA2 password must contain 8 to 63 bytes")
+    gateway, network = json.loads(args.gateway.read_text()), {}
+    if args.wifi:
+        wifi = json.loads(args.wifi.read_text())
+        if not isinstance(wifi.get("ssid"), str) or not 1 <= len(wifi["ssid"].encode()) <= 32:
+            raise ValueError("SSID must contain 1 to 32 UTF-8 bytes")
+        if not isinstance(wifi.get("password"), str) or not 8 <= len(wifi["password"].encode()) <= 63:
+            raise ValueError("WPA2 password must contain 8 to 63 bytes")
+        network = {"WAVE_WIFI_SSID": wifi["ssid"], "WAVE_WIFI_PASSWORD": wifi["password"]}
     url = urlparse(gateway["broker_url"])
     if url.scheme not in ("ssl", "mqtts") or not url.hostname or url.username or url.password:
         raise ValueError("Gateway must use verified TLS with separately supplied credentials")
     values = {
-        "WAVE_WIFI_SSID": wifi["ssid"], "WAVE_WIFI_PASSWORD": wifi["password"],
+        **network,
         "WAVE_MQTT_URI": gateway["broker_url"].replace("ssl:", "mqtts:", 1),
         "WAVE_MQTT_USERNAME": gateway["username"], "WAVE_MQTT_PASSWORD": gateway["password"],
         "WAVE_SP_GROUP": gateway["group_id"], "WAVE_SP_NODE": gateway["edge_node_id"],
@@ -43,6 +49,8 @@ def main():
         raise ValueError("Previous Sparkplug bdSeq must be between 0 and 255")
     content = "#pragma once\n" + "".join(f"#define {key} {json.dumps(value)}\n" for key, value in values.items())
     content += f"#define WAVE_BDSEQ_INITIAL {previous}\n"
+    if args.direct:
+        content += "#define WAVE_SP_DIRECT 1\n"
     args.output.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     if args.output.is_symlink():
         raise ValueError("Refusing to write credentials through a symbolic link")
