@@ -13,8 +13,11 @@ The increase of a counter can be asked for in any time zone
 ([`measurements.go`](../../apps/api-go/domain/devices/measurements.go), `timezone`). The
 comparison does not pass one, so each device's days start at its own midnight.
 
-**Decision.** `domain/reports` calls one exported function, `devices.CompareFor`, which wraps
-`compareReadings` and takes a time zone for the days. Items of a report that name the same
+**Decision.** `domain/reports` asks one question at a time: `devices.ReadPeriod` answers one reading
+over one period, with a time zone for the days, by the code a comparison reads with. A comparison's
+own function would have joined two periods, and then an answer could not be used again when October
+is first compared with and then the report's own month. The figures themselves come from one function,
+`valueOf`, for the comparison, reports and answers about places. Items of a report that name the same
 device, reading and limit share one read. Nothing about a figure is worked out again in
 `domain/reports`, with three exceptions that the comparison does not have:
 
@@ -55,6 +58,22 @@ sees at most two report reads at once.
   reports would compete with live pages.
 - *Use `default-worker` or `assistant-worker`.* A slow report would hold up invoices or replies.
   The price of the separate worker is one more small container.
+
+**Measured (PR 2, 2026-12-30)** with `tooling/verify-reports.mjs --measure` on a development computer,
+from asking for the report to its last figure. Each has a total, a time above a limit, a comparison
+and two trends, over the period and the one before.
+
+| Report | Questions | Time | First answer after |
+| --- | --- | --- | --- |
+| A month of one device, a reading a minute | 5 | 1.4 s | 1.1 s |
+| A month of ten devices, a reading every five minutes | 41 | 2.5 s | 1.1 s |
+| A month of thirty devices, a reading every five minutes | 121 | 5.5 s | 1.1 s |
+| A week of one device, a reading a second (nothing in the week before) | 5 | 6.0 s | 0.8 s |
+
+The worker held at most 36 MB. With 29 messages a second arriving from the simulator, 95% of them
+waited 4.7 ms to be stored while the reports ran and 7.2 ms without; the slowest one waited 0.3 s. A month of
+a reading a second was not measured: 2.6 million readings took a summary 8.5 seconds (above), so
+such a report takes several times as long, and goes on in a second job after 90 seconds.
 
 ## R3. What is issued is what was looked at (FR-004, FR-006)
 
@@ -316,10 +335,11 @@ The comparison takes at most four readings and adds nothing up. A usage panel an
 - **A device without readings** keeps its row. The combined figure then covers the others and
   carries the mark of low coverage.
 
-**Cost.** 60 readings over two periods are at most 120 questions, two at a time. A job stops after
-120 seconds, and what it finished is kept, so a longer calculation goes on in a new job, behind
-those already waiting, until it is done or was replaced. PR 2 measures a report of 30 devices, and
-this section gets the result. SC-007 is for 10 devices.
+**Cost.** 60 readings over two periods are at most 120 questions, two at a time. A job starts
+nothing new after 90 seconds, and what it finished is kept, so a longer calculation goes on in a new job, behind
+those already waiting, until it is done or was replaced. A report
+of 30 devices and 60 readings took 5.5 seconds at a reading every five minutes ([R2](#r2-when-it-is-calculated-fr-006-fr-042-sc-007)).
+SC-007 is for 10 devices.
 
 **Alternatives considered.**
 - *Ask the runtime for a total in one query.* Faster, but a second way to work out a figure. It

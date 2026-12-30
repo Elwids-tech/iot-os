@@ -38,10 +38,14 @@ func (s span) whole(unit string) bool {
 // days is how many days the span has.
 func (s span) days() int { return int(math.Round(s.last.Sub(s.first).Hours()/24)) + 1 }
 
-// before is the period before this one: the whole week or month, whatever its length.
+// before is the period before this one: the whole week or month, whatever its length. A day is
+// compared with the same weekday a week earlier, since a Sunday is no Monday.
 func (s span) before(unit string) span {
-	if unit == "month" {
+	switch unit {
+	case "month":
 		return span{s.first.AddDate(0, -1, 0), s.first.AddDate(0, 0, -1)}
+	case "day":
+		return span{s.first.AddDate(0, 0, -7), s.last.AddDate(0, 0, -7)}
 	}
 
 	return span{s.first.AddDate(0, 0, -s.days()), s.first.AddDate(0, 0, -1)}

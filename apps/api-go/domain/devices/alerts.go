@@ -473,7 +473,19 @@ type alertFilter struct {
 	search                                        string
 	// site is the agent tools' filter: alerts of the devices at one site.
 	site string
+	// devices are the alerts of any of them, and from and to when they were raised: a report's
+	// period, whose end is not in it (spec 046).
+	devices  []string
+	from, to time.Time
 }
+
+// ofAnyDevice is an alert of one of some devices: about it, listing it, or, where it lists none,
+// of an automation bound to it. It takes the devices three times.
+const ofAnyDevice = `(a.subject_device_id in (select id from public.devices where organization_id = a.organization_id and uuid = any(?::uuid[]))
+	or exists (select 1 from public.automation_alert_devices l join public.devices ld on ld.id = l.device_id
+		where l.automation_alert_id = a.id and ld.organization_id = a.organization_id and ld.uuid = any(?::uuid[]))
+	or ` + listsNone + ` and exists (select 1 from public.automation_deployments dep
+		where dep.id = a.automation_deployment_id and ` + alertBoundDevice + ` = any(?::text[])))`
 
 // alertConditions is AlertQuery::filtered as SQL over `automation_alerts a`.
 func alertConditions(ctx context.Context, organization int64, f alertFilter) (string, []any, error) {
@@ -511,6 +523,12 @@ func alertConditions(ctx context.Context, organization int64, f alertFilter) (st
 		and(`((`+listsNone+` and exists (select 1 from public.automation_deployments dep where dep.id = a.automation_deployment_id and `+alertBoundDevice+` = ?))
 			or exists (select 1 from public.automation_alert_devices l join public.devices ld on ld.id = l.device_id
 				where l.automation_alert_id = a.id and ld.uuid = ? and ld.organization_id = a.organization_id))`, f.device, f.device)
+	}
+	if f.devices != nil {
+		and(ofAnyDevice, f.devices, f.devices, f.devices)
+	}
+	if !f.from.IsZero() {
+		and(`a.activated_at >= ? and a.activated_at < ?`, f.from, f.to)
 	}
 	if f.site != "" {
 		// Agent tools only: alerts of the devices at one site.
@@ -1291,10 +1309,5 @@ func RetryAlertDelivery(r *web.Request) *web.Response {
 // AlertsOf are those of the alerts that belong to the organization and to one of the devices.
 func AlertsOf(ctx context.Context, organization int64, alerts, devices []string) ([]string, error) {
 	return db.Select[string](ctx, `select a.uuid::text as uuid from public.automation_alerts a
-		where a.organization_id = ? and a.uuid = any(?::uuid[])
-		  and (a.subject_device_id in (select id from public.devices where organization_id = a.organization_id and uuid = any(?::uuid[]))
-			or exists (select 1 from public.automation_alert_devices l join public.devices ld on ld.id = l.device_id
-				where l.automation_alert_id = a.id and ld.uuid = any(?::uuid[]))
-			or `+listsNone+` and exists (select 1 from public.automation_deployments dep
-				where dep.id = a.automation_deployment_id and `+alertBoundDevice+` = any(?::text[])))`, organization, alerts, devices, devices, devices)
+		where a.organization_id = ? and a.uuid = any(?::uuid[]) and `+ofAnyDevice, organization, alerts, devices, devices, devices)
 }

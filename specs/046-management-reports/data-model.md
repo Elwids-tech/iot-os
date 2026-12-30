@@ -81,14 +81,16 @@ for every ten minutes.
 | --- | --- | --- |
 | `id` | uuid | |
 | `organization_id`, `user_id` | bigint | Calculated as this person |
-| `definition`, `starts_on`, `ends_on`, `timezone` | | What was asked |
+| `definition`, `starts_on`, `ends_on`, `timezone`, `counted_until` | | What was asked. An unfinished period is counted until the moment it was asked |
 | `status` | varchar(8) | `queued`, `running`, `ready`, `failed` |
 | `blocks` | jsonb object | Finished parts by their key: a hash of the device, reading, limit, detail, period and zone |
+| `alerts` | jsonb null | The alerts of both periods |
 | `error` | varchar(255) null | For a person to read |
 | `created_at`, `finished_at` | timestamptz(0) | |
 
 Rows that no draft points to are deleted after a day. This is working data: it follows
-retention because it is short-lived.
+retention because it is short-lived. An answer is used again by the next calculation of the same draft,
+also where a period turns from the compared one into the report's own.
 
 ### `automation_alerts`
 
@@ -147,7 +149,8 @@ Several devices are **combined** by the figure's own rule: `total`, `per_day`, `
 `times_above` and `changes` are added, and so are the counters behind `highest_bucket` and
 `lowest_bucket`; `lowest` and `highest` are taken over all; `average` is the average of the devices,
 each counting the same; a `share` is the added time divided by the added time the readings cover.
-`average_above` and `average_below` are for one device only. The same function answers questions about
+`average_above` and `average_below` are for one device only. `average` is over the readings, as in
+a comparison. The same function answers questions about
 places ([`group_figures`](contracts/agent-tools.md#group_figures)). An answer by place is kept in
 `assistant_views` with the new kind `groups`: places, devices, readings, figure and periods, and never a
 value, as the other kinds.

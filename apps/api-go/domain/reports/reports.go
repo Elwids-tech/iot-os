@@ -73,6 +73,8 @@ type editionRow struct {
 	IssuedBy   *int64
 	IssuerName *string
 	UpdatedAt  time.Time
+	// CalculationID is the calculation whose figures a draft shows.
+	CalculationID *string
 }
 
 const (
@@ -83,7 +85,7 @@ const (
 const selectEditions = `select e.id, e.uuid::text as uuid, e.report_id, e.starts_on, e.ends_on, e.timezone, e.version, e.state, e.texts::text as texts,
 		exists (select 1 from public.report_editions later where later.report_id = e.report_id and later.starts_on = e.starts_on
 			and later.ends_on = e.ends_on and later.version > e.version and later.state = 'issued') as replaced,
-		e.issued_at, e.issued_by, issuer.name as issuer_name, e.updated_at
+		e.issued_at, e.issued_by, issuer.name as issuer_name, e.updated_at, e.calculation_id::text as calculation_id
 	  from public.report_editions e
 	  left join public.users issuer on issuer.id = e.issued_by`
 
@@ -129,20 +131,6 @@ type Report struct {
 	UpdatedBy  *Person         `json:"updated_by"`
 	CreatedAt  string          `json:"created_at"`
 	UpdatedAt  string          `json:"updated_at"`
-}
-
-// OpenEdition is an edition opened: what the list says of it, and its texts.
-type OpenEdition struct {
-	Edition
-	// Revision is the report's, which a save of the draft names.
-	Revision int   `json:"revision"`
-	Texts    Texts `json:"texts"`
-}
-
-func (e editionRow) opened(revision int) (*OpenEdition, error) {
-	texts, err := e.texts()
-
-	return &OpenEdition{e.shown(), revision, texts}, err
 }
 
 // shown is the report as the API shows it.
@@ -303,7 +291,7 @@ func edition(ctx context.Context, report int64, condition string, args ...any) (
 
 // ShowEdition answers GET /v1/organizations/{organization}/reports/{report}/editions/{edition}.
 func ShowEdition(r *web.Request) *web.Response {
-	_, report, _, refused := opened(r)
+	in, report, _, refused := opened(r)
 	if refused != nil {
 		return refused
 	}
@@ -314,7 +302,7 @@ func ShowEdition(r *web.Request) *web.Response {
 	if found == nil {
 		return api.Message(http.StatusNotFound, "")
 	}
-	shown, err := found.opened(report.Revision)
+	shown, err := found.opened(r.Context(), in, report)
 	if err != nil {
 		return web.Fail(err)
 	}

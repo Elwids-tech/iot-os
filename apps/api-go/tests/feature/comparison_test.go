@@ -47,9 +47,9 @@ type comparing struct {
 	now, most atomic.Int64
 }
 
-func newComparing(t *testing.T, env map[string]string) *comparing {
-	t.Helper()
-	c := &comparing{t: t}
+// serve starts the stand-in, and gives the variables of an application that asks it.
+func (c *comparing) serve(env map[string]string) map[string]string {
+	c.t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		under := c.now.Add(1)
 		defer c.now.Add(-1)
@@ -64,12 +64,19 @@ func newComparing(t *testing.T, env map[string]string) *comparing {
 		w.WriteHeader(status)
 		_ = json.NewEncoder(w).Encode(body)
 	}))
-	t.Cleanup(server.Close)
+	c.t.Cleanup(server.Close)
 	variables := map[string]string{"DEVICE_RUNTIME_URL": server.URL, "DEVICE_RUNTIME_TOKEN": tests.RuntimeToken}
 	for name, value := range env {
 		variables[name] = value
 	}
-	c.client = tests.NewWithEnv(t, variables)
+
+	return variables
+}
+
+func newComparing(t *testing.T, env map[string]string) *comparing {
+	t.Helper()
+	c := &comparing{t: t}
+	c.client = tests.NewWithEnv(t, c.serve(env))
 	parameters := `[{"uuid":"` + powerReading + `","key":"power","label":"Active power","data_type":"number","unit":"kW"},
 		{"uuid":"` + pressureReading + `","key":"pressure","label":"Pressure","data_type":"number","unit":"bar"},
 		{"uuid":"` + energyReading + `","key":"energy","label":"Energy","data_type":"number","unit":"kWh","kind":"counter","counter":{"rollover_at":1000}},

@@ -21,6 +21,7 @@ var All = []laravel.Command{
 	&PurgePassport{},
 	&CheckPortalAddresses{},
 	&PruneBrandAssets{},
+	&PruneReports{},
 	&ServingName{},
 	PruneBilling(),
 	EndTrials(),
