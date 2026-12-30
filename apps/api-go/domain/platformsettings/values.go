@@ -2,6 +2,7 @@ package platformsettings
 
 import (
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -49,6 +50,31 @@ func webAddress(sent any) (any, string) {
 	}
 
 	return nil, "The address must start with https:// and be a full web address, or be empty."
+}
+
+// projects is the form of a PostHog project key, at most 100 characters. A personal key,
+// which is a secret, begins otherwise.
+var projects = regexp.MustCompile(`\Aphc_[A-Za-z0-9_]{1,96}\z`)
+
+// projectKey is the key of the PostHog project activity is sent to, or empty for none.
+func projectKey(sent any) (any, string) {
+	if sent == nil {
+		return "", ""
+	}
+	if key, is := sent.(string); is && projects.MatchString(key) {
+		return key, ""
+	}
+
+	return nil, "The project key starts with phc_ and has only letters, numbers and _, or is empty. A key that starts with phx_ is a personal one, and must not be used here."
+}
+
+// region is where PostHog keeps the activity.
+func region(sent any) (any, string) {
+	if name, is := sent.(string); is && (name == "eu" || name == "us") {
+		return name, ""
+	}
+
+	return nil, "The region must be eu or us."
 }
 
 // returnAddresses are the starts of the addresses an agent may return to, or `*` alone for

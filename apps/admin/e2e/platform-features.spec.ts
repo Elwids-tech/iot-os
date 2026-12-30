@@ -100,6 +100,13 @@ async function open(page: Page, { superAdmin = true, settings }: { superAdmin?: 
     // Its answers about the portal can be on only while it is.
     const help = list.find((each) => each.key === "assistant_help")
     if (assistant && help) Object.assign(help, assistant.value ? { available: true, unavailable_reason: null, working: true } : { available: false, unavailable_reason: "assistant_off", working: !help.value })
+    // Product analytics can be turned on only with a key and a privacy notice.
+    const analytics = list.find((each) => each.key === "product_analytics")
+    if (analytics) {
+      const lacks = (key: string) => !list.find((each) => each.key === key)?.value
+      const reason = lacks("product_analytics_key") ? "no_analytics_key" : lacks("privacy_notice_url") ? "no_privacy_notice" : null
+      Object.assign(analytics, { available: !reason, unavailable_reason: reason, working: !reason || !analytics.value })
+    }
     if (path === "/admin/assistant-settings" && assistant) return json(route, { data: assistantSettings(assistant.value) })
     if (path === base) return json(route, { data: list })
     if (!path.startsWith(base)) return json(route, { data: [], links: {}, meta: { current_page: 1, last_page: 1, per_page: 25, total: 0 } })
@@ -376,4 +383,85 @@ test("the sign-in page draws the name the platform answers, and the server's wit
   await page.reload()
   await expect(page.getByText("IoT OS", { exact: true }).first()).toBeVisible()
   await expect(page.getByText("Northwind Cloud")).toHaveCount(0)
+})
+
+const analytics = () => [
+  setting("product_analytics", { available: false, unavailable_reason: "no_analytics_key" }),
+  setting("platform_name", { value: "IoT OS", server_value: "IoT OS" }),
+  setting("product_analytics_key", { value: "", server_value: "" }),
+  setting("product_analytics_region", { value: "eu", server_value: "eu" }),
+  setting("privacy_notice_url", { value: "", server_value: "" }),
+]
+
+test("product analytics is turned on once it has a key and a privacy notice", async ({ page }) => {
+  const { sent } = await open(page, { settings: analytics() })
+  const feature = row(page, "Product analytics")
+  const panel = page.getByRole("region", { name: "Product analytics" })
+  await expect(toggle(page, "Product analytics")).toBeDisabled()
+  await expect(feature).toContainText("Cannot be turned on yet. There is no PostHog project key.")
+  await expect(panel.getByRole("listitem")).toHaveCount(3)
+  await expect(preference(page, "PostHog region")).toContainText("European Union")
+  // It has no server value, so nothing speaks of one.
+  await expect(feature).toContainText("Not changed yet.")
+  await expect(panel).not.toContainText("server")
+  await accessible(page)
+
+  await page.getByRole("button", { name: "Edit PostHog project key" }).click()
+  const key = page.getByRole("dialog", { name: "PostHog project key" })
+  await key.getByLabel("Project key").fill("phc_Example0123456789")
+  await accessible(page)
+  await key.getByRole("button", { name: "Save" }).click()
+  await expect(preference(page, "PostHog project key")).toContainText("phc_Example0123456789")
+  await expect(feature).toContainText("There is no privacy notice's address.")
+
+  await page.getByRole("button", { name: "Edit Privacy notice" }).click()
+  const notice = page.getByRole("dialog", { name: "Privacy notice" })
+  await expect(notice).toContainText("Leave it empty for no address.")
+  await notice.getByLabel("Address").fill("https://www.example.com/privacy")
+  await notice.getByRole("button", { name: "Save" }).click()
+
+  await expect(toggle(page, "Product analytics")).toBeEnabled()
+  await toggle(page, "Product analytics").click()
+  const question = page.getByRole("alertdialog", { name: "Turn on Product analytics?" })
+  await expect(question).toContainText("can turn it off for themselves")
+  await accessible(page)
+  await question.getByRole("button", { name: "Turn on" }).click()
+  await expect(toggle(page, "Product analytics")).toBeChecked()
+  await expect(feature).toContainText("Set here, changed by Platform Admin")
+  await expect(page.getByRole("button", { name: /Use the server's value/ })).toHaveCount(0)
+
+  await toggle(page, "Product analytics").click()
+  await page.getByRole("alertdialog", { name: "Turn off Product analytics?" }).getByRole("button", { name: "Turn off" }).click()
+  await expect(toggle(page, "Product analytics")).not.toBeChecked()
+  expect(sent).toEqual([
+    "PUT product_analytics_key phc_Example0123456789 0",
+    "PUT privacy_notice_url https://www.example.com/privacy 0",
+    "PUT product_analytics true 0",
+    "PUT product_analytics false 1",
+  ])
+})
+
+test("PostHog's region is chosen, and clearing the key says that product analytics stopped", async ({ page }) => {
+  const settings = analytics()
+  Object.assign(settings[0], { value: true, source: "saved", saved_value: true, revision: 1, available: true, unavailable_reason: null })
+  Object.assign(settings[2], { value: "phc_Example0123456789", source: "saved", saved_value: "phc_Example0123456789", revision: 1 })
+  Object.assign(settings[4], { value: "https://www.example.com/privacy", source: "saved", saved_value: "https://www.example.com/privacy", revision: 1 })
+  const { sent } = await open(page, { settings })
+  await page.getByRole("button", { name: "Edit PostHog region" }).click()
+  const region = page.getByRole("dialog", { name: "PostHog region" })
+  await expect(region.getByRole("radio", { name: /European Union/ })).toBeChecked()
+  await expect(region.getByRole("button", { name: "Save" })).toBeDisabled()
+  await region.getByRole("radio", { name: /United States/ }).click()
+  await accessible(page)
+  await region.getByRole("button", { name: "Save" }).click()
+  await expect(preference(page, "PostHog region")).toContainText("United States")
+
+  await page.getByRole("button", { name: "Edit PostHog project key" }).click()
+  const key = page.getByRole("dialog", { name: "PostHog project key" })
+  await key.getByLabel("Project key").fill("")
+  await key.getByRole("button", { name: "Save" }).click()
+  await expect(preference(page, "PostHog project key")).toContainText("No key")
+  await expect(row(page, "Product analytics")).toContainText("On, but not working. There is no PostHog project key.")
+  await expect(toggle(page, "Product analytics")).toBeEnabled()
+  expect(sent).toEqual(["PUT product_analytics_region us 0", "PUT product_analytics_key  1"])
 })

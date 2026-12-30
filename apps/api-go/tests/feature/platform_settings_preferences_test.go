@@ -67,7 +67,7 @@ func Test_v1_admin_platformSetting_preferences_are_saved_and_follow_the_server_a
 	if got := prefer(t, mona, "agent_redirect_domains", []string{"https://claude.ai", "http://localhost", "https://claude.ai"}); !reflect.DeepEqual(got.Value, []any{"https://claude.ai", "http://localhost"}) {
 		t.Errorf("the return addresses: %+v", got)
 	}
-	want := platformsettings.Values{PlatformName: "Northwind & <Cloud>", AgentRedirectDomains: []string{"https://claude.ai", "http://localhost"}}
+	want := platformsettings.Values{PlatformName: "Northwind & <Cloud>", AgentRedirectDomains: []string{"https://claude.ai", "http://localhost"}, ProductAnalyticsRegion: "eu"}
 	if got := platformsettings.Effective(client.Context()); !reflect.DeepEqual(got, want) {
 		t.Errorf("in effect: %+v", got)
 	}

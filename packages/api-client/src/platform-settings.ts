@@ -14,7 +14,7 @@ type Held<Key, Value> = {
   updated_by: { user_id: number; name: string } | null
   /** Whether it may be turned on now. */
   available: boolean
-  unavailable_reason: "no_signing_keys" | "no_provider_key" | "assistant_off" | "adapters_not_installed" | null
+  unavailable_reason: "no_signing_keys" | "no_provider_key" | "assistant_off" | "adapters_not_installed" | "no_analytics_key" | "no_privacy_notice" | null
   /** False while it is on without what it needs. */
   working: boolean
   /** What turning it off would stop. */
@@ -22,9 +22,11 @@ type Held<Key, Value> = {
 }
 
 /** A feature, on or off. */
-export type PlatformSwitch = Held<"agents" | "partner_connections" | "sign_in_apps" | "assistant" | "assistant_help" | "building_writes", boolean>
+export type PlatformSwitch = Held<"agents" | "partner_connections" | "sign_in_apps" | "assistant" | "assistant_help" | "building_writes" | "product_analytics", boolean>
 
 /** Text, where empty is none, or the addresses agents may return to, where `*` alone is any. */
-export type PlatformPreference = Held<"platform_name" | "platform_url" | "map_style_url", string> | Held<"agent_redirect_domains", string[]>
+export type PlatformPreference =
+  | Held<"platform_name" | "platform_url" | "map_style_url" | "product_analytics_key" | "product_analytics_region" | "privacy_notice_url", string>
+  | Held<"agent_redirect_domains", string[]>
 
 export type PlatformSetting = PlatformSwitch | PlatformPreference

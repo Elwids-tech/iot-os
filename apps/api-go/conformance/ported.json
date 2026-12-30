@@ -2426,15 +2426,15 @@
       "ported_in": "049"
     },
     "platformSetting.index": {
-      "contract": "sha256:100db5ee7aa1ab611c1bb6e9fc4ca4bd7f22e4fd1a184cf2a565c7c71574ea7d",
+      "contract": "sha256:a32f8c5528d7cba0a744dce92d81b421045456ab0637b882777601df0cad4c7f",
       "ported_in": "049"
     },
     "platformSetting.update": {
-      "contract": "sha256:b574d2e1b52eda86baa73e62724b0cffdba5f848c4c18b8a72d89068a23fc993",
+      "contract": "sha256:c236a50a7d75e61dd7caffa8fe3b5e2d4d7a102f558a58dbf23f2de43e3cab55",
       "ported_in": "049"
     },
     "platformSetting.destroy": {
-      "contract": "sha256:3dce3d60d06f733e30acc0d35e0692c735a47e64c2f50373245cbec46c901cd9",
+      "contract": "sha256:90f7a5f12a330e31ba182507c6a4dbbda56bf7a875060afec2012f6289e8f8dd",
       "ported_in": "049"
     },
     "report.index": {

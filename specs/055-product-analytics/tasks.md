@@ -34,7 +34,7 @@ touched suites before pushing, rebuild the affected containers and check the run
 
 - [x] T001 Write spec, plan, research, data model, contracts, quickstart and tasks in specs/055-product-analytics/
 - [x] T002 Write docs/adr/ADR-085-product-analytics-through-the-api.md and index it in docs/adr/README.md
-- [ ] T003 Run `python3 tooling/docs/check_links.py`; the owner reviews and merges PR 0
+- [x] T003 Run `python3 tooling/docs/check_links.py`; the owner reviews and merges PR 0
 
 ## Phase 2: User Story 1 - Turn it on for a deployment (P1, PR 1)
 
@@ -44,14 +44,14 @@ product analytics on. Nothing is recorded yet.
 **Independent Test**: the switch refuses without a key or an address, says why, and turns on
 with both.
 
-- [ ] T004 [P] [US1] Tests in apps/api-go/tests/feature/platform_settings_test.go: the four settings start as off, empty, `eu` and empty; the switch answers its refusal without a key, then without an address; key, region and address refuse other forms; clearing the key while on shows `working` false; each change is in the activity log; 403 for anybody but a super administrator
-- [ ] T005 [US1] Keys `product_analytics`, `product_analytics_key`, `product_analytics_region` and `privacy_notice_url` in apps/api-go/support/platformsettings/platformsettings.go, with fixed starting values in `ServerValues` and no field in `settings.Server` (research R5), and `Effective` answering them as off or empty when the saved values cannot be read
-- [ ] T006 [US1] Their rules in apps/api-go/domain/platformsettings/values.go and their entries in `offered`, with the reasons `no_analytics_key` and `no_privacy_notice`, in apps/api-go/domain/platformsettings/platformsettings.go
-- [ ] T007 [US1] The new keys and reasons in contracts/openapi/openapi.json, `node tooling/contracts/check-openapi.mjs --write`, packages/api-client/src/platform-settings.ts and the hashes in apps/api-go/conformance/ported.json
-- [ ] T008 [US1] The switch, its two confirmations (what is recorded, where it is sent, who is included at first) and the three values in apps/admin/src/pages/PlatformFeaturesPage.tsx and apps/admin/src/components/PreferenceDialog.tsx. Until PR 4 the text says that nothing is recorded yet. No "server's value" wording where there is none
-- [ ] T009 [P] [US1] Mocked browser test with an axe check in apps/admin/e2e/platform-features.spec.ts
-- [ ] T010 [P] [US1] The four settings in docs/features/platform-settings.md, saying that they have no server value and why
-- [ ] T011 [US1] Run the API and admin suites, rebuild the API family and admin, check quickstart scenarios 2 and 3 by hand
+- [x] T004 [P] [US1] Tests in apps/api-go/tests/feature/platform_settings_analytics_test.go: the four settings start as off, empty, `eu` and empty; the switch answers its refusal without a key, then without an address; key, region and address refuse other forms; clearing the key while on shows `working` false; each change is in the activity log; 403 for anybody but a super administrator
+- [x] T005 [US1] Keys `product_analytics`, `product_analytics_key`, `product_analytics_region` and `privacy_notice_url` in apps/api-go/support/platformsettings/platformsettings.go, with fixed starting values in `ServerValues` and no field in `settings.Server` (research R5), and `Effective` answering them as off or empty when the saved values cannot be read
+- [x] T006 [US1] Their rules in apps/api-go/domain/platformsettings/values.go and their entries in `offered`, with the reasons `no_analytics_key` and `no_privacy_notice`, in apps/api-go/domain/platformsettings/platformsettings.go
+- [x] T007 [US1] The new keys and reasons in contracts/openapi/openapi.json, `node tooling/contracts/check-openapi.mjs --write`, packages/api-client/src/platform-settings.ts and the hashes in apps/api-go/conformance/ported.json
+- [x] T008 [US1] The switch, its two confirmations (what is recorded, where it is sent, who is included at first) and the three values in apps/admin/src/pages/PlatformFeaturesPage.tsx and apps/admin/src/components/PreferenceDialog.tsx. Until PR 4 the text says that nothing is recorded yet. No "server's value" wording where there is none
+- [x] T009 [P] [US1] Mocked browser test with an axe check in apps/admin/e2e/platform-features.spec.ts
+- [x] T010 [P] [US1] The four settings in docs/features/platform-settings.md, saying that they have no server value and why
+- [x] T011 [US1] Run the API and admin suites, rebuild the API family and admin, check quickstart scenarios 2 and 3 by hand
 
 ## Phase 3: User Story 2, the API - Decide, check and send (P1, PR 2)
 

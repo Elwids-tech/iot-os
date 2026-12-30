@@ -92,7 +92,7 @@ func Test_v1_admin_platformSetting_saves_and_follows_the_server_again(t *testing
 	client := tests.NewWithEnv(t, signingOnly(t, map[string]string{"IOT_AGENTS_ENABLED": "true"}))
 	mona := superIn(t, client)
 	before := settingsOf(t, mona)
-	if len(before) != 6 {
+	if len(before) != 7 {
 		t.Fatalf("listed %v", before)
 	}
 	for key, on := range map[string]bool{"agents": true, "partner_connections": false, "sign_in_apps": false} {

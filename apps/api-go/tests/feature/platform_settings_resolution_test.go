@@ -51,9 +51,9 @@ var everythingElsewhere = map[string]string{
 
 var elsewhere = platformsettings.Values{Agents: true, Partners: true, SignInApps: true, Assistant: true, AssistantHelp: true,
 	PlatformName: "Plant Portal", PlatformSite: "https://plant.example.com", AgentRedirectDomains: []string{"https://agent.example.com"},
-	MapStyleURL: "https://maps.example.com/style.json"}
+	MapStyleURL: "https://maps.example.com/style.json", ProductAnalyticsRegion: "eu"}
 
-var defaults = platformsettings.Values{PlatformName: "IoT OS", AgentRedirectDomains: []string{"*"}}
+var defaults = platformsettings.Values{PlatformName: "IoT OS", AgentRedirectDomains: []string{"*"}, ProductAnalyticsRegion: "eu"}
 
 func Test_platform_settings_follow_the_server_until_one_is_saved(t *testing.T) {
 	for name, one := range map[string]struct {
@@ -98,6 +98,14 @@ func Test_platform_settings_saved_wins_over_the_server_one_setting_at_a_time(t *
 		}},
 		platformsettings.MapStyleURL: {`"https://tiles.example.com/a.json"`, `""`, func(v *platformsettings.Values, server bool) {
 			v.MapStyleURL = map[bool]string{false: "https://tiles.example.com/a.json"}[server]
+		}},
+		platformsettings.ProductAnalytics: {`true`, `false`, func(v *platformsettings.Values, server bool) { v.ProductAnalytics = !server }},
+		platformsettings.ProductAnalyticsKey: {`"phc_a"`, `""`, func(v *platformsettings.Values, server bool) {
+			v.ProductAnalyticsKey = map[bool]string{false: "phc_a"}[server]
+		}},
+		platformsettings.ProductAnalyticsRegion: {`"us"`, `"us"`, func(v *platformsettings.Values, _ bool) { v.ProductAnalyticsRegion = "us" }},
+		platformsettings.PrivacyNoticeURL: {`"https://example.com/privacy"`, `""`, func(v *platformsettings.Values, server bool) {
+			v.PrivacyNoticeURL = map[bool]string{false: "https://example.com/privacy"}[server]
 		}},
 		// Read by itself, and part of no other value.
 		platformsettings.BuildingWrites: {`true`, `false`, func(*platformsettings.Values, bool) {}},
@@ -159,7 +167,7 @@ func Test_platform_settings_that_cannot_be_read_are_off_and_the_rest_is_the_serv
 	}
 	client.Travel(5 * time.Second)
 	want := platformsettings.Values{PlatformName: elsewhere.PlatformName, PlatformSite: elsewhere.PlatformSite,
-		AgentRedirectDomains: elsewhere.AgentRedirectDomains, MapStyleURL: elsewhere.MapStyleURL}
+		AgentRedirectDomains: elsewhere.AgentRedirectDomains, MapStyleURL: elsewhere.MapStyleURL, ProductAnalyticsRegion: "eu"}
 	if got := platformsettings.Effective(client.Context()); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
