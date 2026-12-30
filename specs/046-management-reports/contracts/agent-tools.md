@@ -1,6 +1,7 @@
 # Contract: Reports for a Person's Own Agent
 
-In `contracts/agents/go-tools.json`, in the pull request that builds them. The rules of
+In `contracts/agents/go-tools.json`, in the pull request that builds them. The tools for
+[places](#places-and-grouped-figures) come first and need no report. The rules of
 [agents](../../../docs/features/agents.md) hold: the person's permissions on every call, the
 organization's switch, 120 calls a minute, at most 60,000 characters in an answer, activity
 recorded without values.
@@ -8,12 +9,12 @@ recorded without values.
 | Tool | Level | Takes | Answers |
 | --- | --- | --- | --- |
 | `list_reports` | Read | `search?`, `cursor?`, `limit?` | Each report the person may open: title, author, `may_edit`, its editions with period, state and version, `portal_url` |
-| `get_report` | Read | `report_uuid`, `edition_uuid?`, `section_id?` | `revision`, the definition, and one edition's [content](report-content.md): the newest draft the person may edit, else the newest issued edition. `portal_url`, `pdf_url` |
+| `get_report` | Read | `report_uuid`, `edition_uuid?`, `page_id?` | `revision`, the definition, and one edition's [content](report-content.md): the newest draft the person may edit, else the newest issued edition. `portal_url`, `pdf_url` |
 | `save_report` | Read and drafts | [Below](#save_report) | The same as `get_report`, with `to_do` |
 | `list_alerts`, extended | Read | `raised_from?`, `raised_to?` beside what it takes today | As today |
 
-- **Chart values.** Without `section_id`, a chart has at most 60 points for each series and says
-  so. With it, that section comes with all its points. An answer that would still be too long
+- **Chart values.** Without `page_id`, a chart has at most 60 points for each series and says
+  so. With it, that page comes with all its points. An answer that would still be too long
   leaves out points before anything else.
 - **Links** open the portal. Neither works without signing in.
 - **A reader** (shared to view) gets issued editions only.
@@ -24,9 +25,9 @@ recorded without values.
 | --- | --- |
 | `report_uuid`, `revision` | Both for a change. Neither for a new report |
 | `edition_uuid` | Which draft. Not needed when there is one |
-| `period` | `{starts_on, ends_on}`. For a new report, and to prepare the next period |
+| `period` | `{starts_on, ends_on}`. For a new report; with step 4 also to prepare the next period |
 | `definition` | [As the portal saves it](../data-model.md#the-definition). For a change it may be left out |
-| `texts` | By section id: `headline`, `body`. A section not named keeps its text |
+| `texts` | By page id: `message`, `body`, `actions`, `decision`, `marked_day`. A page not named keeps what it has |
 
 **It answers** after saving, waiting up to 20 seconds for the figures:
 
@@ -37,8 +38,8 @@ recorded without values.
   "calculating": false,
   "content": { "schema_version": 1 },
   "to_do": [
-    { "code": "unconfirmed_number", "section_id": "s1", "message": "“35 kWh” matches no figure of this report. The person confirms it in the portal, or correct it." },
-    { "code": "limit_not_confirmed", "section_id": "s2", "message": "The person has not confirmed the limit of −18 °C." }
+    { "code": "unconfirmed_number", "page_id": "s1", "message": "“35 kWh” matches no figure of this report. The person confirms it in the portal, or correct it." },
+    { "code": "limit_not_confirmed", "page_id": "s2", "message": "The person has not confirmed the limit of −18 °C." }
   ],
   "portal_url": "…", "pdf_url": "…"
 }
@@ -61,12 +62,99 @@ recorded without values.
 - Every save is a version with `origin: agent`, which the person can undo.
 - A limit an agent sets or changes is stored with `set_by: agent`, whatever it sends. One it
   leaves alone keeps what it had.
+- Targets, prices, actions and the decision are kept as `set by agent` and marked until the person
+  confirms them, because the platform cannot see whether the person gave them.
 - `[[a question]]` in a text asks the person, and the edition cannot be issued while it is there.
   The tool's description tells agents to use it for a cause they were not told.
 - A person's own text is replaced only when the agent sends that text. The answer names each
   one it replaced.
 - No tool issues, sends, shares, schedules or deletes.
 
-**What the tool's description says**, since it is all an agent reads: conclusion first, at most
-five sentences in the summary, no figure that is not in `content`, no cause that nobody gave,
+**What the tool's description says**, since it is all an agent reads: ask who the report is for if
+the person did not say, one message for each page with the conclusion in it, at most
+five sentences in the summary, no action, target or decision that the person did not give, no figure that is not in `content`, a doughnut or pie only for parts of one whole, no cause that nobody gave,
 and to show the person the link.
+
+## Places and grouped figures
+
+For own agents and the portal's assistant alike, level Read, with `Device.view`. Places also need
+`Entity.view`: without it, grouping by place answers `permission`, and the other ways work.
+
+| Tool | Takes | Answers |
+| --- | --- | --- |
+| `list_places` | `entity_uuid?` (null: the top), `search?`, `levels?` 1 to 3, `cursor?`, `limit?` | Each place: `uuid`, name, `type`, `path`, how many places are directly below and how many devices in all; and how many devices have no place |
+| `find_readings` | `within`, `search?` | Each reading the devices there have: name, unit, kind, its states, how many devices have it and the `parameter_uuid` for each profile; and the devices without any that fits `search` |
+| `group_figures` | [Below](#group_figures) | Finished figures for each group |
+| `find_devices`, extended | As today | Each device also with its `place`: `uuid`, name, `path` |
+
+`within` is up to 10 places and devices together: `[{"entity_uuid": "…"}, {"device_uuid": "…"}]`. Empty
+means every device of the organization. A place means everything in it and below it, and the
+places that are members of it.
+
+### `group_figures`
+
+| Argument | Notes |
+| --- | --- |
+| `within` | As above |
+| `by` | `places`, `profiles`, `tags`, `devices` or `named` (each thing in `within` is one group) |
+| `level` | For `places`: an entity type's UUID. Left out: the places directly below each one in `within` |
+| `readings` | 1 to 10 `parameter_uuid`, one for each profile, as `find_readings` gives them. Left out for `devices_now` and `alerts` |
+| `figure` | One [of the figures of a report](../data-model.md#figures) that several devices can have; or `latest_average`, `latest_lowest`, `latest_highest`, `devices_now` (online, offline, unknown), `alerts` |
+| `from`, `to` | For figures over a period |
+| `compared_from`, `compared_to` | Another period to measure against |
+| `limit` | For times above or below one |
+| `count_together` | Devices the person said belong in the sum, although they stand above others |
+
+```json
+{
+  "figure": "total", "unit": "kWh", "from": "…", "to": "…",
+  "groups": [
+    { "place": { "uuid": "…", "name": "Line 2", "path": "RiversidePlant/Line2" }, "devices": 8,
+      "value": 42300, "share_percent": 34.1, "compared": 36900,
+      "difference_in_words": "Line 2 used 5,400 kWh (14.6%) more than in the period before",
+      "part_of_change_percent": 71.0, "covered_percent": 98.2 }
+  ],
+  "together": { "value": 124100, "compared": 116500, "devices": 24 },
+  "directly_here": { "devices": 1, "value": 2100 },
+  "above_others": [
+    { "device": { "uuid": "…", "name": "Main incomer" }, "place": "RiversidePlant", "value": 131000,
+      "measured_below": 124100, "difference": 6900 }
+  ],
+  "not_in_it": [
+    { "device": { "uuid": "…", "name": "Oven 3" }, "why": "no_readings" }
+  ],
+  "moved": [
+    { "device": { "uuid": "…", "name": "Compressor 4" }, "from": "RiversidePlant/Line1", "at": "2026-11-17T09:20:00Z" }
+  ],
+  "notes": []
+}
+```
+
+- Groups are ordered by the figure, the largest first. Beyond 30, the rest is one group, "Others".
+- `directly_here` is what stands at the place itself and in none of the groups. `together` has it, and
+  does not have `above_others`.
+- `share_percent` and `together` are left out for averages of groups that no sum describes, and when
+  a device is in two groups (`in_two_groups` names it).
+- `not_in_it.why` is `no_readings`, `other_unit`, `no_fitting_reading` or `no_place`. The unit most
+  devices have is used. Those with another one can be asked for on their own.
+- Two readings of one device are accepted only where each has a place of its own.
+
+**It refuses**: `too_many`, with how many readings it would be and the size of each place below;
+`invalid_input` for a reading that is of another kind, or a figure that does not fit it; `too_slow`;
+and in the portal's assistant `readings_off`. `list_places` and `find_readings` hold names only, so
+they work while reading data is off.
+
+**What the assistant is told**, beside the tools:
+
+- A tagged place is used as it is. A place named in words is looked up. When two have the name, ask,
+  with their paths.
+- Start with `find_readings`. When one reading fits the question, use it and name it. When two fit,
+  such as energy in and energy out, ask once.
+- Take the level that the person names. Otherwise take the places directly below.
+- For "why" or "what changed", compare with the period before, go into the group with the largest
+  `part_of_change_percent`, and stop after three levels or when one device stands out. Say what the
+  readings show. Offer a cause only as something to check.
+- Say how many devices the answer covers. Name what is in `not_in_it`, `above_others` and `moved` when
+  it matters for the answer.
+- When something was asked that these tools cannot answer, say what is missing, such as a meter on a
+  line or devices without a place.

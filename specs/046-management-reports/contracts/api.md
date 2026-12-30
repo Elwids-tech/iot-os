@@ -14,17 +14,17 @@ Under `/v1/organizations/{organization}`, for a signed-in member. Each enters
 | Operation | Does | Who |
 | --- | --- | --- |
 | `GET reports` | List: `search`, `sort`, `page`, `per_page`. Each with title, author, latest issued period, open drafts and what the person may do | who may open it |
-| `POST reports/suggestions` `{starter, device_uuids[]}` | A definition from a starter (`energy`, `limits`, `running`, `empty`) for 1 to 4 devices, with the readings it chose, and `choices` where a device has several that fit. Saves nothing | `Report.create`, `Device.view` |
+| `POST reports/suggestions` `{starter, device_uuids[], groups[]?}` | A definition from a starter (`management`, `maintenance`, `limits`, `empty`) for 1 to 30 devices: the measures it found, the groups given or one for each place, and its pages. `choices` where a make has several readings that fit, one question for each make. Saves nothing | `Report.create`, `Device.view` |
 | `POST reports` `{definition, starts_on, ends_on}` | Creates the report and its first draft, and starts the calculation | the same |
 | `GET reports/{report}` | The definition, `revision`, its editions (without content) and what the person may do | who may open it |
-| `PUT reports/{report}` `{revision, definition, edition_uuid?, texts?}` | Saves the report and one draft's texts together. Starts a calculation when figures are touched | who may edit |
+| `PUT reports/{report}` `{revision, definition, edition_uuid?, starts_on?, ends_on?, texts?}` | Saves the report and one draft's period and texts together. Starts a calculation when figures are touched | who may edit |
 | `DELETE reports/{report}` | Deletes it with its editions | author, manage |
 | `GET reports/{report}/editions/{edition}` | An issued edition: its content. A draft: its texts, the content as far as calculated, `calculation`, `blocks` and `warnings` | who may open it |
 | `POST …/editions/{edition}/calculation` | Reads the figures again. 202 | who may edit |
-| `POST …/editions/{edition}/summary` | Writes the platform's summary again | who may edit |
+| `POST …/editions/{edition}/messages` `{page_ids[]}` | Writes the platform's messages and summary again for these pages | who may edit |
 | `POST …/editions/{edition}/issue` `{revision, calculation_uuid, accept[]}` | Issues it. `accept` names the warnings the person was shown | who may edit |
 | `GET …/editions/{edition}/pdf` | The PDF, `inline` or with `?download=1`. A draft's is drawn now and marked "Draft" on every page | who may open it |
-| `DELETE …/editions/{edition}` | Deletes a draft or an issued edition | author, manage; a draft also who may edit |
+| `DELETE …/editions/{edition}` | Deletes a draft or an issued edition. 409 for the only one: delete the report. Step 4 can prepare a new one, and lifts this | author, manage; a draft also who may edit |
 
 **A draft**:
 
@@ -33,14 +33,15 @@ Under `/v1/organizations/{organization}`, for a signed-in member. Each enters
   "uuid": "…", "state": "draft", "version": 1, "revision": 7,
   "starts_on": "2026-11-01", "ends_on": "2026-11-30", "timezone": "Europe/London",
   "calculation": { "uuid": "…", "status": "running", "done": 5, "of": 9, "finished_at": null },
-  "content": { "schema_version": 1, "sections": [] },
-  "blocks": [{ "code": "open_question", "section_id": "s1", "message": "Answer or remove the question in Summary." }],
-  "warnings": [{ "code": "period_open", "section_id": null, "message": "November ends in 6 days." }]
+  "content": { "schema_version": 1, "pages": [] },
+  "blocks": [{ "code": "open_question", "page_id": "s1", "message": "Answer or remove the question on page 3." }],
+  "warnings": [{ "code": "period_open", "page_id": null, "message": "November ends in 6 days." }]
 }
 ```
 
 - The portal asks for the draft again every second while `calculation.status` is `queued` or
   `running`, then stops.
+- Presenting full screen uses the same answer. It needs no operation of its own.
 - Without `Device.view` a draft has its texts, no figures, and `figures_hidden: true`.
 - Issuing with a `calculation_uuid` or `revision` that is not the current one is 409. With a
   block it is 422 with `blocks`. With a warning not accepted it is 422 with `warnings`.
@@ -53,7 +54,7 @@ Under `/v1/organizations/{organization}`, for a signed-in member. Each enters
 | --- | --- |
 | `GET reports/{report}/revisions` | The versions: when, who, and `origin` |
 | `POST reports/{report}/revisions/{revision}/restore` `{revision}` | Makes an earlier version the current one, as a new save |
-| `POST …/editions/{edition}/numbers` `{section_id, text}` | Confirms a number of an agent's text |
+| `POST …/editions/{edition}/numbers` `{page_id, text}` | Confirms a number of an agent's text |
 
 ## Step 3
 
@@ -67,7 +68,7 @@ person who asked can read it.
 
 | Operation | Does |
 | --- | --- |
-| `POST reports/{report}/editions` `{starts_on, ends_on}` | Prepares a period: by default the one after the latest. 409 when it exists. `for_reference` holds the texts of the edition before |
+| `POST reports/{report}/editions` `{starts_on, ends_on}` | Prepares a period: by default the one after the latest. 409 when it exists. `for_reference` holds the texts of the edition before. Open actions are already in the draft |
 | `POST …/editions/{edition}/correction` | A draft of the next version of an issued edition, with its texts |
 
 ## Step 5
@@ -80,7 +81,7 @@ report now.
 
 | Operation | Does | Who |
 | --- | --- | --- |
-| `GET`, `PUT`, `DELETE reports/{report}/schedule` | When the next period is prepared, with `next_run_at` in the report's zone, and `automatic`. Turning that on is 422 until a person has issued an edition | author, manage |
+| `GET`, `PUT`, `DELETE reports/{report}/schedule` | When the next period is prepared, with `next_run_at` in the report's zone, the day or the meeting it goes by, and `automatic`. Turning that on is 422 until a person has issued an edition | author, manage |
 | `GET`, `PUT reports/{report}/recipients` | Members and, where allowed, email addresses | author, manage |
 | `POST …/editions/{edition}/deliveries` | Sends an issued version to those who have not had it. 202 | who may issue |
 | `GET …/editions/{edition}/deliveries` | To whom, when and the result | who may edit |

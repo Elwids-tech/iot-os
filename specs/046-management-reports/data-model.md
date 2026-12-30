@@ -42,7 +42,7 @@ Index on `(organization_id, updated_at)`.
 | `timezone` | varchar(64) | Set for the draft, fixed when issued |
 | `version` | smallint, default 1 | A correction adds one |
 | `state` | varchar(8) | `draft` or `issued`. An edition with a later issued version is shown as replaced |
-| `texts` | jsonb object | [Below](#the-texts) |
+| `texts` | jsonb object | Messages, explanations and actions, [below](#the-texts) |
 | `calculation_id` | uuid, null | The figures a draft shows. Null once issued |
 | `content` | jsonb, null | Set when issued ([contract](contracts/report-content.md)) |
 | `pdf_path`, `pdf_sha256`, `pdf_bytes` | varchar, char(64), integer | Set when issued |
@@ -70,8 +70,10 @@ The last 50 saves of a report.
 | `origin` | varchar(16) null | Null for a person, else `agent` or `assistant` |
 | `created_by`, `created_at` | | |
 
-A person's save within ten minutes of their own last one replaces that row, with the new
-revision number, unless an issue or another origin came between.
+A person's save within ten minutes after a version of their own began replaces that row, with the
+new revision number, unless another person, an issue, another draft or another origin came
+between. The version keeps the time it began, so somebody who types for an hour leaves a version
+for every ten minutes.
 
 ### `report_calculations`
 
@@ -100,42 +102,88 @@ by the migration (research R10).
 ## The definition
 
 What lasts from period to period. Checked by one function for the portal, agents and the
-assistant (FR-023).
+assistant (FR-023). Devices are named in `measures` only; everything else points to them.
 
 | Field | Rule |
 | --- | --- |
 | `title` | 1 to 120 characters |
 | `subtitle` | Up to 160, or null |
-| `paper` | `a4` or `letter` |
+| `audience` | Up to 80, or null: who it is for. The assistant reads it; no page shows it |
 | `timezone` | A zone, or null for the rule of FR-012 |
 | `period.unit` | `week`, `month`; from step 4 also `quarter`, `year`, `dates`; from step 6 also `day` |
 | `period.comparison` | `previous`, `none`; from step 4 also `year_before`; for a day also `week_before`, its default |
-| `sections` | 1 to 20, in order. Exactly one `about`, added at the end when it is missing |
+| `measures` | 1 to 6, [below](#measures-groups-and-targets) |
+| `groups` | 0 to 10 |
+| `targets` | 0 to 40 |
+| `pages` | 1 to 20, in order. Exactly one `about`, always last, added when it is missing |
 
-A section has `id` (short, unique in the report), `kind`, `title` (up to 80) and what it shows:
+### Measures, groups and targets
 
-| Kind | Shows |
+| Part | Has |
 | --- | --- |
-| `summary` | Nothing of its own; its text is in the draft |
-| `figures` | `items`, 1 to 8: `device_uuid`, `parameter_uuid`, `figure`, `limit`, `better` (`lower`, `higher` or null), `label` |
-| `chart` | `chart` (`line`, `use`, `states`), `readings` (1 to 4), `limit` for a line, `bucket` for use |
-| `alerts` | `device_uuids` (empty: those of the report), `most` (1 to 20, default 5) |
-| `text` | Nothing of its own |
+| A measure | `id`, `name` (up to 80), `readings` (1 to 30: `device_uuid`, `parameter_uuid`, one for each device), `limit` (a value with `set_by`, or null), `price` (`amount`, `currency`, only for a counter, or null) |
+| A group | `id`, `name` (up to 80), `device_uuids` (1 to 30). A device is in one group at most |
+| A target | `measure`, `figure`, `group` (or null for all devices), `value` (or null), `better` (`lower`, `higher`), `for` (the period unit it was typed for) |
+
+- The readings of a measure have one kind (number, counter or state) and one unit. Their
+  parameters and profiles may differ. The same device may have a reading in several measures.
+- A report has at most 30 devices and 60 readings.
+- A target without a value only says which way is better. One for a `total` or `cost` holds for
+  `for` alone: with another period unit it is kept, not used, and `target_for_other_period` asks for
+  a new one. A daily trend shows it divided by the days of the period.
+- `set_by` is `person`, `agent` or `assistant`. Only a person's request makes it `person`, and the
+  pages mark the others until then (US2 scenario 9). An AI cannot set a target or a price: they are
+  what the person said, or left out.
+
+### Figures
+
+`figure` is a key of the comparison (`average`, `lowest`, `highest`, `total`, `highest_bucket`,
+`lowest_bucket`, `time_above`, `time_below`, `average_above`, `average_below`, `times_above`,
+`time_in:<state>`, `changes`), or `per_day`, `cost` and `share:<key of a time>`
+(research R1). It must fit the measure's kind, and those that need a limit need the measure's.
+
+**`of`** says for which devices: null for all of the measure, `{"group": id}` or `{"device": uuid}`.
+Several devices are **combined** by the figure's own rule: `total`, `per_day`, `cost`, times,
+`times_above` and `changes` are added, and so are the counters behind `highest_bucket` and
+`lowest_bucket`; `lowest` and `highest` are taken over all; `average` is the average of the devices,
+each counting the same; a `share` is the added time divided by the added time the readings cover.
+`average_above` and `average_below` are for one device only. The same function answers questions about
+places ([`group_figures`](contracts/agent-tools.md#group_figures)). An answer by place is kept in
+`assistant_views` with the new kind `groups`: places, devices, readings, figure and periods, and never a
+value, as the other kinds.
+
+### Pages
+
+A page has `id` (short, unique in the report), `component` and what it shows:
+
+| Component | Shows |
+| --- | --- |
+| `figures` | `items`, 1 to 4: `measure`, `figure`, `of`, `label` (or null for the platform's) |
+| `comparison` | `draw` (`bars`, `doughnut`, `pie`), `rows` (`groups` or `devices`), `columns`, 1 to 4: `measure`, `figure`, `label`. `order_by` (a column from 0, `target` for the furthest from it, or null for the order given), `combined` (a last row), `print_devices` (the devices of each group, on the pages after it) |
+| `trend` | `measure`, `series`, 1 to 4 `of`, `bucket` (`1h`, `1d`, `1w`), `compared` (the period before beside it; for one series) |
+| `times` | `measure`, `figure` (a time), `rows` (`groups` or `devices`), `of`, `when` (also draw when it was; for up to 4 rows) |
+| `alerts` | `of` (null for every device of the report, or a group), `show` (`groups`: counts for each with its longest; `list`), `most` (1 to 20, default 5) |
+| `text` | An explanation on a page of its own |
+| `actions` | Nothing of its own |
 | `about` | Always the platform's |
 
-- `figure` is a key of the comparison (`average`, `lowest`, `highest`, `total`,
-  `highest_bucket`, `lowest_bucket`, `time_above`, `time_below`, `average_above`, `average_below`,
-  `times_above`, `time_in:<state>`, `changes`), or `per_day` and `share:<key of a time>`
-  (research R1). It must fit the kind of reading.
-- `limit` is a value with `set_by` (`person`, `agent`, `assistant`). Only a person's request
-  makes it `person`, and the pages mark the others until then (US2 scenario 6).
-- One chart has one unit. A `states` chart has state readings only.
-- Every device belongs to the organization, and the reading is in its configuration.
+- With `rows: groups`, a device of the measure that is in no group stands in a last row, "Other
+  devices". Without groups, the check asks for `devices`.
+- In `comparison`, bars belong to the column that orders the rows, or the first.
+- `doughnut` and `pie` take one column, 2 to 12 rows and a figure that is added (`total`, `cost`, a time,
+  `times_above`, `changes`). `combined` is then the whole, always shown.
+- `trend` of a counter is use, added over the devices of `of`. Of a number, `of` is one device.
+- Rows that do not fit go on to another page with the same message (12 rows on a page).
+- Every device belongs to the organization, and the reading is in its configuration. One that the
+  report already names and that has since gone, or no longer has the reading, does not stop a
+  save: the draft names it, and issuing is refused (`device_gone`). Without `Device.view` a
+  person can save the rest of the report, and cannot add a reading.
+- Something no page uses stays: the editor offers it, and nothing is read for it.
 
 ## The texts
 
-What belongs to one period, by section id: `headline` (up to 160) and `body` (up to 4,000: the
-summary, the text or the commentary), each with
+What belongs to one period, by page id: `message` (up to 160, the page's heading) and `body` (up to
+1,200: the summary on the first page the platform fills, otherwise the explanation), each with
 
 | Field | Notes |
 | --- | --- |
@@ -144,10 +192,19 @@ summary, the text or the commentary), each with
 | `based_on` | The keys and values it was written from; null for a person. Decides "outdated" |
 | `unmatched` | Numbers of an agent's text that match no figure, each with `confirmed_by` |
 
-Also `alerts`: the alerts the author chose to list, by section id.
+A page may also have
 
-The texts of an earlier edition are shown beside an empty field when the next period is
-prepared, and are never copied.
+| Field | For | Notes |
+| --- | --- | --- |
+| `actions` | `actions` | Up to 10: `id`, `what` (up to 200), `who` (up to 80), `by_date` (or null), `state` (`open`, `done`), `note` (up to 80) |
+| `decision` | `actions` | Up to 500 |
+| `marked_day` | `trend` | A day of the period from which the bars are drawn stronger |
+| `listed` | `alerts` | The alerts the author chose to list |
+
+A page whose message nobody wrote shows the platform's, written again with each calculation.
+
+When the next period is prepared, open actions are copied with their ids. The other texts are shown
+beside an empty field and never copied.
 
 ## States of an edition
 
@@ -164,7 +221,7 @@ stateDiagram-v2
     state "issued, replaces the one before" as issued2
 ```
 
-Issuing is refused, with the reason and the section, when: figures are still being calculated or
+Issuing is refused, with the reason and the page, when: figures are still being calculated or
 belong to an older revision (`calculating`, `figures_changed`); an item cannot be calculated
 (`figure_problem`); a device is gone (`device_gone`); a question is open (`open_question`); a
 number is not confirmed (`unconfirmed_number`); a character cannot be printed
@@ -172,7 +229,8 @@ number is not confirmed (`unconfirmed_number`); a character cannot be printed
 
 The person is told, and may go on, when: the period has not ended (`period_open`); figures are
 older than a day (`old_figures`); drafted text is older than its figures (`outdated_text`); a
-limit is still an AI's choice (`limit_not_confirmed`).
+limit is still an AI's choice (`limit_not_confirmed`); a target was for another length of period
+(`target_for_other_period`); a page has nothing on it (`empty_page`), which is then left out.
 
 ## Step 5: sharing
 
@@ -189,11 +247,13 @@ target. As `dashboard_shares`.
 
 ## Step 6: schedule and sending
 
-**`report_schedules`**: `report_id` (unique), `day` (`first_day`, `first_working_day`; for a daily
-report `every_day`, `monday_to_friday`: the days reported on),
+**`report_schedules`**: `report_id` (unique), `day` (`first_day`, `first_working_day`,
+`before_meeting`; for a daily report `every_day`, `monday_to_friday`: the days reported on),
+`meeting` (for `before_meeting`: `week` 1 to 4 or `last`, `weekday`, and `working_days_before` 1 to 10),
 `at_time`, `owner_id` (as whom it prepares), `next_run_at` (indexed), `last_period_start`,
 `paused_reason`, `remind_after_days` (3), `automatic` (default false). `automatic` is refused while
-no edition of the report was issued by a person.
+no edition of the report was issued by a person. A day before a meeting is never earlier than the
+first day after the period.
 
 `report_editions` gains `prepared_by_schedule`, `reminded_at`, `issued_automatically` (default
 false) and `held_reason`: why an automatic edition waits for a person. Its codes are those that

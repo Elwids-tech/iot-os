@@ -96,6 +96,8 @@ the code as evidence.
 | [ADR-080](ADR-080-alerts-escalate-until-answered.md) | Escalation policies: the API tells the next people until somebody acknowledges, the alert clears or it is muted; anyone told about an alert may acknowledge that alert with `Device.view`; people's preferences are never overridden | Proposed |
 | [ADR-081](ADR-081-alert-channels-an-organization-chooses.md) | Alert channels behind one shape: Slack, Teams, Google Chat, Telegram, WhatsApp, SMS and incident tools; channels that cost money use the organization's own account; vendors' own hosts only; the platform asks providers and opens no public address; replaces spec 011's SMS through the platform's account | Proposed |
 | [ADR-082](ADR-082-reports-may-send-themselves.md) | A report may be issued and emailed on its schedule without review, if a person chose that for the report and has issued it before; it holds no commentary or AI text, and waits for a person on thin data, a block or a change by AI; amends ADR-070, ADR-071 and constitution principles V and VII | Proposed |
+| [ADR-083](ADR-083-reports-are-pages-of-components.md) | A report is wide pages, each with one message and one of eight components; the same pages are edited, shown full screen, saved as a PDF and later written as slides; measures, groups of devices and targets are named once; components are built first, then the assistant, then the schedule | Proposed |
+| [ADR-084](ADR-084-figures-grouped-by-place.md) | Figures for places of the hierarchy are worked out by the platform when asked, from stored readings, with one calculation for the assistant, own agents and reports; a reading counts where it is placed now; a counter at a place is not added to those below it | Proposed |
 
 ## Template
 
