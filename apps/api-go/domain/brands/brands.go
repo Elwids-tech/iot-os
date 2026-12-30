@@ -9,6 +9,7 @@ import (
 	"net/mail"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"go.laravel.com/date"
@@ -505,11 +506,21 @@ func saveBrand(ctx context.Context, brand *brandRow, actor int64) error {
 		}
 		brand.ID = &found[0]
 
-		return nil
+		return ownBrand(ctx, brand.BillingAccountID)
 	}
 	_, err := db.Exec(ctx, `update public.brands set product_name = ?, short_name = ?, support_url = ?, logo_asset_id = ?, logo_dark_asset_id = ?,
 		icon_asset_id = ?, revision = ?, updated_by = ?, updated_at = ? where id = ?`, brand.ProductName, brand.ShortName, brand.SupportURL,
 		brand.LogoAssetID, brand.LogoDarkAssetID, brand.IconAssetID, brand.Revision, actor, at, *brand.ID)
+
+	return err
+}
+
+// ownBrand notes when an account first had a brand or a portal address. Its organizations are
+// then left out of product analytics until they choose otherwise (spec 055), also after the
+// brand or the address is gone: their people know the product under the customer's name.
+func ownBrand(ctx context.Context, account int64) error {
+	_, err := db.Exec(ctx, `update public.billing_accounts set branded_at = ? where id = ? and branded_at is null`,
+		date.Now(ctx).UTC().Truncate(time.Second), account)
 
 	return err
 }

@@ -166,6 +166,7 @@ var isolationNoRecords = map[string]string{
 	"GET /v1/organizations/{organization}/help/articles":                 isolationPlatform,
 	"GET /v1/organizations/{organization}/help/articles/{slug}":          isolationPlatform,
 	"GET /v1/organizations/{organization}/help/page":                     isolationPlatform,
+	"GET /v1/organizations/{organization}/product-analytics":             isolationSettings,
 	"GET /v1/organizations/{organization}/role-permissions":              isolationPlatform,
 	"GET /v1/organizations/{organization}/runtime-status":                isolationSettings,
 	"GET /v1/organizations/{organization}/security":                      isolationSettings,
@@ -200,6 +201,8 @@ var isolationBody = map[string]any{
 
 var isolationBodies = map[string]map[string]any{
 	"PATCH /v1/organizations/{organization}/device-profiles/{profile}": {"revision": nil},
+	"PUT /v1/organizations/{organization}/product-analytics":           {"included": true},
+	"POST /v1/organizations/{organization}/activity":                   visit(closedEditor()),
 }
 
 // isolationQueries is the query some reads want before they look at their record, and that
@@ -246,7 +249,8 @@ func newIsolationWalk(t *testing.T, elsewhere string, env map[string]string) *is
 		"IOT_ADAPTER_MANAGER_TOKEN": tests.ManagerToken, "DEVICE_BROKER_ADMIN_URL": other.URL, "DEVICE_BROKER_ADMIN_TOKEN": tests.BrokerAdminToken,
 		"IOT_ADAPTERS_ENABLED": "true", "IOT_AGENTS_ENABLED": "true", "IOT_AUTOMATION_V2_ENABLED": "true", "IOT_BUILDING_WRITES_ENABLED": "true",
 		"IOT_SIGN_IN_APPLICATIONS_ENABLED": "true", "IOT_ASSISTANT_ENABLED": "true", "IOT_PARTNER_CONNECTIONS_ENABLED": "true",
-		"IOT_FIRMWARE_PATH": filepath.Join(tests.Root(), "firmware"), "IOT_CONTRACTS_PATH": filepath.Join(tests.Root(), "contracts"), "QUEUE_CONNECTION": "database"}
+		"IOT_PRODUCT_ANALYTICS_HOST": other.URL,
+		"IOT_FIRMWARE_PATH":          filepath.Join(tests.Root(), "firmware"), "IOT_CONTRACTS_PATH": filepath.Join(tests.Root(), "contracts"), "QUEUE_CONNECTION": "database"}
 	maps.Copy(variables, env)
 	w.client = tests.NewWithEnv(t, variables)
 	exec(t, w.client, `insert into public.users (name, email, email_verified_at, password, created_at, updated_at)
@@ -259,6 +263,8 @@ func newIsolationWalk(t *testing.T, elsewhere string, env map[string]string) *is
 	exec(t, w.client, `insert into public.automation_settings (organization_id, enabled) select id, true from public.organizations where slug = 'acme-manufacturing'
 		on conflict (organization_id) do update set enabled = true, stopped = false`)
 	exec(t, w.client, `update public.organizations set partner_connections_enabled = true where slug = 'acme-manufacturing'`)
+	exec(t, w.client, `insert into public.platform_settings (key, value, revision, updated_at) values
+		('product_analytics', 'true', 1, now()), ('product_analytics_key', '"phc_isolation"', 1, now()), ('privacy_notice_url', '"https://www.example.com/privacy"', 1, now())`)
 	// Two of the template's devices were configured without a profile.
 	exec(t, w.client, `update public.device_configurations set definition = (definition::jsonb || '{"profile_canonical_json":"{\"parameters\":[]}","mappings":[]}')::json
 		where definition ->> 'profile_canonical_json' is null`)

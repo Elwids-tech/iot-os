@@ -107,6 +107,10 @@ var searchLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(120, "user", pers
 // same key as every other limit on the person.
 var personTenLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(10, "user", personKey)}}
 
+// activityLimit is what the portal sends of what a person did, thirty a minute on a counter of
+// its own: it goes on by itself, and must not use up what the person's own work shares.
+var activityLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(30, "user", func(r *web.Request) string { return "activity:" + personKey(r) })}}
+
 func personKey(r *web.Request) string {
 	if user := authentication.Current(r); user != nil {
 		return "person:" + strconv.FormatInt(user.ID, 10)
@@ -171,6 +175,8 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/v1/admin/users/{user}/impersonation", Handler: authentication.Impersonate, SignedIn: true, Throttle: &personLimit},
 	{Method: http.MethodDelete, Path: "/v1/auth/impersonation", Handler: authentication.LeaveImpersonation, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/me/security", Handler: authentication.Security, SignedIn: true},
+	{Method: http.MethodPut, Path: "/v1/me/product-analytics", Handler: authentication.ChooseAnalytics, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/me/product-analytics/notice", Handler: authentication.SawAnalyticsNotice, SignedIn: true},
 	{Method: http.MethodPost, Path: "/v1/me/two-step", Handler: authentication.StartTwoStep, SignedIn: true, Confirmed: true},
 	{Method: http.MethodPost, Path: "/v1/me/two-step/confirm", Handler: authentication.ConfirmTwoStep, SignedIn: true, Throttle: &authentication.EnrolmentLimiter},
 	{Method: http.MethodPost, Path: "/v1/me/two-step/recovery-codes", Handler: authentication.NewRecoveryCodes, SignedIn: true, Confirmed: true},
@@ -197,6 +203,9 @@ var Operations = []Operation{
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/name", Handler: administration.Rename, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/security", Handler: administration.Security, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/security", Handler: administration.UpdateSecurity, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/product-analytics", Handler: administration.ProductAnalytics, SignedIn: true},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/product-analytics", Handler: administration.UpdateProductAnalytics, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/activity", Handler: administration.ReceiveActivity, SignedIn: true, Organization: true, LargeJSON: true, Throttle: &activityLimit},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/logo", Handler: administration.StoreLogo, SignedIn: true, Organization: true, Throttle: &personLimit, Uploads: true},
 	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/logo", Handler: administration.DestroyLogo, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/logo/dark", Handler: administration.StoreDarkLogo, SignedIn: true, Organization: true, Throttle: &personLimit, Uploads: true},
