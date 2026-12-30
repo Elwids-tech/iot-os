@@ -88,6 +88,13 @@ var Tasks = []Task{
 
 		return err
 	}},
+	// Reports whose day and time have come. What keeps each period to one draft is the database, so
+	// a run that was killed only delays the next by less than a minute.
+	{PHP: "reports:prepare", Cron: "* * * * *", Overlap: 50 * time.Second, Run: func(ctx context.Context) error {
+		_, err := reports.PrepareDue(ctx)
+
+		return err
+	}},
 	// The figures of drafts that are gone or were calculated again (spec 046).
 	{PHP: "reports:prune", Cron: "40 4 * * *", Overlap: 2 * time.Hour, Run: func(ctx context.Context) error {
 		_, _, err := reports.Prune(ctx)

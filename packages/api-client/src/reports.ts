@@ -29,10 +29,10 @@ export type ReportMeasure = {
 export type ReportGroup = { id: string; name: string; device_uuids: string[] }
 
 /** `dates` are two chosen days, at most a year apart. */
-export type ReportPeriodUnit = "week" | "month" | "quarter" | "year" | "dates"
+export type ReportPeriodUnit = "day" | "week" | "month" | "quarter" | "year" | "dates"
 
-/** The period before, or the same one a year earlier. */
-export type ReportComparison = "previous" | "year_before" | "none"
+/** The period before, or the same one a year earlier. `week_before` is for a day: the same weekday. */
+export type ReportComparison = "previous" | "week_before" | "year_before" | "none"
 
 export type ReportTarget = {
   measure: string
@@ -189,7 +189,38 @@ export type ReportReference = {
 }
 
 /** What the signed-in person may do with a report, beyond reading its issued editions. */
-export type ReportAbilities = { edit: boolean; share: boolean; delete: boolean }
+export type ReportAbilities = { edit: boolean; share: boolean; delete: boolean; /** Have it prepared by itself, which is done as them. */ schedule: boolean }
+
+/** The day after a period on which its draft is prepared. The last two are for a daily report: the days it is about. */
+export type ReportScheduleDay = "first_day" | "first_working_day" | "before_meeting" | "every_day" | "monday_to_friday"
+
+/** A day of every month, such as the second Thursday, and how long before it. */
+export type ReportMeeting = {
+  week: "first" | "second" | "third" | "fourth" | "last"
+  weekday: "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday"
+  working_days_before: number
+}
+
+export type ReportScheduleInput = { day: ReportScheduleDay; /** `08:00`, in the report's time zone. */ at_time: string; meeting?: ReportMeeting }
+
+/** A period that will be prepared, and when. */
+export type ReportUpcoming = { starts_on: string; ends_on: string; at: string; /** Whether the day before the meeting is one before the period is over. */ early: boolean }
+
+export type ReportSchedule = {
+  day: ReportScheduleDay
+  meeting: ReportMeeting | null
+  at_time: string
+  timezone: string
+  /** It is prepared as this person, who gets the emails. */
+  owner: ReportPerson | null
+  /** The next three, none while paused. */
+  upcoming: ReportUpcoming[]
+  /** Why nothing is prepared until somebody saves the schedule again. */
+  paused: { code: "drafts" | "owner"; message: string } | null
+}
+
+/** When a report is prepared next. `at` is `null` while its schedule is paused. */
+export type ReportNextRun = { at: string | null; timezone: string; paused: boolean }
 
 /** Who can open a report: every reader of the organization, or only its author and the shares. */
 export type ReportAccess = DashboardAccessSettings
@@ -208,6 +239,8 @@ export type Report = {
   editions: ReportEdition[]
   /** The period after the latest edition, `null` while it has not begun. */
   next_period: { starts_on: string; ends_on: string; /** Whether it has ended. */ over: boolean } | null
+  /** `null` without a schedule, and for somebody who may not change it. */
+  schedule: ReportNextRun | null
   abilities: ReportAbilities
   author: ReportPerson | null
   updated_by: ReportPerson | null
@@ -225,6 +258,7 @@ export type ReportListItem = {
   author: ReportPerson | null
   latest_issued: { uuid: string; starts_on: string; ends_on: string } | null
   drafts: { uuid: string; starts_on: string; ends_on: string }[]
+  schedule: ReportNextRun | null
   abilities: ReportAbilities
   updated_at: string
 }

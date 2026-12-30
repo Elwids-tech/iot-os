@@ -12,7 +12,8 @@ import (
 // how far an unfinished one is counted.
 type frame struct {
 	unit string
-	// comparison is what the period is compared with: `previous` or `year_before`.
+	// comparison is what the period is compared with: `previous`, `week_before`, `year_before` or
+	// `none`.
 	comparison string
 	period     span
 	before     *span
@@ -32,7 +33,7 @@ func frameOf(definition *Definition, period span, zone *time.Location, countedUn
 	if f.until.Before(f.from) {
 		f.until = f.from
 	}
-	if f.comparison == "previous" || f.comparison == yearBefore {
+	if f.comparison != "none" {
 		before := period.before(f.unit, f.comparison)
 		f.before = &before
 		f.beforeFrom, f.beforeTo = before.moments(zone)
@@ -73,7 +74,7 @@ func (f frame) name(compared bool) string {
 	switch f.unit {
 	case "month":
 		return f.period.first.Format("January")
-	case "day":
+	case oneDay:
 		return f.period.first.Format("2 January")
 	case "year":
 		return f.period.first.Format("2006")
@@ -480,7 +481,7 @@ func (c *composer) figure(id string, item Figure) ShownFigure {
 // perDay is a total or a cost for each day, where the two periods have not the same number of them
 // (FR-009).
 func (c *composer) perDay(one *computed) *ShownPerDay {
-	if one.figure != "total" && one.figure != "cost" || c.at.before == nil || c.at.days(false) == c.at.days(true) {
+	if one.figure != "total" && one.figure != "cost" || c.at.unit == oneDay || c.at.before == nil || c.at.days(false) == c.at.days(true) {
 		return nil
 	}
 	value := new(*one.value / c.at.days(false))

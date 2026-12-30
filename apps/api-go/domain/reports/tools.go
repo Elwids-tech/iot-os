@@ -111,6 +111,10 @@ func AgentList(ctx context.Context, in *access.Context, portal string, arguments
 	if err != nil {
 		return nil, nil, err
 	}
+	schedules, err := schedulesOf(ctx, ids...)
+	if err != nil {
+		return nil, nil, err
+	}
 	listed, targets := php.List{}, []string{}
 	for _, report := range found {
 		can := abilitiesWith(in, &report, levels[report.ID])
@@ -127,8 +131,10 @@ func AgentList(ctx context.Context, in *access.Context, portal string, arguments
 		if report.AuthorName != nil {
 			author = *report.AuthorName
 		}
-		listed = append(listed, ordered("uuid", report.UUID, "title", report.Title, "author", author, "may_edit", can.Edit, "updated_at", api.Time(report.UpdatedAt),
-			"editions", shown, "editions_total", php.Int(count), "portal_url", address(portal, in, report.UUID, "")))
+		one := ordered("uuid", report.UUID, "title", report.Title, "author", author, "may_edit", can.Edit, "updated_at", api.Time(report.UpdatedAt),
+			"editions", shown, "editions_total", php.Int(count), "portal_url", address(portal, in, report.UUID, ""))
+		schedules[report.ID].tell(one, can)
+		listed = append(listed, one)
 		targets = append(targets, report.UUID)
 	}
 	var next php.Value
@@ -146,6 +152,18 @@ func editionFor(e *editionRow) *php.Object {
 	}
 
 	return shown
+}
+
+// tell adds when the next draft is prepared by itself, for somebody who may change that.
+func (s *scheduleRow) tell(about *php.Object, can Abilities) {
+	next := s.summary(can)
+	switch {
+	case next == nil:
+	case next.Paused:
+		about.Set("schedule", ordered("paused", true))
+	default:
+		about.Set("schedule", ordered("next_draft_at", *next.At, "timezone", next.Timezone))
+	}
 }
 
 // readable is whether a person sees the edition: a draft is for those who may edit it.
@@ -237,6 +255,11 @@ func AgentGet(ctx context.Context, in *access.Context, portal string, arguments 
 			data.Set("next_period", ordered("starts_on", next.StartsOn, "ends_on", next.EndsOn, "over", next.Over))
 		}
 	}
+	schedules, err := schedulesOf(ctx, report.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	schedules[report.ID].tell(data, can)
 
 	return shownFor(ctx, in, portal, report, one, can, rules.String(arguments.Values["page_id"]), data)
 }

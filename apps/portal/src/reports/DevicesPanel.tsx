@@ -258,7 +258,7 @@ export function DevicesPanel({
                 onClick={() => {
                   const next = measures.find((one) => facts.of(one).kind && !targets.some((each) => each.measure === one.id && each.group === null)) ?? measures.find((one) => facts.of(one).kind)!
                   const taken = targets.filter((each) => each.measure === next.id && each.group === null).map((each) => each.figure)
-                  const figure = figuresFor(next, facts.of(next), next.readings.length > 1).find((one) => !one.disabled && !taken.includes(one.value))
+                  const figure = figuresFor(next, facts.of(next), next.readings.length > 1, definition.period.unit).find((one) => !one.disabled && !taken.includes(one.value))
                   if (figure) onChange({ ...definition, targets: [...targets, { measure: next.id, figure: figure.value, group: null, value: null, better: "lower", ...length }] })
                 }}
               >
@@ -282,11 +282,11 @@ export function DevicesPanel({
                       error={error(`targets.${i}.measure`) ?? error(`targets.${i}`)}
                       onChange={(id) => {
                         const next = measures.find((each) => each.id === id)!
-                        const choices = figuresFor(next, facts.of(next), next.readings.length > 1).filter((each) => !each.disabled)
+                        const choices = figuresFor(next, facts.of(next), next.readings.length > 1, definition.period.unit).filter((each) => !each.disabled)
                         target(i, { measure: id, group: null, figure: choices.some((each) => each.value === one.figure) ? one.figure : (choices[0]?.value ?? one.figure) })
                       }}
                     />
-                    <SelectField label="Figure" value={one.figure} options={of ? figuresFor(of, about, several) : []} error={error(`targets.${i}.figure`)} onChange={(figure) => target(i, { figure })} />
+                    <SelectField label="Figure" value={one.figure} options={of ? figuresFor(of, about, several, definition.period.unit) : []} error={error(`targets.${i}.figure`)} onChange={(figure) => target(i, { figure })} />
                     <SelectField
                       label="Of"
                       value={one.group ?? "all"}

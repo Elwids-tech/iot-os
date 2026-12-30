@@ -224,12 +224,12 @@ provider out.
 
 ## Phase 13: US6, schedule (PR 12)
 
-- [ ] T093 [P] [US6] Tests: local time in another zone, a clock change, first working day, working days before a meeting and never before the period ends, missed periods, two schedulers at once, the owner has left or lost a permission, reminder once, AI off, a daily report with a clock change, Monday to Friday, the same weekday before, paused at 12 open drafts, 800 editions, in apps/api-go/tests/feature/report_schedule_test.go
-- [ ] T094 [US6] Migration, `reports:prepare` with a lock shorter than its interval in apps/api-go/domain/reports/schedule.go, apps/api-go/commands/schedule.go and apps/api-go/tests/feature/scheduler_test.go
-- [ ] T111 [US6] `day` and `week_before` in definition.go and period.go, use per hour, the limits of R15, the choice under **New report** and in the editor, and a `day` fixture in contracts/reports/v1; time 50 reports due together and record it here
-- [ ] T095 [US6] Notice and reminder through the notifications people have, brand and links by the existing rules
-- [ ] T096 [US6] Operations, client, and the control in apps/portal/src/reports/ with Playwright
-- [ ] T097 [US6] `--schedule` in tooling/verify-reports.mjs, with restarts (SC-009); quickstart 23, 24, 31 and 35
+- [x] T093 [P] [US6] Tests: local time in another zone, a clock change, first working day, working days before a meeting and never before the period ends, missed periods, two schedulers at once, the owner has left or lost a permission, reminder once, AI off, a daily report with a clock change, Monday to Friday, the same weekday before, paused at 12 open drafts, 800 editions, in apps/api-go/tests/feature/report_schedule_test.go
+- [x] T094 [US6] Migration, `reports:prepare` with a lock shorter than its interval in apps/api-go/domain/reports/schedule.go and due.go, apps/api-go/commands/schedule.go and apps/api-go/tests/feature/scheduler_test.go
+- [x] T111 [US6] `day` and `week_before` in definition.go and period.go, use per hour, the limits of R15, the choice under **New report** and in the editor, and a `day` fixture in contracts/reports/v1; time 50 reports due together and record it here. **Done 2026-12-30:** fifty monthly reports of ten meters, due in the same minute on the development stack: all drafts 27 s later, most of it waiting for the next minute, and all figures with one email each 24 s after that
+- [x] T095 [US6] Notice and reminder through the notifications people have, brand and links by the existing rules
+- [x] T096 [US6] Operations, client, and the control in apps/portal/src/reports/ with Playwright
+- [x] T097 [US6] `--schedule` in tooling/verify-reports.mjs, with restarts (SC-009); quickstart 23, 24, 31 and 35. **Done 2026-12-30:** ten daily reports that missed five days each, while the scheduler and the worker were killed six times: each day has one draft with its figures. 23, 31 and 35 are in the tests with a clock that is moved (report_schedule_test.go, schedule_internal_test.go)
 
 ## Phase 14: US6, sending (PR 13)
 

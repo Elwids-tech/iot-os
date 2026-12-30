@@ -11,12 +11,13 @@ import { RelativeTime } from "@iot-os/ui/components/freshness"
 import { StatusMark } from "@iot-os/ui/components/status-mark"
 import { useUrlState } from "@iot-os/ui/hooks/use-url-state"
 import { CollectionPage } from "@iot-os/ui/templates/collection-page"
-import { FileTextIcon, PlusIcon, Trash2Icon, UsersRoundIcon } from "lucide-react"
+import { CalendarClockIcon, FileTextIcon, PlusIcon, Trash2Icon, UsersRoundIcon } from "lucide-react"
 import { Confirm, RequestError } from "../components/forms"
 import { api } from "../lib/api"
 import { NewReportDialog } from "./NewReportDialog"
+import { ScheduleDialog } from "./ScheduleDialog"
 import { ShareReport } from "./ShareReport"
-import { periodLabel, reportsPath } from "./model"
+import { periodLabel, reportsPath, shortMomentIn } from "./model"
 
 const SORTS = ["title", "-title", "updated_at", "-updated_at"] as const
 
@@ -33,6 +34,16 @@ const columns: DataColumn<ReportListItem>[] = [
     mobile: "badge",
     cell: (report) => (report.drafts.length ? <StatusMark tone="warning">{report.drafts.map(periodLabel).join(", ")}</StatusMark> : null),
   },
+  {
+    id: "schedule",
+    header: "Next draft",
+    cell: (report) =>
+      !report.schedule ? null : report.schedule.paused || !report.schedule.at ? (
+        <StatusMark tone="warning">Paused</StatusMark>
+      ) : (
+        <span className="text-muted-foreground tabular-nums">{shortMomentIn(report.schedule.at, report.schedule.timezone)}</span>
+      ),
+  },
   { id: "author", header: "Author", cell: (report) => <span className="text-muted-foreground">{report.author?.name ?? "A former member"}</span> },
   { id: "updated_at", header: "Changed", sortable: true, cell: (report) => <RelativeTime at={report.updated_at} className="text-muted-foreground" /> },
 ]
@@ -43,6 +54,7 @@ export function ReportsPage({ org, canCreate }: { org: string; canCreate: boolea
   const cache = useQueryClient()
   const navigate = useNavigate()
   const [sharing, setSharing] = useState<ReportListItem | null>(null)
+  const [scheduling, setScheduling] = useState<ReportListItem | null>(null)
   const [deleting, setDeleting] = useState<ReportListItem | null>(null)
   const search = get("search")
   const page = Math.max(1, Number(get("page")) || 1)
@@ -53,7 +65,8 @@ export function ReportsPage({ org, canCreate }: { org: string; canCreate: boolea
     placeholderData: keepPreviousData,
   })
   // Drafts are for who may change a report.
-  const shown = canCreate || query.data?.data.some((report) => report.abilities.edit) ? columns : columns.filter((column) => column.id !== "draft")
+  const rows = query.data?.data ?? []
+  const shown = columns.filter((column) => (column.id === "draft" ? canCreate || rows.some((report) => report.abilities.edit) : column.id !== "schedule" || rows.some((report) => report.schedule)))
   const making = canCreate && get("new") === "1"
   const create = canCreate && (
     <Button onClick={() => set({ new: "1" })}>
@@ -100,12 +113,18 @@ export function ReportsPage({ org, canCreate }: { org: string; canCreate: boolea
             />
           }
           rowActions={(report) =>
-            report.abilities.share || report.abilities.delete ? (
+            report.abilities.share || report.abilities.schedule || report.abilities.delete ? (
               <>
                 {report.abilities.share && (
                   <DropdownMenuItem onSelect={() => setSharing(report)}>
                     <UsersRoundIcon />
                     Share…
+                  </DropdownMenuItem>
+                )}
+                {report.abilities.schedule && (
+                  <DropdownMenuItem onSelect={() => setScheduling(report)}>
+                    <CalendarClockIcon />
+                    Schedule…
                   </DropdownMenuItem>
                 )}
                 {report.abilities.delete && (
@@ -120,6 +139,7 @@ export function ReportsPage({ org, canCreate }: { org: string; canCreate: boolea
         />
       </CollectionPage>
       {sharing && <ShareReport org={org} report={sharing} onClose={() => setSharing(null)} />}
+      {scheduling && <ScheduleDialog org={org} report={scheduling} onClose={() => setScheduling(null)} />}
       {making && (
         <NewReportDialog
           org={org}

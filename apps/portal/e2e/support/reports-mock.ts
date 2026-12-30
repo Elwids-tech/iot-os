@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import type { Page } from "@playwright/test"
-import type { Report, ReportAccess, ReportAccessInput, ReportContent, ReportContentPage, ReportDefinition, ReportOpenEdition, ReportPage, ReportReference, ReportRemark, ReportSaveInput, ReportShareTargets, ReportTexts, ReportTextsInput, ReportVersion } from "@iot-os/api-client"
+import type { Report, ReportAccess, ReportAccessInput, ReportContent, ReportContentPage, ReportDefinition, ReportOpenEdition, ReportPage, ReportReference, ReportRemark, ReportSaveInput, ReportSchedule, ReportScheduleInput, ReportShareTargets, ReportTexts, ReportTextsInput, ReportVersion } from "@iot-os/api-client"
 
 // Management reports (spec 046) on a mocked API that keeps what is saved. What the pages show
 // comes from the example documents of contracts/reports/v1, as the API writes them.
@@ -75,6 +75,10 @@ const SHARE_TARGETS: ReportShareTargets = {
   users: [{ type: "user", id: 2, name: "Vik Rao", detail: "vik@example.test" }],
 }
 
+/** The next runs as the API would list them. A meeting in the first week comes before December is over. */
+const upcoming = (when: ReportScheduleInput): ReportSchedule["upcoming"] =>
+  [["2026-12-01", "2026-12-31", "2027-01-01"], ["2027-01-01", "2027-01-31", "2027-02-01"], ["2027-02-01", "2027-02-28", "2027-03-01"]].map(([starts_on, ends_on, on]) => ({ starts_on, ends_on, at: `${on}T${when.at_time}:00+00:00`, early: when.meeting?.week === "first" }))
+
 export async function mockReports(page: Page, { may = { view: true, create: true, manage: false }, edit = true, state = "draft", empty = false, shares = [] }: { may?: { view: boolean; create: boolean; manage: boolean }; edit?: boolean; state?: "draft" | "issued"; empty?: boolean; shares?: ReportAccess["shares"] } = {}) {
   const now = new Date().toISOString()
   const asha = { user_id: 1, name: "Asha Perera" }
@@ -101,11 +105,13 @@ export async function mockReports(page: Page, { may = { view: true, create: true
     calculating: false,
     online: true,
     versions: [] as ReportVersion[],
+    schedule: null as ReportSchedule | null,
     /** What a version brings back, by its revision. */
     back: {} as Record<number, { definition: ReportDefinition; texts: ReportTexts }>,
   }
   const access: ReportAccess = { access: "restricted", owner: { id: 1, name: asha.name }, shares }
   const shared: ReportAccessInput[] = []
+  const scheduled: (ReportScheduleInput | null)[] = []
   const saves: ReportSaveInput[] = []
   const issues: unknown[] = []
   const confirmed: unknown[] = []
@@ -139,6 +145,7 @@ export async function mockReports(page: Page, { may = { view: true, create: true
     return rest
   }
   const open = () => access.access === "organization" || access.shares.length > 0
+  const nextRun = () => (kept.schedule && { at: kept.schedule.upcoming[0]?.at ?? null, timezone: "Europe/London", paused: kept.schedule.paused !== null })
   const report = (): Report => ({
     uuid: reportId,
     title: kept.definition.title,
@@ -148,7 +155,8 @@ export async function mockReports(page: Page, { may = { view: true, create: true
     definition: edit ? kept.definition : null,
     editions: [edition(), ...kept.before].map(plain).filter((one) => edit || one.state === "issued"),
     next_period: edit ? kept.next : null,
-    abilities: { edit, share: edit, delete: edit },
+    schedule: nextRun(),
+    abilities: { edit, share: edit, delete: edit, schedule: edit },
     author: asha,
     updated_by: asha,
     created_at: now,
@@ -169,7 +177,7 @@ export async function mockReports(page: Page, { may = { view: true, create: true
     if (path === `/api/v1/organizations/${org}/context`) return json({ data: organization })
     const base = `/api/v1/organizations/${org}/reports`
     if (path === base && method === "GET")
-      return json({ data: kept.exists ? [{ uuid: reportId, title: kept.definition.title, author: asha, latest_issued: kept.issued ? { uuid: edition().uuid, starts_on: kept.starts_on, ends_on: kept.ends_on } : null, shared: open(), drafts: kept.issued || !edit ? [] : [{ uuid: draftId, starts_on: kept.starts_on, ends_on: kept.ends_on }], abilities: { edit, share: edit, delete: edit }, updated_at: now }] : [], meta: { current_page: 1, last_page: 1, total: kept.exists ? 1 : 0 } })
+      return json({ data: kept.exists ? [{ uuid: reportId, title: kept.definition.title, author: asha, latest_issued: kept.issued ? { uuid: edition().uuid, starts_on: kept.starts_on, ends_on: kept.ends_on } : null, shared: open(), drafts: kept.issued || !edit ? [] : [{ uuid: draftId, starts_on: kept.starts_on, ends_on: kept.ends_on }], schedule: nextRun(), abilities: { edit, share: edit, delete: edit, schedule: edit }, updated_at: now }] : [], meta: { current_page: 1, last_page: 1, total: kept.exists ? 1 : 0 } })
     if (path === base && method === "POST") {
       const input = request.postDataJSON()
       created.push(input)
@@ -208,6 +216,18 @@ export async function mockReports(page: Page, { may = { view: true, create: true
         Object.assign(access, { access: input.access, shares: input.shares.map((one) => ({ ...people.find((who) => who.type === one.type && who.id === one.id), ...one })) })
       }
       return json({ data: access })
+    }
+    if (path === `${base}/${reportId}/schedule/preview`) return json({ data: { timezone: "Europe/London", upcoming: upcoming(request.postDataJSON()) } })
+    if (path === `${base}/${reportId}/schedule`) {
+      if (method === "PUT") {
+        const input = request.postDataJSON() as ReportScheduleInput
+        scheduled.push(input)
+        kept.schedule = { meeting: null, ...input, timezone: "Europe/London", owner: asha, upcoming: upcoming(input), paused: null }
+      } else if (method === "DELETE") {
+        scheduled.push(null)
+        kept.schedule = null
+      }
+      return json({ data: kept.schedule })
     }
     if (path === `${base}/${reportId}/revisions`) return json({ data: kept.versions })
     if (path.startsWith(`${base}/${reportId}/revisions/`)) {
@@ -283,5 +303,5 @@ export async function mockReports(page: Page, { may = { view: true, create: true
       })
     return json({ data: [], meta: { current_page: 1, last_page: 1, total: 0 } })
   })
-  return { kept, saves, issues, confirmed, pdfs, suggestions, created, prepared, shared, errors }
+  return { kept, saves, issues, confirmed, pdfs, suggestions, created, prepared, shared, scheduled, open: edition, errors }
 }

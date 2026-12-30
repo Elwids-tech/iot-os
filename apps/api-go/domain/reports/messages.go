@@ -204,7 +204,7 @@ func (t *ShownTrend) message(c *composer) string {
 func (c *composer) moment(at time.Time, hourly bool) string {
 	hour, on := "at "+at.In(c.at.zone).Format("15:04"), "on "+dayText(at, c.at.zone)
 	switch {
-	case hourly && c.at.unit == "day":
+	case hourly && c.at.unit == oneDay:
 		return hour
 	case hourly:
 		return hour + " " + on

@@ -113,6 +113,24 @@ func HeldBy(ctx context.Context, user int64) (Held, error) {
 	return held, nil
 }
 
+// Holders are the members of an organization who hold a permission there, directly or through a role.
+func Holders(ctx context.Context, organization int64, permission string) ([]int64, error) {
+	return db.Select[int64](ctx, `
+		select member.user_id from public.organization_user member
+		 where member.organization_id = ? and (
+			exists (select 1 from public.model_has_permissions direct join public.permissions permission on permission.id = direct.permission_id
+				 where direct.model_type = ? and direct.model_id = member.user_id and direct.organization_id = member.organization_id
+				   and permission.name = ? and permission.guard_name = ?)
+			or exists (select 1 from public.model_has_roles assignment join public.roles role on role.id = assignment.role_id
+				  join public.role_has_permissions granted on granted.role_id = assignment.role_id
+				  join public.permissions permission on permission.id = granted.permission_id
+				 where assignment.model_type = ? and assignment.model_id = member.user_id and assignment.organization_id = member.organization_id
+				   and (role.organization_id is null or role.organization_id = assignment.organization_id)
+				   and permission.name = ? and permission.guard_name = ?))
+		 order by member.user_id`,
+		organization, php.User, permission, guard, php.User, permission, guard)
+}
+
 // Platform reads the platform permissions a person holds through their platform
 // roles. A super administrator holds all of them without a role; the caller checks.
 func Platform(ctx context.Context, user int64) (map[string]bool, error) {

@@ -117,6 +117,7 @@ func Test_agent_reads_reports_with_a_read_connection(t *testing.T) {
 		t.Fatalf("it is offered %s", listed)
 	}
 	report, edition := m.issued(nil, "empty_page", "old_figures")
+	m.scheduled(m.asha, report, onDay("first_working_day", "08:00"))
 	answer := agent.call("list_reports", map[string]any{"search": "COLD"})
 	listed := list(t, answer.Data["reports"])
 	if answer.failed || len(listed) != 1 {
@@ -125,6 +126,9 @@ func Test_agent_reads_reports_with_a_read_connection(t *testing.T) {
 	one := object(t, listed[0])
 	if shown := object(t, list(t, one["editions"])[0]); one["may_edit"] != true || one["title"] != "Cold rooms" || shown["state"] != "issued" || shown["version"] != 1.0 || one["editions_total"] != 1.0 {
 		t.Errorf("it is told %v", one)
+	}
+	if next := object(t, one["schedule"]); next["next_draft_at"] != "2027-01-01T08:00:00+00:00" || next["timezone"] == nil {
+		t.Errorf("of the next draft it is told %v", next)
 	}
 	opened := agent.call("get_report", map[string]any{"report_uuid": report["uuid"]})
 	if opened.failed || object(t, opened.Data["edition"])["uuid"] != edition["uuid"] || firstFigure(t, opened.Data, "total")["value"] != 4500.0 || len(list(t, opened.Data["to_do"])) != 0 ||

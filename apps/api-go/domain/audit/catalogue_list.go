@@ -199,6 +199,7 @@ var activityActions = map[string]catalogued{
 	"report.updated":                             {"changed report", kindOf("report")},
 	"report.deleted":                             {"deleted report", kindOf("report")},
 	"report.shared":                              {"changed who can open report", kindOf("report")},
+	"report.schedule.updated":                    {"changed when report is prepared", kindOf("report")},
 	"report.edition.prepared":                    {"prepared an edition of report", kindOf("report")},
 	"report.edition.issued":                      {"issued an edition of report", kindOf("report")},
 	"report.edition.deleted":                     {"deleted an edition of report", kindOf("report")},

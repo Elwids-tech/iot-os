@@ -8,10 +8,15 @@
 //   node tooling/verify-reports.mjs --measure   how long reports take over a reading a minute, a
 //                                               reading a second, and 30 devices. It writes 2.5
 //                                               million readings, and stops when a disk runs low
+//   node tooling/verify-reports.mjs --schedule  schedules that fall due while the scheduler and the
+//                                               worker are killed: every period once, one email
+//                                               for each (SC-009), then 50 monthly reports due
+//                                               together, timed. Needs --prepare before it
 //   node tooling/verify-reports.mjs --clean     take the devices, readings and reports away
 //
 // Options: --organization acme-manufacturing --email shared.operator@example.test
 //   --base http://localhost:8001 --container iot-os-dev-timescaledb-1 --worker iot-os-dev-reports-worker-1
+//   --scheduler iot-os-dev-scheduler-1 --mailpit http://localhost:8026
 // SEED_PASSWORD when the stack was seeded with another password.
 //
 // The devices are ten meters (one silent for four days), two cold stores (one silent for thirty
@@ -422,11 +427,66 @@ async function measure() {
   await watch
 }
 
+const scheduler = arg("scheduler", "iot-os-dev-scheduler-1")
+const docker = (...args) => execFileSync("docker", args, { encoding: "utf8" })
+/** How many emails the local mailbox has with a title in the subject. */
+async function emails(title) {
+  const response = await fetch(`${arg("mailpit", "http://localhost:8026")}/api/v1/search?limit=1&query=${encodeURIComponent(`subject:"${title}"`)}`)
+  return (await response.json()).messages_count
+}
+/** Lets the schedule of each report be due from an earlier period on. */
+const due = (title, unit, day, first, last) => sql(`insert into public.report_schedules (report_id, day, at_time, timezone, owner_id, next_starts_on, next_ends_on, next_run_at, created_at, updated_at)
+  select id, '${day}', '00:00', '${ZONE}', created_by, '${first}', '${last}', now(), now(), now() from public.reports where title like 'Report check: ${title}%'`)
+const waiting = title => Number(sql(`select count(*) from public.report_schedules s join public.reports r on r.id = s.report_id where r.title like 'Report check: ${title}%' and s.next_run_at <= now()`))
+const untold = title => Number(sql(`select count(*) from public.report_editions e join public.reports r on r.id = e.report_id where r.title like 'Report check: ${title}%' and e.prepared_by_schedule and e.told_at is null`))
+const until = async (what, ready, minutes = 15) => {
+  for (const started = Date.now(); !(await ready()); await delay(1000)) assert.ok(Date.now() - started < minutes * 60_000, `${what} took more than ${minutes} minutes.`)
+}
+
+async function schedule() {
+  const mark = Date.now().toString(36)
+  const definition = (title, period) => ({ title, period, measures: [energy], pages: [
+    { id: "total", component: "figures", items: [{ measure: "energy", figure: "total" }] }, { id: "days", component: "trend", measure: "energy" }, { id: "alerts", component: "alerts" }] })
+  // Ten daily reports that miss five days each, while what prepares them is killed again and again.
+  const missed = `missed ${mark}`, ago = back => written(Date.UTC(today.year, today.month - 1, today.day - back))
+  for (let i = 0; i < 10; i++) await reported(definition(`${missed} ${i}`, { unit: "day" }), { from: MONTH.from, to: MONTH.from + DAY })
+  due(missed, "day", "every_day", ago(5), ago(5))
+  let kills = 0
+  await until("The missed days", async () => {
+    if (kills < 6) {
+      // Within the seconds in which a run of the task or a calculation is under way.
+      await delay(1500 + 1700 * kills)
+      docker("kill", kills % 2 ? worker : scheduler)
+      docker("start", kills++ % 2 ? worker : scheduler)
+    }
+    return kills >= 6 && !waiting(missed) && !untold(missed)
+  })
+  const [editions, once] = sql(`select count(*) || ' ' || count(distinct (e.report_id, e.starts_on)) from public.report_editions e join public.reports r on r.id = e.report_id
+    where r.title like 'Report check: ${missed}%' and e.prepared_by_schedule`).split(" ").map(Number)
+  const unread = Number(sql(`select count(*) from public.report_editions e join public.reports r on r.id = e.report_id join public.report_calculations c on c.id = e.calculation_id where r.title like 'Report check: ${missed}%' and c.status <> 'ready'`))
+  assert.deepEqual({ editions, once, unread }, { editions: 50, once: 50, unread: 0 })
+  console.log(`PASS ten daily reports missed five days each, and ${kills} kills later each day has one draft with its figures`)
+
+  // Fifty monthly reports that are due in the same minute.
+  const together = `together ${mark}`
+  for (let i = 0; i < 50; i++) await call("POST", "", { definition: { ...definition(`Report check: ${together} ${i}.`, { unit: "month" }), timezone: ZONE }, starts_on: written(BEFORE.from), ends_on: written(BEFORE.to - DAY) })
+  await until("The months before", () => sql(`select count(*) from public.report_calculations where status in ('queued', 'running')`) === "0")
+  due(together, "month", "first_day", written(MONTH.from), written(MONTH.to - DAY))
+  const started = Date.now()
+  await until("Preparing", () => !waiting(together))
+  const prepared = Date.now()
+  await until("Reading the figures", () => !untold(together))
+  const read = Date.now()
+  for (let i = 0; i < 50; i++) assert.equal(await emails(`${together} ${i}.`), 1, `Report ${i} has another number of emails than one.`)
+  console.log(`PASS fifty reports of ten meters, due together: drafts after ${((prepared - started) / 1000).toFixed(0)} s, all figures and one email each ${((read - prepared) / 1000).toFixed(0)} s later`)
+  sql(`delete from public.reports where title like 'Report check: ${missed}%' or title like 'Report check: ${together}%'`)
+}
+
 if (has("clean")) {
   clean()
   console.log("the devices, readings and reports of this check are gone")
 } else {
   if (has("prepare")) await prepare()
   session = await portalSession(base, { email: arg("email", "shared.operator@example.test"), password: process.env.SEED_PASSWORD ?? "password" })
-  await (has("measure") ? measure() : check())
+  await (has("measure") ? measure() : has("schedule") ? schedule() : check())
 }

@@ -446,7 +446,7 @@
                         }
                     },
                     "figure": {
-                        "description": "Counters: total, per_day, highest_bucket, lowest_bucket (the day with the most and the least). Numbers: average, average_over_time, lowest, highest; with limit time_above, time_below, times_above, share:time_above, share:time_below; now: latest_average, latest_lowest, latest_highest. States: time_in:<state>, share:time_in:<state>, changes. Without a reading: devices_now (online, offline), alerts (raised in the period, or open now without one).",
+                        "description": "Counters: total, per_day, highest_bucket, lowest_bucket (the day with the most and the least; not in a report of one day, nor per_day). Numbers: average, average_over_time, lowest, highest; with limit time_above, time_below, times_above, share:time_above, share:time_below; now: latest_average, latest_lowest, latest_highest. States: time_in:<state>, share:time_in:<state>, changes. Without a reading: devices_now (online, offline), alerts (raised in the period, or open now without one).",
                         "type": "string"
                     },
                     "from": {
@@ -518,7 +518,7 @@
         {
             "name": "list_reports",
             "title": "List Reports",
-            "description": "The management reports the person may open, the ones changed last first: title, author, whether the person may edit it, and its editions (one for each period: a draft, or issued and fixed). Drafts are listed only for who may edit them. For questions about readings use the measuring tools: a report is what people made for their managers.",
+            "description": "The management reports the person may open, the ones changed last first: title, author, whether the person may edit it, and its editions (one for each period: a draft, or issued and fixed). Drafts are listed only for who may edit them. schedule says when the next draft is prepared by itself; without it, drafts are made by hand. For questions about readings use the measuring tools: a report is what people made for their managers.",
             "inputSchema": {
                 "properties": {
                     "search": {
@@ -649,8 +649,9 @@
                             "period": {
                                 "properties": {
                                     "unit": {
-                                        "description": "What one edition covers. dates are two days of the person's choice, at most a year.",
+                                        "description": "What one edition covers. day is for a daily report; dates are two days of the person's choice, at most a year.",
                                         "enum": [
+                                            "day",
                                             "week",
                                             "month",
                                             "quarter",
@@ -660,8 +661,9 @@
                                         "type": "string"
                                     },
                                     "comparison": {
-                                        "description": "Compare with the period before, the same period a year earlier, or none.",
+                                        "description": "Compare with the period before, the same period a year earlier, or none. For a day also week_before, the same weekday a week earlier, which is used when left out.",
                                         "enum": [
+                                            "week_before",
                                             "previous",
                                             "year_before",
                                             "none"
@@ -675,7 +677,7 @@
                                 "type": "object"
                             },
                             "measures": {
-                                "description": "What is measured: 1 to 6. Devices are named here only. Pages show figures of it. Counters: total, per_day, cost (needs the price), highest_bucket, lowest_bucket (the day with the most and the least). Numbers: average, lowest, highest; with the measure's limit time_above, time_below, times_above, share:time_above, share:time_below, and for one device average_above, average_below. States: time_in:<state>, share:time_in:<state>, changes.",
+                                "description": "What is measured: 1 to 6. Devices are named here only. Pages show figures of it. Counters: total, per_day, cost (needs the price), highest_bucket, lowest_bucket (the day with the most and the least; not in a report of one day, nor per_day). Numbers: average, lowest, highest; with the measure's limit time_above, time_below, times_above, share:time_above, share:time_below, and for one device average_above, average_below. States: time_in:<state>, share:time_in:<state>, changes.",
                                 "minItems": 1,
                                 "maxItems": 6,
                                 "type": "array",
@@ -814,6 +816,7 @@
                                         "for": {
                                             "description": "The length of period the value is for.",
                                             "enum": [
+                                                "day",
                                                 "week",
                                                 "month",
                                                 "quarter",
@@ -989,7 +992,7 @@
                                             }
                                         },
                                         "bucket": {
-                                            "description": "trend: a point for each hour, day or week.",
+                                            "description": "trend: a point for each hour, day or week. A day is drawn by the hour.",
                                             "enum": [
                                                 "1h",
                                                 "1d",

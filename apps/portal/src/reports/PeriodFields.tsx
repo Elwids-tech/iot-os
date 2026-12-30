@@ -39,6 +39,20 @@ export function PeriodField({
         )}
       </div>
     )
+  if (unit === "day")
+    return (
+      <TextField
+        label={label}
+        type="date"
+        max={now}
+        value={value.starts_on}
+        disabled={disabled}
+        error={error}
+        help={help ?? (value.starts_on >= now ? "This day is not over yet." : undefined)}
+        // An emptied field keeps the day it had.
+        onChange={(event) => event.target.value && onChange(periodOf(unit, event.target.value))}
+      />
+    )
   const latest = periodsUntil(unit, now, PERIODS.find((one) => one.value === unit)!.listed)
   // One that is older is listed too.
   const periods = latest.some((one) => one.starts_on === value.starts_on) ? latest : [...latest, value]

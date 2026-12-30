@@ -302,7 +302,7 @@ func (j Calculate) Failed(ctx context.Context, _ error) error {
 }
 
 func (j Calculate) fail(ctx context.Context, message string) error {
-	_, err := db.Exec(ctx, `update public.report_calculations set status = 'failed', error = ?, finished_at = ? where id = ?::uuid and status in ('queued', 'running')`,
+	_, err := j.close(ctx, `update public.report_calculations set status = 'failed', error = ?, finished_at = ? where id = ?::uuid and status in ('queued', 'running')`,
 		message, date.Now(ctx).UTC().Truncate(time.Second), j.Calculation)
 
 	return err
@@ -386,7 +386,17 @@ func (j Calculate) wanted(ctx context.Context) (*calculationRow, Texts, error) {
 
 // personOf is the person a calculation is made as, or null when they may not see devices there.
 func personOf(ctx context.Context, row *calculationRow) (*access.Context, error) {
-	user, err := authentication.Users{}.Find(ctx, strconv.FormatInt(row.UserID, 10))
+	in, err := personIn(ctx, row.UserID, row.OrganizationID)
+	if err != nil || in == nil || !in.Can(authorization.DeviceView) {
+		return nil, err
+	}
+
+	return in, nil
+}
+
+// personIn is what a person may do in an organization, null when they are not in it any more.
+func personIn(ctx context.Context, id, organizationID int64) (*access.Context, error) {
+	user, err := authentication.Users{}.Find(ctx, strconv.FormatInt(id, 10))
 	if err != nil || user == nil {
 		return nil, err
 	}
@@ -394,16 +404,12 @@ func personOf(ctx context.Context, row *calculationRow) (*access.Context, error)
 		UUID, Name string
 		Member     bool
 	}](ctx, `select uuid::text as uuid, name, exists (select 1 from public.organization_user where user_id = ? and organization_id = o.id) as member
-		from public.organizations o where id = ? and deleted_at is null`, user.ID, row.OrganizationID)
+		from public.organizations o where id = ? and deleted_at is null`, user.ID, organizationID)
 	if err != nil || len(organization) == 0 || !user.IsSuperAdmin && !organization[0].Member {
 		return nil, err
 	}
-	in, err := access.For(ctx, user, row.OrganizationID, organization[0].UUID, organization[0].Name)
-	if err != nil || !in.Can(authorization.DeviceView) {
-		return nil, err
-	}
 
-	return in, nil
+	return access.For(ctx, user, organizationID, organization[0].UUID, organization[0].Name)
 }
 
 // finish closes the calculation, unless what the draft shows changed meanwhile.
@@ -416,8 +422,26 @@ func (j Calculate) finish(ctx context.Context, row *calculationRow, texts Texts)
 		return false, nil
 	}
 
-	return changes(ctx, `update public.report_calculations set status = 'ready', error = null, finished_at = ?
+	return j.close(ctx, `update public.report_calculations set status = 'ready', error = null, finished_at = ?
 		where id = ?::uuid and status in ('queued', 'running') and definition = ?::jsonb`, date.Now(ctx).UTC().Truncate(time.Second), j.Calculation, row.Definition)
+}
+
+// close ends the calculation, and lets the owner of a scheduled draft know that it is there.
+func (j Calculate) close(ctx context.Context, statement string, args ...any) (closed bool, err error) {
+	err = db.Transaction(ctx, func(ctx context.Context) error {
+		if closed, err = changes(ctx, statement, args...); err != nil || !closed {
+			return err
+		}
+		waiting, err := db.Select[int64](ctx, `select report_id from public.report_editions
+			where calculation_id = ?::uuid and state = 'draft' and prepared_by_schedule and told_at is null`, j.Calculation)
+		if err != nil || len(waiting) == 0 {
+			return err
+		}
+
+		return outbox.Dispatch(ctx, Tell{Report: waiting[0], What: tellReady})
+	})
+
+	return closed, err
 }
 
 func (j Calculate) store(ctx context.Context, set string, value any) error {

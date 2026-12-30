@@ -36,13 +36,14 @@ type preferenceRow struct {
 	Revision     int64
 	Grid         string
 	TicketEmail  bool
+	ReportEmail  bool
 	PushEnabled  bool
 	PushLevels   *string
 	PushRevision int64
 }
 
 func preferencesOf(ctx context.Context, user int64, lock bool) (*preferenceRow, error) {
-	query := `select email_enabled, revision, grid::text as grid, ticket_email, push_enabled, push_levels::text as push_levels, push_revision
+	query := `select email_enabled, revision, grid::text as grid, ticket_email, report_email, push_enabled, push_levels::text as push_levels, push_revision
 		from public.notification_preferences where user_id = ?`
 	if lock {
 		query += ` for update`
@@ -76,21 +77,23 @@ type emailPreferences struct {
 	emailEnabled bool
 	grid         php.Value
 	ticketEmail  bool
+	// reportEmail is what a report's schedule sends (spec 046).
+	reportEmail bool
 }
 
 func emailPreferencesOf(row *preferenceRow) emailPreferences {
 	if row == nil {
-		return emailPreferences{emailEnabled: true, grid: defaultGrid(), ticketEmail: true}
+		return emailPreferences{emailEnabled: true, grid: defaultGrid(), ticketEmail: true, reportEmail: true}
 	}
 	grid, _ := php.Decode([]byte(row.Grid))
 
-	return emailPreferences{revision: row.Revision, emailEnabled: row.EmailEnabled, grid: grid, ticketEmail: row.TicketEmail}
+	return emailPreferences{revision: row.Revision, emailEnabled: row.EmailEnabled, grid: grid, ticketEmail: row.TicketEmail, reportEmail: row.ReportEmail}
 }
 
 func (p emailPreferences) view(user *authentication.User) map[string]any {
 	return map[string]any{
 		"revision": p.revision, "email_enabled": p.emailEnabled, "grid": json.RawMessage(php.Encode(p.grid)),
-		"ticket_email": p.ticketEmail, "operations_access": user.IsSuperAdmin,
+		"ticket_email": p.ticketEmail, "report_email": p.reportEmail, "operations_access": user.IsSuperAdmin,
 	}
 }
 
@@ -103,8 +106,8 @@ func preferencesRow(ctx context.Context, user int64) (*preferenceRow, error) {
 	}
 	view := emailPreferencesOf(current)
 	now := utcNow(ctx)
-	if _, err := db.Exec(ctx, `insert into public.notification_preferences (user_id, email_enabled, grid, ticket_email, revision, created_at, updated_at)
-		values (?, ?, ?, ?, 0, ?, ?) on conflict do nothing`, user, view.emailEnabled, php.EncodeStored(view.grid, false), view.ticketEmail, now, now); err != nil {
+	if _, err := db.Exec(ctx, `insert into public.notification_preferences (user_id, email_enabled, grid, ticket_email, report_email, revision, created_at, updated_at)
+		values (?, ?, ?, ?, ?, 0, ?, ?) on conflict do nothing`, user, view.emailEnabled, php.EncodeStored(view.grid, false), view.ticketEmail, view.reportEmail, now, now); err != nil {
 		return nil, err
 	}
 
@@ -141,7 +144,7 @@ func NotificationPreferences(r *web.Request) *web.Response {
 func UpdateNotificationPreferences(r *web.Request) *web.Response {
 	user := authentication.Current(r)
 	fields := notificationFields(r)
-	written := [][2]string{{"revision", "required|integer|min:0"}, {"email_enabled", "required|boolean"}, {"ticket_email", "sometimes|boolean"},
+	written := [][2]string{{"revision", "required|integer|min:0"}, {"email_enabled", "required|boolean"}, {"ticket_email", "sometimes|boolean"}, {"report_email", "sometimes|boolean"},
 		{"grid", "required|array:" + strings.Join(notificationSources, ",")}}
 	for _, source := range notificationSources {
 		written = append(written, [2]string{"grid." + source, "required|array:" + strings.Join(notificationLevels, ",")})
@@ -191,13 +194,17 @@ func UpdateNotificationPreferences(r *web.Request) *web.Response {
 		if value, present := fields.Get("ticket_email"); present && value != nil {
 			ticket = rules.Truthy(value)
 		}
+		report := current.reportEmail
+		if value, present := fields.Get("report_email"); present && value != nil {
+			report = rules.Truthy(value)
+		}
 		now := utcNow(ctx)
-		values := []any{rules.Truthy(given("email_enabled")), php.EncodeStored(grid, false), ticket, current.revision + 1, now, now}
+		values := []any{rules.Truthy(given("email_enabled")), php.EncodeStored(grid, false), ticket, report, current.revision + 1, now, now}
 		if row == nil {
-			_, err = db.Exec(ctx, `insert into public.notification_preferences (email_enabled, grid, ticket_email, revision, created_at, updated_at, user_id)
-				values (?, ?, ?, ?, ?, ?, ?)`, append(values, user.ID)...)
+			_, err = db.Exec(ctx, `insert into public.notification_preferences (email_enabled, grid, ticket_email, report_email, revision, created_at, updated_at, user_id)
+				values (?, ?, ?, ?, ?, ?, ?, ?)`, append(values, user.ID)...)
 		} else {
-			_, err = db.Exec(ctx, `update public.notification_preferences set email_enabled = ?, grid = ?, ticket_email = ?, revision = ?, created_at = ?, updated_at = ?
+			_, err = db.Exec(ctx, `update public.notification_preferences set email_enabled = ?, grid = ?, ticket_email = ?, report_email = ?, revision = ?, created_at = ?, updated_at = ?
 				where user_id = ?`, append(values, user.ID)...)
 		}
 
