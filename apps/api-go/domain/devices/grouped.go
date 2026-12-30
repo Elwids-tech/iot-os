@@ -489,7 +489,7 @@ func (w *within) answer(q *groupQuestion, items []*placedReading, absent []leftO
 		listed = append(listed, view)
 	}
 
-	data := pairs("figure", q.figure, "unit", unit, "from", jsonTime(q.from), "to", jsonTime(q.until))
+	data := pairs("figure", q.figure, "unit", unit, "from", jsonTime(q.from), "to", jsonTime(q.until), "timezone", q.zone.String())
 	if q.before != nil {
 		data.Set("compared_from", jsonTime(q.before.from))
 		data.Set("compared_to", jsonTime(q.before.to))

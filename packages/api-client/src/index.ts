@@ -18,6 +18,8 @@ import type {
   BoardStatesQuery,
   ComparisonQuery,
   CounterIncrease,
+  GroupFigures,
+  GroupFiguresQuery,
   MeasurementComparison,
   UnitCatalogue,
   Site,
@@ -3020,6 +3022,10 @@ export class ApiClient {
     return this.data<MeasurementComparison>(
       `/api/v1/organizations/${encodeURIComponent(org)}/measurements/comparison`, "POST", query, signal,
     )
+  }
+  /** One figure for each group of devices: by place, profile, tag or device (spec 046 US8). It changes nothing. */
+  groupFigures(org: string, query: GroupFiguresQuery, signal?: AbortSignal) {
+    return this.data<GroupFigures>(`/api/v1/organizations/${encodeURIComponent(org)}/measurements/groups`, "POST", query, signal)
   }
   /** The states of up to 30 readings over one period, in one request (spec 051). It changes nothing. */
   boardStates(org: string, query: BoardStatesQuery, signal?: AbortSignal) {

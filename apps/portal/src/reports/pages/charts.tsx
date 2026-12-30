@@ -157,29 +157,48 @@ export function sharesOf(comparison: ReportShownComparison) {
 
 /** A doughnut has the total in its middle. The rows beside it say the same in words. */
 export function SharesChart({ comparison, className }: { comparison: ReportShownComparison; className?: string }) {
-  const theme = useChartTheme()
   const shares = comparison.shares!
-  const ring = comparison.draw === "doughnut"
-  const option = useMemo(
-    () =>
-      reportSharesOption(theme, {
-        ring,
-        parts: [
-          ...shares.parts.map((part, i) => ({ name: comparison.rows[part.row]?.name ?? "", text: part.text, share: part.to - part.from, color: SHARE_COLORS[i % SHARE_COLORS.length] })),
-          ...(shares.others ? [{ name: "Others", text: shares.others.text, share: shares.others.to - shares.others.from, color: OTHERS_COLOR }] : []),
-        ],
-      }),
-    [theme, ring, shares, comparison],
+  const parts = useMemo(
+    () => [
+      ...shares.parts.map((part, i) => ({ name: comparison.rows[part.row]?.name ?? "", text: part.text, share: part.to - part.from, color: SHARE_COLORS[i % SHARE_COLORS.length] })),
+      ...(shares.others ? [{ name: "Others", text: shares.others.text, share: shares.others.to - shares.others.from, color: OTHERS_COLOR }] : []),
+    ],
+    [shares, comparison],
   )
+  return <PartsChart parts={parts} ring={comparison.draw === "doughnut"} whole={shares.whole_text} of={comparison.columns[0]?.label} described={comparison.described} className={className} />
+}
+
+/** Parts of a whole as a doughnut, with the whole in its middle, or as a pie. */
+export function PartsChart({ parts, ring, whole, of, described, className }: { parts: { name: string; text: string; share: number; color: string }[]; ring: boolean; whole: string; of?: string; described: string; className?: string }) {
+  const theme = useChartTheme()
+  const option = useMemo(() => reportSharesOption(theme, { ring, parts }), [theme, ring, parts])
   return (
     <div className={cn("relative", className)}>
-      <EChart option={option} label={comparison.described} className="size-full" />
+      <EChart option={option} label={described} className="size-full" />
       {ring && (
         <p aria-hidden className="pointer-events-none absolute inset-0 m-auto flex h-fit w-2/5 flex-col items-center text-center">
-          <span className="text-title">{shares.whole_text}</span>
-          <span className="text-meta text-muted-foreground">{comparison.columns[0]?.label}</span>
+          <span className="text-title">{whole}</span>
+          <span className="text-meta text-muted-foreground">{of}</span>
         </p>
       )}
     </div>
+  )
+}
+
+/** A value's place on the scale, in percent. */
+export const part = (value: number, lowest: number, highest: number) => (highest === lowest ? 0 : Math.min(100, Math.max(0, ((value - lowest) / (highest - lowest)) * 100)))
+
+/** A value as a bar from zero, the one of the period before under it, and its target. */
+export function Bar({ value, compared, target, lowest, highest }: { value: number | null; compared: number | null; target?: number | null; lowest: number; highest: number }) {
+  const span = (to: number) => {
+    const [zero, end] = [part(0, lowest, highest), part(to, lowest, highest)]
+    return { left: `${Math.min(zero, end)}%`, width: `${Math.abs(end - zero)}%` }
+  }
+  return (
+    <span aria-hidden className="relative block h-5 min-w-24">
+      {value !== null && <span className="absolute top-0.5 h-2.5 min-w-px rounded-xs bg-series-1" style={span(value)} />}
+      {compared !== null && <span className="absolute bottom-0.5 h-1.5 min-w-px rounded-xs border border-muted-foreground bg-muted" style={span(compared)} />}
+      {target !== null && target !== undefined && <span className="absolute inset-y-0 w-0.5 bg-foreground" style={{ left: `${part(target, lowest, highest)}%` }} />}
+    </span>
   )
 }

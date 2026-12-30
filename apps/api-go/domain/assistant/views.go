@@ -1,6 +1,7 @@
 package assistant
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"math"
@@ -38,11 +39,14 @@ const (
 	maxShown       = 8
 	panelView      = "panel"
 	comparisonView = "comparison"
+	groupsView     = "groups"
 )
 
 const (
 	compareExtra    = " Call it for one reading too, for its figures over a period. difference_in_words says which is higher and by how much: use it as it stands. The person sees its chart and its table below your answer, so do not repeat every figure."
 	totalUsageExtra = " Call it also for which of many devices used the most. The person sees a chart with the total and each device's use below your answer, so name the total and the largest few, not the whole list."
+	groupsExtra     = " With a title, the person sees the groups below your answer, so name the total and the few that matter, not the whole list. Leave the title out for a look on the way to the answer, such as the first steps of a why."
+	drawText        = "How the person first sees them. bars unless they asked for something else. doughnut only for parts of one whole, such as each line's share of the energy. They can change it."
 	titleText       = "What the chart and the table show, in a few words of the person's language, without figures."
 	showPanelText   = "Show the person a chart below your answer: of up to 8 readings, or of what up to 30 counters used. It reads the stored values itself, so call get_measurements, compare or total_usage when you need the figures. compare and total_usage show their own chart: do not add the same one."
 )
@@ -75,13 +79,13 @@ func viewToolsOf(a *workspaceReply) []tool {
 		kinds = append(kinds, kind)
 	}
 
-	groups, takes := agents.ToolSchema(groupFiguresTool)
-	of, _ := takes.Values["properties"].(*php.Object)
+	groups := titled(groupFiguresTool, groupFiguresTool, groupsExtra, php.List{"by", "figure"}, a.groupFigures)
+	groups.Properties.Set("draw", object("description", drawText, "type", "string", "enum", php.List{"bars", "doughnut", "table"}))
 
 	return []tool{
 		titled(compareTool, "compare_measurements", compareExtra, php.List{"title", "series"}, a.compare),
 		titled(totalUsageTool, totalUsageTool, totalUsageExtra, php.List{"title", "sources", "from", "to"}, a.totalUsage),
-		{Name: groupFiguresTool, Description: groups, Properties: of, Required: php.List{"by", "figure"}, Handle: a.reading(groupFiguresTool, a.groupFigures)},
+		groups,
 		{Name: showPanelTool, Description: showPanelText, Required: php.List{"type", "sources", "title", "period"},
 			Properties: object("type", object("type", "string", "enum", kinds,
 				"description", "timeseries: numbers of one unit over time. consumption: how much up to 30 counters used in each bucket, and in the whole period. state_history: on/off or named states over time. status: the latest values. table: values in rows."),
@@ -534,9 +538,12 @@ func viewsOf(ctx context.Context, in *access.Context, conversation string) (php.
 		Definition *string
 		Period     *string
 		Devices    []string
+		Places     []string
+		ByPlace    bool
 		CreatedAt  *time.Time
 	}](ctx, `select v.id::text as id, v.run_id::text as run_id, v.kind, v.title, v.definition::text as definition, v.period::text as period, v.created_at,
-		array(select jsonb_path_query(v.definition, '$.**.device_uuid') #>> '{}') as devices
+		array(select jsonb_path_query(v.definition, '$.**.device_uuid') #>> '{}') as devices,
+		array(select jsonb_path_query(v.definition, '$.**.entity_uuid') #>> '{}') as places, v.kind = 'groups' and v.definition->>'by' = 'places' as by_place
 		from public.assistant_views v join public.assistant_runs r on r.id = v.run_id
 		where v.conversation_id = ?::uuid order by r.created_at, r.id, v.position`, conversation)
 	if err != nil {
@@ -546,18 +553,27 @@ func viewsOf(ctx context.Context, in *access.Context, conversation string) (php.
 	if len(found) == 0 {
 		return listed, nil
 	}
-	var named []string
+	var named, at []string
 	for _, view := range found {
-		named = append(named, view.Devices...)
+		named, at = append(named, view.Devices...), append(at, view.Places...)
 	}
-	open := []string{}
+	open, places := []string{}, []string{}
 	if in.Can(authorization.DeviceView) {
 		if open, err = db.Select[string](ctx, `select uuid::text from public.devices where organization_id = ? and uuid = any(?::uuid[])`, in.OrganizationID, named); err != nil {
 			return nil, err
 		}
 	}
+	hierarchy := in.Can("Entity.view")
+	if hierarchy && len(at) > 0 {
+		if places, err = db.Select[string](ctx, `select uuid::text from public.entities where organization_id = ? and archived_at is null and uuid = any(?::uuid[])`, in.OrganizationID, at); err != nil {
+			return nil, err
+		}
+	}
+	gone := func(named, open []string) bool {
+		return slices.ContainsFunc(named, func(one string) bool { return !slices.Contains(open, one) })
+	}
 	for _, view := range found {
-		if slices.ContainsFunc(view.Devices, func(device string) bool { return !slices.Contains(open, device) }) {
+		if gone(view.Devices, open) || gone(view.Places, places) || view.ByPlace && !hierarchy || view.Kind == groupsView && !in.Can(authorization.DeviceView) {
 			view.Definition = nil
 		}
 		listed = append(listed, object("id", view.ID, "run_id", view.RunID, "kind", view.Kind, "title", view.Title,
@@ -606,21 +622,78 @@ func usedGroups(one, data *php.Object) {
 	}
 }
 
-// groupFigures answers finished figures for groups of devices, and says whose limit they are
-// counted from.
+// groupFigures answers finished figures for groups of devices. One with a title is shown below
+// the reply.
 func (a *workspaceReply) groupFigures(ctx context.Context, in *access.Context, arguments *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
-	result, refusal, err := devices.AgentGroupFigures(ctx, in, arguments)
-	if err != nil || refusal != nil || arguments.Values["limit"] == nil {
-		return result, refusal, err
+	if invalid := rules.Validate(arguments, [][2]string{{"title", "nullable|string|max:120"}, {"draw", "nullable|in:bars,doughnut,table"}}); invalid.Any() {
+		return nil, &devices.AgentRefusal{Invalid: invalid}, nil
 	}
-	assumed, err := a.assumed(ctx, arguments.Values["limit"])
-	if err != nil {
+	result, refusal, err := devices.AgentGroupFigures(ctx, in, arguments)
+	if err != nil || refusal != nil {
+		return nil, refusal, err
+	}
+	limit, assumed := arguments.Values["limit"], false
+	if limit != nil {
+		if assumed, err = a.assumed(ctx, limit); err != nil {
+			return nil, nil, err
+		}
+		result.Data.Set("limit", limit)
+		result.Data.Set("limit_chosen_by", chosenBy[assumed])
+	}
+	title := strings.TrimSpace(rules.String(arguments.Values["title"]))
+	if title == "" {
+		return result, nil, nil
+	}
+	definition, period := groupsAsked(ctx, arguments, assumed)
+	shown := php.List{}
+	if err := a.show(ctx, groupsView, title, definition, period, &shown); err != nil {
 		return nil, nil, err
 	}
-	result.Data.Set("limit", arguments.Values["limit"])
-	result.Data.Set("limit_chosen_by", chosenBy[assumed])
+	result.Data.Set("shown_below_your_answer", shown)
 
 	return result, nil, nil
+}
+
+// groupsAsked is what a view of groups asks for each time somebody looks. A figure of now has the
+// moment it was asked for as its period.
+func groupsAsked(ctx context.Context, arguments *php.Object, assumed bool) (definition, period *php.Object) {
+	uuids := func(name string) php.List {
+		listed := php.List{}
+		for _, one := range values(arguments.Values[name]) {
+			listed = append(listed, strings.ToLower(rules.String(one)))
+		}
+
+		return listed
+	}
+	within := php.List{}
+	for _, one := range values(arguments.Values["within"]) {
+		for _, key := range []string{"entity_uuid", "device_uuid"} {
+			if uuid := strings.ToLower(rules.String(lookup(one, key))); uuid != "" {
+				within = append(within, object(key, uuid))
+			}
+		}
+	}
+	time := func(name string) php.Value {
+		at, isTime := rules.ParseTime(rules.String(arguments.Values[name]))
+		if !isTime {
+			return nil
+		}
+
+		return stamped(at)
+	}
+	definition = object("within", within, "by", arguments.Values["by"], "level", arguments.Values["level"], "figure", arguments.Values["figure"],
+		"readings", uuids("readings"), "limit", arguments.Values["limit"], "limit_assumed", assumed, "count_together", uuids("count_together"),
+		"compared", nil, "timed", arguments.Values["from"] != nil, "draw", cmp.Or(rules.String(arguments.Values["draw"]), "bars"))
+	if arguments.Values["compared_from"] != nil {
+		definition.Set("compared", object("from", time("compared_from"), "to", time("compared_to")))
+	}
+	now := stamped(date.Now(ctx))
+	period = object("from", now, "to", now)
+	if arguments.Values["from"] != nil {
+		period = object("from", time("from"), "to", time("to"))
+	}
+
+	return definition, period
 }
 
 // chosenBy says who a limit comes from, by whether the model assumed it.

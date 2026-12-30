@@ -721,3 +721,80 @@ export type BulkOnboardingRun = {
   items: BulkOnboardingItem[]
   next_cursor: string | null
 }
+
+/** One group of a question: a place, a profile or a tag. */
+export type OpenedGroup = { entity_uuid: string } | { profile_uuid: string } | { tag: string }
+export type GroupFiguresQuery = {
+  /** Places, with everything below them, and devices. All devices when left out. */
+  within?: ({ entity_uuid: string } | { device_uuid: string })[]
+  by: "places" | "profiles" | "tags" | "devices" | "named"
+  /** For places: the uuid of an entity type. */
+  level?: string | null
+  readings?: string[]
+  figure: string
+  from?: string | null
+  to?: string | null
+  compared_from?: string | null
+  compared_to?: string | null
+  limit?: number | null
+  count_together?: string[]
+  /** Answers the devices of this one group instead. */
+  opened?: OpenedGroup
+}
+export type GroupFigure = {
+  /** How many devices have readings. */
+  devices: number
+  /** In the answer's `unit`, a time in seconds with its words in `value_text`. */
+  value?: number | null
+  value_text?: string
+  /** Of the whole, for a figure that adds up. */
+  share_percent?: number
+  compared?: number | null
+  compared_text?: string
+  difference?: number | null
+  difference_text?: string
+  difference_percent?: number
+  part_of_change_percent?: number
+  covered_percent?: number
+  names?: string[]
+  /** For `devices_now`. */
+  online?: number
+  offline?: number
+  unknown?: number
+  never_seen?: number
+  offline_names?: string[]
+  /** For `alerts`. */
+  still_open?: number
+  critical?: number
+  muted?: number
+}
+/** One of these says which group it is; `others` is how many the last row holds together. */
+export type GroupRow = GroupFigure & {
+  place?: { uuid: string; name: string; path: string }
+  profile?: { uuid: string; name: string }
+  device?: { uuid: string; name: string }
+  tag?: string
+  others?: number
+}
+export type GroupFigures = {
+  figure: string
+  readings?: string[]
+  unit?: string | null
+  from?: string
+  to?: string
+  compared_from?: string
+  compared_to?: string
+  /** The time zone that days are counted in. */
+  timezone?: string
+  /** The largest first. */
+  groups: GroupRow[]
+  /** Left out when the groups do not make one whole. */
+  together?: GroupFigure
+  directly_here?: GroupFigure
+  without_a_tag?: GroupFigure
+  /** Counters that measured what others below them did. They are in no sum. */
+  above_others?: { devices: { uuid: string; name: string }[]; place: string; value: number | null; measured_below: number | null; meters_below: number; difference?: number }[]
+  groups_without_a_figure?: { groups: number; names: string[] }
+  not_in_it?: { why: string; devices: number; names: string[]; first?: string }[]
+  notes: { code: string; message: string }[]
+}

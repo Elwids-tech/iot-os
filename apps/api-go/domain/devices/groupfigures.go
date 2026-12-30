@@ -1,8 +1,11 @@
 package devices
 
 import (
+	"app/support/api"
+	"app/support/input"
 	"context"
 	"errors"
+	"go.laravel.com/web"
 	"math"
 	"net/http"
 	"slices"
@@ -79,6 +82,10 @@ var groupFiguresRules = append([][2]string{
 	{"limit", "nullable|numeric"},
 	{"count_together", "nullable|array|max:50"},
 	{"count_together.*", "required|uuid"},
+	{"opened", "nullable|array:entity_uuid,profile_uuid,tag"},
+	{"opened.entity_uuid", "nullable|uuid"},
+	{"opened.profile_uuid", "nullable|uuid"},
+	{"opened.tag", "nullable|string|max:255"},
 }, withinRules...)
 
 // AgentGroupFigures is the agent tool group_figures.
@@ -105,7 +112,7 @@ func groupFigures(ctx context.Context, in *access.Context, arguments *php.Object
 	if err != nil || refusal != nil {
 		return nil, refusal, err
 	}
-	about, refusal, err := askedWithin(ctx, in, arguments, q.by == byPlaces)
+	about, refusal, err := askedWithin(ctx, in, arguments, q.by == byPlaces || rules.String(field(arguments.Values["opened"], "entity_uuid")) != "")
 	if err != nil || refusal != nil {
 		return nil, refusal, err
 	}
@@ -114,6 +121,12 @@ func groupFigures(ctx context.Context, in *access.Context, arguments *php.Object
 	}
 	if q.level != "" && !about.hasLevel(q.level) {
 		return nil, refusedField("level", "There is no place of this type in what you asked about. list_places gives the type of each place."), nil
+	}
+	if opened := arguments.Values["opened"]; opened != nil {
+		if refusal := about.open(opened); refusal != nil {
+			return nil, refusal, nil
+		}
+		q.by, q.level = byDevices, ""
 	}
 	switch q.figure {
 	case figureDevicesNow:
@@ -154,6 +167,7 @@ func groupFigures(ctx context.Context, in *access.Context, arguments *php.Object
 		result, refusal, err := about.latest(ctx, in, q, latest, items, absent)
 		if result != nil {
 			result.Targets = targets
+			result.Data.Set("readings", namesOfReadings(items))
 		}
 
 		return result, refusal, err
@@ -166,7 +180,70 @@ func groupFigures(ctx context.Context, in *access.Context, arguments *php.Object
 		return nil, nil, err
 	}
 
-	return &AgentResult{Data: about.answer(q, items, absent, moves), Targets: targets}, nil, nil
+	data := about.answer(q, items, absent, moves)
+	data.Set("readings", namesOfReadings(items))
+
+	return &AgentResult{Data: data, Targets: targets}, nil, nil
+}
+
+// open narrows a question to one of its groups, for the devices behind it.
+func (w *within) open(group php.Value) *AgentRefusal {
+	entity, profile, tag := rules.String(field(group, "entity_uuid")), strings.ToLower(rules.String(field(group, "profile_uuid"))), rules.String(field(group, "tag"))
+	switch {
+	case entity != "":
+		at := w.plant.placeCalled(entity)
+		if at == nil {
+			return &AgentRefusal{NotFound: true}
+		}
+		covered := w.plant.covers(at.ID)
+		w.opened = func(_ *plantDevice, at *place) bool { return at != nil && covered[at.ID] }
+	case profile != "":
+		w.opened = func(device *plantDevice, _ *place) bool { return device.ProfileUUID == profile }
+	case tag != "":
+		w.opened = func(device *plantDevice, _ *place) bool { return slices.Contains(device.Tags, tag) }
+	default:
+		return refusedField("opened", "Name the group by its entity_uuid, profile_uuid or tag.")
+	}
+
+	return nil
+}
+
+// namesOfReadings are what the devices call the readings of an answer.
+func namesOfReadings(items []*placedReading) php.List {
+	names := php.List{}
+	for _, item := range items {
+		if name := php.Value(item.reading.Name); !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+
+	return names
+}
+
+// MeasurementGroups answers group_figures for the portal, which shows them below an answer of the
+// assistant: read again, as the person who looks.
+func MeasurementGroups(r *web.Request) *web.Response {
+	result, refusal, err := AgentGroupFigures(r.Context(), access.In(r.Context()), input.JSON(r))
+	switch {
+	case errors.Is(err, errShape):
+		r.Report(err)
+
+		return api.Message(http.StatusServiceUnavailable, "The device runtime could not complete this request.")
+	case err != nil:
+		r.Report(err)
+
+		return api.ServerError()
+	case refusal == nil:
+		return runtime.JSON(pairs("data", result.Data))
+	case refusal.Denied:
+		return api.Message(http.StatusForbidden, "")
+	case refusal.NotFound:
+		return api.Message(http.StatusNotFound, "A place or device asked about is gone.")
+	case refusal.Invalid != nil:
+		return refusal.Invalid.Response()
+	}
+
+	return api.Message(refusal.Status, refusal.Message)
 }
 
 // groupQuestionOf reads the figure and the periods.
@@ -307,7 +384,8 @@ func (w *within) itemsOf(q *groupQuestion, asked []string) (items []*placedReadi
 		}
 	}
 	for i, one := range asked {
-		if !used[one] {
+		// A group need not have the readings of the others.
+		if !used[one] && w.opened == nil {
 			return nil, nil, refusedField("readings."+strconv.Itoa(i), "None of the devices asked about has this reading. find_readings gives the ones they have.")
 		}
 	}
@@ -744,6 +822,7 @@ func (w *within) alerts(ctx context.Context, in *access.Context, q *groupQuestio
 		if q.to.After(q.from) {
 			result.Data.Set("from", jsonTime(q.from))
 			result.Data.Set("to", jsonTime(q.until))
+			result.Data.Set("timezone", q.zone.String())
 		}
 		if notes, isList := result.Data.Values["notes"].(php.List); isList {
 			result.Data.Set("notes", append(notes, pairs("code", "alerts_counted", "message",
