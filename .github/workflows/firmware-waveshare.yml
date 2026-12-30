@@ -1,18 +1,21 @@
 name: Firmware Waveshare
-# The Waveshare audio board (docs/hardware/waveshare-audio-board.md): its USB-only and its
-# Wi-Fi build, in the ESP-IDF image that the ESP32 starters use, without warnings in its own
-# files. Its two pinned components come from Espressif's registry, so this runs only when
-# the board's firmware changes. CI's Tooling job tests its wire codec on every pull request.
+# The Waveshare audio board (docs/hardware/waveshare-audio-board.md): its USB-only build, its
+# Wi-Fi build, and one as a direct device without a built-in network, in the ESP-IDF image
+# that the ESP32 starters use, without warnings in its own files or the shared Wi-Fi
+# setup. Its two pinned components come from Espressif's registry, so this runs only when the
+# board's firmware changes. CI's Tooling job tests its wire codec on every pull request.
 on:
   pull_request:
     paths:
       - firmware/waveshare-audio/**
+      - firmware/wifi-setup/**
       - tooling/hardware/prepare-waveshare-wifi.py
       - .github/workflows/firmware-waveshare.yml
   push:
     branches: [main]
     paths:
       - firmware/waveshare-audio/**
+      - firmware/wifi-setup/**
       - tooling/hardware/prepare-waveshare-wifi.py
       - .github/workflows/firmware-waveshare.yml
   workflow_dispatch:
@@ -35,7 +38,9 @@ jobs:
           echo '{"broker_url": "ssl://mqtt.example.com:8883", "username": "board", "password": "placeholder", "group_id": "example", "edge_node_id": "board", "host_id": "host"}' > .local/waveshare/gateway.json
           python3 tooling/hardware/prepare-waveshare-wifi.py --wifi .local/waveshare/wifi.json \
             --gateway .local/waveshare/gateway.json --output .local/waveshare/config/wave_credentials.h
-      - name: The firmware builds, USB only and with Wi-Fi
+          python3 tooling/hardware/prepare-waveshare-wifi.py --direct \
+            --gateway .local/waveshare/gateway.json --output .local/waveshare/direct/wave_credentials.h
+      - name: The firmware builds, USB only, with Wi-Fi and as a direct device
         run: |
           # A failed build must not be hidden by tee.
           set -o pipefail
@@ -43,10 +48,11 @@ jobs:
             docker run --rm -v "$PWD:/work" -w /work -e WAVE_CONFIG_DIR espressif/idf:v5.4.1 bash -c \
               'git config --global --add safe.directory "*" && idf.py -C firmware/waveshare-audio -B "$0" -DSDKCONFIG="$0/sdkconfig" build' \
               "/work/.local/waveshare/$1" 2>&1 | tee ".local/waveshare/$1.log"
-            if grep -E '/waveshare-audio/main/[^:]+:[0-9]+:[0-9]+: warning: ' ".local/waveshare/$1.log"; then
+            if grep -E '/(waveshare-audio/main|wifi-setup)/[^:]+:[0-9]+:[0-9]+: warning: ' ".local/waveshare/$1.log"; then
               echo "The $1 build warned about the board's own files"
               exit 1
             fi
           }
           build usb
           WAVE_CONFIG_DIR=/work/.local/waveshare/config build wifi
+          WAVE_CONFIG_DIR=/work/.local/waveshare/direct build direct
