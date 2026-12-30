@@ -1000,6 +1000,34 @@ export class ApiClient {
   reportEdition(org: string, report: string, edition: string) {
     return this.data<import("./reports").ReportOpenEdition>(`${this.reportsPath(org, report)}/editions/${encodeURIComponent(edition)}`)
   }
+  /** Reads the figures of a draft again. */
+  calculateReportEdition(org: string, report: string, edition: string) {
+    return this.data<import("./reports").ReportSaved>(`${this.reportsPath(org, report)}/editions/${encodeURIComponent(edition)}/calculation`, "POST")
+  }
+  /** The platform writes the messages and explanations of these pages again. */
+  writeReportMessages(org: string, report: string, edition: string, pages: string[]) {
+    return this.data<import("./reports").ReportSaved>(`${this.reportsPath(org, report)}/editions/${encodeURIComponent(edition)}/messages`, "POST", { page_ids: pages })
+  }
+  /** Fixes the draft as the person looked at it. Refused with `ReportIssueRefusal` while something blocks it or a warning is not accepted. */
+  issueReportEdition(org: string, report: string, edition: string, input: import("./reports").ReportIssueInput) {
+    return this.data<import("./reports").ReportSaved>(`${this.reportsPath(org, report)}/editions/${encodeURIComponent(edition)}/issue`, "POST", input)
+  }
+  /** The PDF of an edition, to show inside a page. */
+  async reportEditionPdf(org: string, report: string, edition: string, signal?: AbortSignal): Promise<Blob> {
+    const response = await this.send(this.reportEditionPdfUrl(org, report, edition), { credentials: "include", headers: { Accept: "application/pdf, application/json" }, signal })
+    if (!response.ok) throw new ApiError(response.status, await readBody(response, false))
+    return response.blob()
+  }
+  /** Where the PDF is, for a link. `download` offers it for saving. */
+  reportEditionPdfUrl(org: string, report: string, edition: string, download = false) {
+    return `${this.baseUrl}${this.reportsPath(org, report)}/editions/${encodeURIComponent(edition)}/pdf${download ? "?download=1" : ""}`
+  }
+  /** The logo on the edition's pages, a PNG. */
+  async reportEditionLogo(org: string, report: string, edition: string): Promise<Blob> {
+    const response = await this.send(`${this.baseUrl}${this.reportsPath(org, report)}/editions/${encodeURIComponent(edition)}/logo`, { credentials: "include", headers: { Accept: "image/png, application/json" } })
+    if (!response.ok) throw new ApiError(response.status, await readBody(response, false))
+    return response.blob()
+  }
   async deleteReportEdition(org: string, report: string, edition: string): Promise<void> {
     await this.request(`${this.reportsPath(org, report)}/editions/${encodeURIComponent(edition)}`, { method: "DELETE" })
   }

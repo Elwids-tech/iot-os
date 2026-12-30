@@ -40,7 +40,7 @@ Organization capabilities (`/me`, `/organizations/{organization}/context`) carry
 assistant on, for [its own switch](assistant.md#safety-rules)):
 
 - **Agent access**: the organization's switch for administrators, its state for
-  everyone else.
+  everyone else, and the same sentence about each member's AI provider.
 - **Connect an agent**: the connector address with steps for Claude.ai and Claude
   Desktop, Claude Code and other MCP clients. Shown while the organization's switch
   is on.
@@ -92,7 +92,8 @@ The connector address is `{APP_URL}/mcp`. The flow, as Claude runs it:
      `{FRONTEND_URL}/connect`.
 5. The `/connect` page shows the agent's self-declared name, where it returns to
    (for example `claude.ai`), the organizations whose agent access is on, and
-   **Read** or **Read and drafts**.
+   **Read** or **Read and drafts**. It says that what the agent reads goes to the
+   person's own AI provider, which the platform neither chose nor controls.
    - Approving creates the connection and issues the code.
    - Approving again for the same agent replaces the earlier connection.
    - Consent is asked every time, even while the agent holds a valid token.

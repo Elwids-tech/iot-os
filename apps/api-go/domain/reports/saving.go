@@ -538,9 +538,14 @@ func Destroy(r *web.Request) *web.Response {
 	if !can.Delete {
 		return api.Message(http.StatusForbidden, "")
 	}
+	var issued []string
 	if err := db.Transaction(r.Context(), func(ctx context.Context) error {
-		kept, err := db.SelectOne[int](ctx, `select count(*) from public.report_editions where report_id = ? and state = 'issued'`, report.ID)
-		if err != nil {
+		// Nobody issues an edition while its report goes.
+		if _, err := db.Exec(ctx, `select id from public.reports where id = ? for update`, report.ID); err != nil {
+			return err
+		}
+		var err error
+		if issued, err = db.Select[string](ctx, `select uuid::text from public.report_editions where report_id = ? and state = 'issued'`, report.ID); err != nil {
 			return err
 		}
 		deleted, err := changes(ctx, `delete from public.reports where id = ?`, report.ID)
@@ -548,10 +553,11 @@ func Destroy(r *web.Request) *web.Response {
 			return err
 		}
 
-		return audit.Record(ctx, entry("report.deleted", in, report.ID, report.UUID, report.Title, map[string]any{"issued_editions": kept}))
+		return audit.Record(ctx, entry("report.deleted", in, report.ID, report.UUID, report.Title, map[string]any{"issued_editions": len(issued)}))
 	}); err != nil {
 		return web.Fail(err)
 	}
+	removeFiles(context.WithoutCancel(r.Context()), issued...)
 
 	return web.NoContent()
 }
@@ -572,10 +578,18 @@ func DestroyEdition(r *web.Request) *web.Response {
 	if !can.Delete && !(found.State == draft && can.Edit) {
 		return api.Message(http.StatusForbidden, "")
 	}
+	gone := []string{}
 	err = db.Transaction(r.Context(), func(ctx context.Context) error {
 		// Two people deleting the last two: the second finds one left.
 		if _, err := db.Exec(ctx, `select id from public.reports where id = ? for update`, report.ID); err != nil {
 			return err
+		}
+		// A draft may have been issued since it was read.
+		if found, err = edition(ctx, report.ID, `e.id = ?`, found.ID); err != nil || found == nil {
+			return err
+		}
+		if found.State == issued && !can.Delete {
+			return input.Refuse(api.Message(http.StatusForbidden, ""))
 		}
 		others, err := db.SelectOne[int](ctx, `select count(*) from public.report_editions where report_id = ? and id <> ?`, report.ID, found.ID)
 		if err != nil {
@@ -588,6 +602,8 @@ func DestroyEdition(r *web.Request) *web.Response {
 		if err != nil || !deleted {
 			return err
 		}
+		// Its files go once this is committed.
+		gone = append(gone, found.UUID)
 		details := detailsOf(found.period(), found.Version, nil)
 		details["state"] = found.State
 
@@ -598,6 +614,7 @@ func DestroyEdition(r *web.Request) *web.Response {
 	} else if err != nil {
 		return web.Fail(err)
 	}
+	removeFiles(context.WithoutCancel(r.Context()), gone...)
 
 	return web.NoContent()
 }

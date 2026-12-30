@@ -59,7 +59,7 @@ var linkPattern = regexp.MustCompile(`\]\(([^)]+)\)`)
 var helpLink = regexp.MustCompile(`^/help/([a-z][a-z0-9-]*)(?:#([a-z0-9-]+))?$`)
 
 // capabilityNames are those an article may require (HelpCatalog::all).
-var capabilityNames = []string{"devices.view", "devices.manage", "profiles.view", "workflows.view", "workflows.manage", "adapters.manage", "dashboards.share"}
+var capabilityNames = []string{"devices.view", "devices.manage", "profiles.view", "workflows.view", "workflows.manage", "adapters.manage", "dashboards.share", "reports.create"}
 
 // requiredHeadings every article answers.
 var requiredHeadings = []string{"purpose", "before-you-start", "steps", "expected-result", "troubleshooting", "related-guides"}

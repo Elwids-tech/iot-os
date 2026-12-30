@@ -2442,7 +2442,7 @@
       "ported_in": "046"
     },
     "report.create": {
-      "contract": "sha256:9ae608ae1bb6abf4b0314697b44a1e5b45aa15d5d9a80fe9b095b73ae57f3cf2",
+      "contract": "sha256:c286c24328f76535f6bbeded282183ba302316cc6f862745d049ffea0770e156",
       "ported_in": "046"
     },
     "report.suggest": {
@@ -2454,7 +2454,7 @@
       "ported_in": "046"
     },
     "report.save": {
-      "contract": "sha256:0717e2f174dae1e3974d869fa3677ac0ed8b892d123c5095446d4819f12299d2",
+      "contract": "sha256:82634cc025d2903698144dfd5ce00c6c196b577d437215877a71d2b0333fde0f",
       "ported_in": "046"
     },
     "report.destroy": {
@@ -2462,19 +2462,31 @@
       "ported_in": "046"
     },
     "report.edition.show": {
-      "contract": "sha256:8d8b3a13fff330032e0b892b3659cca03abe08025a7a4c7c0ae7015f4081bf8f",
+      "contract": "sha256:bdd942b6fb180096a4e95dbd913c343c4e0b65f030aa93e66eb03b5868877c46",
       "ported_in": "046"
     },
     "report.edition.calculate": {
-      "contract": "sha256:cba9b90822cd4cfa37b3516a683312c6d200777338ad9820090e1256f2bbb608",
+      "contract": "sha256:19842cbea8195253fe61230c5cd5292ea60003bbba7a3e956f0b3f800ca0edbf",
       "ported_in": "046"
     },
     "report.edition.messages": {
-      "contract": "sha256:ead88948dcf4e19d3588ad38b88735b3c2d751680a9623a953ece8861b3e0736",
+      "contract": "sha256:c522d47c1fdf4013d109bdbb12513df38ec5880392e18ce8bdb39f3af5e33bae",
+      "ported_in": "046"
+    },
+    "report.edition.issue": {
+      "contract": "sha256:910d490fbc9382ac7f2fb035d31b72f060a396a3e5a51ad9ac1ac96a1eb400ab",
+      "ported_in": "046"
+    },
+    "report.edition.pdf": {
+      "contract": "sha256:bcaad12e61abc8ab54b490e31d07182786dfd7ac97281d5bc2e03a457366d7cf",
       "ported_in": "046"
     },
     "report.edition.destroy": {
       "contract": "sha256:cad8dea292c8a709f779310cee8790b42a2f715d0377fbcd9e9b1d7ab4d4d582",
+      "ported_in": "046"
+    },
+    "report.edition.logo": {
+      "contract": "sha256:036d92cff324d38998a9d9ac1f08fdb30e8a5699164fbcdf942bac8a12752a0a",
       "ported_in": "046"
     },
     "v1.me.product-analytics.update": {

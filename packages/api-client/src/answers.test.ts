@@ -42,4 +42,16 @@ describe("ApiClient answers", () => {
 
     await expect(client.organizationRoles("org")).rejects.toMatchObject({ status: 502, payload: null })
   })
+
+  it("asks for a report's logo and PDF as files", async () => {
+    const client = answering(() => new Response("bytes", { status: 200, headers: { "Content-Type": "image/png" } }))
+
+    expect(await (await client.reportEditionLogo("org", "report", "edition")).text()).toBe("bytes")
+    expect(await (await client.reportEditionPdf("org", "report", "edition")).text()).toBe("bytes")
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url))).toEqual([
+      "https://api.example.test/api/v1/organizations/org/reports/report/editions/edition/logo",
+      "https://api.example.test/api/v1/organizations/org/reports/report/editions/edition/pdf",
+    ])
+    await expect(answering(() => Response.json({ message: "Not found." }, { status: 404 })).reportEditionLogo("org", "report", "edition")).rejects.toMatchObject({ status: 404 })
+  })
 })

@@ -1,5 +1,5 @@
 // Only the chart types and components in use, so each chart chunk stays small.
-import { BarChart, CustomChart, GaugeChart, LineChart } from "echarts/charts"
+import { BarChart, CustomChart, GaugeChart, LineChart, PieChart } from "echarts/charts"
 import {
   BrushComponent,
   GridComponent,
@@ -14,6 +14,7 @@ import type {
   CustomSeriesOption,
   GaugeSeriesOption,
   LineSeriesOption,
+  PieSeriesOption,
 } from "echarts/charts"
 import type {
   BrushComponentOption,
@@ -28,6 +29,7 @@ use([
   CustomChart,
   GaugeChart,
   LineChart,
+  PieChart,
   BrushComponent,
   GridComponent,
   MarkAreaComponent,
@@ -41,6 +43,7 @@ export type ChartOption = ComposeOption<
   | CustomSeriesOption
   | GaugeSeriesOption
   | LineSeriesOption
+  | PieSeriesOption
   | BrushComponentOption
   | GridComponentOption
   | MarkAreaComponentOption

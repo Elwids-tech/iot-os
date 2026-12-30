@@ -35,6 +35,7 @@
    "figures": [
     {
      "id": "f1",
+     "measure": "energy",
      "label": "Energy",
      "of": {
       "name": "All 24 devices",
@@ -70,6 +71,7 @@
     },
     {
      "id": "f2",
+     "measure": "energy",
      "label": "Cost of energy",
      "of": {
       "name": "All 24 devices",
@@ -100,6 +102,7 @@
     },
     {
      "id": "f3",
+     "measure": "energy",
      "label": "Energy",
      "of": {
       "name": "Compressed air",
@@ -135,6 +138,7 @@
     },
     {
      "id": "f4",
+     "measure": "cold",
      "label": "Cold storage above −18 °C",
      "of": {
       "name": "All 2 devices",
@@ -176,6 +180,7 @@
    "comparison": {
     "columns": [
      {
+      "measure": "energy",
       "label": "Energy",
       "unit": "kWh",
       "figure": "total",
@@ -183,6 +188,7 @@
       "price": null
      },
      {
+      "measure": "energy",
       "label": "Cost of energy",
       "unit": "EUR",
       "figure": "cost",

@@ -47,7 +47,8 @@ export function RetentionConfirmDialog({
           <AlertDialogDescription>
             From {confirmation ? formatDateTime(confirmation.retention.deletion_from) : ""}, history older than the
             new period is deleted and cannot be restored. Until then cleanup keeps the current period, and changing it
-            back before that date deletes nothing. Owners are emailed now and a week before.
+            back before that date deletes nothing. Issued reports keep their figures. Owners are emailed now and a week
+            before.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <ul className="flex flex-col gap-1 text-body">

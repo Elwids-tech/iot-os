@@ -35,6 +35,7 @@
    "figures": [
     {
      "id": "f1",
+     "measure": "cold",
      "label": "Temperature above −18 °C",
      "of": {
       "name": "All 5 devices",
@@ -67,6 +68,7 @@
     },
     {
      "id": "f2",
+     "measure": "cold",
      "label": "Temperature, times it rose above −18 °C",
      "of": {
       "name": "All 5 devices",
@@ -99,6 +101,7 @@
     },
     {
      "id": "f3",
+     "measure": "cold",
      "label": "Highest temperature",
      "of": {
       "name": "Store 3",
@@ -129,6 +132,7 @@
     },
     {
      "id": "f4",
+     "measure": "cold",
      "label": "Average temperature",
      "of": {
       "name": "All 5 devices",
@@ -2221,15 +2225,23 @@
    "notes": [
     {
      "code": "low_coverage",
-     "message": "Store 3's Temperature has readings for 83.3% of November."
+     "message": "Store 3's Temperature has readings for 83.3% of November.",
+     "measures": [
+      "cold"
+     ],
+     "devices": [
+      "Store 3"
+     ]
     },
     {
      "code": "low_coverage",
-     "message": "Store 5's Air temp. has no readings for November."
-    },
-    {
-     "code": "low_coverage",
-     "message": "Store 5's Air temp. has no readings for October."
+     "message": "Store 5 has no readings of Air temp. for November or October.",
+     "measures": [
+      "cold"
+     ],
+     "devices": [
+      "Store 5"
+     ]
     }
    ]
   }

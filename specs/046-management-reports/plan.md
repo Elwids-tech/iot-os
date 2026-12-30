@@ -94,7 +94,7 @@ each page and the summary. Alerts of a period come from `devices.AlertsRaised`
 ([R9](research.md#r9-alerts-of-a-period-fr-013)).
 
 **PDF and issuing (PR 3).** `support/pdf` gains `chart.go` (line, bars over time, rows, shares,
-states), images, pages of another size and page numbers. `reports/document.go` lays each page out:
+states), images, pages of another size and page numbers. `reports/print.go` lays each page out:
 message, component, explanation, footer. Rows that do not fit go on to another page. `issuing.go`
 locks the draft, checks what blocks it, fixes the content, writes the files, then marks the edition.
 If the transaction fails the files are removed.

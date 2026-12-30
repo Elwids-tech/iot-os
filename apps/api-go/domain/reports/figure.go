@@ -412,7 +412,7 @@ func (c *composer) figure(id string, item Figure) ShownFigure {
 	if item.Label != nil {
 		label = *item.Label
 	}
-	shown := ShownFigure{ID: id, Label: label, Of: c.ofOf(one), Figure: item.Figure, Text: emptyText(one.problem), Value: tidied(one.value), ComparedValue: tidied(one.compared),
+	shown := ShownFigure{ID: id, Measure: measure.ID, Label: label, Of: c.ofOf(one), Figure: item.Figure, Text: emptyText(one.problem), Value: tidied(one.value), ComparedValue: tidied(one.compared),
 		Marks: one.marks, Problem: one.problem, CoveredPercent: percentCovered(one.current, true), ComparedCoveredPercent: percentCovered(one.before, c.at.before != nil),
 		Limit: c.limitOf(one)}
 	shown.begins, shown.ends = c.spoken(one, item.Label)
@@ -564,7 +564,8 @@ func (c *composer) label(measure *Measure, figure string, one *computed) string 
 	return name
 }
 
-// stateLabel is a state's name in a device's profile.
+// stateLabel is a state's name in a device's profile. One of two without a name is on or off, as
+// on dashboards.
 func (one *computed) stateLabel(state string) string {
 	for _, from := range []side{one.current, one.before} {
 		for _, part := range from.parts {
@@ -572,6 +573,12 @@ func (one *computed) stateLabel(state string) string {
 				return label
 			}
 		}
+	}
+	switch state {
+	case "true":
+		return "On"
+	case "false":
+		return "Off"
 	}
 
 	return state

@@ -23,7 +23,7 @@ type Content struct {
 	Title              string  `json:"title"`
 	Subtitle           *string `json:"subtitle"`
 	Organization       string  `json:"organization"`
-	// Logo is whether the organization has one of its own.
+	// Logo is whether one stands on the pages: the organization's own, else its account's brand.
 	Logo     bool          `json:"logo"`
 	Timezone string        `json:"timezone"`
 	Period   ShownPeriod   `json:"period"`
@@ -113,6 +113,7 @@ type ShownPerDay struct {
 // ShownFigure is one of up to four figures of a page.
 type ShownFigure struct {
 	ID                     string       `json:"id"`
+	Measure                string       `json:"measure"`
 	Label                  string       `json:"label"`
 	Of                     ShownOf      `json:"of"`
 	Figure                 string       `json:"figure"`
@@ -166,11 +167,12 @@ type ShownComparison struct {
 
 // ShownColumn is one figure of a comparison.
 type ShownColumn struct {
-	Label  string      `json:"label"`
-	Unit   *string     `json:"unit"`
-	Figure string      `json:"figure"`
-	Limit  *ShownLimit `json:"limit"`
-	Price  *string     `json:"price"`
+	Measure string      `json:"measure"`
+	Label   string      `json:"label"`
+	Unit    *string     `json:"unit"`
+	Figure  string      `json:"figure"`
+	Limit   *ShownLimit `json:"limit"`
+	Price   *string     `json:"price"`
 
 	// noun is what a sentence calls it.
 	noun string
@@ -257,6 +259,8 @@ func (p TrendPoint) MarshalJSON() ([]byte, error) {
 }
 
 var errPoint = errors.New("a stored report has a point of an unknown shape")
+
+var errPeriod = errors.New("a stored report has a period that is no date")
 
 // UnmarshalJSON reads what MarshalJSON writes.
 func (p *TrendPoint) UnmarshalJSON(raw []byte) error {
@@ -381,9 +385,13 @@ type ShownDevice struct {
 }
 
 // Note is what a reader must know before trusting a figure. The marks of a figure are its codes.
+// Measures and Devices are what it is about, so that a figure shows only its own; a note about
+// everything has neither.
 type Note struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
+	Code     string   `json:"code"`
+	Message  string   `json:"message"`
+	Measures []string `json:"measures,omitempty"`
+	Devices  []string `json:"devices,omitempty"`
 }
 
 // The marks.

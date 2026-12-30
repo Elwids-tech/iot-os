@@ -49,7 +49,7 @@ func TestATargetForAnotherLengthOfPeriodIsAskedForAgain(t *testing.T) {
 	// Which way is better does not depend on the length.
 	same(t, "the verdict", said(shown[0].Verdict), "better")
 	same(t, "a day's target", shown[1].Target.DifferenceText, "10 kWh over target")
-	_, warnings := c.remarks(content, &calculationRow{Status: calculationReady}, d.now)
+	_, warnings, _ := c.remarks(content, &calculationRow{Status: calculationReady}, d.now)
 	if len(warnings) != 1 || warnings[0].Code != "target_for_other_period" || warnings[0].Message != "The targets of Energy are for a week. Set them for a month." {
 		t.Errorf("the warnings are %+v", warnings)
 	}
@@ -195,7 +195,7 @@ func TestAQuestionKeepsADraftFromBeingIssued(t *testing.T) {
 	d.answer = steadyMeters(t)
 	d.texts = Texts{"one": {Body: &Text{Text: "It rose. [[Why?]]", By: "agent", Unmatched: []Unmatched{{Text: "17%"}}}}}
 	c, content := d.write()
-	blocks, warnings := c.remarks(content, &calculationRow{Status: calculationReady}, d.now)
+	blocks, warnings, _ := c.remarks(content, &calculationRow{Status: calculationReady}, d.now)
 	var codes []string
 	for _, one := range slices.Concat(blocks, warnings) {
 		codes = append(codes, one.Code)
@@ -203,7 +203,7 @@ func TestAQuestionKeepsADraftFromBeingIssued(t *testing.T) {
 	if !slices.Equal(codes, []string{"open_question", "unconfirmed_number", "empty_page"}) {
 		t.Errorf("the remarks are %v", codes)
 	}
-	if blocks, _ := c.remarks(content, nil, d.now); blocks[0].Code != "figures_changed" {
+	if blocks, _, _ := c.remarks(content, nil, d.now); blocks[0].Code != "figures_changed" {
 		t.Errorf("without a calculation the blocks are %+v", blocks)
 	}
 	if devices.LowCoverage != 90 {

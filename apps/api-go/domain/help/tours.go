@@ -56,6 +56,7 @@ type news struct {
 var allows = map[string]string{
 	"devices.view": "view devices", "devices.manage": "manage devices", "profiles.view": "view device profiles",
 	"workflows.view": "view automations", "workflows.manage": "manage automations", "adapters.manage": "manage data sources", "dashboards.share": "create dashboards",
+	"reports.create": "create reports",
 }
 
 var namePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{0,79}$`)

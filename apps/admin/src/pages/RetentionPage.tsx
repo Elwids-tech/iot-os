@@ -350,7 +350,7 @@ export function RetentionPage() {
               {org === "platform"
                 ? "This affects organizations inheriting the platform default."
                 : "This affects only the selected organization."}{" "}
-              Deleted history cannot be restored by increasing this setting.
+              Deleted history cannot be restored by increasing this setting. Issued reports keep their figures.
             </AlertDialogDescription>
           </AlertDialogHeader>
           {problem}
