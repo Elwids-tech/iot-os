@@ -10,6 +10,7 @@ import (
 	"app/domain/access"
 	"app/domain/authorization"
 	"app/domain/devices"
+	"app/domain/entities"
 	"app/support/php"
 	"app/support/rules"
 )
@@ -50,6 +51,12 @@ func ToolList(ctx context.Context, in *access.Context, portal string, arguments 
 	if err != nil {
 		return nil, nil, err
 	}
+	var places []shownAt
+	if in.Can(entities.PermissionView) {
+		if places, err = placedOn(ctx, in); err != nil {
+			return nil, nil, err
+		}
+	}
 	listed := php.List{}
 	var targets []string
 	for _, board := range boards {
@@ -57,8 +64,18 @@ func ToolList(ctx context.Context, in *access.Context, portal string, arguments 
 		if err != nil {
 			return nil, nil, err
 		}
-		listed = append(listed, object("uuid", board.UUID, "name", board.Name, "folder", board.Folder, "tags", board.Tags,
-			"revision", php.Int(board.Revision), "devices", php.Int(len(shown)), "may_edit", board.CanEdit, "portal_url", Address(portal, in, board.UUID)))
+		one := object("uuid", board.UUID, "name", board.Name, "folder", board.Folder, "tags", board.Tags,
+			"revision", php.Int(board.Revision), "devices", php.Int(len(shown)), "may_edit", board.CanEdit, "portal_url", Address(portal, in, board.UUID))
+		on := php.List{}
+		for _, place := range places {
+			if place.Dashboard == board.UUID {
+				on = append(on, place.Path)
+			}
+		}
+		if len(on) > 0 {
+			one.Set("places", on)
+		}
+		listed = append(listed, one)
 		targets = append(targets, board.UUID)
 	}
 

@@ -27,7 +27,7 @@
   "required_capabilities": [
     "devices.view"
   ],
-  "revision": 2,
+  "revision": 3,
   "summary": "The hierarchy is a tree of places such as sites, buildings and lines; every device and point gets a path through it.",
   "questions": [
     "Where did Locations go?",
@@ -45,9 +45,9 @@ Viewing needs device viewing permission. Building the tree and placing devices n
 
 ## Steps
 1. Open **Hierarchy** under Fleet. An organization with no places yet can start from a preset, such as manufacturing, buildings or power distribution, which adds types and the rules between them.
-2. Choose **New entity** for a top-level place, or open a place and choose **Add inside**. Only the types allowed there are offered, and the path name is suggested from the name.
-3. Place a device by choosing its place on the device page, or in **Edit device**. A single reading can sit somewhere else: on the device's **Data** tab, choose **Place this parameter**.
-4. Open a place to see its **Points**, the latest value of each, and its **Devices**. Switch between that place alone and everything below it.
+2. Choose **New entity** for a top-level place, or open a place and choose **Add inside**. Only the types allowed there are offered, and the path name is suggested from the name. Give a place an icon and a color to find it faster in the tree.
+3. Place devices with **Add devices** on a place, or select them under **Devices** and choose **Place in the hierarchy…**. Both also move devices from the places they are at now. For one device, choose its place on the device page. A single reading can sit somewhere else: on the device's **Data** tab, choose **Place this parameter**.
+4. Open a place to see its **Points**, the latest value of each, and its **Devices**. Switch between that place alone and everything below it. Under **Dashboards**, attach the dashboards people need there; each person sees only those they can open.
 5. To move a branch, open it and choose **Move…**. The dialog lists what changes, such as devices changing site or time zone, before anything moves.
 6. A place's **History** tab lists its moves, renames and the devices placed there and taken away, with who and when. **What was here** shows what was in that branch at a past time, as the tree was then. On a device's page, **History** beside its place shows where it has been.
 7. Under **Types**, change what may sit where, which types hold devices, naming templates such as `Feeder<number>`, and which types group members of another type.

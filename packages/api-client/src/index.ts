@@ -2326,6 +2326,8 @@ export class ApiClient {
       site_uuid?: string
       /** Devices placed anywhere in this entity's coverage: its branch and its current members' branches (spec 009). */
       entity_uuid?: string
+      /** "1" for devices with a place in the hierarchy, "0" for those without one. */
+      placed?: "0" | "1"
       /** Devices configured from a source behind this gateway. */
       gateway_uuid?: string
       tag?: string
@@ -2495,6 +2497,14 @@ export class ApiClient {
   /** `leafNames` renames parameters at that place: parameter UUID => leaf name. */
   placeDevice(org: string, device: string, entityUuid: string, leafNames: Record<string, string> = {}) {
     return this.data<import("./entities").EntityPlacement>(`/api/v1/organizations/${encodeURIComponent(org)}/devices/${encodeURIComponent(device)}/placement`, "PUT", { entity_uuid: entityUuid, leaf_names: leafNames })
+  }
+  /** What placing up to 500 devices at the entity, or nowhere for null, would do. */
+  reviewDevicePlacements(org: string, entityUuid: string | null, deviceUuids: string[], signal?: AbortSignal) {
+    return this.data<import("./entities").DevicePlacementChange>(`/api/v1/organizations/${encodeURIComponent(org)}/device-placements/review`, "POST", { entity_uuid: entityUuid, device_uuids: deviceUuids }, signal)
+  }
+  /** Places, moves or, for null, takes the devices out of the hierarchy: all of them or none. */
+  placeDevices(org: string, entityUuid: string | null, deviceUuids: string[]) {
+    return this.data<import("./entities").DevicePlacementChange>(`/api/v1/organizations/${encodeURIComponent(org)}/device-placements`, "POST", { entity_uuid: entityUuid, device_uuids: deviceUuids })
   }
   /** Places one parameter apart from its device, under a leaf name (default: its key). */
   placeParameter(org: string, device: string, parameter: string, entityUuid: string, leafName?: string) {
@@ -2791,6 +2801,30 @@ export class ApiClient {
   /** Roles and members matching a search, for sharing dashboards. */
   dashboardShareTargets(org: string, search = "") {
     return this.data<{ roles: import("./dashboards").DashboardShareTarget[]; users: import("./dashboards").DashboardShareTarget[] }>(`/api/v1/organizations/${encodeURIComponent(org)}/dashboard-share-targets?${new URLSearchParams({ search })}`)
+  }
+
+  /** The dashboards on a place's page that the person can open. */
+  entityDashboards(org: string, entity: string) {
+    return this.data<import("./dashboards").EntityDashboard[]>(`/api/v1/organizations/${encodeURIComponent(org)}/entities/${encodeURIComponent(entity)}/dashboards`)
+  }
+
+  /** Puts dashboards on a place's page; it gives nobody access to them. */
+  attachDashboards(org: string, entity: string, dashboard_uuids: string[]) {
+    return this.data<import("./dashboards").EntityDashboard[]>(`/api/v1/organizations/${encodeURIComponent(org)}/entities/${encodeURIComponent(entity)}/dashboards`, "POST", { dashboard_uuids })
+  }
+
+  detachDashboard(org: string, entity: string, dashboard: string) {
+    return this.request<null>(`/api/v1/organizations/${encodeURIComponent(org)}/entities/${encodeURIComponent(entity)}/dashboards/${encodeURIComponent(dashboard)}`, { method: "DELETE" })
+  }
+
+  /** The places whose pages show the dashboard. */
+  dashboardPlaces(org: string, dashboard: string) {
+    return this.data<{ uuid: string; name: string; path: string }[]>(`/api/v1/organizations/${encodeURIComponent(org)}/dashboards/${encodeURIComponent(dashboard)}/entities`)
+  }
+
+  /** Which places show which dashboards, for the dashboards the person can open. */
+  allDashboardPlaces(org: string) {
+    return this.data<{ dashboard_uuid: string; uuid: string; name: string; path: string }[]>(`/api/v1/organizations/${encodeURIComponent(org)}/dashboard-places`)
   }
 
   starDashboard(org: string, dashboard: string, starred: boolean) {

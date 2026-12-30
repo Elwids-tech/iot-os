@@ -125,6 +125,8 @@ export const sourceKey = (
 ) => `${s.device_uuid}:${s.parameter_uuid}`
 export const dashboardPath = (org: string, id?: string) =>
   `/organizations/${encodeURIComponent(org)}/dashboards${id ? "/" + encodeURIComponent(id) : ""}`
+/** The most dashboards one panel leads to; the API holds the same limit. */
+export const MAX_LINKS = 10
 export function newWidget(type: DashboardWidget["type"]): DashboardWidget {
   return {
     id: clientId(),

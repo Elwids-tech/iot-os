@@ -9,7 +9,7 @@ import type {
   StatRow,
   StatusWidgetConfig,
 } from "@iot-os/api-client"
-import { DEFAULT_VIEW, fileName, MAX_ROWS, MAX_STATE_COLORS, ROW_PITCH, saveFile } from "./model"
+import { DEFAULT_VIEW, fileName, MAX_LINKS, MAX_ROWS, MAX_STATE_COLORS, ROW_PITCH, saveFile } from "./model"
 import { PRESET_KEYS } from "./presets"
 import { MAX_STAT_ROWS } from "./statRows"
 import { BOARD_PERIODS, STATE_LAYOUTS } from "./stateWords"
@@ -233,12 +233,16 @@ function readWidget(value: unknown, path: string): DashboardWidget {
   const type = oneOf(w.type, `${path}.type`, TYPES)
   oneOf(w.schema_version, `${path}.schema_version`, [2])
   const at = `${path}.config`
-  const c = object(w.config, at, CONFIG_KEYS[type] ?? ["sources", "columns", "workflow_uuid"])
+  const c = object(w.config, at, [...(CONFIG_KEYS[type] ?? ["sources", "columns", "workflow_uuid"]), "dashboard_links"])
   let config: StatusWidgetConfig = {
     sources: list(c.sources, `${at}.sources`, 100).map((s, i) => readSource(s, `${at}.sources.${i}`)),
   }
   if (c.workflow_uuid !== undefined)
     config.workflow_uuid = pattern(c.workflow_uuid, `${at}.workflow_uuid`, UUID, "a UUID")
+  if (c.dashboard_links !== undefined) {
+    const links = list(c.dashboard_links, `${at}.dashboard_links`, MAX_LINKS).map((id, i) => pattern(id, `${at}.dashboard_links.${i}`, UUID, "a UUID"))
+    if (links.length) config.dashboard_links = links
+  }
   if (c.columns !== undefined) config.columns = oneOf(c.columns, `${at}.columns`, ["auto", 1, 2, 3, 4] as const)
   if (type === "location") {
     if (c.location_device_uuids !== undefined) {

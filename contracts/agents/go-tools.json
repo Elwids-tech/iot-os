@@ -6,11 +6,11 @@
         {
             "name": "list_dashboards",
             "title": "List Dashboards",
-            "description": "The organization's dashboards the person may open, newest first: name, folder, tags, revision, how many devices each shows and whether the person may edit it.",
+            "description": "The organization's dashboards the person may open, newest first: name, folder, tags, revision, how many devices each shows, whether the person may edit it and the places in the hierarchy that show it.",
             "inputSchema": {
                 "properties": {
                     "search": {
-                        "description": "Part of the dashboard name.",
+                        "description": "Part of the dashboard name, or of the name or path of a place in the hierarchy that shows it.",
                         "maxLength": 120,
                         "type": "string"
                     },
@@ -60,7 +60,7 @@
         {
             "name": "save_dashboard",
             "title": "Save Dashboard",
-            "description": "Save a new dashboard, or a change to one, in the person's name. It is checked as a portal save checks it: when the check fails nothing is saved and the answer lists what fails. Panels are schema_version 2 with id, type, title and config; each source names a device_uuid and a parameter_uuid the device reports (see get_device_health). To change a dashboard, give dashboard_uuid and the revision get_dashboard returned. A new dashboard is private to the person until they share it in the portal; a change keeps the dashboard's access. Every save is a revision the person can restore. Give the person the portal_url.",
+            "description": "Save a new dashboard, or a change to one, in the person's name. It is checked as a portal save checks it: when the check fails nothing is saved and the answer lists what fails. Panels are schema_version 2 with id, type, title and config; each source names a device_uuid and a parameter_uuid the device reports (see get_device_health). A panel of any type can lead to up to 10 other dashboards, named in its footer: put their uuids, from list_dashboards, in config.dashboard_links. After you save a new dashboard without such links, ask the person whether they want to link any other dashboards to it. To change a dashboard, give dashboard_uuid and the revision get_dashboard returned. A new dashboard is private to the person until they share it in the portal; a change keeps the dashboard's access. Every save is a revision the person can restore. Give the person the portal_url.",
             "inputSchema": {
                 "properties": {
                     "dashboard_uuid": {

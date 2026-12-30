@@ -90,7 +90,7 @@
       "ported_in": "614"
     },
     "device.index": {
-      "contract": "sha256:b341d6251fc454565395eb8c37ce8d03a0d6b2e743c51586d73ad802a4fb5875",
+      "contract": "sha256:df389b1379b92fbaccc4120a14dfa8729fa105ac460425ead7ac6a060fe1ebe2",
       "ported_in": "366"
     },
     "GET /health/build": {
@@ -1122,15 +1122,15 @@
       "ported_in": "433"
     },
     "entity.index": {
-      "contract": "sha256:7bc095e0744ee539b062513ff231eb2237aa738003b7f6600666cf54da1c0f8f",
+      "contract": "sha256:06ec51a306557137b0591c899a710e6e2c677505cd8f0c8ce982a1d91ce26165",
       "ported_in": "444"
     },
     "entity.search": {
-      "contract": "sha256:531de53f3c0cdf803060a27b6dc14f3c72409e4dcf1b797e1614b7a40b7cd193",
+      "contract": "sha256:5c13e79e2885108587ab6707e9b1324cc475fa566339132e49af048e327a6096",
       "ported_in": "444"
     },
     "entity.show": {
-      "contract": "sha256:a5b10db1ccc8d8ab6589673412370679eb6c0f6acf15638e78bf8cd5e4fcd4de",
+      "contract": "sha256:abdc1ae7df089e34ec1410ee7be7670dd56fe8ddb52afa86a9776226ae67c8da",
       "ported_in": "444"
     },
     "entity.pathNameSuggestion": {
@@ -1138,19 +1138,19 @@
       "ported_in": "444"
     },
     "entity.store": {
-      "contract": "sha256:b210466b2265cac7ed0b05651b8e95447f4c298d9e66300fb2faf21b5315e9e6",
+      "contract": "sha256:8905dd5502269c9ab4a90ec28eae2cad8dc1a8d0967ef12e5fda130a48a13257",
       "ported_in": "444"
     },
     "entity.update": {
-      "contract": "sha256:883a3ce158843a549071016a60d3fa982c5637aa83393fe5dd9a2c387d15415b",
+      "contract": "sha256:e4574d8a6d8006eabc33bcdf88a4475cad644737f1fe4d0fd9e48d8258f17d7d",
       "ported_in": "444"
     },
     "entity.archive": {
-      "contract": "sha256:dd26b5e7fb002850fbf0ed5a7663f69cdb2a3c24464b9a1f708f2b3970dd29b5",
+      "contract": "sha256:5a26cca7404315ffa944a4e9e3ff37ac99a8b8355eb50424794997ec01a6be0d",
       "ported_in": "444"
     },
     "entity.restore": {
-      "contract": "sha256:7fdc50da37c99a5c5816167a4a4e5dce86f29d6a433326748980b3c0cf1e6878",
+      "contract": "sha256:eab2068f7485fc762aa4bd5f824585e8f5302de5cb3a43f902b12d7ce15cf542",
       "ported_in": "444"
     },
     "entity.destroy": {
@@ -1162,7 +1162,7 @@
       "ported_in": "444"
     },
     "entity.move": {
-      "contract": "sha256:378965ef43dec6ee360f5be23d1f0d77397925cfca3898a473c735dd016103f5",
+      "contract": "sha256:d464c12b948c63edc375870226f81d908b8acdd44dadc7b582a138ed1e4b49f2",
       "ported_in": "444"
     },
     "site.index": {
@@ -1952,6 +1952,34 @@
     "placement.destroy": {
       "contract": "sha256:0dedde65ebb81ea980e62b7aca8219ae9323a175ebf3d6b2400d84ea4f58369c",
       "ported_in": "482"
+    },
+    "devicePlacement.store": {
+      "contract": "sha256:bbf8bb9c4d2ef6933b339d3b993d7e4d62bbfe47aca36e951581c96cee0ef847",
+      "ported_in": "648"
+    },
+    "devicePlacement.review": {
+      "contract": "sha256:5ef714296ef7d8b4f9b1deef4895cf71e255cfdc9e28deae782acd2596ab9f04",
+      "ported_in": "648"
+    },
+    "entityDashboard.index": {
+      "contract": "sha256:39eb9ed26715d7b55598fc0922e24c4a2718af3252a58ddb5461e23e9bef001a",
+      "ported_in": "648"
+    },
+    "entityDashboard.store": {
+      "contract": "sha256:3e3dcc17a12d97cb30ea627eac1954e5bb7986d6476b96a8b17b391bdc4cea24",
+      "ported_in": "648"
+    },
+    "entityDashboard.destroy": {
+      "contract": "sha256:6ce75f44728e145fa2ff0968e915ba463db8ebf6d3deddecd0bdaebddc932584",
+      "ported_in": "648"
+    },
+    "dashboard.allPlaces": {
+      "contract": "sha256:f829245e0b7b630026bd1629ae52cdd260d9738a8539e5310cae5805e82c44a3",
+      "ported_in": "648"
+    },
+    "dashboard.places": {
+      "contract": "sha256:29358c20357cb5fb8a8b588db8093c28c6f06a3097f08f18a254140e971338c8",
+      "ported_in": "648"
     },
     "placement.index": {
       "contract": "sha256:7da66b6597d57a131d64ce805ff1344ecbab227712153fcb11d8c91c0c97ab75",

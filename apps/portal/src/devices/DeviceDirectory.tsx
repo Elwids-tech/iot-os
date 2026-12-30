@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react"
+import { useMemo, useRef, useState, type ReactNode } from "react"
 import { keepPreviousData, useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate } from "react-router-dom"
 import { useForm } from "react-hook-form"
@@ -29,10 +29,11 @@ import { Freshness } from "@iot-os/ui/components/freshness"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@iot-os/ui/components/tooltip"
 import { useUrlState } from "@iot-os/ui/hooks/use-url-state"
 import { CollectionPage } from "@iot-os/ui/templates/collection-page"
-import { ArchiveIcon, CpuIcon, InboxIcon, MoveRightIcon, PlusIcon } from "lucide-react"
+import { ArchiveIcon, CpuIcon, InboxIcon, MoveRightIcon, NetworkIcon, PlusIcon, UnplugIcon } from "lucide-react"
 import { api } from "../lib/api"
 import { onboardingPath } from "./DeviceOnboarding"
 import { EntityPicker } from "../hierarchy/EntityPicker"
+import { PLACE_LIMIT, PlaceDevicesDialog } from "../hierarchy/PlaceDevicesDialog"
 import { hierarchyPath } from "../hierarchy/shared"
 import { usePageContext } from "../assistant/pageContext"
 import { useDirtyContext, useUnsaved } from "../lib/unsaved"
@@ -53,6 +54,9 @@ import {
 } from "./shared"
 import { deviceHealth, listStatuses, RECENT_DATA_MS, shortDeviceCode } from "./model"
 import { MOVE_LIMIT, MoveDialog, useCanMove, type MoveSelection } from "./moves/MoveDialog"
+
+/** The place filter's value for devices outside the hierarchy, `?entity=none`. */
+const NOT_PLACED = "none"
 
 /** Lifecycle choices after the default, "Not archived"; "All" includes archived devices. */
 const lifecycleOptions = [
@@ -89,8 +93,9 @@ export function DeviceDirectory() {
   const canMove = useCanMove(org, capabilities.move)
   const [selected, setSelected] = useState<string[]>([])
   const [moving, setMoving] = useState<MoveSelection[] | null>(null)
-  // Selections span pages, so the move dialog names devices from every page seen.
-  const seen = useRef(new Map<string, MoveSelection>())
+  const [placing, setPlacing] = useState<{ devices: Device[]; remove: boolean } | null>(null)
+  // Selections span pages, so the dialogs name devices from every page seen.
+  const seen = useRef(new Map<string, Device>())
   const url = useUrlState()
   const search = url.get("search"),
     lifecycle = url.get("lifecycle"),
@@ -104,7 +109,9 @@ export function DeviceDirectory() {
   // The place filter and column appear once the organization has a hierarchy.
   const topLevel = useQuery({ queryKey: ["entities", org, "level", null, "count"], queryFn: () => api.entities(org) })
   const hasSites = (topLevel.data?.meta?.total ?? 0) > 0
-  const placeEntity = useQuery({ queryKey: ["entity", org, place], queryFn: () => api.entity(org, place!), enabled: Boolean(place) })
+  const placeEntity = useQuery({ queryKey: ["entity", org, place], queryFn: () => api.entity(org, place!), enabled: Boolean(place) && place !== NOT_PLACED })
+  const canPlace = hasSites && Boolean(organization.data?.capabilities?.entities?.manage)
+  const placeName = place === NOT_PLACED ? "Not placed" : placeEntity.data?.path
   const profiles = useQuery({
     queryKey: ["device-profiles", org, "filter-options"],
     queryFn: () => api.deviceProfiles(org, { perPage: 100 }),
@@ -114,7 +121,8 @@ export function DeviceDirectory() {
   const listFilters = {
     search,
     status: statuses,
-    entity_uuid: place || undefined,
+    entity_uuid: place === NOT_PLACED ? undefined : place || undefined,
+    placed: place === NOT_PLACED ? ("0" as const) : undefined,
     profile_uuid: profile || undefined,
   }
   const query = useQuery({
@@ -187,10 +195,32 @@ export function DeviceDirectory() {
       ...(search && { Search: search }),
       ...(statuses.length > 0 && { Status: statuses.map((value) => labelOf(listStatuses, value)).join(", ") }),
       ...(lifecycle && { Lifecycle: labelOf(lifecycleOptions, lifecycle) }),
-      ...(place && placeEntity.data && { Place: placeEntity.data.path }),
+      ...(place && placeName && { Place: placeName }),
       ...(profileName && { Profile: profileName }),
     },
   })
+
+  /** Placing, moving or taking out these devices, as menu items; what cannot apply is left out. */
+  const placeItems = (devices: Device[]) => {
+    const placed = devices.filter((device) => device.entity)
+    return (
+      <>
+        <DropdownMenuItem disabled={devices.length > PLACE_LIMIT} onSelect={() => setPlacing({ devices, remove: false })}>
+          <NetworkIcon />
+          {placed.length === devices.length ? "Move in the hierarchy…" : "Place in the hierarchy…"}
+        </DropdownMenuItem>
+        {placed.length > 0 && (
+          <DropdownMenuItem disabled={devices.length > PLACE_LIMIT} onSelect={() => setPlacing({ devices: placed, remove: true })}>
+            <UnplugIcon />
+            Take out of the hierarchy…
+          </DropdownMenuItem>
+        )}
+        {devices.length > PLACE_LIMIT && (
+          <DropdownMenuLabel className="font-normal">Place at most {PLACE_LIMIT} devices at a time.</DropdownMenuLabel>
+        )}
+      </>
+    )
+  }
 
   const columns = useMemo<DataColumn<Device>[]>(
     () => [
@@ -391,7 +421,7 @@ export function DeviceDirectory() {
                 {
                   id: "place",
                   label: "Place",
-                  options: place ? [{ value: place, label: placeEntity.data?.path ?? "One place" }] : [],
+                  options: place ? [{ value: place, label: placeName ?? "One place" }] : [],
                   value: place ? [place] : [],
                   onChange: (value: string[]) => url.set({ entity: value[0] ?? null, site: null }),
                   control: (
@@ -399,8 +429,9 @@ export function DeviceDirectory() {
                       org={org}
                       label="Place, and below"
                       value={place ?? ""}
-                      selectedLabel={placeEntity.data?.path}
+                      selectedLabel={placeName}
                       none="Anywhere"
+                      extra={[{ value: NOT_PLACED, label: "Not placed" }]}
                       placeholder="Anywhere"
                       onChange={(uuid) => url.set({ entity: uuid || null, site: null })}
                     />
@@ -460,17 +491,22 @@ export function DeviceDirectory() {
         selectable
         selection={{ value: selected, onChange: setSelected }}
         bulkActions={({ ids }) =>
-          canMove && (
+          (canPlace || canMove) && (
             <>
-              <DropdownMenuItem
-                disabled={ids.length > MOVE_LIMIT}
-                onSelect={() => setMoving(ids.flatMap((id) => seen.current.get(id) ?? []))}
-              >
-                <MoveRightIcon />
-                Move to organization
-              </DropdownMenuItem>
-              {ids.length > MOVE_LIMIT && (
-                <DropdownMenuLabel className="font-normal">Move at most {MOVE_LIMIT} devices at a time.</DropdownMenuLabel>
+              {canPlace && placeItems(ids.flatMap((id) => seen.current.get(id) ?? []))}
+              {canMove && (
+                <>
+                  <DropdownMenuItem
+                    disabled={ids.length > MOVE_LIMIT}
+                    onSelect={() => setMoving(ids.flatMap((id) => seen.current.get(id) ?? []))}
+                  >
+                    <MoveRightIcon />
+                    Move to organization
+                  </DropdownMenuItem>
+                  {ids.length > MOVE_LIMIT && (
+                    <DropdownMenuLabel className="font-normal">Move at most {MOVE_LIMIT} devices at a time.</DropdownMenuLabel>
+                  )}
+                </>
               )}
             </>
           )
@@ -481,6 +517,7 @@ export function DeviceDirectory() {
             org={org}
             device={device}
             onQuickEdit={capabilities.manage ? () => setQuickEdit(device) : undefined}
+            place={canPlace && device.lifecycle !== "archived" ? placeItems([device]) : undefined}
           />
         )}
         refreshSeconds={5}
@@ -533,6 +570,15 @@ export function DeviceDirectory() {
           onMoved={() => setSelected([])}
         />
       )}
+      {placing && (
+        <PlaceDevicesDialog
+          org={org}
+          devices={placing.devices}
+          remove={placing.remove}
+          onClose={() => setPlacing(null)}
+          onPlaced={() => setSelected([])}
+        />
+      )}
       {quickEdit && (
         <QuickEditDialog
           org={org}
@@ -554,14 +600,18 @@ function DeviceActions({
   org,
   device,
   onQuickEdit,
+  place,
 }: {
   org: string
   device: Device
   onQuickEdit?: () => void
+  /** Items that place the device in the hierarchy. */
+  place?: ReactNode
 }) {
   return (
     <>
       {onQuickEdit && <DropdownMenuItem onSelect={onQuickEdit}>Quick edit</DropdownMenuItem>}
+      {place}
       <DropdownMenuItem asChild>
         <Link to={devicePath(org, device.uuid) + "/configuration"}>Configuration</Link>
       </DropdownMenuItem>

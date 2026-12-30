@@ -640,7 +640,8 @@ lines, buildings and any other places, with types, presets, points, groups and h
 ([spec 009](../../specs/009-entity-hierarchy/spec.md),
 [ADR-054](../adr/ADR-054-organization-hierarchy.md)). The device form chooses a place
 with a searchable picker showing paths (`site_uuid` or `entity_uuid`, or
-`PUT devices/{device}/placement`); the device list and alerts filter by a place's
+`PUT devices/{device}/placement`), and the list places, moves or takes out [many devices
+at once](hierarchy.md#placing-many-devices); the device list and alerts filter by a place's
 coverage; the Data tab offers **Place this parameter**; **History** beside a device's
 place shows where it and its separately placed parameters have been. Sites are the
 top-level entities of the reserved Site type and hold an IANA time zone and optional

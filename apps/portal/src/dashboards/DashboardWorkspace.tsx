@@ -87,7 +87,9 @@ import {
   LinkIcon,
   MaximizeIcon,
   MonitorIcon,
+  LayoutDashboardIcon,
   MoreHorizontalIcon,
+  NetworkIcon,
   PanelRightIcon,
   PencilIcon,
   PlusIcon,
@@ -132,10 +134,12 @@ import { PanelBody, widgetRegistry } from "./registry"
 import { DashboardGrid } from "./DashboardGrid"
 import { TimeControls } from "./TimeControls"
 import { ContextRail } from "./ContextRail"
-import { panelCsvRows } from "./panelData"
+import { panelCsvRows, refreshPanels } from "./panelData"
+import { LinksDialog } from "./links"
+import { PlacesDialog } from "./PlacesDialog"
 import { VersionHistory } from "./VersionHistory"
 import { ShareDialog } from "./ShareDialog"
-import { dashboardAbilities } from "./access"
+import { dashboardAbilities, useEntityCapabilities } from "./access"
 import { DuplicateDialog, SettingsDialog } from "./LibraryDialogs"
 import { downloadJson, exported } from "./importExport"
 import { clientId } from "../lib/client-id"
@@ -185,6 +189,9 @@ export function DashboardWorkspace({
 }) {
   const abilities = dashboardAbilities(saved, capabilities)
   const canEdit = abilities.edit
+  const canPlace = useEntityCapabilities(org).manage
+  /** The panel whose links to other dashboards are being chosen. */
+  const [linking, setLinking] = useState<DashboardWidget | null>(null)
   const location = useLocation(),
     navigate = useNavigate(),
     cache = useQueryClient()
@@ -209,7 +216,7 @@ export function DashboardWorkspace({
   const [revealWidget, setRevealWidget] = useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [dialog, setDialog] = useState<
-    "settings" | "duplicate" | "history" | "delete" | "share" | null
+    "settings" | "duplicate" | "history" | "delete" | "share" | "places" | null
   >(null)
   const [discard, setDiscard] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -451,6 +458,12 @@ export function DashboardWorkspace({
     // Duplicate panel applies without an open editor.
     if (editor) closeEditor()
     if (isNew) setRevealWidget(widget.id)
+  }
+  /** Links are changed without the panel editor, and start editing when nobody does yet. */
+  function linkDashboards(widget: DashboardWidget) {
+    setLinking(null)
+    if (!draft) startEditing()
+    setDraft((current) => current && { ...current, widgets: current.widgets.map((one) => (one.id === widget.id ? widget : one)) })
   }
   /** Panels from the assistant join the draft, which they start when there is none (spec 045 US5). */
   function takeFromAssistant(changes: AssistantPanelChanges) {
@@ -714,6 +727,7 @@ export function DashboardWorkspace({
           view={view}
           window={window}
           dashboardName={dashboard.name}
+          dashboard={saved.uuid}
           backTo={backTo}
           onDirty={setEditorDirty}
           onCancel={() => (editorDirty ? setEditorDiscard(true) : closeEditor())}
@@ -857,6 +871,15 @@ export function DashboardWorkspace({
                 </DropdownMenuRadioGroup>
               </>
             )}
+            {canEdit && !phone && !archived && !kiosk && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem disabled={saving} onSelect={() => setLinking(widget)}>
+                  <LayoutDashboardIcon />
+                  Link dashboards…
+                </DropdownMenuItem>
+              </>
+            )}
             {draft && (
               <>
                 <DropdownMenuSeparator />
@@ -936,18 +959,7 @@ export function DashboardWorkspace({
       onChange={updateView}
       onCompare={(on) => setParam("compare", on ? "1" : null)}
       onRefresh={() => {
-        for (const key of [
-          "dashboard-latest",
-          "dashboard-history",
-          "dashboard-state-history",
-          "dashboard-board-states",
-          "dashboard-workflow-location",
-          "dashboard-workflow-alerts",
-          "dashboard-location-map",
-          "dashboard-alert-limits",
-          "dashboard-thresholds",
-        ])
-          void cache.invalidateQueries({ queryKey: [key, org] })
+        refreshPanels(cache, org)
       }}
     >
       {updated && (
@@ -1128,6 +1140,12 @@ export function DashboardWorkspace({
                       <HistoryIcon />
                       Version history
                     </DropdownMenuItem>
+                    {canPlace && !archived && (
+                      <DropdownMenuItem onSelect={() => setDialog("places")}>
+                        <NetworkIcon />
+                        Places in the hierarchy
+                      </DropdownMenuItem>
+                    )}
                     {/* Editing, its settings included, needs a larger screen (FR-006). */}
                     {canEdit && !phone && (
                       <DropdownMenuItem onSelect={() => setDialog("settings")}>
@@ -1346,6 +1364,8 @@ export function DashboardWorkspace({
           }}
         />
       )}
+      {linking && <LinksDialog org={org} dashboard={saved.uuid} widget={linking} onClose={() => setLinking(null)} onApply={linkDashboards} />}
+      {dialog === "places" && <PlacesDialog org={org} dashboard={saved} onClose={() => setDialog(null)} />}
       {dialog === "duplicate" && (
         <DuplicateDialog org={org} dashboard={saved} onClose={() => setDialog(null)} />
       )}

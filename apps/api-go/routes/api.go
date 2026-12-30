@@ -27,6 +27,7 @@ import (
 	"app/domain/geospatial"
 	"app/domain/help"
 	"app/domain/integrations"
+	"app/domain/placements"
 	"app/domain/platformsettings"
 	"app/domain/profiles"
 	"app/domain/signin"
@@ -497,6 +498,8 @@ var Operations = []Operation{
 	// Moving devices to another organization of the billing account: where to, the review
 	// and a move's status (spec 031, Part 13h).
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-move-targets", Handler: devicemoves.Targets, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-placements", Handler: placements.Store, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-placements/review", Handler: placements.Review, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-moves", Handler: devicemoves.Store, SignedIn: true, Organization: true, Throttle: &personTwentyLimit},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-moves/preview", Handler: devicemoves.Preview, SignedIn: true, Organization: true, Throttle: &personSixtyLimit},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-moves/{move}", Handler: devicemoves.Show, SignedIn: true, Organization: true},
@@ -538,6 +541,9 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/entities/{entity}/memberships", Handler: entities.MembershipIndex, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/entities/{entity}/memberships", Handler: entities.MembershipStore, SignedIn: true, Organization: true},
 	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/entities/{entity}/memberships/{group}", Handler: entities.MembershipDestroy, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/entities/{entity}/dashboards", Handler: dashboards.PlaceIndex, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/entities/{entity}/dashboards", Handler: dashboards.PlaceStore, SignedIn: true, Organization: true},
+	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/entities/{entity}/dashboards/{dashboard}", Handler: dashboards.PlaceDestroy, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/sites", Handler: entities.SiteIndex, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/sites", Handler: entities.SiteStore, SignedIn: true, Organization: true},
 	{Method: http.MethodPatch, Path: "/v1/organizations/{organization}/sites/{site}", Handler: entities.SiteUpdate, SignedIn: true, Organization: true},
@@ -689,6 +695,8 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/dashboards/{dashboard}/revisions/{number}/restore", Handler: dashboards.Restore, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/dashboards/{dashboard}/access", Handler: dashboards.Access, SignedIn: true, Organization: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/dashboards/{dashboard}/access", Handler: dashboards.UpdateAccess, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/dashboards/{dashboard}/entities", Handler: dashboards.Places, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/dashboard-places", Handler: dashboards.AllPlaces, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/dashboard-share-targets", Handler: dashboards.ShareTargets, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/thresholds", Handler: thresholds.Index, SignedIn: true, Organization: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/thresholds", Handler: thresholds.Save, SignedIn: true, Organization: true},

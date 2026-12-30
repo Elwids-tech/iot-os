@@ -191,6 +191,8 @@ var activityActions = map[string]catalogued{
 	"dashboard.archived":                         {"archived dashboard", kindOf("dashboard")},
 	"dashboard.moved_out":                        {"moved out dashboard", kindOf("dashboard")},
 	"dashboard.moved_in":                         {"moved in dashboard", kindOf("dashboard")},
+	"dashboard.attached":                         {"put on a place's page dashboard", kindOf("dashboard")},
+	"dashboard.detached":                         {"took off a place's page dashboard", kindOf("dashboard")},
 	"dashboard.unarchived":                       {"restored archived dashboard", kindOf("dashboard")},
 	"workflow.draft_saved":                       {"saved automation", kindOf("workflow")},
 	"workflow.deployment_requested":              {"deployed automation", kindOf("workflow")},

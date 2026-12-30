@@ -84,7 +84,12 @@ type toolSaid struct {
 		OpensWith    struct{ Range struct{ Preset string } } `json:"opens_with"`
 		Items        []struct{ UUID, Name string }
 		Revision     int
-		Dashboards   []struct{ UUID, Name string }
+		Dashboards   []struct {
+			UUID, Name string
+			Places     []string
+		}
+		AskAboutLinks bool                          `json:"ask_about_links"`
+		Linked        []struct{ UUID, Name string } `json:"linked_dashboards"`
 	}
 }
 

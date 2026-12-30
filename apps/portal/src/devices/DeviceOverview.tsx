@@ -57,6 +57,7 @@ import {
 } from "./model"
 import { hierarchyPath, useHierarchyOrganization } from "../hierarchy/shared"
 import { DevicePlaceHistory } from "../hierarchy/History"
+import { PlaceDevicesDialog } from "../hierarchy/PlaceDevicesDialog"
 import {
   Sheet,
   SheetContent,
@@ -497,6 +498,21 @@ function TrendChart({
   )
 }
 
+/** Places the device, or moves it, without opening its form. */
+function PlaceButton({ org, device }: { org: string; device: DeviceDetail }) {
+  const { capabilities } = useHierarchyOrganization()
+  const [placing, setPlacing] = useState(false)
+  if (!capabilities.manage || device.lifecycle === "archived") return null
+  return (
+    <>
+      <Button variant="link" size="sm" className="h-auto p-0" onClick={() => setPlacing(true)}>
+        {device.entity ? "Move…" : "Place…"}
+      </Button>
+      {placing && <PlaceDevicesDialog org={org} devices={[device]} onClose={() => setPlacing(false)} />}
+    </>
+  )
+}
+
 /** Where the device and its separately placed parameters have been (spec 009 US6). */
 function PlaceHistory({ org, device }: { org: string; device: DeviceDetail }) {
   const { capabilities } = useHierarchyOrganization()
@@ -600,6 +616,7 @@ function DeviceDetails({ org, device }: { org: string; device: DeviceDetail }) {
             ) : (
               <span className="text-muted-foreground">Not placed</span>
             )}
+            <PlaceButton org={org} device={device} />
             <PlaceHistory org={org} device={device} />
           </span>
         </Detail>

@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from "react"
+import { Fragment, Suspense, lazy, useMemo, useRef, useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
@@ -20,6 +20,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@iot-os/ui/components/dropdown-menu"
@@ -31,27 +32,36 @@ import { Skeleton } from "@iot-os/ui/components/skeleton"
 import { Status, StatusMark } from "@iot-os/ui/components/status-mark"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@iot-os/ui/components/tabs"
 import { EntityPage as EntityTemplate, PropertyList } from "@iot-os/ui/templates/entity-page"
-import { EllipsisIcon, NetworkIcon, PlusIcon } from "lucide-react"
+import { CpuIcon, EllipsisIcon, MoveRightIcon, NetworkIcon, PlusIcon, UnplugIcon } from "lucide-react"
 import { api } from "../lib/api"
 import { Confirm, LoadError, RequestError } from "../components/forms"
+import { useDashboardCapabilities } from "../dashboards/access"
 import { devicePath, formatValue } from "../devices/shared"
 import { utcOffset } from "../devices/TimezoneField"
+import { AddDevicesDialog } from "./AddDevicesDialog"
 import { EntityForm } from "./EntityForm"
 import { EntityPicker } from "./EntityPicker"
 import { EntityHistoryTab } from "./History"
+import { EntityMark } from "./icons"
 import { MoveDialog } from "./MoveDialog"
+import { PLACE_LIMIT, PlaceDevicesDialog } from "./PlaceDevicesDialog"
 import { allowedTypes, hierarchyPath, refreshHierarchy, useEntityTypes, useHierarchyOrganization } from "./shared"
 
-const tabs = { points: "Points", devices: "Devices", history: "History", details: "Details" } as const
+// The panels bring charts and maps with them, so they load with the tab.
+const PlaceDashboards = lazy(() => import("./PlaceDashboards"))
+
+const tabs = { points: "Points", devices: "Devices", dashboards: "Dashboards", history: "History", details: "Details" } as const
 type Tab = keyof typeof tabs
 
-/** One entity: its points, the devices placed in it, its history and its details (spec 009). */
+/** One entity: its points, the devices placed in it, its dashboards, its history and its details (spec 009). */
 export default function EntityRecord() {
   const { entityUuid = "", tab = "points" } = useParams()
   const { org, capabilities } = useHierarchyOrganization()
   const navigate = useNavigate()
   const client = useQueryClient()
-  const current: Tab = tab in tabs ? (tab as Tab) : "points"
+  const canOpenDashboards = useDashboardCapabilities(org).view
+  const shownTabs = Object.entries(tabs).filter(([value]) => value !== "dashboards" || canOpenDashboards)
+  const current: Tab = shownTabs.some(([value]) => value === tab) ? (tab as Tab) : "points"
   const query = useQuery({ queryKey: ["entity", org, entityUuid], queryFn: () => api.entity(org, entityUuid), enabled: Boolean(org) })
   const types = useEntityTypes(org)
   const [editing, setEditing] = useState(false)
@@ -89,7 +99,7 @@ export default function EntityRecord() {
     >
       <EntityTemplate
         title={entity.name}
-        icon={<NetworkIcon />}
+        icon={<EntityMark entity={entity} size="lg" />}
         code={entity.path_name}
         back={{ to: hierarchyPath(org), label: "Hierarchy" }}
         actions={
@@ -136,7 +146,7 @@ export default function EntityRecord() {
         }
         tabs={
           <TabsList variant="boxed" aria-label="Entity sections">
-            {Object.entries(tabs).map(([value, label]) => (
+            {shownTabs.map(([value, label]) => (
               <TabsTrigger key={value} value={value} className="flex-none">
                 {label}
               </TabsTrigger>
@@ -166,7 +176,16 @@ export default function EntityRecord() {
           {current === "points" ? (
             <PointsTab org={org} entity={entity} />
           ) : current === "devices" ? (
-            <DevicesTab org={org} entity={entity} />
+            <DevicesTab
+              org={org}
+              entity={entity}
+              canManage={capabilities.manage}
+              holdsDevices={Boolean(type?.accepts_devices) && !entity.archived_at}
+            />
+          ) : current === "dashboards" ? (
+            <Suspense fallback={<Skeleton className="h-80 w-full" />}>
+              <PlaceDashboards org={org} entity={entity} canManage={capabilities.manage} />
+            </Suspense>
           ) : current === "history" ? (
             <EntityHistoryTab org={org} entity={entity} />
           ) : (
@@ -376,14 +395,47 @@ function PointsTab({ org, entity }: { org: string; entity: Entity }) {
   )
 }
 
-function DevicesTab({ org, entity }: { org: string; entity: Entity }) {
+function DevicesTab({
+  org,
+  entity,
+  canManage,
+  holdsDevices,
+}: {
+  org: string
+  entity: Entity
+  canManage: boolean
+  /** Whether its type takes devices, so some can be added here. */
+  holdsDevices: boolean
+}) {
   const [branch, setBranch] = useState(true)
   const [page, setPage] = useState(1)
+  const [adding, setAdding] = useState(false)
+  const [selected, setSelected] = useState<string[]>([])
+  const [placing, setPlacing] = useState<{ devices: PlacedDevice[]; remove: boolean } | null>(null)
+  // The selection spans pages, so the dialog names devices from every page seen.
+  const seen = useRef(new Map<string, PlacedDevice>())
+  const canAdd = canManage && holdsDevices
   const devices = useQuery({
     queryKey: ["entity", org, entity.uuid, "devices", branch, page],
     queryFn: () => api.entityDevices(org, entity.uuid, { branch, page }),
     placeholderData: keepPreviousData,
   })
+  for (const device of devices.data?.data ?? []) seen.current.set(device.uuid, device)
+  const placeItems = (chosen: PlacedDevice[]) => (
+    <>
+      <DropdownMenuItem disabled={chosen.length > PLACE_LIMIT} onSelect={() => setPlacing({ devices: chosen, remove: false })}>
+        <MoveRightIcon />
+        Move to another place…
+      </DropdownMenuItem>
+      <DropdownMenuItem disabled={chosen.length > PLACE_LIMIT} onSelect={() => setPlacing({ devices: chosen, remove: true })}>
+        <UnplugIcon />
+        Take out of the hierarchy…
+      </DropdownMenuItem>
+      {chosen.length > PLACE_LIMIT && (
+        <DropdownMenuLabel className="font-normal">Change at most {PLACE_LIMIT} devices at a time.</DropdownMenuLabel>
+      )}
+    </>
+  )
   const columns = useMemo<DataColumn<PlacedDevice>[]>(
     () => [
       {
@@ -408,45 +460,81 @@ function DevicesTab({ org, entity }: { org: string; entity: Entity }) {
     [org, entity.uuid],
   )
   return (
-    <DataTable
-      id="entity-devices"
-      label={`Devices in ${entity.name}`}
-      noun={["device", "devices"]}
-      rows={devices.data?.data}
-      rowKey={(device) => device.uuid}
-      rowLabel={(device) => device.name}
-      rowHref={(device) => devicePath(org, device.uuid)}
-      columns={columns}
-      toolbar={
-        <>
-          <Scope
-            value={branch}
-            onChange={(next) => {
-              setBranch(next)
-              setPage(1)
-            }}
+    <>
+      <DataTable
+        id="entity-devices"
+        label={`Devices in ${entity.name}`}
+        noun={["device", "devices"]}
+        rows={devices.data?.data}
+        rowKey={(device) => device.uuid}
+        rowLabel={(device) => device.name}
+        rowHref={(device) => devicePath(org, device.uuid)}
+        columns={columns}
+        toolbar={
+          <>
+            <Scope
+              value={branch}
+              onChange={(next) => {
+                setBranch(next)
+                setPage(1)
+              }}
+            />
+            <Button asChild size="sm" variant="outline">
+              <Link to={`${devicePath(org)}?entity=${encodeURIComponent(entity.uuid)}`}>Open in Devices</Link>
+            </Button>
+            {canAdd && (
+              <Button size="sm" onClick={() => setAdding(true)}>
+                <PlusIcon data-icon="inline-start" />
+                Add devices
+              </Button>
+            )}
+          </>
+        }
+        error={devices.error ? <RequestError error={devices.error} /> : undefined}
+        selectable={canManage}
+        selection={{ value: selected, onChange: setSelected }}
+        bulkActions={({ ids }) => canManage && placeItems(ids.flatMap((id) => seen.current.get(id) ?? []))}
+        rowActions={canManage ? (device) => placeItems([device]) : undefined}
+        pagination={{
+          page,
+          pageSize: devices.data?.meta.per_page ?? 25,
+          total: devices.data?.meta.total ?? 0,
+          pageCount: devices.data?.meta.last_page,
+          onPageChange: setPage,
+        }}
+        empty={
+          <EmptyState
+            inset
+            icon={<CpuIcon />}
+            title={branch ? "No devices here or below" : "No devices placed here"}
+            description={
+              canAdd
+                ? "Add devices that have no place yet, or move some here from another place."
+                : holdsDevices
+                  ? undefined
+                  : `${entity.type.name} holds no devices itself. Place them in what is inside it.`
+            }
+            action={
+              canAdd && (
+                <Button size="sm" onClick={() => setAdding(true)}>
+                  Add devices
+                </Button>
+              )
+            }
           />
-          <Button asChild size="sm" variant="outline">
-            <Link to={`${devicePath(org)}?entity=${encodeURIComponent(entity.uuid)}`}>Open in Devices</Link>
-          </Button>
-        </>
-      }
-      error={devices.error ? <RequestError error={devices.error} /> : undefined}
-      pagination={{
-        page,
-        pageSize: devices.data?.meta.per_page ?? 25,
-        total: devices.data?.meta.total ?? 0,
-        pageCount: devices.data?.meta.last_page,
-        onPageChange: setPage,
-      }}
-      empty={
-        <EmptyState
-          inset
-          title="No devices placed here"
-          description="Choose this place on a device's page, or move a device here from the Devices list."
+        }
+      />
+      {adding && <AddDevicesDialog org={org} entity={entity} onClose={() => setAdding(false)} />}
+      {placing && (
+        <PlaceDevicesDialog
+          org={org}
+          devices={placing.devices}
+          remove={placing.remove}
+          onClose={() => setPlacing(null)}
+          onPlaced={() => setSelected([])}
         />
-      }
-    />
+      )}
+    </>
   )
 }
 

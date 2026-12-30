@@ -1,4 +1,4 @@
-import type { EntityMoveImpact, EntitySummary, EntityType } from "@iot-os/api-client"
+import type { DevicePlacementChange, EntityMoveImpact, EntitySummary, EntityType } from "@iot-os/api-client"
 
 /** Types an entity may have under `parent` (top-level types when null). */
 export function allowedTypes(types: EntityType[], parent: { type: { key: string } } | null) {
@@ -38,6 +38,46 @@ export function impactLines(impact: EntityMoveImpact, name: string): string[] {
     if (application.gains) lines.push(`${application.name} gains ${count(application.gains, "device", "devices")}.`)
     if (application.loses) lines.push(`${application.name} loses ${count(application.loses, "device", "devices")}.`)
   }
+  return lines
+}
+
+/** Where the devices are now, most first: "3 at Plant/Line1", "2 not placed". */
+export function placesNow(devices: { entity?: { path: string } | null }[]): { place: string | null; devices: number }[] {
+  const counts = new Map<string | null, number>()
+  for (const device of devices) {
+    const place = device.entity?.path ?? null
+    counts.set(place, (counts.get(place) ?? 0) + 1)
+  }
+  return [...counts].map(([place, devices]) => ({ place, devices })).sort((a, b) => b.devices - a.devices)
+}
+
+/** What placing devices, or taking them out, changes, in the words shown before anything happens. */
+export function placementLines(change: DevicePlacementChange): string[] {
+  const lines: string[] = []
+  const add = (n: number, one: string, many: string) => n && lines.push(`${count(n, one, many)}.`)
+  const there = change.entity?.path
+  add(change.placed, `device goes to ${there}`, `devices go to ${there}`)
+  add(change.moved, `device moves to ${there} from where it is now`, `devices move to ${there} from where they are now`)
+  add(change.removed, "device leaves the hierarchy and keeps its data and history", "devices leave the hierarchy and keep their data and history")
+  add(
+    change.unchanged,
+    change.entity ? "device is already there" : "device is not in the hierarchy",
+    change.entity ? "devices are already there" : "devices are not in the hierarchy",
+  )
+  add(change.devices_changing_site, "device changes site", "devices change site")
+  if (change.devices_changing_timezone)
+    lines.push(
+      `${count(change.devices_changing_timezone, "device changes", "devices change")} time zone to ${change.timezone.replaceAll("_", " ")}: days and shifts start at a different hour from now on.`,
+    )
+  if (change.renamed.length)
+    lines.push(
+      `Readings of ${count(change.renamed.length, "device", "devices")} share a name with others there, so they get the device's name first, such as ${change.renamed[0]!.example}.`,
+    )
+  for (const application of change.applications) {
+    if (application.gains) lines.push(`${application.name} gains ${count(application.gains, "device", "devices")}.`)
+    if (application.loses) lines.push(`${application.name} loses ${count(application.loses, "device", "devices")}.`)
+  }
+  for (const device of change.refused) lines.push(`${device.name} stays as it is. ${device.reason}`)
   return lines
 }
 

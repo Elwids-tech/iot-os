@@ -1,18 +1,28 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { toast } from "sonner"
 import type { EntityPreset, EntitySummary } from "@iot-os/api-client"
 import { Badge } from "@iot-os/ui/components/badge"
 import { Button } from "@iot-os/ui/components/button"
 import { DataTable, RowLink, type DataColumn } from "@iot-os/ui/components/data-table"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@iot-os/ui/components/dropdown-menu"
 import { EmptyState } from "@iot-os/ui/components/empty-state"
 import { FilterBar, FilterSearch } from "@iot-os/ui/components/filter-bar"
 import { TreeTable, type TreeTableColumn } from "@iot-os/ui/components/tree-table"
 import { CollectionPage } from "@iot-os/ui/templates/collection-page"
-import { NetworkIcon, PlusIcon } from "lucide-react"
+import { EllipsisIcon, NetworkIcon, PlusIcon } from "lucide-react"
 import { api } from "../lib/api"
 import { RequestError } from "../components/forms"
+import { devicePath } from "../devices/shared"
+import { AddDevicesDialog } from "./AddDevicesDialog"
 import { EntityForm } from "./EntityForm"
+import { EntityMark } from "./icons"
 import { HierarchyTabs, hierarchyPath, refreshHierarchy, useEntityLevel, useEntityTypes, useHierarchyOrganization } from "./shared"
 
 /**
@@ -26,6 +36,8 @@ export default function HierarchyPage() {
   const [search, setSearch] = useState("")
   const [page, setPage] = useState(1)
   const [creating, setCreating] = useState(false)
+  const [addingTo, setAddingTo] = useState<EntitySummary | null>(null)
+  const [editing, setEditing] = useState<EntitySummary | null>(null)
   const typed = search.trim()
   const useLevel = useMemo(() => useEntityLevel(org), [org])
   const types = useEntityTypes(org)
@@ -37,6 +49,15 @@ export default function HierarchyPage() {
     placeholderData: keepPreviousData,
   })
   const empty = topLevel.data?.meta?.total === 0
+  const holdsDevices = new Set((types.data?.data ?? []).filter((type) => type.accepts_devices).map((type) => type.key))
+  // Somebody who may see the hierarchy but no devices is told nothing of them.
+  const unplaced = useQuery({
+    queryKey: ["devices", org, "placed-count", "0"],
+    queryFn: async () => (await api.devices(org, { lifecycle: "current", placed: "0", per_page: 1 })).meta.total,
+    enabled: Boolean(org) && capabilities.manage && empty === false,
+    retry: false,
+  })
+  const waiting = unplaced.data ?? 0
   const noTypes = types.data?.data.every((type) => type.key === "site")
 
   const treeColumns = useMemo<TreeTableColumn<EntitySummary>[]>(
@@ -48,9 +69,10 @@ export default function HierarchyPage() {
           <Link
             to={hierarchyPath(org, entity.uuid)}
             tabIndex={-1}
-            className="block truncate font-medium hover:underline"
+            className="group/name flex min-w-0 items-center gap-2 font-medium"
           >
-            {entity.name}
+            <EntityMark entity={entity} />
+            <span className="truncate group-hover/name:underline">{entity.name}</span>
           </Link>
         ),
       },
@@ -77,7 +99,12 @@ export default function HierarchyPage() {
         id: "name",
         header: "Name",
         mobile: "title",
-        cell: (entity) => <RowLink to={hierarchyPath(org, entity.uuid)}>{entity.name}</RowLink>,
+        cell: (entity) => (
+          <span className="flex min-w-0 items-center gap-2">
+            <EntityMark entity={entity} />
+            <RowLink to={hierarchyPath(org, entity.uuid)}>{entity.name}</RowLink>
+          </span>
+        ),
       },
       { id: "type", header: "Type", mobile: "badge", cell: (entity) => <Badge variant="outline">{entity.type.name}</Badge> },
       { id: "path", header: "Path", cell: (entity) => <span className="font-mono text-code break-all">{entity.path}</span> },
@@ -107,13 +134,23 @@ export default function HierarchyPage() {
           )
         }
         notices={
-          <p className="text-body text-muted-foreground">
-            Devices outside any site use the organization time zone, set in{" "}
-            <Link className="text-foreground underline underline-offset-4" to={`/organizations/${org}/settings/general`}>
-              Settings
-            </Link>
-            .
-          </p>
+          <>
+            {waiting > 0 && (
+              <p className="text-body">
+                {waiting === 1 ? "1 device is" : `${waiting.toLocaleString()} devices are`} not placed yet.{" "}
+                <Link className="underline underline-offset-4" to={`${devicePath(org)}?entity=none`}>
+                  Choose where {waiting === 1 ? "it goes" : "they go"}
+                </Link>
+              </p>
+            )}
+            <p className="text-body text-muted-foreground">
+              Devices outside any site use the organization time zone, set in{" "}
+              <Link className="text-foreground underline underline-offset-4" to={`/organizations/${org}/settings/general`}>
+                Settings
+              </Link>
+              .
+            </p>
+          </>
         }
       >
         {empty && noTypes ? (
@@ -161,6 +198,25 @@ export default function HierarchyPage() {
                 hasChildren={(entity) => entity.children_count > 0}
                 useLevel={useLevel}
                 onSelect={(entity) => navigate(hierarchyPath(org, entity.uuid))}
+                rowActions={
+                  capabilities.manage
+                    ? (entity) => (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button size="icon-sm" variant="ghost" aria-label={`Actions for ${entity.name}`}>
+                              <EllipsisIcon />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            {holdsDevices.has(entity.type.key) && (
+                              <DropdownMenuItem onSelect={() => setAddingTo(entity)}>Add devices…</DropdownMenuItem>
+                            )}
+                            <DropdownMenuItem onSelect={() => setEditing(entity)}>Edit, icon and color…</DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      )
+                    : undefined
+                }
                 empty={
                   <EmptyState
                     inset
@@ -192,8 +248,23 @@ export default function HierarchyPage() {
           }}
         />
       )}
+      {addingTo && <AddDevicesDialog org={org} entity={addingTo} onClose={() => setAddingTo(null)} />}
+      {editing && (
+        <EditFromTree org={org} uuid={editing.uuid} onClose={() => setEditing(null)} onSaved={() => void refreshHierarchy(client, org)} />
+      )}
     </>
   )
+}
+
+/** The tree lists a few fields of an entity; its form needs them all. */
+function EditFromTree({ org, uuid, onClose, onSaved }: { org: string; uuid: string; onClose: () => void; onSaved: () => void }) {
+  const entity = useQuery({ queryKey: ["entity", org, uuid], queryFn: () => api.entity(org, uuid) })
+  useEffect(() => {
+    if (!entity.error) return
+    toast.error("Could not open it. Try again.")
+    onClose()
+  }, [entity.error, onClose])
+  return entity.data ? <EntityForm org={org} entity={entity.data} onClose={onClose} onSaved={onSaved} /> : null
 }
 
 /** An organization with no entities and only the Site type: offer a preset first. */
