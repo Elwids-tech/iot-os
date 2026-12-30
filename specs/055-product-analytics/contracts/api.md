@@ -79,7 +79,8 @@ Answers:
   allowed, drops its activity too.
 - `202` `{ "accepted": 0, "dropped": 1 }` when the rule in the
   [data model](../data-model.md#the-rule) does not hold. The page is not told which part.
-- `404` to people outside the organization, `422` when the shape is wrong, `413` over 64 KB,
+- `403` to people outside the organization, as on every route the organization guard is on,
+  `404` when there is no such organization, `422` when the shape is wrong, `413` over 64 KB,
   `429` over 30 a minute for each person, on a count of its own.
 
 `accepted` means checked, not stored by PostHog.

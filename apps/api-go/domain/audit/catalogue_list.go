@@ -45,6 +45,7 @@ var activityActions = map[string]catalogued{
 	"person.passkey_removed":                     {"removed a passkey", nil},
 	"person.two_step_reset":                      {"reset the two-step sign-in of", kindOf("user")},
 	"organization.two_step_required_changed":     {"changed whether two-step sign-in is required in", kindOf("organization")},
+	"organization.product_analytics_changed":     {"changed whether use of the portal is recorded for", kindOf("organization")},
 	"agents.access_enabled":                      {"turned on AI agent access for", kindOf("organization")},
 	"agents.access_disabled":                     {"turned off AI agent access for", kindOf("organization")},
 	"agents.connection_revoked":                  {"disconnected an AI agent", nil},

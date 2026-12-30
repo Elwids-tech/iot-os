@@ -14,6 +14,7 @@ valid and invalid examples.
 | [`events/v1`](events/README.md) | `telemetry.committed.v1` | Runtime committed-telemetry feed and its consumers |
 | [`rules/v1`](rules/v1) | Workflow v1, `geofence-rule.v1` definition, state, transition, deployment, simulation request and expected trace | Geofence rules |
 | [`rules/v2`](rules/v2) | `automation-workflow.v2` DAG schema and a reference graph; `alert-limits`: golden graphs with the alert limits read from each, tested by the API's automation limits and probed on the runtime's evaluator (spec 037) | DAG automation, alert limits |
+| [`analytics/v1`](analytics/v1) | `activities.json`: what the portal may send as product analytics, each activity with its module and the details it needs or may have, and each detail with its kind and allowed words (spec 055, [ADR-085](../docs/adr/ADR-085-product-analytics-through-the-api.md)) | `domain/analytics` in `apps/api-go`, whose copy a test keeps equal; the portal's typed list |
 | [`dashboards/v1`](dashboards/v1) | Panel suggestion parity cases: the **Add panel** ranking with its reasons, every panel type's incompatibility, new-source defaults, panel placement and the band colours for named tones | `suggest.test.ts` and `model.test.ts` (portal) |
 | [`push/v1`](push/v1) | `alert-push.v1`: the encrypted body of every push alert (spec 033) | The alerts worker's tests in the API, the portal's service worker formatter |
 | [`location/v1`](location/v1) | `location-binding.v1`, `location-fix.v1`, 30 location scenarios | Location resolver, geofences, integration API |

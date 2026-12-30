@@ -31,6 +31,9 @@ type account struct {
 	// Impersonation is the super administrator acting as this person, or null. The apps
 	// show it and offer to leave.
 	Impersonation *impersonationView `json:"impersonation"`
+	// ProductAnalytics is the person's side of product analytics, or null where they have
+	// nothing to be told: then the portal says nothing of it and sends nothing (spec 055).
+	ProductAnalytics *analyticsView `json:"product_analytics"`
 }
 
 type addressView struct {
@@ -92,6 +95,10 @@ func accountOf(r *web.Request, user *User, more ...map[string]any) *web.Response
 			ManagePlatformSettings: user.IsSuperAdmin,
 			SignInApps:             platformsettings.Effective(r.Context()).SignInApps && allowed(authorization.PlatformManageOrganizations),
 		},
+	}
+
+	if body.ProductAnalytics, err = analyticsOf(r, user); err != nil {
+		return web.Fail(err)
 	}
 
 	owned, err := db.Select[int64](r, `select account.id
