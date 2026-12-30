@@ -8,7 +8,7 @@ description: "Tasks for spec 046, management reports"
 [data-model.md](data-model.md), [contracts/](contracts/), [quickstart.md](quickstart.md)
 
 **Tests**: included. The constitution requires isolation tests (III), contract updates (IV) and a
-check on the rebuilt stack (IX), and SC-003, SC-005, SC-006, SC-009, SC-010 to SC-012 are test
+check on the rebuilt stack (IX), and SC-003, SC-005, SC-006, SC-009, SC-010 to SC-012, SC-014 and SC-015 are test
 results. In each pull request the tests come first and must fail before the code is written.
 
 | Label | Story |
@@ -20,8 +20,9 @@ results. In each pull request the tests come first and must fail before the code
 | US5 | Share it in the portal (P2) |
 | US6 | Have it ready, and sent, on time (P3) |
 | US7 | Take it into PowerPoint (P2) |
+| US8 | Ask about a place (P1) |
 
-The phases follow the owner's order of delivery (2026-12-30): US1, then US3 and US2 with the
+The phases follow the owner's order of delivery (2026-12-30): US1, then US8, US3 and US2 with the
 assistant, then US7, US4, US5 and US6. Task and pull request numbers keep the names they had.
 
 **[P]**: can run beside the other [P] tasks of its group: other files, nothing unfinished
@@ -69,7 +70,7 @@ everything but PR 5.
 - [ ] T018 [P] [US1] Schema and the fixtures of contracts/report-content.md in contracts/reports/v1/, with a check in contracts' own tests
 - [ ] T019 [P] [US1] Tests for figures against hand-worked numbers: every key of the definition, `per_day` with an outage, `share`, unequal months, no readings, zero before, unit changed, coverage below 90% in either period, use after a gap across the end of a period, in apps/api-go/domain/reports/content_internal_test.go
 - [ ] T020 [P] [US1] Tests for the calculation: the same question asked once, unchanged blocks reused, two reads at a time, a failed read leaves the rest, a person who lost `Device.view`, a job run twice, another organization, in apps/api-go/tests/feature/report_calculation_test.go
-- [ ] T085 [P] [US1] Tests for several devices: each figure's rule for combining, groups that add up to the total, devices in no group, 30 devices, two makes, the order of the rows, one without readings or with low coverage, no verdict below 90% together, in apps/api-go/domain/reports/combined_internal_test.go (FR-008, FR-044, FR-045)
+- [ ] T085 [P] [US1] Tests for several devices: each figure's rule for combining, groups that add up to the total, devices in no group, 30 devices, two makes, the order of the rows, one without readings or with low coverage, no verdict below 90% together, in apps/api-go/domain/devices/combined_internal_test.go (FR-008, FR-044, FR-045)
 - [ ] T113 [P] [US1] Tests for shares: percentages that add up to 100, a slice under 8%, "Others", a row without readings, all zero, in apps/api-go/domain/reports/shares_internal_test.go (FR-049)
 - [ ] T114 [P] [US1] Tests for targets and prices: met, missed, thin data, per day in a trend, another period unit, one price for both periods, in apps/api-go/domain/reports/targets_internal_test.go (FR-046)
 - [ ] T021 [P] [US1] Tests for alerts of a period: several devices, the edges of the period, still active at its end, muted ones, the order, in apps/api-go/tests/feature/report_alerts_test.go
@@ -79,7 +80,7 @@ everything but PR 5.
 - [ ] T025 [US1] The job on the `reports` queue in apps/api-go/domain/reports/calculation.go, `reports:prune` in apps/api-go/commands/schedule.go and apps/api-go/tests/feature/scheduler_test.go
 - [ ] T026 [US1] The content document: texts of figures, marks, verdicts, problems, axes, chart descriptions, coverage and notes, in apps/api-go/domain/reports/content.go and axis.go
 - [ ] T115 [US1] Targets and prices in apps/api-go/domain/reports/targets.go
-- [ ] T086 [US1] Devices combined, compared and as shares in apps/api-go/domain/reports/combined.go and shares.go, and a job that goes on in the next one after 120 seconds
+- [ ] T086 [US1] Devices combined and compared in apps/api-go/domain/devices/combined.go, shares in apps/api-go/domain/reports/shares.go, and a job that goes on in the next one after 120 seconds
 - [ ] T027 [P] [US1] The platform's message for each component and the summary, with their tests, in apps/api-go/domain/reports/messages.go
 - [ ] T028 [US1] Calculation and message operations, and the draft with `calculation`, `blocks` and `warnings`, in contracts/openapi/openapi.json, apps/api-go/routes/api.go and packages/api-client/src/reports.ts
 - [ ] T029 [US1] tooling/verify-reports.mjs: devices with known readings, expected figures worked out on its own, comparison and times
@@ -131,6 +132,28 @@ everything but PR 5.
 - [ ] T055 [P] [US3] Playwright for both sentences in apps/portal/e2e/agents-reach.spec.ts
 - [ ] T056 [US3] Say that what an agent reads goes to the person's own AI provider, in apps/portal/src/agents/ConnectPage.tsx and AiAppsSettings.tsx, docs/features/agents.md and apps/api-go/resources/help/
 
+## Phase 6a: US8, tools for places (PR 10)
+
+- [ ] T119 [P] [US8] Tests for grouping: the next level and a named one, a branch and its group members, a reading with a place of its own, a device in two places asked for, directly at the place, no place, 30 groups and the rest, by profile, tag, device and named, in apps/api-go/domain/devices/grouped_internal_test.go (FR-051, FR-053)
+- [ ] T120 [P] [US8] Tests for what is set apart and named: a main meter with its difference, `count_together`, two levels of meters, other units, no readings, no fitting reading, moved in the period, too many with the size of each place, in the same file (FR-053, FR-054)
+- [ ] T121 [P] [US8] Tests for the tools: another organization, no `Device.view`, no `Entity.view`, the organization's switch, reading data off, 60,000 characters, and a group's figures equal to a report's, in apps/api-go/tests/feature/agent_places_test.go
+- [ ] T122 [US8] Places, readings of a branch and groups in apps/api-go/domain/devices/grouped.go and places.go, on combined.go
+- [ ] T123 [US8] `list_places`, `find_readings`, `group_figures` and the place in `find_devices` in contracts/agents/go-tools.json and apps/api-go/domain/agents/
+- [ ] T124 [US8] The same tools in the assistant, type, path and number of devices of a tagged place, the instructions, and the check of figures, in apps/api-go/domain/assistant/generaltools.go, context.go, general_prompt.txt and figures.go; recorded answers in apps/api-go/tests/template/changes/
+- [ ] T125 [US8] A simulated plant of three levels with known readings, two makes, a main meter, a moved device, two units and a gap in tooling/verify-places.mjs; measure 30, 50 and 100 readings over a month and record it in research.md R20 (SC-015)
+- [ ] T126 [P] [US8] docs/features/agents.md, docs/features/assistant.md and docs/features/hierarchy.md
+
+## Phase 6b: US8, in the conversation (PR 15, portal)
+
+- [ ] T127 [P] [US8] Playwright with a mocked API and axe: groups as bars, doughnut and table, a group opened, a person who may not see the devices, two places of one name in "@", in apps/portal/e2e/assistant-places.spec.ts
+- [ ] T128 [US8] The kind `groups` in `assistant_views`: migration, apps/api-go/domain/assistant/views.go, an operation that reads it again for the person, contract and client
+- [ ] T129 [US8] The groups below an answer in apps/portal/src/assistant/views/, with the drawing of a report's comparison where it exists
+- [ ] T130 [US8] Paths of places and places of devices in apps/portal/src/assistant/mentionable.ts and its list
+- [ ] T131 [US8] tooling/verify-assistant-places.mjs with the 20 questions of SC-014; run it and record results and cost in this file
+- [ ] T132 [US8] Guide, and quickstart 37 to 41 on the rebuilt stack
+
+**Checkpoint**: step 8 is released, if T131 passes.
+
 ## Phase 7: US3, tools for own agents (PR 6)
 
 - [ ] T057 [P] [US3] Tests for the tools: Read and Read and drafts, private, kept access, unknown field and value refused, wrong reading, outdated, issued edition, several drafts, a reader sees no draft, organization switch off, another organization, 60,000 characters, in apps/api-go/tests/feature/agent_reports_test.go
@@ -148,7 +171,7 @@ provider out.
 
 ## Phase 8: US2, the assistant drafts (PR 7, API)
 
-- [ ] T066 [P] [US2] Tests with recorded answers: a new draft, asking who it is for, three audiences that give different pages, cost left out for an outsider, a doughnut asked for in words, a change that keeps the person's words, only real changes listed, a limit marked, what cannot be shown, refusal to issue or share, in apps/api-go/tests/feature/assistant_reports_test.go
+- [ ] T066 [P] [US2] Tests with recorded answers: a new draft, asking who it is for, three audiences that give different pages, cost left out for an outsider, a doughnut asked for in words, groups taken from places, a change that keeps the person's words, only real changes listed, a limit marked, what cannot be shown, refusal to issue or share, in apps/api-go/tests/feature/assistant_reports_test.go
 - [ ] T067 [P] [US2] Test that with reading data off no reading, state, alert, figure or earlier edition's text is in any recorded provider request (SC-005), in the same file
 - [ ] T068 [P] [US2] Tests for the strict check: rewritten once, then the sentence is cut and named; a number from the person is allowed, in apps/api-go/domain/assistant/reportdraft_internal_test.go
 - [ ] T069 [US2] `draft_report` and the reads it needs in apps/api-go/domain/assistant/reporttools.go, saving and discarding in proposals.go
@@ -221,7 +244,7 @@ provider out.
 
 ## Phase 15: Close
 
-- [ ] T107 Run `/speckit-converge`, move what lasts to docs/features/reports.md, update docs/roadmap.md, set ADR-070 to ADR-072, ADR-082 and ADR-083 to Accepted if the owner agrees, and freeze the folder
+- [ ] T107 Run `/speckit-converge`, move what lasts to docs/features/reports.md, update docs/roadmap.md, set ADR-070 to ADR-072, ADR-082, ADR-083 and ADR-084 to Accepted if the owner agrees, and freeze the folder
 
 ## Dependencies
 
@@ -231,6 +254,9 @@ flowchart LR
     P0 --> P5["PR 5"]
     P4 --> P6["PR 6: step 2"]
     P5 --> P6
+    P2 --> P10["PR 10"] --> P15["PR 15: step 8"]
+    P5 --> P10
+    P10 --> P7
     P6 --> P7["PR 7"] --> P8["PR 8: step 3"]
     P4 --> P14["PR 14: step 7"]
     P7 --> P9["PR 9: step 4"]

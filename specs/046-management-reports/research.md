@@ -302,7 +302,7 @@ The comparison takes at most four readings and adds nothing up. A usage panel an
   place, and an AI has less to get wrong.
 - **One question stays one reading over two periods**
   ([R1](#r1-where-a-figure-is-calculated-fr-007-to-fr-011)). Combining and ordering happen in
-  `domain/reports` on the answers, so a device's own figure is the same in its row, in its group, in
+  `domain/devices/combined.go` on the answers, so a device's own figure is the same in its row, in its group, in
   the total and on its own page.
 - **How devices combine follows from the figure**, and is not a setting
   ([data model](data-model.md#figures)). Times are added, not averaged: "4 h 10 min above the limit"
@@ -372,3 +372,49 @@ readings is no slice: it is named, and the chart says "of the devices with readi
 
 **Alternative considered.** *A second chart kind for the dashboards at the same time.* Useful, but a
 widget with its own editor and rules. It is not needed here.
+
+## R20. Questions about places (FR-050 to FR-056)
+
+**Finding.** "@" already offers devices and places, up to 10 in a message, and the server checks each
+again ([`context.go`](../../apps/api-go/domain/assistant/context.go)). A place arrives as a name and a
+UUID, without its type or path. With it the assistant can list devices and alerts, and nothing else.
+`total_usage` takes 30 counters and `compare` four readings, and the instructions say that nothing else
+can be ranked or averaged. No tool shows the hierarchy but `list_sites`, which has its top level.
+
+**Decision.** Three tools for the assistant and own agents, and one function behind them that reports
+use too ([contract](contracts/agent-tools.md#places-and-grouped-figures)):
+
+- `list_places` shows the hierarchy, `find_readings` says which readings the devices of a place have,
+  and `group_figures` answers finished figures for groups.
+- **Three tools, because each answers what the next one needs.** One tool that takes a sentence would
+  hide which reading and level were chosen, and the person could not correct it.
+- **The combining moves from `domain/reports` to `domain/devices`** (`combined.go` of PR 2 is written
+  there at once), so that a line has one total in a conversation, a report and an agent's answer.
+- **A reading's own place counts before its device's**, which is how one channel of a meter belongs to a
+  feeder. A place's coverage includes the members of a group, as for the device list. A device that
+  comes in twice is counted once.
+- **Main meters.** A counter at a place, with counters of the same unit at places below it, is set
+  apart as `above_others`, with the difference. It is a sign and not proof: an office meter hung at
+  the plant looks the same. So nothing is dropped silently, and `count_together` adds it when the
+  person says so.
+- **The present place decides.** Placements have a history, and a period could be cut where a device
+  moved. That is more reads and an answer that is harder to follow. The answer names what moved. It
+  can be added later without changing the tools.
+- **"Why" is two or three calls**, not a tool: compare the groups with the period before, then the
+  same inside the group with the largest `part_of_change`. The instructions stop after three levels.
+
+**Limits.** 10 places, devices or both; 30 groups in an answer, the rest together in one; 100 readings
+over one period, or 50 when compared with another; 500 devices for the latest values and states, which
+need no history. 45 seconds, as `total_usage` has. These come from what is allowed today, not from a
+measurement: PR 10 measures 30, 50 and 100 readings over a month at one reading a minute, and lowers
+the limit or shortens the period if they do not fit. This section gets the result.
+
+**Alternatives considered.**
+- *Raise the limit of `total_usage` and let the model group.* It would add up groups itself, or call the
+  tool for each line and rank by eye.
+- *Let the model write queries.* The strongest and the hardest to keep right: rules for gaps,
+  counters that start again, units and permissions would all depend on the text it writes.
+- *Keep totals for every place in the background.* Fast, but recalculated at each move, and it needs
+  storage and rules for late readings. It becomes worthwhile when the limit is reached often.
+- *A specification of its own.* The combining, the doughnut and the question set are this feature's. The
+  step is released by itself all the same.

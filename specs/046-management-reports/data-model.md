@@ -147,7 +147,10 @@ Several devices are **combined** by the figure's own rule: `total`, `per_day`, `
 `times_above` and `changes` are added, and so are the counters behind `highest_bucket` and
 `lowest_bucket`; `lowest` and `highest` are taken over all; `average` is the average of the devices,
 each counting the same; a `share` is the added time divided by the added time the readings cover.
-`average_above` and `average_below` are for one device only.
+`average_above` and `average_below` are for one device only. The same function answers questions about
+places ([`group_figures`](contracts/agent-tools.md#group_figures)). An answer by place is kept in
+`assistant_views` with the new kind `groups`: places, devices, readings, figure and periods, and never a
+value, as the other kinds.
 
 ### Pages
 

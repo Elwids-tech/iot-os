@@ -235,7 +235,9 @@ Grouped by area. Links point at the decision or doc that explains the item.
   message and one component each, devices combined, compared and measured against targets, issued by
   a person, or by its schedule where its author chose that. Shown full screen and handed over as a
   branded PDF. Made by hand first, then drafted by a person's own agent and the portal's assistant;
-  after that PowerPoint, the next period, sharing, schedule and email.
+  after that PowerPoint, the next period, sharing, schedule and email. Before the assistant drafts,
+  it learns to answer questions about places: figures grouped by line, floor or plant
+  ([ADR-084](adr/ADR-084-figures-grouped-by-place.md)).
 - Per-organization budgets.
 - Calculated and cross-device panels (running time, totals, rankings), which spec 045
   leaves out.

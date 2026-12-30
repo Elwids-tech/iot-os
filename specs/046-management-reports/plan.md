@@ -22,7 +22,8 @@ Decision records: [ADR-070](../../docs/adr/ADR-070-agents-save-report-drafts.md)
 the assistant draft reports), [ADR-071](../../docs/adr/ADR-071-issued-reports-outlive-readings.md)
 (issued editions are kept),
 [ADR-072](../../docs/adr/ADR-072-report-charts-drawn-in-the-api.md) (charts in the PDF) and
-[ADR-083](../../docs/adr/ADR-083-reports-are-pages-of-components.md) (pages of components). Choices
+[ADR-083](../../docs/adr/ADR-083-reports-are-pages-of-components.md) (pages of components) and
+[ADR-084](../../docs/adr/ADR-084-figures-grouped-by-place.md) (figures grouped by place). Choices
 and what else was considered: [research.md](research.md).
 
 ## Technical Context
@@ -49,8 +50,8 @@ more, in 9 of 10 tries (SC-007)
 seconds; a calculation job stops after 120 seconds and a longer one goes on in the next; the new
 worker has 256 MB; works offline and without AI; the limits of [R15](research.md#r15-limits-fr-042)
 
-**Scale/Scope**: 13 pull requests in 7 steps, each step released alone, built in the order 1, 2,
-3, 7, 4, 5, 6
+**Scale/Scope**: 15 pull requests in 8 steps, each step released alone, built in the order 1, 8,
+2, 3, 7, 4, 5, 6
 
 ## Constitution Check
 
@@ -82,7 +83,8 @@ here, so that PR 2 only adds work for it.
 
 **Figures (PR 2).** `calculation.go` turns a definition and a period into the questions it needs,
 removes those asked twice, and runs them as a job. Each is two reads, the period and the one it is
-compared with ([R2](research.md#r2-when-it-is-calculated-fr-006-fr-042-sc-007)). `combined.go` adds
+compared with ([R2](research.md#r2-when-it-is-calculated-fr-006-fr-042-sc-007)). `combined.go`, in
+`domain/devices` because questions about places use it too, adds
 devices up, orders them and works out shares
 ([R16](research.md#r16-several-devices-in-one-report-fr-008-fr-044-fr-045),
 [R19](research.md#r19-shares-as-a-doughnut-or-pie-fr-049)). `targets.go` measures against targets and
@@ -164,13 +166,28 @@ FR-043, then issues and sends, or leaves the draft and tells the author why.
 
 **PR 14**, starting with the trial of [R14](research.md#r14-powerpoint-fr-033-fr-034).
 
+### Step 8: questions about places (story 8), built after step 1
+
+Works in every conversation and needs no report. The choices are in
+[R20](research.md#r20-questions-about-places-fr-050-to-fr-056).
+
+**The tools (PR 10).** `domain/devices/grouped.go` resolves places, devices, profiles and tags to
+readings, each at its own place, sets apart what stands above others, and hands them to `combined.go`.
+`list_places`, `find_readings` and `group_figures` join the agent tools, and the assistant gets them
+through the same functions, as it does `find_devices`. A tagged place arrives with its type, path and
+number of devices. The instructions gain how to work a data question out, and lose the sentence that
+nothing but use can be ranked. The check of figures knows the new answers.
+
+**In the conversation (PR 15).** The groups below the answer, as bars, doughnut or table, read again as
+the person who looks; a group opens to its devices. The "@" list shows the path of a place and the
+place of a device. The question set over a simulated plant. This step is released when the set passes.
+
 ## Delivery
 
 Each pull request starts from an updated `main`, never from another open one. Their numbers are
-names, and there is no PR 10: its totals over several devices moved into PRs 1 to 4 on 2026-12-30.
-**They are built in this order: 1, 2, 3, 4, then 5, 6, 7, 8, then 14, 9, 11, 12 and 13.**
-PRs 1 to 4 are the first release, without AI. PRs 5 to 8 are the second, with the assistant. PR 5
-depends on nothing and may go earlier. PR 4 may be split in two, the editor and then presenting and
+names. **They are built in this order: 1, 2, 3, 4, then 5, 10, 15, 6, 7, 8, then 14, 9, 11, 12 and
+13.** PRs 1 to 4 are the first release, without AI. The next six are the second, with the assistant.
+PR 5 depends on nothing and PR 10 only on PR 2, so both may go earlier. PR 4 may be split in two, the editor and then presenting and
 issuing, if it grows too large to review.
 
 | PR | Contains | Needs |
@@ -182,13 +199,15 @@ issuing, if it grows too large to review.
 | **4** Portal: reports | List, editor, full screen, preview, issue, reading, guide. **Releases step 1** | 3 |
 | **5** Portal: the agent notice | FR-028 | 0 |
 | **6** Agent tools | `list_reports`, `get_report`, `save_report`, dates in `list_alerts`, versions, numbers to confirm. **Releases step 2** | 4, 5 |
-| **7** API: the assistant drafts | `draft_report`, audience, strict numbers, reading data off | 6 |
+| **7** API: the assistant drafts | `draft_report`, audience, groups from places, strict numbers, reading data off | 6, 10 |
 | **8** Portal: draft in the conversation | Draft card, "@", question set. **Releases step 3** | 7 |
 | **9** Next period and corrections | Open actions, other periods, a year earlier, for agents and the assistant too. **Releases step 4** | 4, 6, 7 |
+| **10** Agent tools: places | `list_places`, `find_readings`, `group_figures`, for the assistant too; place of a device; measurement | 2, 5 |
 | **11** Sharing | **Releases step 5** | 4 |
 | **12** Schedule | FR-040, before a meeting, daily reports of FR-003 | 9 |
 | **13** Sending | FR-041, FR-043. **Releases step 6** | 11, 12 |
 | **14** PowerPoint | Trial, then the file. **Releases step 7** | 4 |
+| **15** Portal: answers by place | Groups below an answer, paths in "@", question set. **Releases step 8** | 10 |
 
 PRs 1 to 3 show nothing in the portal but the three permissions under Roles.
 
@@ -218,6 +237,9 @@ PRs 1 to 3 show nothing in the portal but the three permissions under Roles.
 | FR-040 | 12 |
 | FR-041, FR-043 | 13 |
 | FR-042 | 1, 2 |
+| FR-050, FR-051, FR-053, FR-054, FR-055 | 10 |
+| FR-052 | 10, 15 |
+| FR-056 | 15; as groups of a report 7 and 8 |
 
 ## Risks
 
@@ -228,6 +250,8 @@ PRs 1 to 3 show nothing in the portal but the three permissions under Roles.
 | Readings every second for a month take too long | 25-second stop for each read, the rest of the report still shows, and the sentence says what to do. SC-007 is measured with one reading a minute and one a second, and the result is recorded |
 | A review says too much | One message and one component on a page, 1,200 characters, and a designer's pass before release |
 | A total counts a meter twice | A device is in one group; the editor warns about main meters. The author decides |
+| An answer about a place counts twice or leaves something out | Main meters stand apart, each reading counts once, and the answer names what is not in it. The question set has such a plant |
+| The assistant picks the wrong reading or place | It says which one it used and for how many devices; a tag leaves no doubt; two that fit are asked about |
 | The page and the PDF differ | One content document with texts and axes, shared fixtures, the PDF's own preview |
 | An old edition cannot be read by a later release | The content's version never changes meaning; a fixture of each version stays in the tests |
 | A person issues figures that are wrong | Coverage at the figure, no verdict on thin data, refusal for figures that cannot be calculated |
@@ -249,10 +273,10 @@ contracts/agents/go-tools.json    # report tools (PR 6)
 
 apps/api-go/
 ├── database/platform/            # one migration in each PR that needs it
-├── domain/reports/               # definition, saving, access, starters, calculation, combined,
+├── domain/reports/               # definition, saving, access, starters, calculation,
 │                                 # targets, content, messages, document, issuing, tools, sharing, schedule, sending,
 │                                 # automatic
-├── domain/devices/               # CompareFor, AlertsRaised
+├── domain/devices/               # CompareFor, AlertsRaised, combined; grouped and places (PR 10)
 ├── domain/assistant/             # draft_report (PR 7)
 ├── support/pdf/                  # chart, image, page size, page numbers (PR 3)
 ├── support/figures/              # number matching, from domain/assistant (PR 6)

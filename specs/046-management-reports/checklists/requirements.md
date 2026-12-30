@@ -27,6 +27,7 @@
 - [x] Decision record for keeping issued editions beyond retention (ADR-071)
 - [x] Decision record for own agents saving report drafts (ADR-070)
 - [x] Decision record for pages of components, and the order of building (ADR-083)
+- [x] Decision record for figures grouped by place (ADR-084)
 
 ## Notes
 

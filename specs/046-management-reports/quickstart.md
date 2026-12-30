@@ -116,3 +116,18 @@ Also in step 1:
 31. **Every day.** Set a daily report for Monday to Friday. Move the scheduler's clock over a
     weekend: Friday's edition is there on Saturday, none for the weekend, and Monday's compares with
     the Monday before.
+
+## Questions about places (step 8)
+
+Use the plant of `tooling/verify-places.mjs`.
+
+37. **By line.** Tag the plant and ask for the energy of each line in November. The figures equal the
+    script's, the answer says how many devices it covers, and the same groups in a report give the
+    same totals.
+38. **The main meter.** The answer gives the plant's meter beside the sum of the lines, with the
+    difference. Say that it belongs in the sum: it is added.
+39. **Why.** Ask why the plant used more than in October. The assistant names the line and then the
+    machine behind it, and no cause that the readings do not show.
+40. **Same name.** Type "@Line 1" where two plants have one. The list shows both with their path. Type
+    the name without a tag: the assistant asks which.
+41. **Reading data off.** The assistant says what is in the plant and why it gives no figures.

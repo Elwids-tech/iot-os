@@ -17,7 +17,9 @@ should be able to do it with their own AI agent through the MCP"; and "perhaps h
 create presentations using the data from the platform". On 2026-12-30: "I should be able to
 compare/combine multiple devices and write a consolidated report"; "this is something the
 operations managers present to the higher management"; reports can be very specific, are built from
-components, and are made with the help of the assistant.
+components, and are made with the help of the assistant. Later that day: the assistant "should be able to
+access the entity hierarchy and create grouped stats if necessary", "users should be able to tag
+devices or entities in the chat", and it should solve "problems with regard to data intelligently".
 
 ## Context
 
@@ -186,6 +188,13 @@ with a clickable mock-up went before these answers.
   the first release (FR-048). An editable PowerPoint file comes after the assistant.
 - Q: May shares be shown as a doughnut or pie? → A: Yes, with the percentages visible, for example the
   part of each stenter in the production of all of them (FR-049).
+
+- Q: Should the assistant know the hierarchy and group figures by it? → A: Yes, in every conversation
+  and not only for a report (story 8, FR-050 to FR-056,
+  [ADR-084](../../docs/adr/ADR-084-figures-grouped-by-place.md)). Tagging devices and places with "@"
+  exists since spec 045. What a tag of a place can be used for is what is missing. This replaces "wait
+  for the server-side queries" of 2026-12-24 for what is asked in a conversation. A report still
+  names its devices.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -462,6 +471,48 @@ can be edited.
    any gap in the data, so that a slide copied elsewhere can be traced.
 5. **Given** a file edited afterwards, **Then** the issued edition stays the record.
 
+### User Story 8 - Ask about a place (Priority: P1)
+
+Before the meeting the manager writes: "Why did @Riverside Plant use more energy in November?" The
+assistant sees that the plant has three lines, a cold store and offices, finds which devices measure
+energy, and answers: the plant used 6% more, and most of that is Line 2. It looks one level deeper by
+itself and names the compressor behind it. Below the answer stand the places with their use, share and
+change. It says that one meter had no readings for four days, and that it left the plant's main meter
+out of the sum. "Make that a page of my report" puts the same groups on a page.
+
+**Why this priority**: Management asks about lines and plants. It also makes the assistant's reports
+good, because it can find which area is worth a page.
+
+**Independent Test**: In an organization with a plant of three levels and known readings, ask the 20
+questions of SC-014. The figures equal a separate calculation, and nothing is counted twice.
+
+**Acceptance Scenarios**:
+
+1. **Given** a place tagged with "@", **When** the person asks what it used, **Then** the answer covers
+   the devices in the place and everything below it, and says how many.
+2. **Given** a question that names a level, such as "by line" or "each floor", **Then** each place of
+   that kind is a group. **Given** no level, **Then** the groups are the places directly below.
+3. **Given** two tagged places, or a place and a device, **Then** they are compared with each other.
+4. **Given** two places called "Line 1", **When** the person types "@", **Then** the list shows where
+   each one is, and the assistant asks which one is meant when a name was typed without a tag.
+5. **Given** devices of different makes that name the reading differently, **Then** the assistant uses
+   the fitting reading of each and says which. When two of one device fit, it asks once.
+6. **Given** a meter at the plant and meters on its lines, **Then** the plant's meter is not added to
+   them. The answer gives both, and the difference as what no other meter measured.
+7. **Given** the question "why", **Then** the assistant compares with the period before, goes into the
+   place that changed the most, and names what the readings show. It does not name a cause that they
+   do not show.
+8. **Given** a device that moved to another place during the period, **Then** it counts where it is
+   now, and the answer names it.
+9. **Given** devices with another unit, without readings or without a place, **Then** they are named
+   and never counted as zero.
+10. **Given** more devices than one answer can cover, **Then** the assistant says so and offers the
+    places below, with their size. It does not answer for a part of them as if it were all.
+11. **Given** an answer by place, **When** the person asks for a report page, **Then** its groups are
+    those places with the devices they have now.
+12. **Given** reading data is not allowed, **Then** the assistant can still say what is where, and
+    says why it gives no figures.
+
 ### Edge Cases
 
 - **A meter was offline.** A counter's total still includes what was used meanwhile, but not
@@ -643,6 +694,31 @@ can be edited.
 - **FR-038**: Creating, issuing, sharing, sending, scheduling and deleting MUST be in the
   activity log. No other organization may read or change a report, and tests MUST prove it.
 
+**Places and grouped figures** (in every conversation of the assistant, and for own agents)
+
+- **FR-050**: The assistant and own agents MUST be able to look through the hierarchy: the places at a
+  level and below, their type, path and number of devices, and which readings the devices there have.
+  They see what the person may see.
+- **FR-051**: They MUST be able to get finished figures for groups of devices: by place at a level, by
+  profile, by tag or by device. Every figure of FR-008 MUST be possible, and also the latest values,
+  how many devices are online or offline, and alerts. The platform MUST calculate, order and compare
+  the groups with the function reports use (FR-007).
+- **FR-052**: A tagged place MUST mean everything in it and below it. Several tags MUST be usable
+  together. The "@" list MUST show where a device or place is, so that two of one name can be told
+  apart.
+- **FR-053**: Nothing MUST be counted twice without saying so. A device in two groups MUST be named, and
+  no total over them given. A counter placed above others of the same kind MUST stand apart from
+  their sum, with the difference, until the person says that they belong together.
+- **FR-054**: An answer MUST say how many devices it covers and name what is not in it and why: no
+  readings, another unit, no fitting reading, no place, moved during the period, low coverage. When
+  the question covers more than the limit, it MUST be refused with the places below and their size.
+- **FR-055**: The assistant MUST work a data question out by itself where the platform's data settles
+  it: which places, which reading, which level, and where a change comes from. It MUST ask, once and
+  with choices, only where the data allows more than one answer. It MUST say what it chose.
+- **FR-056**: The groups MUST stand below the answer as bars, as a doughnut where FR-049 allows it, and
+  as a table, and be read again with the permissions of the person who looks. They MUST be usable as
+  the groups of a report.
+
 **Next period, schedule and sending**
 
 - **FR-039**: Preparing the next period MUST copy the pages and settings, calculate new figures and
@@ -708,13 +784,18 @@ can be edited.
   sent, and each author is told the right reason once.
 - **SC-013**: The three example reports, made by the assistant for their three audiences, choose
   different pages, and none shows a figure its audience should not see.
+- **SC-014**: Of 20 varied questions about places, asked of a real model over a simulated plant of three
+  levels with known readings, at least 18 are answered with the right places, reading and period. None
+  holds a wrong figure or counts something twice.
+- **SC-015**: A question over 30 devices and a month is answered with its figures within 20 seconds in 9
+  of 10 tries.
 
-The times in SC-001, SC-002 and SC-007 are targets, not measurements. The plan checks them.
+The times in SC-001, SC-002, SC-007 and SC-015 are targets, not measurements. The plan checks them.
 
 ## Delivery
 
 Each step is one or more pull requests from `main`, not stacked, and is useful alone. The numbers
-are names used throughout this folder. **The order of building is 1, 2, 3, 7, 4, 5, 6**
+are names used throughout this folder. **The order of building is 1, 8, 2, 3, 7, 4, 5, 6**
 ([2026-12-30](#session-2026-12-30)).
 
 1. **First release: story 1, for up to 30 devices.** The eight components, measures, groups, targets
@@ -724,11 +805,14 @@ are names used throughout this folder. **The order of building is 1, 2, 3, 7, 4,
    **Left out:** every use of AI, sharing, prepare next period, schedule and email, year-earlier
    comparison, corrections as versions (the author makes a new report), and PowerPoint.
 2. Story 3: own agents read and save reports. Its tools are what the assistant uses too.
-3. Story 2: the portal's assistant drafts reports. **The second release**, together with step 2.
+3. Story 2: the portal's assistant drafts reports. **The second release**, together with steps 8
+   and 2.
 4. Story 4: next period, with its open actions, and corrections.
 5. Story 5: sharing.
 6. Story 6: schedule and email, automatic sending and daily reports.
 7. Story 7: PowerPoint.
+8. Story 8: questions about places. Built right after the first release, because the assistant needs it
+   to choose what a report is about. Useful in every conversation, also without reports.
 
 ## Assumptions
 
@@ -754,8 +838,13 @@ are names used throughout this folder. **The order of building is 1, 2, 3, 7, 4,
 - Forecasts, a budget module, tariffs that change with the hour or season, and carbon factors. A
   target and one price for each unit are typed in.
 - Following up actions between reports: reminders to the person named, or a list of tasks.
-- Comparing whole plants with each other, benchmarks, and rankings of devices the author did not
-  name.
+- In a report: a group that follows a place by itself, and rankings of devices the author did not name.
+  The assistant can rank them in a conversation (story 8), and the author puts what matters in the
+  report.
+- Benchmarks against other companies, and figures for each square metre or product, unless a device
+  measures them.
+- Converting units, and totals for places that are stored ahead of time.
+- Counting a device in its earlier place for the days before it moved.
 - Reports for the platform's staff, billing reports, and certified compliance records with
   electronic signatures.
 - Making reports through the integration API.
@@ -780,7 +869,7 @@ Read on `main` at `180b27b0`. This informs the plan and is not part of the requi
 
 ### What agents have and what is missing
 
-Agents can already find devices and places, read health and history, compare readings with
+Agents can already find devices, also by place, read health and history, compare readings with
 finished figures, list alerts, and list, read, save and copy dashboards. So an agent can write
 a report today, but only as its own document: nothing is fixed, branded, shared or found again
 in the portal, and nothing checks the numbers it writes. Missing tools (the names are the
