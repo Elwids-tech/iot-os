@@ -2,12 +2,12 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import { toast } from "sonner"
-import type { Report, ReportComponent, ReportOpenEdition, ReportPage, ReportPeriodUnit } from "@iot-os/api-client"
+import type { Report, ReportComparison, ReportComponent, ReportOpenEdition, ReportPage, ReportPeriodUnit } from "@iot-os/api-client"
 import { Badge } from "@iot-os/ui/components/badge"
 import { Button } from "@iot-os/ui/components/button"
 import { DraftBar } from "@iot-os/ui/components/draft-bar"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@iot-os/ui/components/dropdown-menu"
-import { SelectField, SwitchField, TextField } from "@iot-os/ui/components/form-fields"
+import { SelectField, TextField } from "@iot-os/ui/components/form-fields"
 import { InlineName } from "@iot-os/ui/components/inline-name"
 import { Panel } from "@iot-os/ui/components/panel"
 import { Skeleton } from "@iot-os/ui/components/skeleton"
@@ -15,7 +15,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@iot-os/ui/components/
 import { useIsMobile } from "@iot-os/ui/hooks/use-mobile"
 import { cn } from "@iot-os/ui/lib/utils"
 import { WorkspacePage } from "@iot-os/ui/templates/workspace-page"
-import { ArrowDownIcon, ArrowUpIcon, CpuIcon, EllipsisIcon, EyeIcon, HistoryIcon, Loader2Icon, PlayIcon, PlusIcon, RefreshCwIcon, Trash2Icon } from "lucide-react"
+import { ArrowDownIcon, ArrowUpIcon, CalendarPlusIcon, CpuIcon, EllipsisIcon, EyeIcon, HistoryIcon, Loader2Icon, PlayIcon, PlusIcon, RefreshCwIcon, Trash2Icon } from "lucide-react"
 import { Confirm, RequestError, errorMessage } from "../components/forms"
 import { usePageContext } from "../assistant/pageContext"
 import { TimezoneField } from "../devices/TimezoneField"
@@ -24,12 +24,14 @@ import { DevicesPanel } from "./DevicesPanel"
 import { FigureDetails, type FigureDetail } from "./FigureDetails"
 import { IssueDialog } from "./IssueDialog"
 import { PageSettings } from "./PageSettings"
+import { PrepareDialog } from "./NextEdition"
 import { PdfPreview } from "./PdfPreview"
+import { PeriodField } from "./PeriodFields"
 import { PresentView } from "./PresentView"
 import { HiddenFigures, editionName } from "./ReportReader"
 import { VersionsDialog } from "./VersionsDialog"
 import { useFacts } from "./facts"
-import { COMPONENTS, LIMITS, fitted, moved, newPage, periodLabel, periodOf, periodsUntil, reportsPath, today, unconfirmed } from "./model"
+import { COMPONENTS, LIMITS, PERIODS, comparisons, fitted, forPeriods, moved, newPage, periodLabel, periodOf, reportsPath, today, unconfirmed } from "./model"
 import { FittedPage, ReportPageView } from "./pages/ReportPageView"
 import { editionKey, isCalculating, reportKey, useEdition, useEditionLogo } from "./requests"
 import { UNSAVED, refusals, useDraft } from "./useDraft"
@@ -88,7 +90,7 @@ function Editor({ org, report, latest, shown: kept, draft, onReload, onRestored 
   const [asked, setAsked] = useSearchParams()
   const [selected, setSelected] = useState(kept.current ?? definition.pages[0]?.id)
   kept.current = selected
-  const [open, setOpen] = useState<"devices" | "issue" | "present" | "preview" | "versions" | "delete" | null>(() => (asked.has("pdf") ? "preview" : null))
+  const [open, setOpen] = useState<"devices" | "issue" | "present" | "preview" | "versions" | "prepare" | "delete" | null>(() => (asked.has("pdf") ? "preview" : null))
   const [detail, setDetail] = useState<FigureDetail | null>(null)
   const [tab, setTab] = useState("page")
   const at = Math.max(0, definition.pages.findIndex((page) => page.id === selected))
@@ -96,6 +98,7 @@ function Editor({ org, report, latest, shown: kept, draft, onReload, onRestored 
   const errors = useMemo(() => refusals(error), [error])
   const period = { starts_on: form.starts_on, ends_on: form.ends_on }
   const zone = definition.timezone ?? edition.timezone
+  const corrects = draft.version > 1
 
   const setDefinition = (next: typeof definition) => setForm((before) => ({ ...before, definition: next }))
   const setPage = (next: ReportPage) => setDefinition({ ...definition, pages: definition.pages.map((one) => (one.id === next.id ? next : one)) })
@@ -104,7 +107,7 @@ function Editor({ org, report, latest, shown: kept, draft, onReload, onRestored 
     onSuccess: (answer) => answer.draft && cache.setQueryData(editionKey(org, report.uuid, draft.uuid), answer.draft),
     onError: (reason) => toast.error(errorMessage(reason)),
   })
-  const openSaved = async (what: "present" | "preview" | "versions") => {
+  const openSaved = async (what: "present" | "preview" | "versions" | "prepare") => {
     if (await editor.settle()) setOpen(what)
     else toast.error(UNSAVED)
   }
@@ -157,14 +160,9 @@ function Editor({ org, report, latest, shown: kept, draft, onReload, onRestored 
   const shown = content?.pages.find((one) => one.id === page?.id)
   const elsewhere = Object.entries(errors).filter(([field]) => !field.startsWith(`pages.${at}.`) && !field.startsWith(`texts.${page?.id}.`))
   const units = (unit: ReportPeriodUnit) => {
-    const next = periodOf(unit, form.starts_on)
-    const begun = next.starts_on <= today(zone) ? next : periodsUntil(unit, today(zone), 1)[0]
-    setForm({
-      ...form,
-      ...begun,
-      // A month has no hours to read, and a week has no weeks.
-      definition: { ...definition, period: { ...definition.period, unit }, pages: definition.pages.map((one) => (one.component === "trend" ? { ...one, bucket: "1d" } : one)) },
-    })
+    // Chosen dates start as the period it had.
+    const next = unit === "dates" ? period : periodOf(unit, form.starts_on)
+    setForm({ ...form, ...(next.starts_on <= today(zone) ? next : periodOf(unit, today(zone))), definition: forPeriods(definition, unit) })
   }
 
   return (
@@ -210,6 +208,10 @@ function Editor({ org, report, latest, shown: kept, draft, onReload, onRestored 
                   <HistoryIcon />
                   Versions…
                 </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => void openSaved("prepare")}>
+                  <CalendarPlusIcon />
+                  Prepare another period…
+                </DropdownMenuItem>
                 {report.editions
                   .filter((one) => one.uuid !== draft.uuid)
                   .slice(0, 5)
@@ -236,7 +238,7 @@ function Editor({ org, report, latest, shown: kept, draft, onReload, onRestored 
           </Button>
         }
         draft={
-          <DraftBar tone={status === "Not saved" ? "critical" : "warning"} status={`Draft of ${periodLabel(period)}`} revision={<span role="status">{status}</span>}>
+          <DraftBar tone={status === "Not saved" ? "critical" : "warning"} status={draft.version > 1 ? `Correction of ${periodLabel(period)}, version ${draft.version}` : `Draft of ${periodLabel(period)}`} revision={<span role="status">{status}</span>}>
             {(calculating || refresh.isPending) && (
               <span className="inline-flex items-center gap-1.5">
                 <Loader2Icon className="size-3.5 animate-spin" aria-hidden />
@@ -363,6 +365,7 @@ function Editor({ org, report, latest, shown: kept, draft, onReload, onRestored 
                     onNumber={(text) => editor.apply(() => api.confirmReportNumber(org, report.uuid, draft.uuid, { page_id: page.id, text }))}
                     content={content}
                     period={period}
+                    before={edition.for_reference}
                     onPage={setPage}
                     onTexts={(next) => setForm((before) => ({ ...before, texts: { ...before.texts, [page.id]: next } }))}
                     error={(field) => errors[`pages.${at}.${field}`] ?? errors[`texts.${page.id}.${field}`] ?? errors[`texts.${page.id}.${field}.text`]}
@@ -374,30 +377,24 @@ function Editor({ org, report, latest, shown: kept, draft, onReload, onRestored 
                 <SelectField
                   label="Each edition covers"
                   value={definition.period.unit}
-                  options={[
-                    { value: "month", label: "A month" },
-                    { value: "week", label: "A week, Monday to Sunday" },
-                  ]}
+                  options={PERIODS}
+                  disabled={corrects}
+                  help={corrects ? "A correction keeps the period of the edition." : undefined}
                   onChange={(unit) => units(unit as ReportPeriodUnit)}
                 />
+                <PeriodField label="Period of this draft" unit={definition.period.unit} value={period} zone={zone} disabled={corrects} error={errors.starts_on ?? errors.ends_on} onChange={(next) => setForm({ ...form, ...next })} />
                 <SelectField
-                  label="Period of this draft"
-                  value={form.starts_on}
-                  options={periodsWith(definition.period.unit, today(zone), period).map((one) => ({ value: one.starts_on, label: periodLabel(one) }))}
-                  error={errors.starts_on}
-                  onChange={(starts_on) => setForm({ ...form, ...periodOf(definition.period.unit, starts_on) })}
-                />
-                <SwitchField
-                  label="Compare with the period before"
-                  checked={definition.period.comparison === "previous"}
-                  onCheckedChange={(compare) =>
+                  label="Compared with"
+                  value={definition.period.comparison}
+                  options={comparisons(definition.period.unit)}
+                  error={errors["period.comparison"]}
+                  onChange={(value) =>
                     setDefinition({
                       ...definition,
-                      period: { ...definition.period, comparison: compare ? "previous" : "none" },
-                      pages: compare ? definition.pages : definition.pages.map((one) => (one.component === "trend" ? { ...one, compared: false } : one)),
+                      period: { ...definition.period, comparison: value as ReportComparison },
+                      pages: value !== "none" ? definition.pages : definition.pages.map((one) => (one.component === "trend" ? { ...one, compared: false } : one)),
                     })
                   }
-                  align="end"
                 />
                 <TimezoneField
                   label="Time zone"
@@ -414,7 +411,8 @@ function Editor({ org, report, latest, shown: kept, draft, onReload, onRestored 
         </div>
       </WorkspacePage>
 
-      {open === "devices" && <DevicesPanel org={org} definition={definition} facts={facts} onChange={setDefinition} error={(field) => errors[field]} onClose={() => setOpen(null)} />}
+      {open === "devices" && <DevicesPanel org={org} definition={definition} period={period} facts={facts} onChange={setDefinition} error={(field) => errors[field]} onClose={() => setOpen(null)} />}
+      {open === "prepare" && <PrepareDialog org={org} report={report} onClose={() => setOpen(null)} />}
       {open === "issue" && (
         <IssueDialog
           org={org}
@@ -467,12 +465,6 @@ function Editor({ org, report, latest, shown: kept, draft, onReload, onRestored 
       />
     </>
   )
-}
-
-/** The latest periods, with the draft's own where it is older. */
-function periodsWith(unit: ReportPeriodUnit, day: string, own: { starts_on: string; ends_on: string }) {
-  const periods = periodsUntil(unit, day, unit === "month" ? 24 : 26)
-  return periods.some((one) => one.starts_on === own.starts_on) ? periods : [...periods, own]
 }
 
 const newPageFits = (component: Addable, definition: Parameters<typeof newPage>[1], factsOf: Parameters<typeof newPage>[2]) => newPage(component, definition, factsOf) !== null

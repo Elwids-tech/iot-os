@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import type { ReportPeriodUnit, ReportStarter, ReportSuggestion } from "@iot-os/api-client"
 import { Button } from "@iot-os/ui/components/button"
@@ -12,7 +12,8 @@ import { RequestError } from "../components/forms"
 import { useDevices } from "../dashboards/panelData"
 import { api } from "../lib/api"
 import { DevicePicker } from "./DevicePicker"
-import { LIMITS, periodLabel, periodsUntil, today } from "./model"
+import { PeriodField } from "./PeriodFields"
+import { LIMITS, PERIODS, datesProblem, dayBefore, forPeriods, periodOf, periodsUntil, today, type Period } from "./model"
 import { editionKey, reportKey } from "./requests"
 
 const STARTERS: { value: ReportStarter; title: string; about: string; unit: ReportPeriodUnit }[] = [
@@ -22,16 +23,20 @@ const STARTERS: { value: ReportStarter; title: string; about: string; unit: Repo
   { value: "empty", title: "Empty report", about: "Your devices and measures, and pages you add yourself.", unit: "month" },
 ]
 
+/** The last one that is over. */
+const lastOver = (unit: ReportPeriodUnit): Period => (unit === "dates" ? periodOf(unit, dayBefore(today())) : periodsUntil(unit, today(), 2)[1])
+
 /** The purpose and period, the devices, then one question for each make with several readings that fit. */
 export function NewReportDialog({ org, onClose, onCreated }: { org: string; onClose: () => void; onCreated: (report: string) => void }) {
   const cache = useQueryClient()
   const [step, setStep] = useState(0)
   const [starter, setStarter] = useState<ReportStarter>("management")
   const [unit, setUnit] = useState<ReportPeriodUnit>("month")
-  const periods = useMemo(() => periodsUntil(unit, today(), unit === "month" ? 13 : 14), [unit])
-  // The last period that is over.
-  const [startsOn, setStartsOn] = useState<string | null>(null)
-  const period = periods.find((one) => one.starts_on === startsOn) ?? periods[1]
+  const [period, setPeriod] = useState<Period>(() => lastOver("month"))
+  const covers = (next: ReportPeriodUnit) => {
+    setUnit(next)
+    setPeriod(lastOver(next))
+  }
   const [devices, setDevices] = useState<string[]>([])
   const [suggestion, setSuggestion] = useState<ReportSuggestion | null>(null)
   const [chosen, setChosen] = useState<Record<number, string>>({})
@@ -44,7 +49,7 @@ export function NewReportDialog({ org, onClose, onCreated }: { org: string; onCl
           return { ...reading, parameter_uuid: chosen[asked] ?? reading.parameter_uuid }
         }),
       }))
-      return api.createReport(org, { definition: { ...from.definition, measures, period: { ...from.definition.period, unit } }, ...period })
+      return api.createReport(org, { definition: { ...forPeriods(from.definition, unit), measures }, ...period })
     },
     onSuccess: ({ report, draft }) => {
       cache.setQueryData(reportKey(org, report.uuid), report)
@@ -83,8 +88,7 @@ export function NewReportDialog({ org, onClose, onCreated }: { org: string; onCl
                 onValueChange={(value) => {
                   const next = STARTERS.find((one) => one.value === value)!
                   setStarter(next.value)
-                  setUnit(next.unit)
-                  setStartsOn(null)
+                  covers(next.unit)
                 }}
               >
                 {STARTERS.map((one) => (
@@ -92,24 +96,8 @@ export function NewReportDialog({ org, onClose, onCreated }: { org: string; onCl
                 ))}
               </RadioGroup>
               <div className="grid gap-4 sm:grid-cols-2">
-                <SelectField
-                  label="Each edition covers"
-                  value={unit}
-                  options={[
-                    { value: "month", label: "A month" },
-                    { value: "week", label: "A week, Monday to Sunday" },
-                  ]}
-                  onChange={(value) => {
-                    setUnit(value as ReportPeriodUnit)
-                    setStartsOn(null)
-                  }}
-                />
-                <SelectField
-                  label="First period"
-                  value={period.starts_on}
-                  options={periods.map((one, i) => ({ value: one.starts_on, label: `${periodLabel(one)}${i === 0 ? " (not over yet)" : ""}` }))}
-                  onChange={setStartsOn}
-                />
+                <SelectField label="Each edition covers" value={unit} options={PERIODS} onChange={(value) => covers(value as ReportPeriodUnit)} />
+                <PeriodField label="First period" unit={unit} value={period} onChange={setPeriod} />
               </div>
             </>
           )}
@@ -153,7 +141,7 @@ export function NewReportDialog({ org, onClose, onCreated }: { org: string; onCl
           </Button>
           <Button
             type="button"
-            disabled={busy || (step === 1 && (devices.length === 0 || devices.length > LIMITS.devices))}
+            disabled={busy || (step === 0 && unit === "dates" && datesProblem(period) !== null) || (step === 1 && (devices.length === 0 || devices.length > LIMITS.devices))}
             onClick={() => (step === 0 ? setStep(1) : step === 1 ? suggest.mutate() : create.mutate(suggestion!))}
           >
             {busy && <Loader2Icon data-icon="inline-start" className="animate-spin" aria-hidden />}

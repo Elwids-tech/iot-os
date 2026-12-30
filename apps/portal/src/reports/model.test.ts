@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { DeviceProfileParameter, ReportDefinition, ReportMeasure } from "@iot-os/api-client"
-import { covered, figuresFor, fitted, freshId, kindOf, moved, newPage, notesOn, pagesLost, periodLabel, periodOf, periodsUntil, questionsIn, statesOf, textsToSend, today, unconfirmed, type MeasureFacts } from "./model"
+import { comparisons, covered, datesProblem, daysIn, forAnother, forPeriods, lengthOf, figuresFor, fitted, freshId, kindOf, moved, newPage, notesOn, pagesLost, periodLabel, periodOf, periodsUntil, questionsIn, statesOf, textsToSend, today, unconfirmed, type MeasureFacts } from "./model"
 
 const reading = (device: string) => ({ device_uuid: device, parameter_uuid: "p" })
 const energy: ReportMeasure = { id: "m1", name: "Energy", readings: [reading("a"), reading("b")], limit: null, price: null }
@@ -13,6 +13,42 @@ const definition = (more: Partial<ReportDefinition> = {}): ReportDefinition => (
 const counter: MeasureFacts = { kind: "counter", unit: "kWh", states: [] }
 const number: MeasureFacts = { kind: "number", unit: "°C", states: [] }
 const factsOf = (measure: ReportMeasure) => (measure.id === "m1" ? counter : number)
+
+describe("longer periods", () => {
+  it("finds quarters, years and chosen dates", () => {
+    expect(periodOf("quarter", "2026-08-15")).toEqual({ starts_on: "2026-07-01", ends_on: "2026-09-30" })
+    expect(periodOf("year", "2024-02-29")).toEqual({ starts_on: "2024-01-01", ends_on: "2024-12-31" })
+    expect(periodOf("dates", "2026-12-29")).toEqual({ starts_on: "2026-12-16", ends_on: "2026-12-29" })
+    expect(periodsUntil("quarter", "2027-01-05", 3).map(periodLabel)).toEqual(["January to March 2027", "October to December 2026", "July to September 2026"])
+    expect(periodsUntil("year", "2027-01-05", 2).map(periodLabel)).toEqual(["2027", "2026"])
+  })
+
+  it("says what is wrong with chosen dates", () => {
+    const wrong = (starts_on: string, ends_on: string) => datesProblem({ starts_on, ends_on }, "2026-12-30")
+    expect(wrong("2026-11-03", "2026-11-16")).toBeNull()
+    expect(wrong("2026-11-03", "")).toMatch(/both days/)
+    expect(wrong("2026-11-16", "2026-11-03")).toMatch(/not before/)
+    expect(wrong("2027-01-01", "2027-01-03")).toMatch(/not begun/)
+    expect(wrong("2024-01-01", "2024-12-31")).toBeNull()
+  })
+
+  it("asks a target again only for another length", () => {
+    const dates = { starts_on: "2026-11-03", ends_on: "2026-11-16" }
+    const target = { measure: "energy", figure: "total", group: null, value: 1, better: "lower" as const, for: "dates" as const, for_days: 14 }
+    expect(daysIn(dates)).toBe(14)
+    expect(forAnother(target, "dates", dates)).toBe(false)
+    expect(forAnother(target, "dates", { ...dates, ends_on: "2026-11-17" })).toBe(true)
+    expect(forAnother({ ...target, for: "month" }, "quarter", dates)).toBe(true)
+    expect([lengthOf("quarter", undefined), lengthOf("dates", 14), lengthOf("dates", 1)]).toEqual(["a quarter", "14 days", "1 day"])
+  })
+
+  it("keeps a step that can be read, and a year has no other year before", () => {
+    const report = { period: { unit: "month", comparison: "year_before" }, pages: [{ id: "p1", component: "trend", bucket: "1d" }, { id: "about", component: "about" }] } as unknown as ReportDefinition
+    expect(forPeriods(report, "year")).toMatchObject({ period: { unit: "year", comparison: "previous" }, pages: [{ bucket: "1w" }, { id: "about" }] })
+    expect(forPeriods(report, "quarter")).toMatchObject({ period: { comparison: "year_before" }, pages: [{ bucket: "1d" }, {}] })
+    expect(comparisons("year").map((one) => one.value)).toEqual(["previous", "none"])
+  })
+})
 
 describe("periods", () => {
   it("are whole months and weeks from Monday", () => {
@@ -27,6 +63,9 @@ describe("periods", () => {
     expect(periodLabel({ starts_on: "2026-11-30", ends_on: "2026-12-06" })).toBe("30 November to 6 December 2026")
     expect(periodLabel({ starts_on: "2026-12-28", ends_on: "2027-01-03" })).toBe("28 December 2026 to 3 January 2027")
     expect(periodLabel({ starts_on: "2026-11-05", ends_on: "2026-11-05" })).toBe("5 November 2026")
+    expect(periodLabel({ starts_on: "2026-07-01", ends_on: "2026-09-30" })).toBe("July to September 2026")
+    expect(periodLabel({ starts_on: "2026-01-01", ends_on: "2026-12-31" })).toBe("2026")
+    expect(periodLabel({ starts_on: "2025-11-01", ends_on: "2026-10-31" })).toBe("1 November 2025 to 31 October 2026")
   })
   it("begin with today in the report's zone", () => {
     expect(today("Asia/Colombo", new Date("2026-11-30T19:00:00Z"))).toBe("2026-12-01")

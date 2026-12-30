@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import type { Page } from "@playwright/test"
-import type { Report, ReportContent, ReportContentPage, ReportDefinition, ReportOpenEdition, ReportPage, ReportRemark, ReportSaveInput, ReportTexts, ReportTextsInput, ReportVersion } from "@iot-os/api-client"
+import type { Report, ReportContent, ReportContentPage, ReportDefinition, ReportOpenEdition, ReportPage, ReportReference, ReportRemark, ReportSaveInput, ReportTexts, ReportTextsInput, ReportVersion } from "@iot-os/api-client"
 
 // Management reports (spec 046) on a mocked API that keeps what is saved. What the pages show
 // comes from the example documents of contracts/reports/v1, as the API writes them.
@@ -8,6 +8,8 @@ export const org = "28b842d4-dbe9-44b7-a82f-8409bf31401a"
 export const reportId = "28b842d4-dbe9-44b7-a82f-8409bf315a01"
 export const draftId = "28b842d4-dbe9-44b7-a82f-8409bf315b01"
 export const issuedId = "28b842d4-dbe9-44b7-a82f-8409bf315b02"
+/** A draft made here: of another period, or a correction. */
+export const nextId = "28b842d4-dbe9-44b7-a82f-8409bf315b03"
 export const reports = `/organizations/${org}/reports`
 const device = (n: number) => `28b842d4-dbe9-44b7-a82f-8409bf31${String(n).padStart(4, "0")}`
 const parameter = (n: number) => `28b842d4-dbe9-44b7-a82f-8409bf32${String(n).padStart(4, "0")}`
@@ -77,6 +79,14 @@ export async function mockReports(page: Page, { may = { view: true, create: true
     definition: definition(),
     texts: {} as ReportTexts,
     issued: state === "issued",
+    // A draft that is issued keeps its id.
+    uuid: state === "issued" ? issuedId : draftId,
+    version: 1,
+    /** The period after the latest. */
+    next: null as Report["next_period"],
+    reference: null as ReportReference | null,
+    /** The other editions, as they were left. */
+    before: [] as ReportOpenEdition[],
     starts_on: "2026-11-01",
     ends_on: "2026-11-30",
     blocks: [] as ReportRemark[],
@@ -95,12 +105,12 @@ export async function mockReports(page: Page, { may = { view: true, create: true
   const pdfs: string[] = []
   const suggestions: unknown[] = []
   const created: unknown[] = []
+  const prepared: unknown[] = []
   const errors: string[] = []
   const edition = (): ReportOpenEdition => ({
-    // A draft that is issued keeps its id.
-    uuid: state === "issued" ? issuedId : draftId,
+    uuid: kept.uuid,
     state: kept.issued ? "issued" : "draft",
-    version: 1,
+    version: kept.version,
     starts_on: kept.starts_on,
     ends_on: kept.ends_on,
     timezone: "Europe/London",
@@ -114,10 +124,11 @@ export async function mockReports(page: Page, { may = { view: true, create: true
     content: { ...MANAGEMENT, title: kept.definition.title, pages: kept.definition.pages.map((one) => shown(one, kept.texts)) },
     blocks: kept.blocks,
     warnings: kept.warnings,
+    for_reference: kept.reference,
     figures_hidden: false,
   })
-  const plain = () => {
-    const { texts: _texts, calculation: _calculation, content: _content, blocks: _blocks, warnings: _warnings, figures_hidden: _hidden, revision: _revision, ...rest } = edition()
+  const plain = (one: ReportOpenEdition) => {
+    const { texts: _texts, calculation: _calculation, content: _content, blocks: _blocks, warnings: _warnings, for_reference: _reference, figures_hidden: _hidden, revision: _revision, ...rest } = one
     return rest
   }
   const report = (): Report => ({
@@ -125,7 +136,8 @@ export async function mockReports(page: Page, { may = { view: true, create: true
     title: kept.definition.title,
     revision: kept.revision,
     definition: kept.definition,
-    editions: [plain()],
+    editions: [edition(), ...kept.before].map(plain),
+    next_period: kept.next,
     abilities: { edit, delete: edit },
     author: asha,
     updated_by: asha,
@@ -183,7 +195,20 @@ export async function mockReports(page: Page, { may = { view: true, create: true
       Object.assign(kept, kept.back[Number(path.split("/").at(-2))], { revision: kept.revision + 1 })
       return json(saved())
     }
+    if (path === `${base}/${reportId}/editions` || path.endsWith("/correction")) {
+      const corrects = path.endsWith("/correction")
+      const input = request.postDataJSON() as { starts_on?: string; ends_on?: string } | null
+      prepared.push(corrects ? "correction" : input)
+      const last = edition()
+      kept.before = [last, ...kept.before]
+      const words = Object.fromEntries(Object.entries(kept.texts).map(([id, one]) => [id, { message: one.message?.text ?? null, body: one.body?.text ?? null, decision: one.decision ?? null }]))
+      const open = Object.fromEntries(Object.entries(kept.texts).flatMap(([id, one]) => (one.actions?.length ? [[id, { message: null, body: null, actions: one.actions.filter((action) => action.state === "open") }]] : [])))
+      Object.assign(kept, { uuid: nextId, issued: false }, corrects ? { version: last.version + 1 } : { version: 1, starts_on: input?.starts_on ?? kept.next!.starts_on, ends_on: input?.ends_on ?? kept.next!.ends_on, next: null, texts: open, reference: { uuid: last.uuid, starts_on: last.starts_on, ends_on: last.ends_on, texts: words } })
+      return json(saved(), 201)
+    }
     if (path.startsWith(`${base}/${reportId}/editions/`)) {
+      const other = kept.before.find((one) => path.includes(one.uuid))
+      if (other && method === "GET" && path.endsWith(other.uuid)) return json({ data: other })
       if (path.endsWith("/numbers")) {
         const input = request.postDataJSON() as { page_id: string; text: string }
         confirmed.push(input)
@@ -201,6 +226,8 @@ export async function mockReports(page: Page, { may = { view: true, create: true
         const input = request.postDataJSON()
         issues.push(input)
         kept.issued = true
+        kept.reference = null
+        kept.before = kept.before.map((one) => (one.starts_on === kept.starts_on && one.ends_on === kept.ends_on ? { ...one, replaced: true } : one))
         return json({ data: { report: report(), draft: null } })
       }
       return json({ data: edition() })
@@ -236,5 +263,5 @@ export async function mockReports(page: Page, { may = { view: true, create: true
       })
     return json({ data: [], meta: { current_page: 1, last_page: 1, total: 0 } })
   })
-  return { kept, saves, issues, confirmed, pdfs, suggestions, created, errors }
+  return { kept, saves, issues, confirmed, pdfs, suggestions, created, prepared, errors }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { AssistantReportChange, AssistantReportProposal } from "@iot-os/api-client"
-import { pagesInWords, reportChangeInWords, reportWaits } from "./reportWords"
+import { pagesInWords, prepares, reportChangeInWords, reportWaits } from "./reportWords"
 
 const pages = [
   { id: "p1", component: "figures", items: [] },
@@ -33,6 +33,14 @@ describe("what a report's draft changes, in words", () => {
     expect(texts(change(added))).toEqual(["Add page 1, Key figures"])
     // Once saved, the report is not kept with the proposal.
     expect(texts(change(added, { document: undefined }), "did")).toEqual(["Added the page, Key figures"])
+  })
+
+  it("tells a new period of a report from other dates", () => {
+    expect(texts(change([{ change: "added", what: "period" }]))).toEqual(["Prepare November 2026"])
+    expect(texts(change([{ change: "added", what: "period" }]), "did")).toEqual(["Prepared November 2026"])
+    expect(texts(change([{ change: "changed", what: "period" }]))).toEqual(["Cover November 2026"])
+    expect(prepares(change([{ change: "added", what: "period" }]))).toBe(true)
+    expect(prepares(change([{ change: "added", what: "period" }], { report: { uuid: null, title: "New" } }))).toBe(false)
   })
 
   it("names the period, the report's own parts, measures and groups", () => {

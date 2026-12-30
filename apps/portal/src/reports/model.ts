@@ -1,6 +1,7 @@
 import type {
   DeviceProfileParameter,
   ReportAction,
+  ReportComparison,
   ReportComponent,
   ReportDefinition,
   ReportMeasure,
@@ -8,6 +9,7 @@ import type {
   ReportOf,
   ReportPage,
   ReportPeriodUnit,
+  ReportTarget,
   ReportTexts,
   ReportTextsInput,
 } from "@iot-os/api-client"
@@ -36,11 +38,27 @@ export const shortDay = (day: string) => SHORT.format(asDate(day))
 
 export type Period = { starts_on: string; ends_on: string }
 
-/** The whole week, Monday to Sunday, or month that has the day. */
+/** Chosen dates are at most this long. */
+const LONGEST = 366
+export const PERIODS: { value: ReportPeriodUnit; label: string; /** How many can be chosen from. */ listed: number }[] = [
+  { value: "week", label: "A week, Monday to Sunday", listed: 26 },
+  { value: "month", label: "A month", listed: 24 },
+  { value: "quarter", label: "A quarter", listed: 8 },
+  { value: "year", label: "A year", listed: 4 },
+  { value: "dates", label: "Dates you choose", listed: 0 },
+]
+
+export const daysIn = ({ starts_on, ends_on }: Period) => Math.round((asDate(ends_on).getTime() - asDate(starts_on).getTime()) / DAY) + 1
+
+/** The whole week, Monday to Sunday, month, quarter or year that has the day. Chosen dates are two weeks up to it. */
 export function periodOf(unit: ReportPeriodUnit, day: string): Period {
   const at = asDate(day)
-  if (unit === "month")
-    return { starts_on: asDay(new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), 1))), ends_on: asDay(new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 0))) }
+  const months = { month: 1, quarter: 3, year: 12 }[unit as string]
+  if (months) {
+    const first = at.getUTCMonth() - (at.getUTCMonth() % months)
+    return { starts_on: asDay(new Date(Date.UTC(at.getUTCFullYear(), first, 1))), ends_on: asDay(new Date(Date.UTC(at.getUTCFullYear(), first + months, 0))) }
+  }
+  if (unit === "dates") return { starts_on: asDay(new Date(at.getTime() - 13 * DAY)), ends_on: day }
   const monday = at.getTime() - ((at.getUTCDay() + 6) % 7) * DAY
   return { starts_on: asDay(new Date(monday)), ends_on: asDay(new Date(monday + 6 * DAY)) }
 }
@@ -49,11 +67,22 @@ export function periodOf(unit: ReportPeriodUnit, day: string): Period {
 export const today = (timezone?: string, now = new Date()) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now)
 
+/** The day before another one. */
+export const dayBefore = (day: string) => asDay(new Date(asDate(day).getTime() - DAY))
+
 /** The period that has the day and those before it, the latest first. */
 export function periodsUntil(unit: ReportPeriodUnit, day: string, count: number): Period[] {
   const found = [periodOf(unit, day)]
-  while (found.length < count) found.push(periodOf(unit, asDay(new Date(asDate(found[found.length - 1].starts_on).getTime() - DAY))))
+  while (found.length < count) found.push(periodOf(unit, dayBefore(found[found.length - 1].starts_on)))
   return found
+}
+
+/** What is wrong with chosen dates, before they are sent. */
+export function datesProblem({ starts_on, ends_on }: Period, now = today()): string | null {
+  if (!starts_on || !ends_on) return "Choose both days."
+  if (ends_on < starts_on) return "Choose a last day that is not before the first."
+  if (starts_on > now) return "This period has not begun yet."
+  return daysIn({ starts_on, ends_on }) > LONGEST ? "Choose at most a year." : null
 }
 
 export function periodLabel({ starts_on, ends_on }: Period): string {
@@ -61,9 +90,43 @@ export function periodLabel({ starts_on, ends_on }: Period): string {
   if (starts_on === ends_on) return longDay(starts_on)
   const sameMonth = starts_on.slice(0, 7) === ends_on.slice(0, 7)
   if (sameMonth && first.getUTCDate() === 1 && new Date(last.getTime() + DAY).getUTCDate() === 1) return MONTH.format(first)
+  const wholeMonths = first.getUTCDate() === 1 && new Date(last.getTime() + DAY).getUTCDate() === 1
+  if (wholeMonths && starts_on.slice(0, 4) === ends_on.slice(0, 4))
+    return first.getUTCMonth() === 0 && last.getUTCMonth() === 11 ? starts_on.slice(0, 4) : `${words({ month: "long" }).format(first)} to ${MONTH.format(last)}`
   if (sameMonth) return `${first.getUTCDate()} to ${longDay(ends_on)}`
   return starts_on.slice(0, 4) === ends_on.slice(0, 4) ? `${words({ day: "numeric", month: "long" }).format(first)} to ${longDay(ends_on)}` : `${longDay(starts_on)} to ${longDay(ends_on)}`
 }
+
+/** What the figures can stand beside. */
+export function comparisons(unit: ReportPeriodUnit): { value: ReportComparison; label: string }[] {
+  const what = unit === "dates" ? "dates" : unit
+  return [
+    { value: "previous", label: unit === "dates" ? "As many days before" : `The ${what} before` },
+    // The year before is the same year.
+    ...(unit === "year" ? [] : [{ value: "year_before" as const, label: `The same ${what} a year earlier` }]),
+    { value: "none", label: "Nothing" },
+  ]
+}
+
+/** The smallest and the largest step of a line that a period has room for. */
+export const steps = (unit: ReportPeriodUnit) => ({ "1h": unit === "week", "1d": true, "1w": unit !== "week" })
+
+/** The definition for periods of another length: lines keep a step that can be read. */
+export function forPeriods(definition: ReportDefinition, unit: ReportPeriodUnit): ReportDefinition {
+  const { comparison } = definition.period
+  return {
+    ...definition,
+    period: { unit, comparison: unit === "year" && comparison === "year_before" ? "previous" : comparison },
+    pages: definition.pages.map((page) => (page.component === "trend" ? { ...page, bucket: unit === "year" ? "1w" : "1d" } : page)),
+  }
+}
+
+/** Whether a target was typed for another length of period, so that it has to be typed again. */
+export const forAnother = (target: ReportTarget, unit: ReportPeriodUnit, period: Period) =>
+  target.for !== unit || (unit === "dates" && target.for_days !== undefined && target.for_days !== daysIn(period))
+
+/** A length of period after "for": `a month`, `14 days`. */
+export const lengthOf = (unit: ReportPeriodUnit, days: number | undefined) => (unit !== "dates" ? `a ${unit}` : days ? `${days} ${days === 1 ? "day" : "days"}` : "the dates")
 
 /* Readings and the figures they can give. */
 
@@ -208,7 +271,7 @@ export function newPage(component: Exclude<ReportComponent["component"], "about"
       if (!drawn) return null
       // A number has a line for each device; a counter's use adds up.
       const one = factsOf(drawn).kind === "number" && drawn.readings.length > 1 ? { device: drawn.readings[0].device_uuid } : null
-      return { id, component, measure: drawn.id, series: [one], bucket: "1d", compared: definition.period.comparison === "previous" }
+      return { id, component, measure: drawn.id, series: [one], bucket: "1d", compared: definition.period.comparison !== "none" }
     }
     case "times": {
       const timed = known.find((one) => (factsOf(one).kind === "state" && factsOf(one).states.length) || one.limit)

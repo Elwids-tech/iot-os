@@ -26,7 +26,11 @@ export type ReportMeasure = {
 
 export type ReportGroup = { id: string; name: string; device_uuids: string[] }
 
-export type ReportPeriodUnit = "month" | "week"
+/** `dates` are two chosen days, at most a year apart. */
+export type ReportPeriodUnit = "week" | "month" | "quarter" | "year" | "dates"
+
+/** The period before, or the same one a year earlier. */
+export type ReportComparison = "previous" | "year_before" | "none"
 
 export type ReportTarget = {
   measure: string
@@ -38,6 +42,8 @@ export type ReportTarget = {
   better: "lower" | "higher"
   /** The length of period the value was typed for. */
   for: ReportPeriodUnit
+  /** With `dates`: for how many days a total or a cost was typed. */
+  for_days?: number
   set_by?: ReportSetBy
 }
 
@@ -70,7 +76,7 @@ export type ReportDefinition = {
   audience: string | null
   /** `null` for the zone the devices share, else the organization's. */
   timezone: string | null
-  period: { unit: ReportPeriodUnit; comparison: "previous" | "none" }
+  period: { unit: ReportPeriodUnit; comparison: ReportComparison }
   measures: ReportMeasure[]
   groups: ReportGroup[]
   targets: ReportTarget[]
@@ -165,8 +171,19 @@ export type ReportOpenEdition = ReportEdition & {
   blocks: ReportRemark[]
   /** What to read before issuing it. */
   warnings: ReportRemark[]
+  /** `null` for a correction, for an issued edition, and when nothing was written. */
+  for_reference: ReportReference | null
   /** Whether the person may not see devices, and so no figures. */
   figures_hidden: boolean
+}
+
+/** The texts of the period before, beside a draft of a new one. They are in no document. */
+export type ReportReference = {
+  uuid: string
+  starts_on: string
+  ends_on: string
+  /** By the id of the page. */
+  texts: Record<string, { message: string | null; body: string | null; decision: string | null }>
 }
 
 export type ReportAbilities = { edit: boolean; delete: boolean }
@@ -178,6 +195,8 @@ export type Report = {
   definition: ReportDefinition
   /** The latest period first. */
   editions: ReportEdition[]
+  /** The period after the latest edition, `null` while it has not begun. */
+  next_period: { starts_on: string; ends_on: string; /** Whether it has ended. */ over: boolean } | null
   abilities: ReportAbilities
   author: ReportPerson | null
   updated_by: ReportPerson | null
@@ -310,6 +329,7 @@ export type ReportMark =
   | "averages_differ"
   | "other_day_start"
   | "limit_not_confirmed"
+  | "from_edition"
 
 /** `met` is `null` when the readings are too few to say, and while the period lasts. */
 export type ReportShownTarget = { value: number; text: string; difference_text: string; met: boolean | null }

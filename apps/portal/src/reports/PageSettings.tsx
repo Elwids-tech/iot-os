@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react"
 import { useQuery } from "@tanstack/react-query"
-import type { ReportAction, ReportContent, ReportDefinition, ReportOf, ReportPage, ReportPageTexts, ReportText } from "@iot-os/api-client"
+import type { ReportAction, ReportContent, ReportDefinition, ReportOf, ReportPage, ReportPageTexts, ReportReference, ReportText } from "@iot-os/api-client"
 import { Button } from "@iot-os/ui/components/button"
 import { FormSection, SelectField, SwitchField, TextField, TextareaField } from "@iot-os/ui/components/form-fields"
 import { SearchableMultiSelect } from "@iot-os/ui/components/searchable-select"
@@ -12,7 +12,7 @@ import { dayStart } from "../dashboards/calendar"
 import { api } from "../lib/api"
 import { FromAi, TextNotes } from "./Drafted"
 import type { Facts } from "./facts"
-import { COMPONENTS, LIMITS, addsUp, covered, devicesOf, figureName, figuresFor, isTime, newAction, ofFrom, ofKey, type Period } from "./model"
+import { COMPONENTS, LIMITS, addsUp, covered, devicesOf, figureName, figuresFor, isTime, newAction, ofFrom, ofKey, periodLabel, steps, type Period } from "./model"
 
 type Of<C extends ReportPage["component"]> = Extract<ReportPage, { component: C }>
 type Errors = (field: string) => string | undefined
@@ -30,6 +30,7 @@ export function PageSettings({
   saved,
   content,
   period,
+  before,
   onPage,
   onTexts,
   onNumber,
@@ -41,6 +42,8 @@ export function PageSettings({
   onNumber: (number: string) => Promise<unknown>
   content: ReportContent | null
   period: Period
+  /** What was written for the period before. */
+  before: ReportReference | null
   onTexts: (texts: ReportPageTexts) => void
 }) {
   const said = texts ?? { message: null, body: null }
@@ -48,6 +51,7 @@ export function PageSettings({
   if (page.component === "about")
     return <p className="text-body text-muted-foreground">The platform writes this page: how complete the readings are, and what to know of the figures. It is always the last one.</p>
   const shared = { org, definition, facts, onPage, error }
+  const last = before?.texts[page.id]
   return (
     <div className="flex flex-col gap-6">
       <FormSection title="Words" level={3}>
@@ -63,6 +67,7 @@ export function PageSettings({
           onChange={(event) => onTexts({ ...said, message: text(event.target.value.replace(/\n/g, " ")) })}
         />
         <TextNotes text={said.message} saved={saved?.message} onConfirm={onNumber} />
+        <LastTime from={before} text={last?.message} />
         <TextareaField
           label={page.component === "text" ? "Text" : "Explanation"}
           optional={page.component !== "text"}
@@ -74,13 +79,25 @@ export function PageSettings({
           onChange={(event) => onTexts({ ...said, body: text(event.target.value) })}
         />
         <TextNotes text={said.body} saved={saved?.body} onConfirm={onNumber} />
+        <LastTime from={before} text={last?.body} />
       </FormSection>
       {page.component === "figures" && <FiguresSettings {...shared} page={page} />}
       {page.component === "comparison" && <ComparisonSettings {...shared} page={page} />}
       {page.component === "trend" && <TrendSettings {...shared} page={page} period={period} markedDay={said.marked_day} onMarkedDay={(day) => onTexts({ ...said, marked_day: day })} />}
       {page.component === "times" && <TimesSettings {...shared} page={page} />}
       {page.component === "alerts" && <AlertsSettings {...shared} page={page} period={period} content={content} listed={said.listed ?? []} onListed={(listed) => onTexts({ ...said, listed })} />}
-      {page.component === "actions" && <ActionsSettings texts={said} onTexts={onTexts} error={error} />}
+      {page.component === "actions" && <ActionsSettings texts={said} onTexts={onTexts} error={error} last={<LastTime from={before} text={last?.decision} />} />}
+    </div>
+  )
+}
+
+/** What stood here for the period before, to read while writing. It is in no document. */
+function LastTime({ from, text }: { from: ReportReference | null; text: string | null | undefined }) {
+  if (!from || !text) return null
+  return (
+    <div className="-mt-2 rounded-box bg-sunken px-3 py-2 text-body">
+      <p className="text-meta text-muted-foreground">For {periodLabel(from)} you wrote</p>
+      <p className="whitespace-pre-line wrap-anywhere">{text}</p>
     </div>
   )
 }
@@ -315,16 +332,16 @@ function TrendSettings({ page, definition, facts, onPage, error, period, markedD
         label="A point for each"
         value={page.bucket}
         options={[
-          { value: "1h", label: "Hour", disabled: definition.period.unit === "month" },
+          { value: "1h", label: "Hour", disabled: !steps(definition.period.unit)["1h"] },
           { value: "1d", label: "Day" },
-          { value: "1w", label: "Week", disabled: definition.period.unit === "week" },
+          { value: "1w", label: "Week", disabled: !steps(definition.period.unit)["1w"] },
         ]}
         help={error("bucket")}
         onChange={(bucket) => onPage({ ...page, bucket })}
       />
-      {definition.period.comparison === "previous" && (
+      {definition.period.comparison !== "none" && (
         <SwitchField
-          label="Show the period before"
+          label={definition.period.comparison === "previous" ? "Show the period before" : "Show the same period a year earlier"}
           description={page.series.length > 1 ? "Only beside one line or one set of bars." : undefined}
           disabled={page.series.length > 1}
           checked={page.compared}
@@ -447,7 +464,7 @@ function AlertsSettings({ org, page, definition, facts, onPage, error, period, c
   )
 }
 
-function ActionsSettings({ texts, onTexts, error }: { texts: ReportPageTexts; onTexts: (texts: ReportPageTexts) => void; error: Errors }) {
+function ActionsSettings({ texts, onTexts, error, last }: { texts: ReportPageTexts; onTexts: (texts: ReportPageTexts) => void; error: Errors; /** The decision asked for last time. */ last: ReactNode }) {
   const actions = texts.actions ?? []
   /** What a person changes or confirms is theirs. */
   const change = (i: number, next: Partial<ReportAction>) => onTexts({ ...texts, actions: actions.map((action, at) => (at === i ? { ...action, ...next, set_by: undefined } : action)) })
@@ -489,6 +506,7 @@ function ActionsSettings({ texts, onTexts, error }: { texts: ReportPageTexts; on
         }
         onChange={(event) => onTexts({ ...texts, decision: event.target.value || undefined, decision_by: undefined })}
       />
+      {last}
     </>
   )
 }

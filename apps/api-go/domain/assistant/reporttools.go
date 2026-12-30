@@ -418,7 +418,7 @@ func applyReport(ctx context.Context, in *access.Context, c *conversation, propo
 		return nil, err
 	}
 
-	return object("report_uuid", saved.Report, "edition_uuid", saved.Edition, "name", saved.Title, "revision", php.Int(saved.Revision), "created", saved.Created), nil
+	return object("report_uuid", saved.Report, "edition_uuid", saved.Edition, "name", saved.Title, "revision", php.Int(saved.Revision), "created", saved.Created, "prepared", saved.Prepared), nil
 }
 
 // refusedWords are the first thing that is wrong, for the person.

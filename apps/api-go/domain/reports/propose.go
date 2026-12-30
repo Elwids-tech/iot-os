@@ -639,6 +639,8 @@ type Saved struct {
 	Report, Edition, Title string
 	Revision               int
 	Created                bool
+	// Prepared is whether it is a new period of a report that was there.
+	Prepared bool
 }
 
 // ErrMoved is a proposal for a report that has changed since.
@@ -704,7 +706,7 @@ func (p *Proposal) Save(ctx context.Context, in *access.Context) (*Saved, *devic
 	}
 	made, err := db.SelectOne[Saved](ctx, `select r.uuid::text as report, e.uuid::text as edition, r.title, r.revision from public.reports r
 		join public.report_editions e on e.report_id = r.id where r.id = ? and e.id = ?`, report, one)
-	made.Created = p.Report == nil
+	made.Created, made.Prepared = p.Report == nil, p.prepares()
 
 	return &made, nil, err
 }

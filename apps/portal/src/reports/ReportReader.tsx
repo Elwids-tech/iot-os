@@ -12,12 +12,13 @@ import { Skeleton } from "@iot-os/ui/components/skeleton"
 import { StatusMark } from "@iot-os/ui/components/status-mark"
 import { useIsMobile } from "@iot-os/ui/hooks/use-mobile"
 import { WorkspacePage } from "@iot-os/ui/templates/workspace-page"
-import { DownloadIcon, EllipsisIcon, FileTextIcon, PlayIcon, PresentationIcon, Trash2Icon } from "lucide-react"
+import { CalendarPlusIcon, DownloadIcon, EllipsisIcon, FilePenLineIcon, FileTextIcon, PlayIcon, PresentationIcon, Trash2Icon } from "lucide-react"
 import { Confirm, LoadError, errorMessage } from "../components/forms"
 import { usePageContext } from "../assistant/pageContext"
 import { api } from "../lib/api"
 import { downloadFile } from "../lib/download"
 import { FigureDetails, type FigureDetail } from "./FigureDetails"
+import { PrepareDialog, mayCorrect, useNewDraft } from "./NextEdition"
 import { PresentView } from "./PresentView"
 import { PdfPreview } from "./PdfPreview"
 import { longDay, periodLabel, reportsPath, today } from "./model"
@@ -60,6 +61,12 @@ export function ReportReader({ org, report, edition }: { org: string; report: Re
   const download = useReportDownload(org, report.uuid, report.title, "pdf")
   const slides = useReportDownload(org, report.uuid, report.title, "pptx")
   const isDraft = edition.state === "draft"
+  const [choosing, setChoosing] = useState(false)
+  const [correcting, setCorrecting] = useState(false)
+  // The next period stands out once it is over and the one before is issued.
+  const next = report.abilities.edit && report.next_period?.over && report.editions[0]?.state === "issued" ? report.next_period : null
+  const prepare = useNewDraft(org, report.uuid, () => api.prepareReportEdition(org, report.uuid))
+  const correct = useNewDraft(org, report.uuid, () => api.correctReportEdition(org, report.uuid, edition.uuid))
   const title = open?.content?.title ?? report.title
   const others = report.editions
   usePageContext({ item: { kind: "report", uuid: report.uuid, name: report.title } })
@@ -77,10 +84,16 @@ export function ReportReader({ org, report, edition }: { org: string; report: Re
               <DownloadIcon data-icon="inline-start" />
               {download.isPending ? "Downloading…" : "Download PDF"}
             </Button>
-            <Button disabled={!open?.content} onClick={() => setPresenting(true)}>
+            <Button variant={next ? "outline" : "default"} disabled={!open?.content} onClick={() => setPresenting(true)}>
               <PlayIcon data-icon="inline-start" />
               Present
             </Button>
+            {next && (
+              <Button disabled={prepare.isPending} onClick={() => prepare.mutate(undefined, { onError: (error) => toast.error(errorMessage(error)) })}>
+                <CalendarPlusIcon data-icon="inline-start" />
+                {prepare.isPending ? "Preparing…" : `Prepare ${periodLabel(next)}`}
+              </Button>
+            )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="icon-sm" aria-label="More for this edition">
@@ -96,6 +109,18 @@ export function ReportReader({ org, report, edition }: { org: string; report: Re
                   <DropdownMenuItem disabled={!open?.content || slides.isPending} onSelect={() => slides.mutate(edition)}>
                     <PresentationIcon />
                     Download for PowerPoint
+                  </DropdownMenuItem>
+                )}
+                {report.abilities.edit && (
+                  <DropdownMenuItem onSelect={() => setChoosing(true)}>
+                    <CalendarPlusIcon />
+                    Prepare another period…
+                  </DropdownMenuItem>
+                )}
+                {mayCorrect(report, edition) && (
+                  <DropdownMenuItem onSelect={() => setCorrecting(true)}>
+                    <FilePenLineIcon />
+                    Correct this edition…
                   </DropdownMenuItem>
                 )}
                 {mayDelete && (
@@ -163,6 +188,16 @@ export function ReportReader({ org, report, edition }: { org: string; report: Re
           }}
         />
       )}
+      {choosing && <PrepareDialog org={org} report={report} onClose={() => setChoosing(false)} />}
+      <Confirm
+        open={correcting}
+        title={`Correct ${periodLabel(edition)}?`}
+        description={`This makes a draft of version ${edition.version + 1} with your words, and reads the figures again. Version ${edition.version} stays as it is. Once you issue the new one, it is marked as replaced.`}
+        action={`Make version ${edition.version + 1}`}
+        destructive={false}
+        onClose={() => setCorrecting(false)}
+        onConfirm={() => correct.mutateAsync(undefined)}
+      />
       <Confirm
         open={deleting}
         title={`Delete ${editionName(edition)}?`}
