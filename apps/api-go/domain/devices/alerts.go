@@ -528,7 +528,10 @@ func alertConditions(ctx context.Context, organization int64, f alertFilter) (st
 		and(ofAnyDevice, f.devices, f.devices, f.devices)
 	}
 	if !f.from.IsZero() {
-		and(`a.activated_at >= ? and a.activated_at < ?`, f.from, f.to)
+		and(`a.activated_at >= ?`, f.from)
+	}
+	if !f.to.IsZero() {
+		and(`a.activated_at < ?`, f.to)
 	}
 	if f.site != "" {
 		// Agent tools only: alerts of the devices at one site.

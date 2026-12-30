@@ -287,13 +287,22 @@ export function textsToSend(texts: ReportTexts, definition: ReportDefinition): R
     sent[page.id] = {
       message: said(one.message),
       body: said(one.body),
-      ...(page.component === "actions" ? { actions: one.actions?.filter((action) => action.what.trim()), decision: one.decision?.trim() ? one.decision : undefined } : {}),
+      ...(page.component === "actions" ? { actions: one.actions?.filter((action) => action.what.trim()), ...(one.decision?.trim() ? { decision: one.decision, decision_by: one.decision_by } : {}) } : {}),
       ...(page.component === "trend" && one.marked_day ? { marked_day: one.marked_day } : {}),
       ...(page.component === "alerts" && one.listed?.length ? { listed: one.listed } : {}),
     }
   }
   return sent
 }
+
+/** The questions an AI left in a text for its author, `[[Why did it fall?]]`. */
+export const questionsIn = (text: string) => [...new Set([...text.matchAll(/\[\[(.+?)\]\]/gs)].map((found) => found[1].trim()))]
+
+/** How many limits, prices and targets an AI set that nobody has confirmed. */
+export const unconfirmed = (definition: ReportDefinition) =>
+  definition.measures.filter((measure) => measure.limit && measure.limit.set_by !== "person").length +
+  definition.measures.filter((measure) => measure.price?.set_by).length +
+  definition.targets.filter((target) => target.set_by).length
 
 export const newAction = (actions: ReportAction[]): ReportAction => ({ id: freshId("a", actions.map((action) => action.id)), what: "", who: null, by_date: null, state: "open", note: null })
 

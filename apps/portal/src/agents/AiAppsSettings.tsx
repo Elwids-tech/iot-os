@@ -144,10 +144,11 @@ function ConnectedApps() {
           <PanelHeader>
             <PanelTitle>Agent access</PanelTitle>
             <PanelDescription>
-              Members can connect Claude and other MCP clients to investigate devices and build dashboards. Agents act
-              with each member's own permissions. They never publish, activate, deploy, send device commands, delete or
-              share, and a dashboard an agent makes stays private to its member until they share it. What an agent reads
-              goes to that member's own AI provider, which this platform neither chose nor controls.
+              Members can connect Claude and other MCP clients to investigate devices and build dashboards and reports.
+              Agents act with each member's own permissions. They never publish, issue, activate, deploy, send device
+              commands, delete or share, and a dashboard or a report an agent makes stays private to its member until
+              they share it. What an agent reads goes to that member's own AI provider, which this platform neither
+              chose nor controls.
             </PanelDescription>
           </PanelHeader>
           <PanelContent>

@@ -54,6 +54,12 @@ func (r *reader) sub(field string) *reader {
 	return object(r.value(field), r.at(field), r.invalid)
 }
 
+// What a field that was not read is refused with.
+const (
+	noValues = "A page takes no values: the platform calculates every figure."
+	noField  = "There is no such field."
+)
+
 // done refuses the fields that were not read.
 func (r *reader) done() {
 	for _, key := range r.object.Keys {
@@ -62,9 +68,9 @@ func (r *reader) done() {
 		}
 		switch key {
 		case "value", "values", "text", "content":
-			r.refuse(key, "A page takes no values: the platform calculates every figure.")
+			r.refuse(key, noValues)
 		default:
-			r.refuse(key, "There is no such field.")
+			r.refuse(key, noField)
 		}
 	}
 }
@@ -157,6 +163,15 @@ func (r *reader) one(field string, optional bool, choices ...string) string {
 		}
 	}
 	r.refuse(field, "Choose "+or(choices)+".")
+
+	return ""
+}
+
+// setBy reads whether an AI set something that no person has confirmed.
+func (r *reader) setBy(field string) setBy {
+	if chosen := r.one(field, true, "person", "agent", "assistant"); chosen != "person" {
+		return setBy(chosen)
+	}
 
 	return ""
 }

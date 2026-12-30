@@ -514,6 +514,617 @@
             },
             "access_level": "read",
             "permission": null
+        },
+        {
+            "name": "list_reports",
+            "title": "List Reports",
+            "description": "The management reports the person may open, the ones changed last first: title, author, whether the person may edit it, and its editions (one for each period: a draft, or issued and fixed). Drafts are listed only for who may edit them. For questions about readings use the measuring tools: a report is what people made for their managers.",
+            "inputSchema": {
+                "properties": {
+                    "search": {
+                        "description": "Part of the title or of the author's name.",
+                        "maxLength": 255,
+                        "type": "string"
+                    },
+                    "cursor": {
+                        "description": "The page.next value from the previous result.",
+                        "type": "string"
+                    },
+                    "limit": {
+                        "default": 20,
+                        "minimum": 1,
+                        "maximum": 50,
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "annotations": {
+                "title": "List Reports",
+                "readOnlyHint": true,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "access_level": "read",
+            "permission": "Report.view"
+        },
+        {
+            "name": "get_report",
+            "title": "Get Report",
+            "description": "One management report: its definition (what it shows), its revision, and the content of one edition: the newest draft the person may edit, else the newest issued one, or the one you name. content has every page with its message, its calculated figures beside the period before and the target, the points of its charts, the actions, and what is missing in the data. It is all you need to write about the report or to make slides from it: take figures from there as they are, with their notes. A chart has at most 60 points for each line here; name a page with page_id for all of them. to_do says what keeps a draft from being issued. When calculating is true, ask again after a few seconds. The links open the portal, where the person signs in.",
+            "inputSchema": {
+                "properties": {
+                    "report_uuid": {
+                        "description": "From list_reports.",
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "edition_uuid": {
+                        "description": "One edition; leave out for the newest.",
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "page_id": {
+                        "description": "Only this page of the content, with all points of its chart.",
+                        "maxLength": 32,
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "report_uuid"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "title": "Get Report",
+                "readOnlyHint": true,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "access_level": "read",
+            "permission": "Report.view"
+        },
+        {
+            "name": "save_report",
+            "title": "Save Report",
+            "description": "Save a new management report as a draft in the person's name, or a change to a draft. Before a new one, ask who it is for if the person did not say, and find the devices and their readings (find_devices, find_readings). You say what to show and write the words; the platform calculates every figure from the readings you name and refuses values. Write one message for each page, with the conclusion in it, and at most five sentences in the summary. Save first, read the figures in the content of the answer, then write the messages from them and save again. Use no figure that is not in content: others are marked, and the person has to confirm each before the report can be issued. Give no cause that nobody told you: write [[a question to the person]] in the text instead, which they answer before issuing. Give no action, target, price, limit or decision that the person did not give; those you save are marked until the person confirms them. Draw a doughnut or a pie only for parts of one whole. To change a report, give report_uuid, the revision get_report returned, and only the texts you change. A person's own words are replaced only when you send that text, and the answer names each one under replaced. The person can restore every earlier version. A new report is private to the person. You cannot issue, send, share, schedule or delete a report: give the person the portal_url, where they check the pages and issue it.",
+            "inputSchema": {
+                "properties": {
+                    "report_uuid": {
+                        "description": "The report to change; leave out for a new one.",
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "revision": {
+                        "description": "The report's revision, from get_report. Required with report_uuid.",
+                        "minimum": 1,
+                        "type": "integer"
+                    },
+                    "edition_uuid": {
+                        "description": "Which draft to change. Not needed when there is one.",
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "period": {
+                        "description": "For a new report: the first period, a whole month, or a week from Monday to Sunday, that has begun.",
+                        "properties": {
+                            "starts_on": {
+                                "description": "The first day.",
+                                "format": "date",
+                                "type": "string"
+                            },
+                            "ends_on": {
+                                "description": "The last day.",
+                                "format": "date",
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "starts_on",
+                            "ends_on"
+                        ],
+                        "type": "object"
+                    },
+                    "definition": {
+                        "description": "What to show. Needed for a new report. For a change send all of it as get_report gave it, with your change, or leave it out to change texts only. No field takes a value: the platform calculates every figure.",
+                        "properties": {
+                            "title": {
+                                "description": "Without a figure: it stays for every period.",
+                                "maxLength": 120,
+                                "type": "string"
+                            },
+                            "subtitle": {
+                                "maxLength": 160,
+                                "type": "string"
+                            },
+                            "audience": {
+                                "description": "Who it is for, such as \"Plant management\". No page shows it.",
+                                "maxLength": 80,
+                                "type": "string"
+                            },
+                            "timezone": {
+                                "description": "A zone such as Europe/London. Leave out for the devices' own.",
+                                "type": "string"
+                            },
+                            "period": {
+                                "properties": {
+                                    "unit": {
+                                        "description": "What one edition covers.",
+                                        "enum": [
+                                            "month",
+                                            "week"
+                                        ],
+                                        "type": "string"
+                                    },
+                                    "comparison": {
+                                        "description": "Compare with the period before, or with none.",
+                                        "enum": [
+                                            "previous",
+                                            "none"
+                                        ],
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "unit"
+                                ],
+                                "type": "object"
+                            },
+                            "measures": {
+                                "description": "What is measured: 1 to 6. Devices are named here only. Pages show figures of it. Counters: total, per_day, cost (needs the price), highest_bucket, lowest_bucket (the day with the most and the least). Numbers: average, lowest, highest; with the measure's limit time_above, time_below, times_above, share:time_above, share:time_below, and for one device average_above, average_below. States: time_in:<state>, share:time_in:<state>, changes.",
+                                "minItems": 1,
+                                "maxItems": 6,
+                                "type": "array",
+                                "items": {
+                                    "properties": {
+                                        "id": {
+                                            "maxLength": 32,
+                                            "type": "string"
+                                        },
+                                        "name": {
+                                            "description": "What a reader calls it, such as Energy.",
+                                            "maxLength": 80,
+                                            "type": "string"
+                                        },
+                                        "readings": {
+                                            "description": "One reading of each device, all of one kind and one unit, from find_readings or get_device_health.",
+                                            "minItems": 1,
+                                            "maxItems": 30,
+                                            "type": "array",
+                                            "items": {
+                                                "properties": {
+                                                    "device_uuid": {
+                                                        "format": "uuid",
+                                                        "type": "string"
+                                                    },
+                                                    "parameter_uuid": {
+                                                        "format": "uuid",
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "device_uuid",
+                                                    "parameter_uuid"
+                                                ],
+                                                "type": "object"
+                                            }
+                                        },
+                                        "limit": {
+                                            "description": "Only for a number: what the times above and below count from. Only one the person gave or the readings already have.",
+                                            "properties": {
+                                                "value": {
+                                                    "type": "number"
+                                                }
+                                            },
+                                            "required": [
+                                                "value"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "price": {
+                                            "description": "Only for a counter, and only one the person gave.",
+                                            "properties": {
+                                                "amount": {
+                                                    "description": "Of one unit.",
+                                                    "type": "number"
+                                                },
+                                                "currency": {
+                                                    "description": "Three letters, such as EUR.",
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "amount",
+                                                "currency"
+                                            ],
+                                            "type": "object"
+                                        }
+                                    },
+                                    "required": [
+                                        "id",
+                                        "name",
+                                        "readings"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "groups": {
+                                "description": "Devices put together under a name, such as a hall. A device is in one group at most.",
+                                "maxItems": 10,
+                                "type": "array",
+                                "items": {
+                                    "properties": {
+                                        "id": {
+                                            "maxLength": 32,
+                                            "type": "string"
+                                        },
+                                        "name": {
+                                            "maxLength": 80,
+                                            "type": "string"
+                                        },
+                                        "device_uuids": {
+                                            "minItems": 1,
+                                            "maxItems": 30,
+                                            "type": "array",
+                                            "items": {
+                                                "format": "uuid",
+                                                "type": "string"
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "id",
+                                        "name",
+                                        "device_uuids"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "targets": {
+                                "description": "Only what the person gave: never make one up.",
+                                "maxItems": 40,
+                                "type": "array",
+                                "items": {
+                                    "properties": {
+                                        "measure": {
+                                            "type": "string"
+                                        },
+                                        "figure": {
+                                            "type": "string"
+                                        },
+                                        "group": {
+                                            "description": "The id of a group; leave out for all devices.",
+                                            "type": "string"
+                                        },
+                                        "value": {
+                                            "description": "Leave out to say only which way is better.",
+                                            "type": "number"
+                                        },
+                                        "better": {
+                                            "enum": [
+                                                "lower",
+                                                "higher"
+                                            ],
+                                            "type": "string"
+                                        },
+                                        "for": {
+                                            "description": "The length of period the value is for.",
+                                            "enum": [
+                                                "month",
+                                                "week"
+                                            ],
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "measure",
+                                        "figure",
+                                        "better",
+                                        "for"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "pages": {
+                                "description": "In order: one message each.",
+                                "minItems": 1,
+                                "maxItems": 20,
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "required": [
+                                        "id",
+                                        "component"
+                                    ],
+                                    "properties": {
+                                        "id": {
+                                            "description": "Your own short name, unique in the report: small letters, digits, - and _. texts go by it.",
+                                            "maxLength": 32,
+                                            "type": "string"
+                                        },
+                                        "component": {
+                                            "description": "figures: up to 4 numbers. comparison: groups or devices side by side. trend: a reading over the period. times: how long above or below a limit, or in a state. alerts: those raised in the period. text: an explanation. actions: what is to be done and the decision to take. about: the page about the data, added last by itself.",
+                                            "enum": [
+                                                "about",
+                                                "figures",
+                                                "comparison",
+                                                "trend",
+                                                "times",
+                                                "alerts",
+                                                "text",
+                                                "actions"
+                                            ],
+                                            "type": "string"
+                                        },
+                                        "items": {
+                                            "description": "figures: 1 to 4 numbers.",
+                                            "maxItems": 4,
+                                            "type": "array",
+                                            "items": {
+                                                "properties": {
+                                                    "measure": {
+                                                        "description": "The id of a measure.",
+                                                        "type": "string"
+                                                    },
+                                                    "figure": {
+                                                        "type": "string"
+                                                    },
+                                                    "of": {
+                                                        "description": "Which devices of the measure: leave out for all, or {\"group\": id} or {\"device\": uuid}.",
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "group": {
+                                                                "type": "string"
+                                                            },
+                                                            "device": {
+                                                                "format": "uuid",
+                                                                "type": "string"
+                                                            }
+                                                        }
+                                                    },
+                                                    "label": {
+                                                        "description": "Your words for it; leave out for the platform's.",
+                                                        "maxLength": 80,
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "measure",
+                                                    "figure"
+                                                ],
+                                                "type": "object"
+                                            }
+                                        },
+                                        "draw": {
+                                            "description": "comparison: bars, or a doughnut or pie with percentages, only for one column of parts that add up to a whole (total, cost, a time).",
+                                            "enum": [
+                                                "bars",
+                                                "doughnut",
+                                                "pie"
+                                            ],
+                                            "type": "string"
+                                        },
+                                        "rows": {
+                                            "description": "comparison and times: a row for each group, or for each device.",
+                                            "enum": [
+                                                "groups",
+                                                "devices"
+                                            ],
+                                            "type": "string"
+                                        },
+                                        "columns": {
+                                            "description": "comparison: 1 to 4 figures.",
+                                            "maxItems": 4,
+                                            "type": "array",
+                                            "items": {
+                                                "properties": {
+                                                    "measure": {
+                                                        "type": "string"
+                                                    },
+                                                    "figure": {
+                                                        "type": "string"
+                                                    },
+                                                    "label": {
+                                                        "maxLength": 80,
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "measure",
+                                                    "figure"
+                                                ],
+                                                "type": "object"
+                                            }
+                                        },
+                                        "order_by": {
+                                            "description": "comparison: the column to order by, from 0, or \"target\" for the furthest from its target.",
+                                            "type": [
+                                                "integer",
+                                                "string"
+                                            ]
+                                        },
+                                        "combined": {
+                                            "description": "comparison: a last row for all of them.",
+                                            "type": "boolean"
+                                        },
+                                        "print_devices": {
+                                            "description": "comparison: the devices of each group on the pages after it.",
+                                            "type": "boolean"
+                                        },
+                                        "measure": {
+                                            "description": "trend and times: the id of a measure.",
+                                            "type": "string"
+                                        },
+                                        "series": {
+                                            "description": "trend: up to 4 lines, each {\"group\": id}, {\"device\": uuid} or null for all. A number has one device for each line. Leave out for one line of all.",
+                                            "maxItems": 4,
+                                            "type": "array",
+                                            "items": {
+                                                "type": [
+                                                    "object",
+                                                    "null"
+                                                ],
+                                                "properties": {
+                                                    "group": {
+                                                        "type": "string"
+                                                    },
+                                                    "device": {
+                                                        "format": "uuid",
+                                                        "type": "string"
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        "bucket": {
+                                            "description": "trend: a point for each hour, day or week.",
+                                            "enum": [
+                                                "1h",
+                                                "1d",
+                                                "1w"
+                                            ],
+                                            "type": "string"
+                                        },
+                                        "compared": {
+                                            "description": "trend: the period before beside it, with one line.",
+                                            "type": "boolean"
+                                        },
+                                        "figure": {
+                                            "description": "times: time_above, time_below or time_in:<state>.",
+                                            "type": "string"
+                                        },
+                                        "of": {
+                                            "description": "Which devices of the measure: leave out for all, or {\"group\": id} or {\"device\": uuid}.",
+                                            "type": "object",
+                                            "properties": {
+                                                "group": {
+                                                    "type": "string"
+                                                },
+                                                "device": {
+                                                    "format": "uuid",
+                                                    "type": "string"
+                                                }
+                                            }
+                                        },
+                                        "when": {
+                                            "description": "times: also draw when it was, for up to 4 rows.",
+                                            "type": "boolean"
+                                        },
+                                        "show": {
+                                            "description": "alerts: the alerts themselves, or how many each group had.",
+                                            "enum": [
+                                                "list",
+                                                "groups"
+                                            ],
+                                            "type": "string"
+                                        },
+                                        "most": {
+                                            "description": "alerts: how many to list.",
+                                            "type": "integer",
+                                            "minimum": 1,
+                                            "maximum": 20
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        "required": [
+                            "title",
+                            "period",
+                            "measures",
+                            "pages"
+                        ],
+                        "type": "object"
+                    },
+                    "texts": {
+                        "description": "The words of this period, by page id. A page or a field you leave out keeps what it has; null clears a field.",
+                        "type": "object",
+                        "additionalProperties": {
+                            "properties": {
+                                "message": {
+                                    "description": "The page's heading: one sentence with the conclusion. Leave out for the platform's own.",
+                                    "maxLength": 160,
+                                    "type": "string"
+                                },
+                                "body": {
+                                    "description": "The explanation, or the summary on the first page: at most five sentences.",
+                                    "maxLength": 1200,
+                                    "type": "string"
+                                },
+                                "actions": {
+                                    "description": "On a page of actions. Only what the person gave.",
+                                    "maxItems": 10,
+                                    "type": "array",
+                                    "items": {
+                                        "properties": {
+                                            "id": {
+                                                "maxLength": 32,
+                                                "type": "string"
+                                            },
+                                            "what": {
+                                                "maxLength": 200,
+                                                "type": "string"
+                                            },
+                                            "who": {
+                                                "maxLength": 80,
+                                                "type": "string"
+                                            },
+                                            "by_date": {
+                                                "format": "date",
+                                                "type": "string"
+                                            },
+                                            "state": {
+                                                "enum": [
+                                                    "open",
+                                                    "done"
+                                                ],
+                                                "type": "string"
+                                            },
+                                            "note": {
+                                                "maxLength": 80,
+                                                "type": "string"
+                                            }
+                                        },
+                                        "required": [
+                                            "what"
+                                        ],
+                                        "type": "object"
+                                    }
+                                },
+                                "decision": {
+                                    "description": "On a page of actions: what the readers are asked to decide. Only what the person gave.",
+                                    "maxLength": 500,
+                                    "type": "string"
+                                },
+                                "marked_day": {
+                                    "description": "On a trend: a day of the period from which its bars are drawn stronger.",
+                                    "format": "date",
+                                    "type": "string"
+                                },
+                                "listed": {
+                                    "description": "On a page of alerts: the alerts to list, from list_alerts.",
+                                    "maxItems": 20,
+                                    "type": "array",
+                                    "items": {
+                                        "format": "uuid",
+                                        "type": "string"
+                                    }
+                                }
+                            },
+                            "type": "object"
+                        }
+                    }
+                },
+                "type": "object"
+            },
+            "annotations": {
+                "title": "Save Report",
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "access_level": "draft",
+            "permission": "Report.create"
         }
     ]
 }

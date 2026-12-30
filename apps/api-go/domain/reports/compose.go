@@ -141,6 +141,10 @@ func (c *composer) page(page *Page) ContentPage {
 		said = c.alertsMessage(shown.Alerts)
 	case page.Component == actionsPage:
 		shown.Actions, shown.Decision = append([]Action{}, texts.Actions...), texts.Decision
+		for i := range shown.Actions {
+			// Who set it is for the author, with the texts.
+			shown.Actions[i].SetBy = ""
+		}
 		said = actionsMessage(texts)
 	case page.Component == aboutPage:
 		c.about(&shown)

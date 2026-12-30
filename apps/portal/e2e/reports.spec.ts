@@ -157,6 +157,112 @@ test("issues what was looked at, after what is in the way and what to know", asy
   expect(mock.errors).toEqual([])
 })
 
+test("shows what an agent prepared, and what of it waits for the person", async ({ page }) => {
+  const mock = await mockReports(page)
+  const by = "agent" as const
+  mock.kept.definition.measures[1].limit = { value: -18, set_by: "agent" }
+  mock.kept.definition.measures[0].price = { amount: 0.2, currency: "EUR", set_by: "agent" }
+  mock.kept.definition.targets = [{ measure: "energy", figure: "total", group: null, value: 16000, better: "lower", for: "month", set_by: "agent" }]
+  mock.kept.texts = {
+    p1: {
+      message: { text: "Energy fell by 35 kWh", by, based_on: null, unmatched: [{ text: "35 kWh", confirmed_by: null }] },
+      body: { text: "Dryer 2 stood still. [[Why did it stand still?]]", by, based_on: null, unmatched: [] },
+    },
+    p5: { message: null, body: null, actions: [{ id: "a1", what: "Look at dryer 2", who: null, by_date: null, state: "open", note: null, set_by: "agent" }], decision: "Buy a dryer", decision_by: "agent" },
+  }
+  mock.kept.blocks = [
+    { code: "open_question", page_id: "p1", message: "Page 1 has an open question: Why did it stand still?" },
+    { code: "unconfirmed_number", page_id: "p1", message: "Page 1 says 35 kWh." },
+  ]
+  mock.kept.warnings = [{ code: "actions_not_confirmed", page_id: "p5", message: "Page 5 has an action of an AI." }]
+  await page.goto(`${reports}/${reportId}`)
+  await expect(pagesOf(page).first()).toContainText("Has a question")
+  await expect(pagesOf(page).nth(4)).toContainText("To confirm")
+  const settings = page.getByRole("tabpanel", { name: "Page" })
+  await expect(settings.getByText("Drafted by an AI agent.")).toHaveCount(2)
+  await expect(settings.getByRole("group", { name: /^Answer this in the text/ })).toContainText("Why did it stand still?")
+  expect(await violations(page)).toEqual([])
+
+  // A number no figure has: the person stands for it, and what they typed before is saved first.
+  await settings.getByLabel("Explanation").fill("Dryer 2 stood still for a repair.")
+  await expect(settings.getByRole("group", { name: /^Answer/ })).toHaveCount(0)
+  await settings.getByRole("button", { name: "Confirm 35 kWh" }).click()
+  await expect(settings.getByRole("button", { name: "Confirm 35 kWh" })).toHaveCount(0)
+  expect(mock.confirmed).toEqual([{ page_id: "p1", text: "35 kWh" }])
+  expect(mock.saves.at(-1)?.texts?.p1.body).toMatchObject({ text: "Dryer 2 stood still for a repair." })
+  await expect(settings.getByText("Drafted by an AI agent.")).toHaveCount(1)
+
+  // Its action and its decision, confirmed or changed.
+  await pagesOf(page).nth(4).click()
+  await settings.getByRole("button", { name: "Confirm action 1" }).click()
+  await settings.getByLabel("Decision needed").fill("Buy a second dryer")
+  await expect.poll(() => mock.saves.at(-1)?.texts?.p5.decision).toBe("Buy a second dryer")
+  expect(mock.saves.at(-1)?.texts?.p5.decision_by).toBeUndefined()
+  expect(mock.saves.at(-1)?.texts?.p5.actions?.[0]).toMatchObject({ what: "Look at dryer 2" })
+  expect(mock.saves.at(-1)?.texts?.p5.actions?.[0].set_by).toBeUndefined()
+
+  // Its limit, price and target.
+  await page.getByRole("button", { name: /Devices and targets\s*3 to confirm/ }).click()
+  const panel = page.getByRole("dialog", { name: "Devices and targets" })
+  await expect(panel.getByText("An AI set this limit.")).toBeVisible()
+  expect(await violations(page)).toEqual([])
+  for (const what of ["the limit", "the price", "target 1"]) await panel.getByRole("button", { name: `Confirm ${what}` }).click()
+  await expect.poll(() => mock.saves.at(-1)?.definition.targets).toEqual([{ measure: "energy", figure: "total", group: null, value: 16000, better: "lower", for: "month" }])
+  expect(mock.saves.at(-1)?.definition.measures[1].limit).toEqual({ value: -18, set_by: "person" })
+  expect(mock.saves.at(-1)?.definition.measures[0].price).toEqual({ amount: 0.2, currency: "EUR" })
+  await panel.getByRole("button", { name: "Close" }).click()
+  await expect(page.getByRole("button", { name: "Devices and targets", exact: true })).toBeVisible()
+  expect(mock.errors).toEqual([])
+})
+
+test("goes back to an earlier version, and goes on editing from there", async ({ page }) => {
+  const mock = await mockReports(page)
+  const asha = { user_id: 1, name: "Asha Perera" }
+  const edition = { uuid: draftId, starts_on: "2026-11-01", ends_on: "2026-11-30" }
+  Object.assign(mock.kept, { revision: 3, definition: { ...definition(), title: "By the agent" } })
+  mock.kept.back[1] = { definition: definition(), texts: { p1: { message: { text: "My own words", by: "person", based_on: null, unmatched: [] }, body: null } } }
+  mock.kept.versions = [
+    { revision: 3, origin: "agent", title: "By the agent", pages: 6, edition, by: asha, at: "2026-12-02T10:05:00Z", current: true },
+    { revision: 1, origin: null, title: "Operations review", pages: 6, edition, by: asha, at: "2026-12-02T09:00:00Z", current: false },
+  ]
+  await page.goto(`${reports}/${reportId}`)
+  await expect(page.getByLabel("Title of the report")).toHaveValue("By the agent")
+  await page.getByRole("button", { name: "More for this report" }).click()
+  await page.getByRole("menuitem", { name: "Versions…" }).click()
+  const dialog = page.getByRole("dialog", { name: "Versions" })
+  await expect(dialog.getByRole("listitem")).toHaveCount(2)
+  await expect(dialog.getByRole("listitem").first()).toContainText("AI agent")
+  await expect(dialog.getByRole("listitem").first()).toContainText("Now")
+  expect(await violations(page)).toEqual([])
+  await dialog.getByRole("button", { name: /^Go back to/ }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByLabel("Title of the report")).toHaveValue("Operations review")
+  const message = page.getByRole("tabpanel", { name: "Page" }).getByLabel("Message")
+  await expect(message).toHaveValue("My own words")
+  // The next save names the revision that going back gave.
+  await message.fill("And more")
+  await expect.poll(() => mock.saves.at(-1)).toMatchObject({ revision: 4, definition: { title: "Operations review" } })
+  await expect(page.getByRole("status").filter({ hasText: /^Saved$/ })).toBeVisible()
+  expect(mock.errors).toEqual([])
+})
+
+test("opens the PDF from an agent's link, of a draft and of an issued edition", async ({ page, browser }) => {
+  const mock = await mockReports(page)
+  await page.goto(`${reports}/${reportId}/${draftId}?pdf=1`)
+  const dialog = page.getByRole("dialog", { name: /Operations review, November 2026, draft/ })
+  await expect(dialog).toBeVisible()
+  await expect.poll(() => mock.pdfs.length).toBeGreaterThan(0)
+  await dialog.getByRole("button", { name: "Close" }).click()
+  await expect(page).toHaveURL(new RegExp(`${draftId}$`))
+  await expect(page.getByLabel("Title of the report")).toBeVisible()
+  const other = await (await browser.newContext()).newPage()
+  await mockReports(other, { state: "issued", edit: false })
+  await other.goto(`${reports}/${reportId}/${issuedId}?pdf=1`)
+  await expect(other.getByRole("dialog", { name: /November 2026/ })).toBeVisible()
+  await other.context().close()
+  expect(mock.errors).toEqual([])
+})
+
 test("reads an issued report, opens a figure and downloads its PDF", async ({ page }) => {
   const mock = await mockReports(page, { state: "issued" })
   await page.goto(`${reports}/${reportId}/${issuedId}`)

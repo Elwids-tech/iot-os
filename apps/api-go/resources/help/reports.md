@@ -29,12 +29,15 @@
     "group",
     "compare",
     "action",
-    "decision"
+    "decision",
+    "agent",
+    "version",
+    "restore"
   ],
   "required_capabilities": [
     "reports.create"
   ],
-  "revision": 1,
+  "revision": 2,
   "summary": "A report shows a week or a month of your devices as finished pages: figures against the period before and your targets, groups side by side, alerts, actions and the decision you need.",
   "questions": [
     "How do I make a monthly report?",
@@ -42,7 +45,9 @@
     "How do I compare lines or areas in a report?",
     "What does issuing a report do?",
     "Why is there a star behind a figure?",
-    "How do I present a report in a meeting?"
+    "How do I present a report in a meeting?",
+    "Can my own AI app make a report?",
+    "How do I go back to an earlier version of a report?"
   ]
 }
 ---
@@ -61,11 +66,15 @@ You need permission to create reports, and you choose from the devices you may s
 6. **Preview PDF** shows the pages as they are printed. Changes are saved as you make them.
 7. Choose **Issue…**. What is in the way comes with a link to its page. An issued edition is fixed: later readings and changes do not touch it.
 8. **Present** shows the pages full screen, by keyboard or a presenter's remote. It keeps working if the connection drops. **Download PDF** saves the file.
+9. Your own AI app can prepare a report when you connect it with **Read and drafts** in **Settings**, **AI apps**. Tell it who the report is for and what they should learn. It chooses the pages and writes the words, and the platform calculates every figure. You open its link, read the pages and issue them yourself.
+10. **Versions…** in the menu of the report lists earlier versions, yours and those of an AI. **Go back** makes one the current one, and nothing is lost.
 
 ## Expected result
 The list shows the report with its latest issued period. Everyone who opens that edition sees the same figures, on screen and in the PDF, even after the readings behind them are deleted.
 
 ## Troubleshooting
+A page that says **To confirm** has something an AI wrote that the platform cannot check: a number that is no figure of the report, an action or a decision. Confirm what is right, or change it. **Has a question** means that the AI asks you something in the text: write the answer in its place. Limits, prices and targets to confirm are under **Devices and targets**.
+
 A star behind a figure means that the last page has a note on it, for example that a device was silent for a while. **No readings** means that none are kept for the period. A figure marked **set a limit first** or **set a price first** needs that under **Devices and targets**. If someone else changed the report while you had it open, copy your last words and load the report as it is now.
 
 ## Related guides

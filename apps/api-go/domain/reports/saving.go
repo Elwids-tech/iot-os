@@ -151,7 +151,7 @@ func Create(r *web.Request) *web.Response {
 
 	var report, first int64
 	err = db.Transaction(ctx, func(ctx context.Context) error {
-		report, first, err = create(ctx, in, definition, period, zone, nil)
+		report, first, err = create(ctx, in, definition, period, zone, Texts{}, nil)
 
 		return err
 	})
@@ -160,7 +160,7 @@ func Create(r *web.Request) *web.Response {
 }
 
 // create writes the report and its first draft. origin is `agent` or `assistant`, nil for a person.
-func create(ctx context.Context, in *access.Context, definition *Definition, period span, zone string, origin *string) (report, first int64, err error) {
+func create(ctx context.Context, in *access.Context, definition *Definition, period span, zone string, texts Texts, origin *string) (report, first int64, err error) {
 	if _, err := db.Exec(ctx, `select pg_advisory_xact_lock(hashtextextended(?, 0))`, "reports:"+strconv.FormatInt(in.OrganizationID, 10)); err != nil {
 		return 0, 0, err
 	}
@@ -175,6 +175,10 @@ func create(ctx context.Context, in *access.Context, definition *Definition, per
 	if err != nil {
 		return 0, 0, err
 	}
+	said, err := json.Marshal(texts)
+	if err != nil {
+		return 0, 0, err
+	}
 	now := date.Now(ctx).UTC().Truncate(time.Second)
 	made, err := db.SelectOne[struct {
 		ID   int64
@@ -185,13 +189,13 @@ func create(ctx context.Context, in *access.Context, definition *Definition, per
 	if err != nil {
 		return 0, 0, err
 	}
-	first, err = db.SelectOne[int64](ctx, `insert into public.report_editions (uuid, report_id, organization_id, starts_on, ends_on, timezone, created_by, created_at, updated_at)
-		values (gen_random_uuid(), ?, ?, ?::date, ?::date, ?, ?, ?, ?) returning id`,
-		made.ID, in.OrganizationID, period.first.Format(day), period.last.Format(day), zone, in.User.ID, now, now)
+	first, err = db.SelectOne[int64](ctx, `insert into public.report_editions (uuid, report_id, organization_id, starts_on, ends_on, timezone, texts, created_by, created_at, updated_at)
+		values (gen_random_uuid(), ?, ?, ?::date, ?::date, ?, ?::jsonb, ?, ?, ?) returning id`,
+		made.ID, in.OrganizationID, period.first.Format(day), period.last.Format(day), zone, string(said), in.User.ID, now, now)
 	if err != nil {
 		return 0, 0, err
 	}
-	if _, err := keep(ctx, in, made.ID, &first, origin, now); err != nil {
+	if _, err := keep(ctx, in, made.ID, &first, origin, false, now); err != nil {
 		return 0, 0, err
 	}
 	if err := calculate(ctx, in, definition, first, false); err != nil {
@@ -218,15 +222,19 @@ func detailsOf(period span, version int, origin *string) map[string]any {
 
 // keep writes the report as it is now, with the draft saved with it, as a version. A person's
 // saves within ten minutes of the first are one version, unless somebody else, another draft or
-// an issued edition came between. It says whether this is a new one.
-func keep(ctx context.Context, in *access.Context, report int64, edition *int64, origin *string, now time.Time) (bool, error) {
-	folded, err := changes(ctx, `update public.report_revisions kept
+// an issued edition came between; folds is whether this save may be one of those. It says whether
+// this is a new one.
+func keep(ctx context.Context, in *access.Context, report int64, edition *int64, origin *string, folds bool, now time.Time) (bool, error) {
+	folded, err := false, error(nil)
+	if folds {
+		folded, err = changes(ctx, `update public.report_revisions kept
 			set revision = r.revision, definition = r.definition, texts = (select e.texts from public.report_editions e where e.id = kept.edition_id)
 		  from public.reports r
 		 where r.id = ? and kept.id = (select id from public.report_revisions where report_id = r.id order by revision desc limit 1)
 		   and kept.created_by = ? and kept.edition_id is not distinct from ? and kept.origin is not distinct from ? and kept.created_at > ?
 		   and not exists (select 1 from public.report_editions e where e.report_id = r.id and e.issued_at >= kept.created_at)`,
-		report, in.User.ID, edition, origin, now.Add(-oneVersion))
+			report, in.User.ID, edition, origin, now.Add(-oneVersion))
+	}
 	if err != nil {
 		return false, err
 	}
@@ -258,10 +266,17 @@ func changes(ctx context.Context, statement string, args ...any) (bool, error) {
 // change is what a save asks for: the definition, and one draft's period and texts if it names one.
 type change struct {
 	revision int
+	// document is the definition, nil for the one the report has.
 	document php.Value
 	edition  *string
 	fields   *php.Object
-	origin   *string
+	// origin is `agent` or `assistant`, nil for a person. What an AI does not name of the texts
+	// stays, and what it sets is marked until a person confirms it.
+	origin *string
+	// restores is a version of the report that is saved again.
+	restores *version
+	// replaced are a person's own words that this save took away from the draft.
+	replaced []Replaced
 }
 
 // Save answers PUT /v1/organizations/{organization}/reports/{report}: the report and one draft
@@ -287,7 +302,7 @@ func Save(r *web.Request) *web.Response {
 	}
 	var saved *int64
 	err := db.Transaction(ctx, func(ctx context.Context) (err error) {
-		saved, err = save(ctx, in, report.ID, asked)
+		saved, err = save(ctx, in, report.ID, &asked)
 
 		return err
 	})
@@ -327,7 +342,7 @@ func answered(ctx context.Context, in *access.Context, report int64, saved *int6
 }
 
 // save writes a change of the report in a transaction, and returns the draft saved with it.
-func save(ctx context.Context, in *access.Context, id int64, asked change) (*int64, error) {
+func save(ctx context.Context, in *access.Context, id int64, asked *change) (*int64, error) {
 	locked, err := db.Select[int64](ctx, `select id from public.reports where id = ? for update`, id)
 	if err != nil {
 		return nil, err
@@ -346,12 +361,23 @@ func save(ctx context.Context, in *access.Context, id int64, asked change) (*int
 	if err != nil {
 		return nil, err
 	}
-	definition, refused, err := checked(ctx, in, asked.document, before)
+	known := before
+	if asked.restores != nil {
+		// A version may name a device that has gone, as the report may.
+		known = asked.restores.definition
+	}
+	if asked.document == nil {
+		asked.document, _ = php.Decode([]byte(report.Definition))
+	}
+	definition, refused, err := checked(ctx, in, asked.document, known)
 	if err != nil {
 		return nil, err
 	}
 	if refused != nil {
 		return nil, input.Refuse(refused)
+	}
+	if asked.origin != nil {
+		definition.setBy(setBy(*asked.origin), before)
 	}
 	zone, err := zoneOf(ctx, in.OrganizationID, definition)
 	if err != nil {
@@ -384,7 +410,7 @@ func save(ctx context.Context, in *access.Context, id int64, asked change) (*int
 	now := date.Now(ctx).UTC().Truncate(time.Second)
 	for i := range drafts {
 		one := &drafts[i]
-		period, texts, refused, err := drafted(ctx, in, definition, one, one == target, asked.fields, zone)
+		period, texts, refused, err := drafted(ctx, in, definition, one, one == target, asked, zone)
 		if err != nil {
 			return nil, err
 		}
@@ -402,6 +428,9 @@ func save(ctx context.Context, in *access.Context, id int64, asked change) (*int
 		was, err := json.Marshal(stored)
 		if err != nil {
 			return nil, err
+		}
+		if one == target {
+			asked.replaced = replacedIn(stored, texts)
 		}
 		if period == one.period() && zone == one.Timezone && bytes.Equal(said, was) {
 			continue
@@ -429,7 +458,7 @@ func save(ctx context.Context, in *access.Context, id int64, asked change) (*int
 		definition.Title, string(written), in.User.ID, now, id); err != nil {
 		return nil, err
 	}
-	isNew, err := keep(ctx, in, id, saved, asked.origin, now)
+	isNew, err := keep(ctx, in, id, saved, asked.origin, asked.origin == nil && asked.restores == nil, now)
 	if err != nil || !isNew {
 		return saved, err
 	}
@@ -438,6 +467,9 @@ func save(ctx context.Context, in *access.Context, id int64, asked change) (*int
 		details = detailsOf(target.period(), target.Version, asked.origin)
 	} else if asked.origin != nil {
 		details["origin"] = *asked.origin
+	}
+	if asked.restores != nil {
+		details["restored"] = asked.restores.revision
 	}
 
 	return saved, audit.Record(ctx, entry("report.updated", in, id, report.UUID, definition.Title, details))
@@ -458,7 +490,7 @@ func notADraft(ctx context.Context, report int64, named string) *web.Response {
 
 // drafted is a draft's period and texts after the save. Only the named one takes what was sent;
 // the others lose the texts of pages that are gone.
-func drafted(ctx context.Context, in *access.Context, definition *Definition, one *editionRow, named bool, fields *php.Object, zone string) (span, Texts, *web.Response, error) {
+func drafted(ctx context.Context, in *access.Context, definition *Definition, one *editionRow, named bool, asked *change, zone string) (span, Texts, *web.Response, error) {
 	period := one.period()
 	stored, err := one.texts()
 	if err != nil {
@@ -468,6 +500,13 @@ func drafted(ctx context.Context, in *access.Context, definition *Definition, on
 		return period, stored.fit(definition, period), nil, nil
 	}
 	var refused *web.Response
+	fields := asked.fields
+	if asked.restores != nil {
+		// A version of a report by the week, for one that is by the month now.
+		if !period.whole(definition.Period.Unit) {
+			period = around(period.first, definition.Period.Unit)
+		}
+	}
 	if fields.Values["starts_on"] != nil || fields.Values["ends_on"] != nil {
 		period, refused = periodOf(ctx, fields, definition.Period.Unit, zone)
 	} else {
@@ -485,10 +524,22 @@ func drafted(ctx context.Context, in *access.Context, definition *Definition, on
 			return period, nil, api.Refused("starts_on", periodTaken), nil
 		}
 	}
-	if fields.Values["texts"] == nil {
+	if asked.restores != nil && asked.restores.texts != nil {
+		return period, asked.restores.texts.fit(definition, period), nil, nil
+	}
+	sent := fields.Values["texts"]
+	if sent == nil {
 		return period, stored.fit(definition, period), nil, nil
 	}
-	texts, invalid := textsFrom(fields.Values["texts"], definition, period, stored)
+	if asked.origin != nil {
+		if sent, err = stored.fit(definition, period).with(sent); err != nil {
+			return period, nil, nil, err
+		}
+	}
+	texts, invalid := textsFrom(sent, definition, period, stored)
+	if asked.origin != nil {
+		texts.setBy(setBy(*asked.origin), stored)
+	}
 	if !invalid.Any() {
 		if err := listedHere(ctx, in.OrganizationID, definition, texts, stored, invalid); err != nil {
 			return period, nil, nil, err

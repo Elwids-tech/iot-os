@@ -20,6 +20,7 @@ import (
 	"app/domain/dashboards"
 	"app/domain/devices"
 	"app/support/api"
+	"app/support/figures"
 	"app/support/php"
 	"app/support/rules"
 	"app/support/settings"
@@ -364,8 +365,8 @@ func invalidArgument(field, message string) *devices.AgentRefusal {
 // claims is why a title may not stand: it gives a figure, which the panel may not show when
 // it is opened (FR-033).
 func claims(title string) string {
-	if found := figuresIn(title, commonUnits, false); len(found) > 0 {
-		return "Leave " + found[0].text + " out of the title: a panel shows the values as they are when it is opened."
+	if found := figures.In(title, figures.CommonUnits, false); len(found) > 0 {
+		return "Leave " + found[0].Text + " out of the title: a panel shows the values as they are when it is opened."
 	}
 
 	return ""

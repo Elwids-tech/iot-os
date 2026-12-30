@@ -123,9 +123,9 @@ assistant (FR-023). Devices are named in `measures` only; everything else points
 
 | Part | Has |
 | --- | --- |
-| A measure | `id`, `name` (up to 80), `readings` (1 to 30: `device_uuid`, `parameter_uuid`, one for each device), `limit` (a value with `set_by`, or null), `price` (`amount`, `currency`, only for a counter, or null) |
+| A measure | `id`, `name` (up to 80), `readings` (1 to 30: `device_uuid`, `parameter_uuid`, one for each device), `limit` (a value with `set_by`, or null), `price` (`amount`, `currency`, only for a counter, or null; with `set_by` while an AI's is not confirmed) |
 | A group | `id`, `name` (up to 80), `device_uuids` (1 to 30). A device is in one group at most |
-| A target | `measure`, `figure`, `group` (or null for all devices), `value` (or null), `better` (`lower`, `higher`), `for` (the period unit it was typed for) |
+| A target | `measure`, `figure`, `group` (or null for all devices), `value` (or null), `better` (`lower`, `higher`), `for` (the period unit it was typed for), `set_by` while an AI's is not confirmed |
 
 - The readings of a measure have one kind (number, counter or state) and one unit. Their
   parameters and profiles may differ. The same device may have a reading in several measures.
@@ -133,9 +133,10 @@ assistant (FR-023). Devices are named in `measures` only; everything else points
 - A target without a value only says which way is better. One for a `total` or `cost` holds for
   `for` alone: with another period unit it is kept, not used, and `target_for_other_period` asks for
   a new one. A daily trend shows it divided by the days of the period.
-- `set_by` is `person`, `agent` or `assistant`. Only a person's request makes it `person`, and the
-  pages mark the others until then (US2 scenario 9). An AI cannot set a target or a price: they are
-  what the person said, or left out.
+- `set_by` of a limit is `person`, `agent` or `assistant`. Only a person's request makes it `person`,
+  and the pages mark the others until then (US2 scenario 9). A target and a price are what the
+  person said, or left out: the platform cannot see which, so an AI's has `set_by` until a person
+  saves it without. What an AI's save leaves as it was keeps what it had.
 
 ### Figures
 
@@ -195,14 +196,14 @@ What belongs to one period, by page id: `message` (up to 160, the page's heading
 | `text` | May hold `[[a question]]` for the author |
 | `by` | `person`, `platform`, `assistant`, `agent` |
 | `based_on` | The keys and values it was written from; null for a person. Decides "outdated" |
-| `unmatched` | Numbers of an agent's text that match no figure, each with `confirmed_by` |
+| `unmatched` | Numbers of an agent's text that match no figure, each with `confirmed_by`. Found anew with every answer; only the confirmed ones are stored |
 
 A page may also have
 
 | Field | For | Notes |
 | --- | --- | --- |
-| `actions` | `actions` | Up to 10: `id`, `what` (up to 200), `who` (up to 80), `by_date` (or null), `state` (`open`, `done`), `note` (up to 80) |
-| `decision` | `actions` | Up to 500 |
+| `actions` | `actions` | Up to 10: `id`, `what` (up to 200), `who` (up to 80), `by_date` (or null), `state` (`open`, `done`), `note` (up to 80), `set_by` while an AI's is not confirmed |
+| `decision` | `actions` | Up to 500, with `decision_by` as `set_by` |
 | `marked_day` | `trend` | A day of the period from which the bars are drawn stronger |
 | `listed` | `alerts` | The alerts the author chose to list |
 

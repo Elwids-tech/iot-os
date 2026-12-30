@@ -20,6 +20,7 @@ import (
 	"app/domain/dashboards"
 	"app/domain/devices"
 	"app/support/api"
+	"app/support/figures"
 	"app/support/php"
 	"app/support/rules"
 )
@@ -268,8 +269,8 @@ func (a *workspaceReply) assumed(ctx context.Context, limit php.Value) (bool, er
 	}
 	value, _ := rules.Numeric(limit)
 	for _, prompt := range written {
-		for _, number := range numbersIn(prompt) {
-			if slices.ContainsFunc(number.readings, func(each numberRead) bool { return each.value == value }) {
+		for _, number := range figures.Numbers(prompt) {
+			if slices.ContainsFunc(number.Readings, func(each figures.Read) bool { return each.Value == value }) {
 				return false, nil
 			}
 		}

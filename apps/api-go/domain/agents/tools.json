@@ -210,11 +210,11 @@
         {
             "name": "list_alerts",
             "title": "List Alerts",
-            "description": "Alert episodes, newest first: active ones by default, or cleared history. Kinds are automation alerts (workflow) and the platform's own offline alerts (device_offline, gateway_offline, connection_lost) with their cause and the Offline after threshold in effect, and override_unreleased for an override whose release at the end of its duration did not arrive. Filter by kind, device, site or workflow. Acknowledging and assigning alerts happen in the portal (portal_url).",
+            "description": "Alert episodes, newest first: active ones by default, or cleared history. Kinds are automation alerts (workflow) and the platform's own offline alerts (device_offline, gateway_offline, connection_lost) with their cause and the Offline after threshold in effect, and override_unreleased for an override whose release at the end of its duration did not arrive. Filter by kind, device, site, workflow or when they were raised. Acknowledging and assigning alerts happen in the portal (portal_url).",
             "inputSchema": {
                 "properties": {
                     "condition": {
-                        "default": "active",
+                        "description": "Active alerts, unless raised_from or raised_to is given: then all raised in that time.",
                         "enum": [
                             "active",
                             "cleared"
@@ -248,6 +248,16 @@
                     },
                     "workflow_uuid": {
                         "format": "uuid",
+                        "type": "string"
+                    },
+                    "raised_from": {
+                        "description": "Only alerts raised at this time or later (ISO 8601).",
+                        "format": "date-time",
+                        "type": "string"
+                    },
+                    "raised_to": {
+                        "description": "Only alerts raised before this time (ISO 8601).",
+                        "format": "date-time",
                         "type": "string"
                     },
                     "cursor": {

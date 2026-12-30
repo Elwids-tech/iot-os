@@ -175,12 +175,38 @@ type ListedReport struct {
 	UpdatedAt    string         `json:"updated_at"`
 }
 
+const newestFirst = `r.updated_at desc, r.id desc`
+
+// mayList is whether the person may look for reports at all.
+func mayList(in *access.Context) bool {
+	return in.Can(authorization.ReportManage) || in.Can(authorization.ReportCreate) || in.Can(authorization.ReportView)
+}
+
+// openedBy are the reports the person may open, some of them, and how many there are.
+func openedBy(ctx context.Context, in *access.Context, search, order string, limit, skip int) ([]reportRow, int, error) {
+	where, args := `r.organization_id = ?`, []any{in.OrganizationID}
+	if !in.Can(authorization.ReportManage) {
+		where, args = where+` and r.created_by = ? and ?`, append(args, in.User.ID, in.Can(authorization.ReportCreate))
+	}
+	if words := strings.TrimSpace(search); words != "" {
+		where += ` and (r.title ilike ? or author.name ilike ?)`
+		like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(words) + "%"
+		args = append(args, like, like)
+	}
+	total, err := db.SelectOne[int](ctx, `select count(*) from public.reports r left join public.users author on author.id = r.created_by where `+where, args...)
+	if err != nil {
+		return nil, 0, err
+	}
+	found, err := db.Select[reportRow](ctx, selectReports+` where `+where+` order by `+order+` limit ? offset ?`, append(args, limit, skip)...)
+
+	return found, total, err
+}
+
 // Index answers GET /v1/organizations/{organization}/reports: the reports the person may open.
 func Index(r *web.Request) *web.Response {
 	ctx := r.Context()
 	in := access.In(ctx)
-	manage, create := in.Can(authorization.ReportManage), in.Can(authorization.ReportCreate)
-	if !manage && !create && !in.Can(authorization.ReportView) {
+	if !mayList(in) {
 		return api.Message(http.StatusForbidden, "")
 	}
 	query, fields := api.Query(r), php.NewObject()
@@ -193,18 +219,9 @@ func Index(r *web.Request) *web.Response {
 		{"page", "sometimes|integer|min:1"}, {"per_page", "sometimes|integer|min:1|max:100"}}); invalid.Any() {
 		return invalid.Response()
 	}
-	where, args := `r.organization_id = ?`, []any{in.OrganizationID}
-	if !manage {
-		where, args = where+` and r.created_by = ? and ?`, append(args, in.User.ID, create)
-	}
-	if words := strings.TrimSpace(rules.String(fields.Values["search"])); words != "" {
-		where += ` and (r.title ilike ? or author.name ilike ?)`
-		like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(words) + "%"
-		args = append(args, like, like)
-	}
 	order := map[string]string{"title": `lower(r.title), r.id`, "-title": `lower(r.title) desc, r.id desc`, "updated_at": `r.updated_at, r.id`}[rules.String(fields.Values["sort"])]
 	if order == "" {
-		order = `r.updated_at desc, r.id desc`
+		order = newestFirst
 	}
 	page, perPage := 1, defaultPerPage
 	if asked, sent := fields.Get("page"); sent {
@@ -213,11 +230,7 @@ func Index(r *web.Request) *web.Response {
 	if asked, sent := fields.Get("per_page"); sent {
 		perPage = int(rules.Whole(asked))
 	}
-	total, err := db.SelectOne[int](ctx, `select count(*) from public.reports r left join public.users author on author.id = r.created_by where `+where, args...)
-	if err != nil {
-		return web.Fail(err)
-	}
-	found, err := db.Select[reportRow](ctx, selectReports+` where `+where+` order by `+order+` limit ? offset ?`, append(args, perPage, (page-1)*perPage)...)
+	found, total, err := openedBy(ctx, in, rules.String(fields.Values["search"]), order, perPage, (page-1)*perPage)
 	if err != nil {
 		return web.Fail(err)
 	}

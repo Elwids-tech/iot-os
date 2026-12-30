@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import type { Page } from "@playwright/test"
-import type { Report, ReportContent, ReportContentPage, ReportDefinition, ReportOpenEdition, ReportPage, ReportRemark, ReportSaveInput, ReportTexts } from "@iot-os/api-client"
+import type { Report, ReportContent, ReportContentPage, ReportDefinition, ReportOpenEdition, ReportPage, ReportRemark, ReportSaveInput, ReportTexts, ReportTextsInput, ReportVersion } from "@iot-os/api-client"
 
 // Management reports (spec 046) on a mocked API that keeps what is saved. What the pages show
 // comes from the example documents of contracts/reports/v1, as the API writes them.
@@ -60,6 +60,12 @@ function shown(page: ReportPage, texts: ReportTexts): ReportContentPage {
   } as ReportContentPage
 }
 
+/** Texts as the API keeps them: words that stay the same stay their author's. */
+function written(sent: ReportTextsInput, before: ReportTexts): ReportTexts {
+  const one = (text: { text: string } | null | undefined, was: ReportTexts[string]["message"] | undefined) => (!text ? null : was?.text === text.text ? was : { text: text.text, by: "person" as const, based_on: null, unmatched: [] })
+  return Object.fromEntries(Object.entries(sent).map(([id, page]) => [id, { ...page, message: one(page.message, before[id]?.message), body: one(page.body, before[id]?.body) }]))
+}
+
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPj/HwAEAQH/7yMK/gAAAABJRU5ErkJggg==", "base64")
 
 export async function mockReports(page: Page, { may = { view: true, create: true, manage: false }, edit = true, state = "draft", empty = false }: { may?: { view: boolean; create: boolean; manage: boolean }; edit?: boolean; state?: "draft" | "issued"; empty?: boolean } = {}) {
@@ -79,9 +85,14 @@ export async function mockReports(page: Page, { may = { view: true, create: true
     refuse: [] as { status: number; body: unknown }[],
     calculating: false,
     online: true,
+    versions: [] as ReportVersion[],
+    /** What a version brings back, by its revision. */
+    back: {} as Record<number, { definition: ReportDefinition; texts: ReportTexts }>,
   }
   const saves: ReportSaveInput[] = []
   const issues: unknown[] = []
+  const confirmed: unknown[] = []
+  const pdfs: string[] = []
   const suggestions: unknown[] = []
   const created: unknown[] = []
   const errors: string[] = []
@@ -159,14 +170,29 @@ export async function mockReports(page: Page, { may = { view: true, create: true
         saves.push(input)
         kept.revision++
         kept.definition = input.definition
-        kept.texts = (input.texts ?? kept.texts) as ReportTexts
+        if (input.texts) kept.texts = written(input.texts, kept.texts)
         if (input.starts_on) Object.assign(kept, { starts_on: input.starts_on, ends_on: input.ends_on })
         return json(saved())
       }
       return json({ data: report() })
     }
+    if (path === `${base}/${reportId}/revisions`) return json({ data: kept.versions })
+    if (path.startsWith(`${base}/${reportId}/revisions/`)) {
+      if (request.postDataJSON().revision !== kept.revision) return json({ message: "This report was changed elsewhere." }, 409)
+      Object.assign(kept, kept.back[Number(path.split("/").at(-2))], { revision: kept.revision + 1 })
+      return json(saved())
+    }
     if (path.startsWith(`${base}/${reportId}/editions/`)) {
+      if (path.endsWith("/numbers")) {
+        const input = request.postDataJSON() as { page_id: string; text: string }
+        confirmed.push(input)
+        const page = kept.texts[input.page_id]
+        for (const text of [page.message, page.body]) text?.unmatched.forEach((one) => one.text === input.text && (one.confirmed_by = asha.user_id))
+        kept.revision++
+        return json(saved())
+      }
       if (path.endsWith("/logo")) return route.fulfill({ contentType: "image/png", body: PNG })
+      if (path.endsWith("/pdf")) pdfs.push(path)
       if (path.endsWith("/pdf")) return route.fulfill({ contentType: "application/pdf", body: "%PDF-1.7\n%%EOF" })
       if (path.endsWith("/calculation")) return json(saved())
       if (path.endsWith("/issue")) {
@@ -208,5 +234,5 @@ export async function mockReports(page: Page, { may = { view: true, create: true
       })
     return json({ data: [], meta: { current_page: 1, last_page: 1, total: 0 } })
   })
-  return { kept, saves, issues, suggestions, created, errors }
+  return { kept, saves, issues, confirmed, pdfs, suggestions, created, errors }
 }

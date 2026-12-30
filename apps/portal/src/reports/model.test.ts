@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { DeviceProfileParameter, ReportDefinition, ReportMeasure } from "@iot-os/api-client"
-import { covered, figuresFor, fitted, freshId, kindOf, moved, newPage, notesOn, pagesLost, periodLabel, periodOf, periodsUntil, statesOf, textsToSend, today, type MeasureFacts } from "./model"
+import { covered, figuresFor, fitted, freshId, kindOf, moved, newPage, notesOn, pagesLost, periodLabel, periodOf, periodsUntil, questionsIn, statesOf, textsToSend, today, unconfirmed, type MeasureFacts } from "./model"
 
 const reading = (device: string) => ({ device_uuid: device, parameter_uuid: "p" })
 const energy: ReportMeasure = { id: "m1", name: "Energy", readings: [reading("a"), reading("b")], limit: null, price: null }
@@ -117,5 +117,26 @@ describe("the notes behind a figure", () => {
     expect(of(["low_coverage"], ["energy"], ["Meter 2"])).toEqual(["energy, 2"])
     expect(of(["low_coverage", "use_after_gap"], ["energy", "heat"], ["Meter 1"])).toEqual(["energy, 1", "heat, 1", "gap"])
     expect(of(["alerts_muted"], ["energy"], ["Meter 2"])).toEqual(["of everything"])
+  })
+})
+
+describe("what an AI prepared", () => {
+  it("counts what nobody has confirmed", () => {
+    expect(unconfirmed(definition())).toBe(0)
+    const measures: ReportMeasure[] = [{ ...energy, price: { amount: 0.2, currency: "EUR", set_by: "agent" } }, { ...cold, limit: { value: 5, set_by: "assistant" } }]
+    const target = { measure: "m1", figure: "total", group: null, value: 5, better: "lower" as const, for: "month" as const }
+    expect(unconfirmed(definition({ measures, targets: [target, { ...target, group: "g1", set_by: "agent" }] }))).toBe(3)
+  })
+
+  it("finds the questions of a text once each", () => {
+    expect(questionsIn("It fell. [[Why?]] And [[ who\nknows? ]] [[Why?]]")).toEqual(["Why?", "who\nknows?"])
+    expect(questionsIn("a [note] of 5")).toEqual([])
+  })
+
+  it("keeps the mark of a decision with the decision", () => {
+    const pages: ReportDefinition["pages"] = [{ id: "p", component: "actions" }, { id: "z", component: "about" }]
+    const texts = { p: { message: null, body: null, actions: [], decision: "Buy it", decision_by: "agent" as const } }
+    expect(textsToSend(texts, definition({ pages })).p).toMatchObject({ decision: "Buy it", decision_by: "agent" })
+    expect(textsToSend({ p: { ...texts.p, decision: " " } }, definition({ pages })).p).toEqual({ message: null, body: null, actions: [] })
   })
 })

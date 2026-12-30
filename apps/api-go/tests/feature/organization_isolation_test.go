@@ -122,6 +122,7 @@ var isolationRecords = map[string]string{
 // isolationShared is what a path may name that belongs to no organization, and why.
 var isolationShared = map[string]struct{ value, because string }{
 	"dashboards/{dashboard}/revisions/{number}":      {"1", "a number within the dashboard"},
+	"reports/{report}/revisions/{number}":            {"1", "a number within the report"},
 	"device-profiles/{profile}/artifacts/{revision}": {"1", "a number within the profile"},
 	"devices/{device}/parameters/{parameter}":        {"00000000-0000-4000-8000-00000000dead", "one of the device's own readings, looked for nowhere else"},
 	"devices/{uuid}/locations/{event}":               {"00000000-0000-4000-8000-00000000dead", "one of the device's own fixes, which the runtime looks for with the device"},

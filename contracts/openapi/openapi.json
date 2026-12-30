@@ -43597,6 +43597,11 @@
         "tags": [
           "Device"
         ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "parameters": [
           {
             "name": "organization",
@@ -46628,6 +46633,130 @@
         }
       }
     },
+    "/v1/organizations/{organization}/reports/{report}/editions/{edition}/numbers": {
+      "post": {
+        "operationId": "report.edition.confirm",
+        "summary": "Confirms a number of an agent's text",
+        "description": "The person stands for a number that matches no figure of the report, so that it no longer keeps the edition from being issued. The texts of the draft name those numbers under `unmatched`. An issued edition is refused with 409.",
+        "tags": [
+          "Report"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "report",
+            "in": "path",
+            "required": true,
+            "description": "The report's UUID. One the person may not open returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "edition",
+            "in": "path",
+            "required": true,
+            "description": "The edition's UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The report and the draft as they are now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ReportSaved"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "x-rate-limits": [
+          {
+            "limit": 60,
+            "per": "minute",
+            "key": "user"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "page_id",
+                  "text"
+                ],
+                "properties": {
+                  "page_id": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "The number as `unmatched` writes it, such as `35 kWh`."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/organizations/{organization}/reports/{report}/editions/{edition}/pdf": {
       "get": {
         "operationId": "report.edition.pdf",
@@ -46728,6 +46857,196 @@
             "key": "user"
           }
         ]
+      }
+    },
+    "/v1/organizations/{organization}/reports/{report}/revisions": {
+      "get": {
+        "operationId": "report.revisions",
+        "summary": "Lists the versions of a report",
+        "description": "The newest first, for those who may edit the report.",
+        "tags": [
+          "Report"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "report",
+            "in": "path",
+            "required": true,
+            "description": "The report's UUID. One the person may not open returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The versions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ReportVersion"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true
+      }
+    },
+    "/v1/organizations/{organization}/reports/{report}/revisions/{number}/restore": {
+      "post": {
+        "operationId": "report.restore",
+        "summary": "Makes an earlier version of a report the current one",
+        "description": "Saves the version again as the newest, as a save of its own. Its words come back where its draft still is one. The body carries the revision the report was read at; another one is refused with 409.",
+        "tags": [
+          "Report"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "report",
+            "in": "path",
+            "required": true,
+            "description": "The report's UUID. One the person may not open returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[0-9]{1,9})$"
+            },
+            "description": "The version's revision. A value that does not match returns 404."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The report and the draft as they are now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ReportSaved"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "x-rate-limits": [
+          {
+            "limit": 60,
+            "per": "minute",
+            "key": "user"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "revision"
+                ],
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/v1/organizations/{organization}/role-permissions": {
@@ -68433,6 +68752,15 @@
               "currency": {
                 "type": "string",
                 "pattern": "^[A-Z]{3}$"
+              },
+              "set_by": {
+                "type": "string",
+                "enum": [
+                  "person",
+                  "agent",
+                  "assistant"
+                ],
+                "description": "There when an agent or the assistant set it and no person has confirmed it. A person confirms it by saving it without this field."
               }
             }
           }
@@ -68674,6 +69002,15 @@
                   ],
                   "minLength": 1,
                   "maxLength": 80
+                },
+                "set_by": {
+                  "type": "string",
+                  "enum": [
+                    "person",
+                    "agent",
+                    "assistant"
+                  ],
+                  "description": "There when an agent or the assistant set it and no person has confirmed it. A person confirms it by saving it without this field."
                 }
               }
             },
@@ -68689,6 +69026,15 @@
             "minLength": 1,
             "maxLength": 500,
             "description": "The decision asked for; only on a page of actions."
+          },
+          "decision_by": {
+            "type": "string",
+            "enum": [
+              "person",
+              "agent",
+              "assistant"
+            ],
+            "description": "There when an agent or the assistant set it and no person has confirmed it. A person confirms it by saving it without this field."
           },
           "marked_day": {
             "type": [
@@ -70755,6 +71101,15 @@
               "week"
             ],
             "description": "The length of period the value was typed for."
+          },
+          "set_by": {
+            "type": "string",
+            "enum": [
+              "person",
+              "agent",
+              "assistant"
+            ],
+            "description": "There when an agent or the assistant set it and no person has confirmed it. A person confirms it by saving it without this field."
           }
         }
       },
@@ -70922,6 +71277,90 @@
           "compared": {
             "type": "boolean",
             "description": "Draws the period before beside its one line."
+          }
+        }
+      },
+      "ReportVersion": {
+        "type": "object",
+        "description": "What a save left. A person's saves within ten minutes are one version; each of an agent's is its own. The last 50 are kept.",
+        "required": [
+          "revision",
+          "origin",
+          "title",
+          "pages",
+          "edition",
+          "by",
+          "at",
+          "current"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "origin": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "agent",
+              "assistant",
+              null
+            ],
+            "description": "Null for a person's own save."
+          },
+          "title": {
+            "type": "string"
+          },
+          "pages": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "edition": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The edition whose words it has.",
+            "required": [
+              "uuid",
+              "starts_on",
+              "ends_on"
+            ],
+            "properties": {
+              "uuid": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "starts_on": {
+                "type": "string",
+                "format": "date"
+              },
+              "ends_on": {
+                "type": "string",
+                "format": "date"
+              }
+            }
+          },
+          "by": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportPerson"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "In whose name it was saved."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it began."
+          },
+          "current": {
+            "type": "boolean"
           }
         }
       },

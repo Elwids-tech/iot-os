@@ -64,7 +64,7 @@ access level (`read` or `draft`). The third level, `operate`, is never an agent'
 belongs to a partner application acting for a person (ADR-033), an agent's client cannot
 be connected at it, the database refuses an `operate` connection without an application,
 and `/mcp` refuses a connection at it. `read` covers every tool that only looks; `draft`
-also saves dashboards ([Dashboards](#dashboards)) and proposes changes
+also saves dashboards ([Dashboards](#dashboards)) and reports ([Reports](#reports)), and proposes changes
 ([The assistant's tools](#the-assistants-tools)). A connection ends when any of these
 happens:
 
@@ -217,6 +217,28 @@ A **Read and drafts** connection also builds dashboards for the person
   the person can restore an earlier one. Agents cannot delete dashboards or change who
   can see them.
 - The answer gives the dashboard's `portal_url` to hand to the person.
+
+## Reports
+
+An agent reads the organization's [management reports](reports.md), and a **Read and drafts**
+connection prepares them ([spec 046](../../specs/046-management-reports/contracts/agent-tools.md)):
+
+| Tool | Permission | What it does |
+| --- | --- | --- |
+| `list_reports` | `Report.view` | The reports the person may open, with their editions (read connections too) |
+| `get_report` | `Report.view` | One report's definition and one edition's pages with their figures; a chart has at most 60 points for each line, and `page_id` gives one page with all of them (read connections too) |
+| `save_report` | `Report.create`, or `Report.manage` for another person's | Saves a new report, or a change to a draft at the revision the agent read |
+| `list_alerts` | `Device.view` | With `raised_from` and `raised_to`, the alerts raised in a period, whether they are over or not |
+
+- The agent says what to show and writes the words. A field for a value is refused with
+  `values_not_accepted`, and nothing is saved.
+- A new report is private to the person. A save is a version marked `agent`, which the person can
+  go back from. Their own words are replaced only when the agent sends that text, and the answer
+  names each under `replaced`.
+- `to_do` lists what keeps the draft from being issued or waits to be confirmed
+  ([what is marked](reports.md#written-by-an-ai-agent)).
+- A save waits up to 20 seconds for the figures. With `calculating: true` the agent asks again.
+- No tool issues, sends, shares, schedules or deletes a report; a test of the catalogue holds that.
 
 ## The assistant's tools
 
