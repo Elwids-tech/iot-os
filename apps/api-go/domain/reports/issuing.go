@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"go.laravel.com/date"
@@ -219,6 +220,50 @@ func ShowPDF(r *web.Request) *web.Response {
 		WithHeader("Content-Type", "application/pdf").
 		WithHeader("Content-Length", strconv.Itoa(len(file))).
 		WithHeader("Content-Disposition", api.Disposition(disposition, name)).
+		WithHeader("X-Content-Type-Options", "nosniff").
+		WithHeader("Cache-Control", "no-store, private")
+}
+
+const notIssuedYet = "Issue the report first. A presentation is made from an issued edition."
+
+// presentationType is the media type of a .pptx.
+const presentationType = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+
+// ShowPresentation answers GET …/reports/{report}/editions/{edition}/presentation: the pages of an
+// issued edition as slides a person can edit. It is written from the kept content each time: the
+// PDF is the record, and this is a copy to work with.
+func ShowPresentation(r *web.Request) *web.Response {
+	_, report, _, refused := opened(r)
+	if refused != nil {
+		return refused
+	}
+	found, err := editionOf(r, report)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if found == nil {
+		return api.Message(http.StatusNotFound, "")
+	}
+	if found.State == draft {
+		return api.Message(http.StatusConflict, notIssuedYet)
+	}
+	content, err := found.issuedContent(r.Context())
+	if err != nil {
+		return web.Fail(err)
+	}
+	logo, err := storage.Use(filesDisk).Get(r.Context(), folderOf(found.UUID)+"/"+logoName)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return web.Fail(err)
+	}
+	file, err := content.present(printing{At: *found.IssuedAt, Version: found.Version, Logo: logo})
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return web.Text(string(file)).
+		WithHeader("Content-Type", presentationType).
+		WithHeader("Content-Length", strconv.Itoa(len(file))).
+		WithHeader("Content-Disposition", api.Disposition("attachment", strings.TrimSuffix(content.fileName(found.Version, false), ".pdf")+".pptx")).
 		WithHeader("X-Content-Type-Options", "nosniff").
 		WithHeader("Cache-Control", "no-store, private")
 }

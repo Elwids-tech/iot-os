@@ -10,7 +10,9 @@ Code: API [`domain/reports`](../../apps/api-go/domain/reports) (definition:
 [`definition.go`](../../apps/api-go/domain/reports/definition.go), figures:
 [`figure.go`](../../apps/api-go/domain/reports/figure.go), pages:
 [`compose.go`](../../apps/api-go/domain/reports/compose.go), PDF:
-[`print.go`](../../apps/api-go/domain/reports/print.go)); portal
+[`print.go`](../../apps/api-go/domain/reports/print.go), PowerPoint:
+[`presentation.go`](../../apps/api-go/domain/reports/presentation.go) and
+[`support/pptx`](../../apps/api-go/support/pptx)); portal
 [`src/reports`](../../apps/portal/src/reports); charts
 [`report.ts`](../../packages/charts/src/report.ts); contract
 [`contracts/reports/v1`](../../contracts/reports/v1). Help:
@@ -106,8 +108,16 @@ Screen, full screen and PDF draw the same content document, in which every text 
 print. **Present** loads everything before it starts, so it needs no connection; it answers to
 the arrow keys, space, and Page Up and Page Down, which presenters' remotes send. A phone
 stacks each page. The API draws the PDF itself
-([ADR-072](../adr/ADR-072-report-charts-drawn-in-the-api.md)), A4 landscape. A browser that
-shows no PDF inside a page gets a link to open it in its own tab.
+([ADR-072](../adr/ADR-072-report-charts-drawn-in-the-api.md)), on wide pages, 16 to 9. A
+browser that shows no PDF inside a page gets a link to open it in its own tab.
+
+**Download for PowerPoint**, in the menu of an issued edition, gives the same pages as slides.
+The API writes the file from the edition's content at each request and keeps none: the edition
+and its PDF stay the record. Titles, text and tables are ordinary objects, each chart carries
+its values in a small workbook, and every colour and font is the theme's, so another template
+restyles them. The devices of a group, and what a star means, are in the notes. Each slide names
+the report, organization, period, version and day of issue. What has no room goes on to another
+slide under the same title.
 
 ## Access
 

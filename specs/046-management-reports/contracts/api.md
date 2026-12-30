@@ -119,7 +119,8 @@ these emails. It opens no report.
 
 ## Step 7
 
-`GET …/editions/{edition}/presentation`: a `.pptx` of an issued edition, for who may open it.
+`GET …/editions/{edition}/presentation`: a `.pptx` of an issued edition, for who may open it. A
+draft is refused with 409. It counts with the PDFs, twenty a minute for a person.
 
 ## Activity log
 

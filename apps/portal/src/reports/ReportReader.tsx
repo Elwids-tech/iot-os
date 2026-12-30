@@ -12,7 +12,7 @@ import { Skeleton } from "@iot-os/ui/components/skeleton"
 import { StatusMark } from "@iot-os/ui/components/status-mark"
 import { useIsMobile } from "@iot-os/ui/hooks/use-mobile"
 import { WorkspacePage } from "@iot-os/ui/templates/workspace-page"
-import { DownloadIcon, EllipsisIcon, FileTextIcon, PlayIcon, Trash2Icon } from "lucide-react"
+import { DownloadIcon, EllipsisIcon, FileTextIcon, PlayIcon, PresentationIcon, Trash2Icon } from "lucide-react"
 import { Confirm, LoadError, errorMessage } from "../components/forms"
 import { usePageContext } from "../assistant/pageContext"
 import { api } from "../lib/api"
@@ -27,12 +27,17 @@ import { useEdition, useEditionLogo } from "./requests"
 export const editionName = (edition: Pick<ReportEdition, "starts_on" | "ends_on" | "version" | "state">) =>
   `${periodLabel(edition)}${edition.version > 1 ? `, version ${edition.version}` : ""}${edition.state === "draft" ? ", draft" : ""}`
 
-/** The PDF, saved under the report's own name. */
-export function usePdfDownload(org: string, report: string, title: string) {
+const files = {
+  pdf: (org: string, report: string, edition: string) => api.reportEditionPdf(org, report, edition),
+  pptx: (org: string, report: string, edition: string) => api.reportEditionPresentation(org, report, edition),
+}
+
+/** An edition as a file, saved under the report's own name. */
+export function useReportDownload(org: string, report: string, title: string, kind: keyof typeof files) {
   return useMutation({
     mutationFn: async (edition: ReportEdition) => {
-      const file = await api.reportEditionPdf(org, report, edition.uuid)
-      downloadFile(`${title}, ${editionName(edition)}.pdf`.replace(/[\\/:*?"<>|]/g, " "), file, "application/pdf")
+      const file = await files[kind](org, report, edition.uuid)
+      downloadFile(`${title}, ${editionName(edition)}.${kind}`.replace(/[\\/:*?"<>|]/g, " "), file, file.type)
     },
     onError: (error) => toast.error(errorMessage(error)),
   })
@@ -52,7 +57,8 @@ export function ReportReader({ org, report, edition }: { org: string; report: Re
   const [previewing, setPreviewing] = useState(asked.has("pdf"))
   const [detail, setDetail] = useState<FigureDetail | null>(null)
   const [deleting, setDeleting] = useState(false)
-  const download = usePdfDownload(org, report.uuid, report.title)
+  const download = useReportDownload(org, report.uuid, report.title, "pdf")
+  const slides = useReportDownload(org, report.uuid, report.title, "pptx")
   const isDraft = edition.state === "draft"
   const title = open?.content?.title ?? report.title
   const others = report.editions
@@ -81,11 +87,17 @@ export function ReportReader({ org, report, edition }: { org: string; report: Re
                   <EllipsisIcon />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
+              <DropdownMenuContent align="end" className="w-60">
                 <DropdownMenuItem onSelect={() => setPreviewing(true)}>
                   <FileTextIcon />
                   Show the PDF
                 </DropdownMenuItem>
+                {!isDraft && (
+                  <DropdownMenuItem disabled={!open?.content || slides.isPending} onSelect={() => slides.mutate(edition)}>
+                    <PresentationIcon />
+                    Download for PowerPoint
+                  </DropdownMenuItem>
+                )}
                 {mayDelete && (
                   <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(true)}>
                     <Trash2Icon />

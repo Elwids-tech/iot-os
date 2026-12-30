@@ -47061,6 +47061,102 @@
         ]
       }
     },
+    "/v1/organizations/{organization}/reports/{report}/editions/{edition}/presentation": {
+      "get": {
+        "operationId": "report.edition.presentation",
+        "summary": "Returns an issued edition as a presentation",
+        "description": "A `.pptx` with the pages of the PDF as slides of the same size, for PowerPoint and other programs. Text, tables and charts are objects a person can edit, their colours are the theme's, and each slide names the report, the organization and the period. The devices of a group are in the notes of its slide. The issued edition stays the record. A draft returns 409.",
+        "tags": [
+          "Report"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "report",
+            "in": "path",
+            "required": true,
+            "description": "The report's UUID. One the person may not open returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "edition",
+            "in": "path",
+            "required": true,
+            "description": "The edition's UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The presentation.",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.presentationml.presentation": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store, private"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "x-rate-limits": [
+          {
+            "limit": 20,
+            "per": "minute",
+            "key": "user"
+          }
+        ]
+      }
+    },
     "/v1/organizations/{organization}/reports/{report}/revisions": {
       "get": {
         "operationId": "report.revisions",

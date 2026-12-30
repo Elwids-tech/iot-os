@@ -273,6 +273,9 @@ test("reads an issued report, opens a figure and downloads its PDF", async ({ pa
   await page.keyboard.press("Escape")
   const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download PDF" }).click()])
   expect(file.suggestedFilename()).toBe("Operations review, November 2026.pdf")
+  await page.getByRole("button", { name: "More for this edition" }).click()
+  const [slides] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: "Download for PowerPoint" }).click()])
+  expect(slides.suggestedFilename()).toBe("Operations review, November 2026.pptx")
   expect(mock.errors).toEqual([])
 })
 

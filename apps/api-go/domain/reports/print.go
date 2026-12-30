@@ -1,6 +1,7 @@
 package reports
 
 import (
+	"fmt"
 	"reflect"
 	"slices"
 	"strconv"
@@ -934,8 +935,18 @@ func (p *printer) useChart(shown *ShownTrend, axis pdf.Scale, rules []pdf.Rule, 
 	for i, place := range all {
 		at[place] = i
 		one := pdf.UseSlot{}
-		if start, known := starts[place]; i%every == 0 && known {
-			one.Text = p.tickText(start, *shown.Bucket == "1h" && p.content.Period.Days == 1)
+		if start, known := starts[place]; known {
+			hourly := shown.Bucket != nil && *shown.Bucket == "1h"
+			one.Name = p.tickText(start, hourly && p.content.Period.Days == 1)
+			if i%every == 0 {
+				one.Text = one.Name
+			}
+			if hourly && p.content.Period.Days > 1 {
+				one.Name += ", " + start.Format("15:04")
+			}
+		} else if shown.Bucket != nil && *shown.Bucket == "1h" {
+			// The hour a clock change leaves out.
+			one.Name = fmt.Sprintf("%02d:00", place.hour)
 		}
 		chart.Slots = append(chart.Slots, one)
 	}

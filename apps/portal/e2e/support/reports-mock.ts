@@ -195,6 +195,7 @@ export async function mockReports(page: Page, { may = { view: true, create: true
       if (path.endsWith("/logo")) return route.fulfill({ contentType: "image/png", body: PNG })
       if (path.endsWith("/pdf")) pdfs.push(path)
       if (path.endsWith("/pdf")) return route.fulfill({ contentType: "application/pdf", body: "%PDF-1.7\n%%EOF" })
+      if (path.endsWith("/presentation")) return route.fulfill({ contentType: "application/vnd.openxmlformats-officedocument.presentationml.presentation", body: "PK" })
       if (path.endsWith("/calculation")) return json(saved())
       if (path.endsWith("/issue")) {
         const input = request.postDataJSON()

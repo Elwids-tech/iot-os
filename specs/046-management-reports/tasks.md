@@ -193,10 +193,10 @@ provider out.
 
 ## Phase 10: US7, PowerPoint (PR 14)
 
-- [ ] T103 [US7] The two-day trial of research R14; record the outcome there, and a row in DEPENDENCIES.md if a library is chosen
-- [ ] T104 [P] [US7] Tests: one slide for each page, devices of a group in the notes, the source line, figures equal to the content, in apps/api-go/domain/reports/presentation_internal_test.go
-- [ ] T105 [US7] apps/api-go/domain/reports/presentation.go, the operation, client and the download in the portal
-- [ ] T106 [US7] Open each example in PowerPoint and LibreOffice, edit a chart, apply another template; quickstart 26; guide and docs
+- [X] T103 [US7] The two-day trial of research R14; record the outcome there, and a row in DEPENDENCIES.md if a library is chosen
+- [X] T104 [P] [US7] Tests: one slide for each page, devices of a group in the notes, the source line, figures equal to the content, in apps/api-go/domain/reports/presentation_internal_test.go
+- [X] T105 [US7] apps/api-go/domain/reports/presentation.go, the operation, client and the download in the portal
+- [ ] T106 [US7] Open each example in PowerPoint and LibreOffice, edit a chart, apply another template; quickstart 26; guide and docs. The guide and docs are written, and the files pass the schemas (research R14); opening them in PowerPoint and LibreOffice is open
 
 **Checkpoint**: step 7 is released.
 

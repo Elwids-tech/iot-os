@@ -1,11 +1,13 @@
 package feature_test
 
 import (
+	"archive/zip"
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"image"
 	"image/png"
+	"io"
 	"net/http"
 	"os"
 	"strings"
@@ -204,5 +206,53 @@ func Test_report_files_without_an_edition_are_pruned(t *testing.T) {
 	}
 	if !m.hasFile(kept) || m.hasFile(gone) || !m.hasFile(lately) {
 		t.Errorf("left: the edition's %v, no edition's %v, a new one's %v", m.hasFile(kept), m.hasFile(gone), m.hasFile(lately))
+	}
+}
+
+// An issued edition as slides (FR-033): for who may open it, and never a draft.
+func Test_v1_reports_an_issued_edition_as_a_presentation(t *testing.T) {
+	m := newMetering(t, nil)
+	report, draft := m.made(m.asha, nil)
+	refused := m.asha.Send(http.MethodGet, m.edition(report, draft)+"/presentation", nil, nil)
+	answers(t, refused, http.StatusConflict)
+	if !strings.Contains(refused.Body, "Issue the report first") {
+		t.Errorf("a draft is refused with %s", refused.Body)
+	}
+	edition := m.issue(m.asha, report, draft, looked(m.opened(m.asha, report, draft), "empty_page"), http.StatusOK)["data"].(map[string]any)["draft"].(map[string]any)
+	path := m.edition(report, edition) + "/presentation"
+	res := m.asha.Send(http.MethodGet, path, nil, nil)
+	answers(t, res, http.StatusOK)
+	for name, want := range map[string]string{"Content-Type": "application/vnd.openxmlformats-officedocument.presentationml.presentation", "Cache-Control": "no-store, private", "X-Content-Type-Options": "nosniff",
+		"Content-Disposition": `attachment; filename="Cold rooms, November 2026.pptx"`} {
+		if got := res.Header.Get(name); got != want {
+			t.Errorf("%s is %q, want %q", name, got, want)
+		}
+	}
+	archive, err := zip.NewReader(strings.NewReader(res.Body), int64(len(res.Body)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := archive.Open("ppt/slides/slide1.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	slide, err := io.ReadAll(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Energy was 4,500 kWh, 9.3% less than October", "Cold rooms", "Issued on "} {
+		if !strings.Contains(string(slide), want) {
+			t.Errorf("the first slide does not say %q", want)
+		}
+	}
+	// Who may not open the report does not find it. Who may needs no devices.
+	answers(t, m.vik.Send(http.MethodGet, path, nil, nil), http.StatusNotFound)
+	m.vikMay("Report.manage")
+	exec(t, m.client, withoutDevices)
+	answers(t, m.vik.Send(http.MethodGet, path, nil, nil), http.StatusOK)
+	answers(t, m.asha.Send(http.MethodGet, strings.Replace(path, m.path, m.harbourPath, 1), nil, nil), http.StatusNotFound)
+	// The PDF stays the record.
+	if got := value[int64](t, m.client, `select count(*) from public.report_editions where state = 'issued' and pdf_sha256 is not null`); got != 1 {
+		t.Errorf("%d issued editions have their PDF", got)
 	}
 }
