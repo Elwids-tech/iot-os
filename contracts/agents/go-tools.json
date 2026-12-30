@@ -310,6 +310,195 @@
             "permission": "Device.view"
         },
         {
+            "name": "list_places",
+            "title": "List Places",
+            "description": "The places in the organization's hierarchy, such as plants, lines, floors or feeders: those at the top, or those in one place. Each with its type, path, how many places are directly below it and how many devices it has in all, itself and everything below. Use it to find a place that was named in words, and which levels there are. When two places have the name, ask the person which one, with their paths.",
+            "inputSchema": {
+                "properties": {
+                    "entity_uuid": {
+                        "description": "The place to look in. Leave out for the top of the hierarchy.",
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "search": {
+                        "description": "Part of a name or path. It looks through every level below.",
+                        "type": "string"
+                    },
+                    "levels": {
+                        "description": "How many levels down to list. 1 when left out.",
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 3
+                    },
+                    "cursor": {
+                        "description": "The page to read, from page.next.",
+                        "type": "string"
+                    },
+                    "limit": {
+                        "description": "Places in one answer, 50 when left out.",
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 50
+                    }
+                },
+                "type": "object"
+            },
+            "annotations": {
+                "title": "List Places",
+                "readOnlyHint": true,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "access_level": "read",
+            "permission": "Entity.view"
+        },
+        {
+            "name": "find_readings",
+            "title": "Find Readings",
+            "description": "Which readings the devices of a place have, such as energy or temperature: each with its unit, whether it is a number, a counter or a state with its states, how many devices have it, and its parameter_uuid for each device profile. Names only, never a value. Start here for a question about a place, then give the parameter_uuid of every profile to group_figures. When two readings fit the question, such as energy in and energy out, ask the person once. devices_without_one names the devices that have none that fits.",
+            "inputSchema": {
+                "properties": {
+                    "within": {
+                        "description": "What the question is about: up to 10 places and devices together. A place means everything in it and below it, and the places that are members of it. Leave out for every device of the organization.",
+                        "type": "array",
+                        "maxItems": 10,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "entity_uuid": {
+                                    "description": "A place, from list_places.",
+                                    "format": "uuid",
+                                    "type": "string"
+                                },
+                                "device_uuid": {
+                                    "description": "A device, from find_devices.",
+                                    "format": "uuid",
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "search": {
+                        "description": "Words of the reading's name or its unit, such as energy or kWh. Leave out for all of them: devices of different makes name one thing differently.",
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "annotations": {
+                "title": "Find Readings",
+                "readOnlyHint": true,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "access_level": "read",
+            "permission": "Device.view"
+        },
+        {
+            "name": "group_figures",
+            "title": "Group Figures",
+            "description": "One finished figure for each group of devices: by place, device profile, tag or device, or for each place and device that the person named. Answers the groups with the largest first, their share, everything together, and against another period the difference in words and each group's part of the change. Nothing needs adding up, sorting or comparing. For why something changed, compare with the period before, go into the group with the largest part_of_change_percent, and stop after three levels or when one device stands out. Say how many devices the answer covers, and name what is in not_in_it, above_others and moved when it matters. above_others are main meters: what they measured is not in the sum, and difference is what no other meter measured. Read the notes before you call a figure better or worse.",
+            "inputSchema": {
+                "properties": {
+                    "within": {
+                        "description": "What the question is about: up to 10 places and devices together. A place means everything in it and below it, and the places that are members of it. Leave out for every device of the organization.",
+                        "type": "array",
+                        "maxItems": 10,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "entity_uuid": {
+                                    "description": "A place, from list_places.",
+                                    "format": "uuid",
+                                    "type": "string"
+                                },
+                                "device_uuid": {
+                                    "description": "A device, from find_devices.",
+                                    "format": "uuid",
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "by": {
+                        "description": "What a group is. places: the places directly below, or those of level. named: each thing in within is one group, to compare them with each other.",
+                        "enum": [
+                            "places",
+                            "profiles",
+                            "tags",
+                            "devices",
+                            "named"
+                        ],
+                        "type": "string"
+                    },
+                    "level": {
+                        "description": "For places: the uuid of a type from list_places, so that each line or each floor is a group. Leave out for the places directly below.",
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "readings": {
+                        "description": "The parameter_uuid of the reading, one for each device profile, from find_readings. Leave out for devices_now and alerts.",
+                        "type": "array",
+                        "maxItems": 10,
+                        "items": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    },
+                    "figure": {
+                        "description": "Counters: total, per_day, highest_bucket, lowest_bucket (the day with the most and the least). Numbers: average, average_over_time, lowest, highest; with limit time_above, time_below, times_above, share:time_above, share:time_below; now: latest_average, latest_lowest, latest_highest. States: time_in:<state>, share:time_in:<state>, changes. Without a reading: devices_now (online, offline), alerts (raised in the period, or open now without one).",
+                        "type": "string"
+                    },
+                    "from": {
+                        "description": "Range start (ISO 8601). Leave out for figures about now.",
+                        "format": "date-time",
+                        "type": "string"
+                    },
+                    "to": {
+                        "description": "Range end (ISO 8601). The end itself is not included.",
+                        "format": "date-time",
+                        "type": "string"
+                    },
+                    "compared_from": {
+                        "description": "Start of another period to measure against, such as the month before.",
+                        "format": "date-time",
+                        "type": "string"
+                    },
+                    "compared_to": {
+                        "description": "End of the other period.",
+                        "format": "date-time",
+                        "type": "string"
+                    },
+                    "limit": {
+                        "description": "For times above or below a value, in the reading's own unit. Tell the person when you chose it yourself.",
+                        "type": "number"
+                    },
+                    "count_together": {
+                        "description": "Devices that belong in the sum although they stand above others. Only after the person said so.",
+                        "type": "array",
+                        "maxItems": 50,
+                        "items": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "by",
+                    "figure"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "title": "Group Figures",
+                "readOnlyHint": true,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "access_level": "read",
+            "permission": "Device.view"
+        },
+        {
             "name": "list_organizations",
             "title": "List Organizations",
             "description": "The organizations this connection may work in now, with the person's permissions in each, and those the person can open where agent access is off. Offered only on a connection to all of a person's organizations: name one with organization_uuid in every other call.",

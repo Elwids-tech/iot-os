@@ -151,7 +151,11 @@ func (a *workspaceReply) context(ctx context.Context, c *conversation) (string, 
 			// Earlier replies in the conversation may say otherwise.
 			data.Set("readings_now", map[bool]string{true: "on", false: "off"}[on])
 		}
-		if open := pageFor(decoded(a.run.PageContext), on); len(open.Keys) > 0 {
+		open := pageFor(decoded(a.run.PageContext), on)
+		if err := a.sayWhere(ctx, open); err != nil {
+			return "", err
+		}
+		if len(open.Keys) > 0 {
 			data.Set("on_page", open)
 		}
 		work, earlier, err := a.elsewhere(ctx, c)

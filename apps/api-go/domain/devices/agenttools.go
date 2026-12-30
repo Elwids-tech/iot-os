@@ -33,7 +33,9 @@ type AgentRefusal struct {
 	NotFound bool
 	Denied   bool
 	Status   int
-	Message  string
+	// Code says more than the Status: too_many or too_slow.
+	Code    string
+	Message string
 	// Details name what is wrong, by field, of a refusal with a Status.
 	Details *php.Object
 }
@@ -145,9 +147,13 @@ func AgentFindDevices(ctx context.Context, in *access.Context, portalURL string,
 		if view.Profile != nil {
 			profile = phpOf(view.Profile)
 		}
+		var at php.Value
+		if view.Entity != nil && in.Can(deviceEntityView) {
+			at = pairs("uuid", view.Entity.UUID, "name", view.Entity.Name, "path", view.Entity.Path)
+		}
 		listed = append(listed, pairs("uuid", view.UUID, "code", view.Code, "name", view.Name, "lifecycle", view.Lifecycle,
 			"presence", view.Presence, "last_seen_at", iso8601(found[i].LastSeenAt), "deployment_status", view.DeploymentStatus,
-			"profile", profile, "site", site, "tags", phpOf(view.Tags), "portal_url", portal(portalURL, in, "devices/"+view.UUID)))
+			"profile", profile, "site", site, "place", at, "tags", phpOf(view.Tags), "portal_url", portal(portalURL, in, "devices/"+view.UUID)))
 		targets = append(targets, view.UUID)
 	}
 

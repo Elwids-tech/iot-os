@@ -150,11 +150,14 @@ test compares the two), and add the tool to `toolOrder` in `mcp.go` and `toolRun
 | Tool | Permission | What it returns |
 | --- | --- | --- |
 | `get_overview` | `Device.view` | Device counts by state, active alerts, automation states, sources waiting to be onboarded, commands with an uncertain outcome |
-| `find_devices` | `Device.view` | Devices by name or code, site, tag, profile, lifecycle or presence, a page at a time |
+| `find_devices` | `Device.view` | Devices by name or code, site, tag, profile, lifecycle or presence, a page at a time. Each with its place in the hierarchy, for who may see that |
 | `get_device_health` | `Device.view` | Lifecycle, presence, configuration state, the source and the gateway it comes through, and every parameter's latest value with quality and age. An adapter-fed device's source is `kind: adapter` and names the adapter and the manufacturer serial; its gateway is the adapter's publisher and is left out. When the runtime is down, `readings` is null with a reason |
 | `get_measurements` | `Device.view` | One parameter's history (bucketed, 10–500 points), counter increase per calendar bucket, or state durations, over a window |
 | `compare_measurements` | `Device.view` | [Finished figures](devices.md#comparing-readings) for 1 to 4 readings over one period, or one reading over 2 to 4 periods, with their differences and what to know before trusting them |
 | `total_usage` | `Device.view` | [What up to 30 counters used](devices.md#what-many-counters-used) in one period: the total, and each one's use and share, the largest first |
+| `list_places` | `Device.view`, `Entity.view` | [Places](hierarchy.md#figures-by-place) with type, path, how many places are below and how many devices in all, by parent or by name |
+| `find_readings` | `Device.view` | What the devices of some places measure: each reading's name, unit and kind, how many devices have it, and its `parameter_uuid` for each profile |
+| `group_figures` | `Device.view` | [Finished figures for groups of devices](devices.md#figures-for-groups), by place, profile, tag or device, or for each thing named. Places also need `Entity.view` |
 | `get_ingestion_diagnostics` | `Device.view` | Checks (`ok`, `problem`, `unknown`) on lifecycle, configuration, source, last reading, review required, unmapped metrics, reading quality, and adapter status, connectivity and decoder tests |
 | `list_alerts` | `Device.view` | Active or cleared alert episodes, by device, site or workflow |
 | `list_sites` | `Device.view` | Sites with time zones and device counts |

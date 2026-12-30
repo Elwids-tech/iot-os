@@ -24,10 +24,15 @@ type RaisedAlert struct {
 // AlertsRaised are the alerts of some devices raised in [from, to), muted ones too, the first one
 // first (spec 046, research R9).
 func AlertsRaised(ctx context.Context, organization int64, devices []string, from, to time.Time) ([]RaisedAlert, error) {
-	if len(devices) == 0 {
+	return alertsOf(ctx, organization, alertFilter{devices: devices, from: from, to: to})
+}
+
+// alertsOf are the alerts of the devices that a filter names.
+func alertsOf(ctx context.Context, organization int64, filter alertFilter) ([]RaisedAlert, error) {
+	if len(filter.devices) == 0 {
 		return nil, nil
 	}
-	where, args, err := alertConditions(ctx, organization, alertFilter{devices: devices, from: from, to: to})
+	where, args, err := alertConditions(ctx, organization, filter)
 	if err != nil {
 		return nil, err
 	}
@@ -44,7 +49,7 @@ func AlertsRaised(ctx context.Context, organization int64, devices []string, fro
 					or exists (select 1 from public.automation_alert_devices l where l.automation_alert_id = a.id and l.device_id = d.id)
 					or `+listsNone+` and exists (select 1 from public.automation_deployments dep
 						where dep.id = a.automation_deployment_id and `+alertBoundDevice+` = d.uuid::text))) as devices
-		from public.automation_alerts a where `+where+` order by a.id`, append([]any{devices}, args...)...)
+		from public.automation_alerts a where `+where+` order by a.id`, append([]any{filter.devices}, args...)...)
 	if err != nil {
 		return nil, err
 	}

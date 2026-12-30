@@ -414,9 +414,12 @@ use too ([contract](contracts/agent-tools.md#places-and-grouped-figures)):
   feeder. A place's coverage includes the members of a group, as for the device list. A device that
   comes in twice is counted once.
 - **Main meters.** A counter at a place, with counters of the same unit at places below it, is set
-  apart as `above_others`, with the difference. It is a sign and not proof: an office meter hung at
-  the plant looks the same. So nothing is dropped silently, and `count_together` adds it when the
-  person says so.
+  apart as `above_others`, with the difference, when it measured at least 90% of what they did in one
+  of the periods. The 10% is for what meters are off by. The first run over the simulated plant showed
+  why the place alone is not enough: a saw at a line, beside cells with meters of their own, went
+  missing from its line's sum. One that measured less is in the sum, and a note names it. It is still a
+  sign and not proof: an office meter hung at the plant that uses more than the lines looks the same.
+  So nothing is dropped silently, and `count_together` adds it when the person says so.
 - **The present place decides.** Placements have a history, and a period could be cut where a device
   moved. That is more reads and an answer that is harder to follow. The answer names what moved. It
   can be added later without changing the tools.
@@ -425,9 +428,19 @@ use too ([contract](contracts/agent-tools.md#places-and-grouped-figures)):
 
 **Limits.** 10 places, devices or both; 30 groups in an answer, the rest together in one; 100 readings
 over one period, or 50 when compared with another; 500 devices for the latest values and states, which
-need no history. 45 seconds, as `total_usage` has. These come from what is allowed today, not from a
-measurement: PR 10 measures 30, 50 and 100 readings over a month at one reading a minute, and lowers
-the limit or shortens the period if they do not fit. This section gets the result.
+need no history. 45 seconds, as `total_usage` has.
+
+**Measured** in PR 10 on the local stack, one counter for each device at a reading a minute, five times
+each, through an agent's connection (`node tooling/verify-places.mjs --measure`, 6.5 million readings):
+
+| Readings | November | November against October |
+| --- | --- | --- |
+| 30 | 2.0 to 2.5 s | 3.8 to 3.9 s |
+| 50 | 3.3 to 3.5 s | 6.3 to 6.5 s |
+| 100 | 6.1 to 7.0 s | refused |
+
+SC-015 asks for 30 devices within 20 seconds, so the limits stay as they are. The model's own time comes
+on top of these. The laptop's disk and four reads at a time set the pace; a busy server is slower.
 
 **Alternatives considered.**
 - *Raise the limit of `total_usage` and let the model group.* It would add up groups itself, or call the

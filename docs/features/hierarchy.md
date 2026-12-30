@@ -101,6 +101,17 @@ tab, or under **Places in the hierarchy** in the dashboard's "…" menu. Attachi
 open. Archived dashboards are left out until they are restored. The dashboard is shown as
 saved; it is not filtered to the entity's devices.
 
+## Figures by place
+
+The assistant and a person's own AI app can ask what each place used or how it did, with
+`list_places` and `group_figures` ([how it is calculated](devices.md#figures-for-groups)).
+There is no page for it in the portal.
+
+- A place means its coverage: everything in it and below it, and the branches of its members.
+- A reading with a place of its own counts there, and not where its device is.
+- The present place decides for the whole period. A device that came during it is named with
+  where it was before.
+
 ## Groups and coverage
 
 An entity can be a member of a group: another entity whose type lists the member's type

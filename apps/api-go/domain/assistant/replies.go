@@ -203,7 +203,7 @@ const noteLength = 300
 // before one of them is the model's note to itself ("same profile, so check the other"),
 // never its answer: that comes after.
 var lookups = []string{guidesToolName, "get_overview", findDevicesTool, "get_device_health", "get_measurements", "get_ingestion_diagnostics", "list_alerts",
-	listSitesTool, compareTool, totalUsageTool, listDashboardsTool, getDashboardTool, draftDashboardTool, decideDraftTool, findItemsTool,
+	listSitesTool, listPlacesTool, findReadingsTool, compareTool, totalUsageTool, groupFiguresTool, listDashboardsTool, getDashboardTool, draftDashboardTool, decideDraftTool, findItemsTool,
 	readThresholdsTool, proposeThresholdsTool}
 
 // wholeAnswer goes with what a tool that is often the last one answers. Claude's API keeps
