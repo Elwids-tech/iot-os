@@ -94,15 +94,22 @@ func Test_v1_reports_an_issued_pdf_is_the_same_every_time(t *testing.T) {
 	}
 }
 
-// brandLogo gives an organization or an account a logo of one size, and its file.
-func brandLogo(t *testing.T, client *laraveltest.Client, owner, uuid string, width int) {
+// logoFile is a picture of a width.
+func logoFile(t *testing.T, width int) []byte {
 	t.Helper()
 	var drawn bytes.Buffer
 	if err := png.Encode(&drawn, image.NewNRGBA(image.Rect(0, 0, width, 40))); err != nil {
 		t.Fatal(err)
 	}
+
+	return drawn.Bytes()
+}
+
+// brandLogo gives an organization or an account a logo of one size, and its file.
+func brandLogo(t *testing.T, client *laraveltest.Client, owner, uuid string, width int) {
+	t.Helper()
 	file := "branding/" + uuid + "/logo.png"
-	if err := storage.Use("local").Put(client.Context(), file, drawn.Bytes()); err != nil {
+	if err := storage.Use("local").Put(client.Context(), file, logoFile(t, width)); err != nil {
 		t.Fatal(err)
 	}
 	column, from := "organization_id", `public.organizations where slug = 'acme-manufacturing'`

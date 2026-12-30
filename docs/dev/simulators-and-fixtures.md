@@ -595,6 +595,21 @@ seconds later.
 simulator only; nothing in a release uses them. Its tests (`test_bms_*.py`) run with
 the other simulator tests.
 
+## Product analytics receiver
+
+[`receiver.py`](../../tooling/analytics/receiver.py) stands in for PostHog (spec 055). It
+prints each activity the API sends, one a line, and answers as PostHog does:
+
+```sh
+python3 tooling/analytics/receiver.py              # print and accept
+python3 tooling/analytics/receiver.py --silent     # take each request and never answer it
+python3 tooling/analytics/receiver.py --status 401 # refuse each request
+```
+
+Set `IOT_PRODUCT_ANALYTICS_HOST=http://host.docker.internal:8900` in `.env` and rebuild the
+API before you turn product analytics on in the admin app, with any key that starts with
+`phc_`. Without it a local stack sends to the PostHog project whose key was saved.
+
 ## Seeders
 
 Run each as `/app/api <command>` in the API container.

@@ -40,6 +40,7 @@ var All = []db.Migration{
 	{Name: "2026_12_30_000100_reports", Run: script(reports)},
 	{Name: "2026_12_30_000200_report_permissions", Run: script(reportPermissions)},
 	{Name: "2026_12_31_000100_report_calculations", Run: script(reportCalculations)},
+	{Name: "2026_12_31_000200_product_analytics", Run: script(productAnalytics)},
 }
 
 //go:embed 2026_12_23_000100_assistant_subjects.sql
@@ -95,6 +96,9 @@ var reportPermissions string
 
 //go:embed 2026_12_31_000100_report_calculations.sql
 var reportCalculations string
+
+//go:embed 2026_12_31_000200_product_analytics.sql
+var productAnalytics string
 
 // script is a migration written in SQL.
 func script(statements string) func(context.Context) error {

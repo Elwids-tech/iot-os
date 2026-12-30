@@ -36,7 +36,7 @@ Activity is recorded when **all** of these hold. The API decides it for every ba
 
 1. `product_analytics` is on, with a key and a notice's address.
 2. The organization is included: `coalesce(organization.product_analytics, account.branded_at is null)`.
-   An organization with no billing account counts as unbranded.
+   Every organization has a billing account.
 3. The person has not opted out and has seen the notice.
 4. The person is not a super administrator and nobody is acting as them.
 5. The person is a member of the organization, which the route checks first.

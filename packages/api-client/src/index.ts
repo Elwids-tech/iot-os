@@ -59,6 +59,7 @@ import type {
   WaitingInvoice,
 } from "./billing"
 import { connection } from "./connection"
+import { postActivity } from "./product-analytics"
 import type { DeviceThresholds, ThresholdSet, ThresholdSetInput } from "./thresholds"
 import type { OrganizationSecurity, PasskeyEndpoints, SecuritySettings, TwoStepAnswer, TwoStepMethod, TwoStepSetup } from "./security"
 import type { SignUpConfig, SignUpConfirmation, SignUpInput, SignUpLinkProblem, SignUpQuery, SignUpRecord, SignUpSettings, SignUpSettingsValues, SignUpStatus } from "./sign-up"
@@ -86,6 +87,7 @@ export type * from "./security"
 export type * from "./sign-up"
 export type * from "./sign-in-apps"
 export type * from "./platform-settings"
+export type * from "./product-analytics"
 export * from "./return-addresses"
 
 export type Organization = {
@@ -123,7 +125,7 @@ export type Organization = {
     /** Automation permissions (Workflow.*). Older payloads omit it. */
     automation?: import("./alerts").AutomationCapabilities
     /** Optional platform features enabled for this organization. */
-    features?: { device_adapters: boolean; agent_access?: boolean; partner_connections?: boolean }
+    features?: { device_adapters: boolean; agent_access?: boolean; partner_connections?: boolean; product_analytics?: boolean }
     /** AI agent access. Older payloads omit it. */
     agents?: import("./agents").AgentCapabilities
     /** Signing in to other applications (spec 052). Absent while the platform does not offer it. */
@@ -348,6 +350,8 @@ export type AuthenticatedUser = {
    * to leave. Older payloads omit it.
    */
   impersonation?: { impersonator: { id: number; name: string; email: string }; started_at: string } | null
+  /** What the person was told of product analytics (spec 055), or null: then nothing is said or sent. Older payloads omit it. */
+  product_analytics?: import("./product-analytics").ProductAnalytics | null
 }
 
 export type JsonObject = { [key: string]: JsonValue }
@@ -951,6 +955,24 @@ export class ApiClient {
   }
   async deleteThresholds(org: string, set: string): Promise<void> {
     await this.request(`${this.thresholdsPath(org)}/${encodeURIComponent(set)}`, { method: "DELETE" })
+  }
+  /** Leaves product analytics, or joins it again (spec 055). */
+  saveProductAnalytics(included: boolean) {
+    return this.data<import("./product-analytics").ProductAnalytics>("/api/v1/me/product-analytics", "PUT", { included })
+  }
+  /** The person was shown the notice of product analytics. */
+  async productAnalyticsNoticeSeen(): Promise<void> {
+    await this.request("/api/v1/me/product-analytics/notice", { method: "POST" })
+  }
+  organizationProductAnalytics(org: string, signal?: AbortSignal) {
+    return this.data<import("./product-analytics").OrganizationProductAnalytics>(`/api/v1/organizations/${encodeURIComponent(org)}/product-analytics`, "GET", undefined, signal)
+  }
+  saveOrganizationProductAnalytics(org: string, included: boolean) {
+    return this.data<import("./product-analytics").OrganizationProductAnalytics>(`/api/v1/organizations/${encodeURIComponent(org)}/product-analytics`, "PUT", { included })
+  }
+  /** What the person did, sent once; it never fails and touches nothing else on the page. */
+  sendActivity(org: string, batch: import("./product-analytics").ActivityBatch): Promise<void> {
+    return postActivity(`${this.baseUrl}/api/v1/organizations/${encodeURIComponent(org)}/activity`, () => readCookie("XSRF-TOKEN"), batch)
   }
   /** The reports the person may open (spec 046). */
   reports(org: string, query: import("./reports").ReportListQuery = {}, signal?: AbortSignal) {

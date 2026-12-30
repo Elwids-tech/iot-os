@@ -2486,8 +2486,28 @@
       "ported_in": "046"
     },
     "report.edition.logo": {
-      "contract": "sha256:e134cc45e094518e832e98b8ff5ccd90a248b61e03ac236dfc288f1a99cb3831",
+      "contract": "sha256:036d92cff324d38998a9d9ac1f08fdb30e8a5699164fbcdf942bac8a12752a0a",
       "ported_in": "046"
+    },
+    "v1.me.product-analytics.update": {
+      "contract": "sha256:2645dabfedc1223adaa6f97e53dbcb090a861cc760e862a3048bc622b7f7bd94",
+      "ported_in": "055"
+    },
+    "v1.me.product-analytics.notice": {
+      "contract": "sha256:029067ebfe6e77f74b892f7835ca9d49517634bc99acaf2748da20cb0b58e67c",
+      "ported_in": "055"
+    },
+    "v1.organizations.product-analytics.show": {
+      "contract": "sha256:7669671ee9819c1f0bd50dc85a753f32e27ac8ddac87e051fc51acf7ecee4b1c",
+      "ported_in": "055"
+    },
+    "v1.organizations.product-analytics.update": {
+      "contract": "sha256:1eea4879bf063d46620c6486286e94a011c7d8d1dc046317f3fe3bae640c7e85",
+      "ported_in": "055"
+    },
+    "v1.organizations.activity.store": {
+      "contract": "sha256:c95fbf8153325376f6a77b3ce86bb905a358fd97776111ea83d5b0693bb3e43c",
+      "ported_in": "055"
     }
   }
 }
