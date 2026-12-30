@@ -15,6 +15,7 @@ import (
 	"app/domain/authentication"
 	"app/domain/devices"
 	"app/domain/integrations"
+	"app/domain/reports"
 	"app/domain/signin"
 	"app/domain/signup"
 )
@@ -250,3 +251,21 @@ func longDuration(d time.Duration) string {
 }
 
 func count(n int64) string { return strconv.FormatInt(n, 10) }
+
+// PruneReports is `reports:prune` (spec 046).
+type PruneReports struct{}
+
+func (*PruneReports) Name() string { return "reports:prune" }
+func (*PruneReports) Description() string {
+	return "Delete the figures of report drafts that no draft shows any more"
+}
+
+func (*PruneReports) Run(ctx context.Context, c *console.Console) error {
+	deleted, err := reports.Prune(ctx)
+	if err != nil {
+		return err
+	}
+	c.Info("Deleted " + count(deleted) + " calculations of reports.")
+
+	return nil
+}

@@ -45321,6 +45321,223 @@
         "x-organization-scoped": true
       }
     },
+    "/v1/organizations/{organization}/reports/{report}/editions/{edition}/calculation": {
+      "post": {
+        "operationId": "report.edition.calculate",
+        "summary": "Reads the figures of a draft again",
+        "description": "Reads every figure of the draft anew, in the background. The answer has the draft as it is now; open it again until its `calculation` is `ready` or `failed`. A save reads what it changed by itself. Needs `Device.view`; an issued edition is refused with 409.",
+        "tags": [
+          "Report"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "report",
+            "in": "path",
+            "required": true,
+            "description": "The report's UUID. One the person may not open returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "edition",
+            "in": "path",
+            "required": true,
+            "description": "The edition's UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The figures are being read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ReportSaved"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "x-rate-limits": [
+          {
+            "limit": 10,
+            "per": "minute",
+            "key": "user"
+          }
+        ]
+      }
+    },
+    "/v1/organizations/{organization}/reports/{report}/editions/{edition}/messages": {
+      "post": {
+        "operationId": "report.edition.messages",
+        "summary": "Lets the platform write messages of a draft",
+        "description": "Removes the message and the text of the pages named, so that they show the platform's own, which follow the figures. What stood there is in the report's versions. An issued edition is refused with 409.",
+        "tags": [
+          "Report"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "report",
+            "in": "path",
+            "required": true,
+            "description": "The report's UUID. One the person may not open returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "edition",
+            "in": "path",
+            "required": true,
+            "description": "The edition's UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The report and the draft as they are now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ReportSaved"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "x-rate-limits": [
+          {
+            "limit": 60,
+            "per": "minute",
+            "key": "user"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "page_ids"
+                ],
+                "properties": {
+                  "page_ids": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/organizations/{organization}/role-permissions": {
       "get": {
         "operationId": "v1.organizations.roles.permissions",
@@ -66323,6 +66540,46 @@
           }
         }
       },
+      "ReportCalculation": {
+        "type": "object",
+        "description": "How far the figures of a draft are.",
+        "required": [
+          "uuid",
+          "status",
+          "done",
+          "of",
+          "finished_at"
+        ],
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "ready",
+              "failed"
+            ]
+          },
+          "done": {
+            "type": "integer",
+            "description": "The readings that are there, of all that the report needs."
+          },
+          "of": {
+            "type": "integer"
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "ReportComparison": {
         "type": "object",
         "description": "Groups or devices side by side.",
@@ -66420,6 +66677,101 @@
             "description": "Puts the devices of each group on the pages after it."
           }
         }
+      },
+      "ReportContent": {
+        "type": "object",
+        "description": "One period of a report as it is shown: the pages in the portal, the PDF and agents read this and nothing else. Every text is ready to print.",
+        "required": [
+          "schema_version",
+          "calculation_version",
+          "title",
+          "subtitle",
+          "organization",
+          "logo",
+          "timezone",
+          "period",
+          "compared",
+          "pages"
+        ],
+        "properties": {
+          "schema_version": {
+            "const": 1
+          },
+          "calculation_version": {
+            "description": "Goes up when a figure would come out differently from the same readings.",
+            "type": "integer",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string"
+          },
+          "subtitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "organization": {
+            "type": "string"
+          },
+          "logo": {
+            "description": "Whether the organization has a logo of its own.",
+            "type": "boolean"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "period": {
+            "$ref": "#/components/schemas/ReportShownPeriod"
+          },
+          "compared": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportShownPeriod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportContentPage"
+            },
+            "minItems": 1,
+            "maxItems": 20
+          }
+        }
+      },
+      "ReportContentPage": {
+        "description": "One component with one message.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/ReportShownFiguresPage"
+          },
+          {
+            "$ref": "#/components/schemas/ReportShownComparisonPage"
+          },
+          {
+            "$ref": "#/components/schemas/ReportShownTrendPage"
+          },
+          {
+            "$ref": "#/components/schemas/ReportShownTimesPage"
+          },
+          {
+            "$ref": "#/components/schemas/ReportShownAlertsPage"
+          },
+          {
+            "$ref": "#/components/schemas/ReportShownTextPage"
+          },
+          {
+            "$ref": "#/components/schemas/ReportShownActionsPage"
+          },
+          {
+            "$ref": "#/components/schemas/ReportShownAboutPage"
+          }
+        ]
       },
       "ReportDefinition": {
         "type": "object",
@@ -66888,7 +67240,7 @@
       },
       "ReportOpenEdition": {
         "type": "object",
-        "description": "An edition with its texts.",
+        "description": "An edition with its texts, and for a draft its figures as far as they are read.",
         "required": [
           "uuid",
           "state",
@@ -66901,7 +67253,12 @@
           "issued_by",
           "updated_at",
           "revision",
-          "texts"
+          "texts",
+          "calculation",
+          "content",
+          "blocks",
+          "warnings",
+          "figures_hidden"
         ],
         "properties": {
           "uuid": {
@@ -66962,6 +67319,46 @@
           },
           "texts": {
             "$ref": "#/components/schemas/ReportTexts"
+          },
+          "calculation": {
+            "description": "Null before the figures were asked for.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportCalculation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "content": {
+            "description": "Null when `figures_hidden`.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportContent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "blocks": {
+            "type": "array",
+            "description": "What keeps the draft from being issued.",
+            "items": {
+              "$ref": "#/components/schemas/ReportRemark"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "description": "What to read before issuing it.",
+            "items": {
+              "$ref": "#/components/schemas/ReportRemark"
+            }
+          },
+          "figures_hidden": {
+            "type": "boolean",
+            "description": "Whether the person may not see devices, and so no figures."
           }
         }
       },
@@ -67112,6 +67509,30 @@
           }
         }
       },
+      "ReportRemark": {
+        "type": "object",
+        "description": "Why a draft cannot be issued, or what to read before it is.",
+        "required": [
+          "code",
+          "page_id",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "page_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The page it is about."
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
       "ReportSaved": {
         "type": "object",
         "required": [
@@ -67132,6 +67553,1829 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "ReportShownAboutPage": {
+        "type": "object",
+        "description": "A page of the component `about`.",
+        "required": [
+          "id",
+          "component",
+          "message",
+          "body",
+          "coverage",
+          "devices",
+          "notes"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "component": {
+            "const": "about"
+          },
+          "message": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportShownSaid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "body": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportShownSaid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "coverage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportShownCoverage"
+            }
+          },
+          "devices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportShownDevice"
+            }
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportShownNote"
+            }
+          }
+        }
+      },
+      "ReportShownAction": {
+        "type": "object",
+        "description": "A thing to do.",
+        "required": [
+          "id",
+          "what",
+          "who",
+          "by_date",
+          "state",
+          "note"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "what": {
+            "type": "string"
+          },
+          "who": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "by_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "done"
+            ]
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ReportShownActionsPage": {
+        "type": "object",
+        "description": "A page of the component `actions`.",
+        "required": [
+          "id",
+          "component",
+          "message",
+          "body",
+          "actions"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "component": {
+            "const": "actions"
+          },
+          "message": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportShownSaid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "body": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportShownSaid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportShownAction"
+            }
+          },
+          "decision": {
+            "type": "string"
+          }
+        }
+      },
+      "ReportShownAlerts": {
+        "type": "object",
+        "description": "The alerts raised in the period, without those that were held back.",
+        "required": [
+          "count",
+          "compared_count",
+          "muted",
+          "shown_all",
+          "groups",
+          "listed",
+          "problem"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "compared_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "muted": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "shown_all": {
+            "type": "boolean"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportShownAlertsGroup"
+            }
+          },
+          "listed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportShownListedAlert"
+            }
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportShownProblem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ReportShownAlertsGroup": {
+        "type": "object",
+        "description": "The alerts of a group.",
+        "required": [
+          "name",
+          "count",
+          "compared_count",
+          "longest"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "compared_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "longest": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ReportShownAlertsPage": {
+        "type": "object",
+        "description": "A page of the component `alerts`.",
+        "required": [
+          "id",
+          "component",
+          "message",
+          "body",
+          "alerts"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "component": {
+            "const": "alerts"
+          },
+          "message": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportShownSaid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "body": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportShownSaid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "alerts": {
+            "$ref": "#/components/schemas/ReportShownAlerts"
+          }
+        }
+      },
+      "ReportShownAxis": {
+        "type": "object",
+        "description": "A scale. No drawing chooses its own.",
+        "required": [
+          "lowest",
+          "highest",
+          "steps"
+        ],
+        "properties": {
+          "lowest": {
+            "type": "number"
+          },
+          "highest": {
+            "type": "number"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2
+          }
+        }
+      },
+      "ReportShownBars": {
+        "type": "object",
+        "description": "The scale of the bars, which belong to one column.",
+        "required": [
+          "column",
+          "lowest",
+          "highest"
+        ],
+        "properties": {
+          "column": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "lowest": {
+            "type": "number"
+          },
+          "highest": {
+            "type": "number"
+          }
+        }
+      },
+      "ReportShownCell": {
+        "type": "object",
+        "description": "A figure in a table.",
+        "required": [
+          "text",
+          "value",
+          "compared_value",
+          "difference_text",
+          "target",
+          "verdict",
+          "marks",
+          "problem"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "compared_value": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "difference_text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportShownTarget"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "verdict": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "better",
+              "worse",
+              null
+            ]
+          },
+          "marks": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "low_coverage",
+                "use_after_gap",
+                "range_shortened",
+                "averages_differ",
+                "other_day_start",
+                "limit_not_confirmed"
+              ]
+            }
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportShownProblem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ReportShownColumn": {
+        "type": "object",
+        "description": "One figure of a comparison.",
+        "required": [
+          "label",
+          "unit",
+          "figure",
+          "limit",
+          "price"
+        ],
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "figure": {
+            "type": "string"
+          },
+          "limit": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportShownLimit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "price": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ReportShownCombinedRow": {
+        "type": "object",
+        "description": "All rows together.",
+        "required": [
+          "name",
+          "cells"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "cells": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/ReportShownCell"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "ReportShownComparison": {
+        "type": "object",
+        "description": "Groups or devices side by side.",
+        "required": [
+          "columns",
+          "draw",
+          "bars",
+          "shares",
+          "rows",
+          "combined",
+          "print_devices",
+          "described"
+        ],
+        "properties": {
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportShownColumn"
+            },
+            "minItems": 1
+          },
+          "draw": {
+            "type": "string",
+            "enum": [
+              "bars",
+              "doughnut",
+              "pie"
+            ]
+          },
+          "bars": {
+            "description": "Null for a doughnut or a pie.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportShownBars"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "shares": {
+            "description": "Null for bars.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportShownShares"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportShownRow"
+            }
+          },
+          "combined": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportShownCombinedRow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "print_devices": {
+            "type": "boolean"
+          },
+          "described": {
+            "type": "string"
+          }
+        }
+      },
+      "ReportShownComparisonPage": {
+        "type": "object",
+        "description": "A page of the component `comparison`.",
+        "required": [
+          "id",
+          "component",
+          "message",
+          "body",
+          "comparison"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "component": {
+            "const": "comparison"
+          },
+          "message": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportShownSaid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "body": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportShownSaid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "comparison": {
+            "$ref": "#/components/schemas/ReportShownComparison"
+          }
+        }
+      },
+      "ReportShownCoverage": {
+        "type": "object",
+        "description": "How complete the readings of a group are.",
+        "required": [
+          "name",
+          "devices",
+          "lowest_covered_percent",
+          "lowest_device"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "devices": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "lowest_covered_percent": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "lowest_device": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ReportShownDevice": {
+        "type": "object",
+        "description": "A reading behind the pages.",
+        "required": [
+          "device",
+          "reading",
+          "group",
+          "covered_percent",
+          "compared_covered_percent"
+        ],
+        "properties": {
+          "device": {
+            "type": "string"
+          },
+          "reading": {
+            "type": "string"
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "covered_percent": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "compared_covered_percent": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        }
+      },
+      "ReportShownDeviceRow": {
+        "type": "object",
+        "description": "A device in a group.",
+        "required": [
+          "name",
+          "device_uuid",
+          "reading",
+          "cells"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "device_uuid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reading": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cells": {
+            "description": "Null where the device is not in the column.",
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/ReportShownCell"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "ReportShownFigure": {
+        "type": "object",
+        "description": "One figure. Its value is null when there is none, and the text then says so.",
+        "required": [
+          "id",
+          "label",
+          "of",
+          "figure",
+          "unit",
+          "text",
+          "value",
+          "compared_text",
+          "compared_value",
+          "difference_text",
+          "difference_percent",
+          "per_day",
+          "target",
+          "verdict",
+          "limit",
+          "price",
+          "covered_percent",
+          "compared_covered_percent",
+          "marks",
+          "from_edition",
+          "problem"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "of": {
+            "$ref": "#/components/schemas/ReportShownOf"
+          },
+          "figure": {
+            "type": "string"
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "compared_text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "compared_value": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "difference_text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "difference_percent": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "per_day": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportShownPerDay"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "target": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportShownTarget"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "verdict": {
+            "description": "Null unless the author said which way is better and both periods have readings for at least 90%.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "better",
+              "worse",
+              null
+            ]
+          },
+          "limit": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportShownLimit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "price": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "covered_percent": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "compared_covered_percent": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "marks": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "low_coverage",
+                "use_after_gap",
+                "range_shortened",
+                "averages_differ",
+                "other_day_start",
+                "limit_not_confirmed"
+              ]
+            }
+          },
+          "from_edition": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportShownProblem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ReportShownFiguresPage": {
+        "type": "object",
+        "description": "A page of the component `figures`.",
+        "required": [
+          "id",
+          "component",
+          "message",
+          "body",
+          "figures"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "component": {
+            "const": "figures"
+          },
+          "message": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportShownSaid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "body": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportShownSaid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "figures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportShownFigure"
+            },
+            "minItems": 1,
+            "maxItems": 4
+          }
+        }
+      },
+      "ReportShownLimit": {
+        "type": "object",
+        "description": "A limit as a page writes it.",
+        "required": [
+          "value",
+          "text",
+          "set_by"
+        ],
+        "properties": {
+          "value": {
+            "type": "number"
+          },
+          "text": {
+            "type": "string"
+          },
+          "set_by": {
+            "type": "string",
+            "enum": [
+              "person",
+              "agent",
+              "assistant"
+            ]
+          }
+        }
+      },
+      "ReportShownListedAlert": {
+        "type": "object",
+        "description": "One alert.",
+        "required": [
+          "uuid",
+          "name",
+          "severity",
+          "started_at",
+          "lasted_text",
+          "active_at_end"
+        ],
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "info",
+              "warning",
+              "critical"
+            ]
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lasted_text": {
+            "type": "string"
+          },
+          "active_at_end": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ReportShownNote": {
+        "type": "object",
+        "description": "What a reader must know before trusting a figure.",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "low_coverage",
+              "use_after_gap",
+              "range_shortened",
+              "averages_differ",
+              "other_day_start",
+              "limit_not_confirmed",
+              "alerts_muted",
+              "period_open",
+              "compared_missing",
+              "issued_automatically"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "ReportShownOf": {
+        "type": "object",
+        "description": "What a figure covers.",
+        "required": [
+          "name",
+          "devices"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "devices": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "device_uuid": {
+            "description": "For one device.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "reading": {
+            "description": "For one device.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ReportShownOthersShare": {
+        "type": "object",
+        "description": "Several small rows drawn as one part.",
+        "required": [
+          "percent",
+          "text",
+          "from",
+          "to",
+          "rows"
+        ],
+        "properties": {
+          "percent": {
+            "type": "number"
+          },
+          "text": {
+            "type": "string"
+          },
+          "from": {
+            "type": "number"
+          },
+          "to": {
+            "type": "number"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportShownRowShare"
+            },
+            "minItems": 1
+          }
+        }
+      },
+      "ReportShownPerDay": {
+        "type": "object",
+        "description": "A total for each day, where the periods have different lengths.",
+        "required": [
+          "text",
+          "compared_text",
+          "difference_text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "compared_text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "difference_text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ReportShownPeriod": {
+        "type": "object",
+        "description": "A period with its name.",
+        "required": [
+          "starts_on",
+          "ends_on",
+          "label",
+          "days",
+          "counted_until"
+        ],
+        "properties": {
+          "starts_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "ends_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "label": {
+            "type": "string"
+          },
+          "days": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "counted_until": {
+            "description": "Set while the period lasts: its figures stop here.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "ReportShownProblem": {
+        "type": "object",
+        "description": "Why a figure is missing.",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "no_readings",
+              "calculating",
+              "device_gone",
+              "unit_changed",
+              "took_too_long",
+              "not_kept",
+              "unavailable"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "ReportShownRow": {
+        "type": "object",
+        "description": "A group or a device.",
+        "required": [
+          "name",
+          "group",
+          "device_uuid",
+          "cells",
+          "devices"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "group": {
+            "description": "Null for a device, and for the devices of no group.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "device_uuid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "cells": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/ReportShownCell"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "devices": {
+            "description": "What opening a group shows.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportShownDeviceRow"
+            }
+          }
+        }
+      },
+      "ReportShownRowShare": {
+        "type": "object",
+        "description": "A row inside the others.",
+        "required": [
+          "row",
+          "percent",
+          "text"
+        ],
+        "properties": {
+          "row": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "percent": {
+            "type": "number"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "ReportShownSaid": {
+        "type": "object",
+        "description": "A text with who wrote it. The page does not show who.",
+        "required": [
+          "text",
+          "by"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "by": {
+            "type": "string",
+            "enum": [
+              "person",
+              "platform",
+              "assistant",
+              "agent"
+            ]
+          }
+        }
+      },
+      "ReportShownSharePart": {
+        "type": "object",
+        "description": "One part. `from` and `to` are parts of the circle.",
+        "required": [
+          "row",
+          "percent",
+          "text",
+          "from",
+          "to"
+        ],
+        "properties": {
+          "row": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "percent": {
+            "type": "number"
+          },
+          "text": {
+            "type": "string"
+          },
+          "from": {
+            "type": "number"
+          },
+          "to": {
+            "type": "number"
+          }
+        }
+      },
+      "ReportShownShares": {
+        "type": "object",
+        "description": "The parts of a whole. Their percentages add up to 100.",
+        "required": [
+          "whole_text",
+          "parts",
+          "others",
+          "left_out"
+        ],
+        "properties": {
+          "whole_text": {
+            "type": "string"
+          },
+          "parts": {
+            "description": "Clockwise from the top, the largest first.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportShownSharePart"
+            }
+          },
+          "others": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportShownOthersShare"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "left_out": {
+            "description": "The rows without readings.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ReportShownTarget": {
+        "type": "object",
+        "description": "A target beside its figure.",
+        "required": [
+          "value",
+          "text",
+          "difference_text",
+          "met"
+        ],
+        "properties": {
+          "value": {
+            "type": "number"
+          },
+          "text": {
+            "type": "string"
+          },
+          "difference_text": {
+            "type": "string"
+          },
+          "met": {
+            "description": "Null when the readings are too few to say, and while the period lasts.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        }
+      },
+      "ReportShownTextPage": {
+        "type": "object",
+        "description": "A page of the component `text`.",
+        "required": [
+          "id",
+          "component",
+          "message",
+          "body"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "component": {
+            "const": "text"
+          },
+          "message": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportShownSaid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "body": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportShownSaid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ReportShownTimes": {
+        "type": "object",
+        "description": "How long each was above or below a limit, or in a state. Values are in seconds.",
+        "required": [
+          "figure",
+          "label",
+          "limit",
+          "highest",
+          "steps",
+          "rows",
+          "combined",
+          "described"
+        ],
+        "properties": {
+          "figure": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "limit": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportShownLimit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "highest": {
+            "type": "number"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportShownTimesRow"
+            }
+          },
+          "combined": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportShownTimesTotal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "described": {
+            "type": "string"
+          }
+        }
+      },
+      "ReportShownTimesPage": {
+        "type": "object",
+        "description": "A page of the component `times`.",
+        "required": [
+          "id",
+          "component",
+          "message",
+          "body",
+          "times"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "component": {
+            "const": "times"
+          },
+          "message": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportShownSaid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "body": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportShownSaid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "times": {
+            "$ref": "#/components/schemas/ReportShownTimes"
+          }
+        }
+      },
+      "ReportShownTimesRow": {
+        "type": "object",
+        "description": "A group or a device.",
+        "required": [
+          "name",
+          "device_uuid",
+          "text",
+          "value",
+          "compared_text",
+          "compared_value",
+          "spans",
+          "marks",
+          "problem"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "device_uuid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "text": {
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "compared_text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "compared_value": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "spans": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "`[from, to, whether it was so]`, the last null where it is not known. Null when the page does not draw them.",
+            "items": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "items": {
+                "type": [
+                  "string",
+                  "boolean",
+                  "null"
+                ]
+              }
+            }
+          },
+          "marks": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "low_coverage",
+                "use_after_gap",
+                "range_shortened",
+                "averages_differ",
+                "other_day_start",
+                "limit_not_confirmed"
+              ]
+            }
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportShownProblem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ReportShownTimesTotal": {
+        "type": "object",
+        "description": "The time of all rows, added.",
+        "required": [
+          "text",
+          "value",
+          "compared_text",
+          "compared_value"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "compared_text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "compared_value": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        }
+      },
+      "ReportShownTrend": {
+        "type": "object",
+        "description": "A reading over the period: bars of use for a counter, or a line.",
+        "required": [
+          "kind",
+          "label",
+          "unit",
+          "bucket",
+          "marked_from",
+          "axis",
+          "lines",
+          "series",
+          "marks",
+          "described",
+          "problem"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "use",
+              "line"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bucket": {
+            "description": "Null for a line.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "1h",
+              "1d",
+              "1w",
+              null
+            ]
+          },
+          "marked_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "axis": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportShownAxis"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportShownTrendLine"
+            }
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportShownTrendShown"
+            }
+          },
+          "marks": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "low_coverage",
+                "use_after_gap",
+                "range_shortened",
+                "averages_differ",
+                "other_day_start",
+                "limit_not_confirmed"
+              ]
+            }
+          },
+          "described": {
+            "type": "string"
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportShownProblem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ReportShownTrendLine": {
+        "type": "object",
+        "description": "A value drawn across the chart.",
+        "required": [
+          "kind",
+          "value",
+          "label"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "target",
+              "limit"
+            ]
+          },
+          "value": {
+            "type": "number"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
+      "ReportShownTrendPage": {
+        "type": "object",
+        "description": "A page of the component `trend`.",
+        "required": [
+          "id",
+          "component",
+          "message",
+          "body",
+          "trend"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "component": {
+            "const": "trend"
+          },
+          "message": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportShownSaid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "body": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportShownSaid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "trend": {
+            "$ref": "#/components/schemas/ReportShownTrend"
+          }
+        }
+      },
+      "ReportShownTrendShown": {
+        "type": "object",
+        "description": "One line, or one set of bars.",
+        "required": [
+          "name",
+          "period",
+          "points"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "period": {
+            "type": "string",
+            "enum": [
+              "current",
+              "compared"
+            ]
+          },
+          "points": {
+            "description": "For use `[start, use, whether the bucket is cut]`, and for a line `[time, value, lowest, highest]`. The values are null where nothing was reported, and no line joins over them.",
+            "type": "array",
+            "items": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 4,
+              "items": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean",
+                  "null"
+                ]
+              }
+            }
           }
         }
       },

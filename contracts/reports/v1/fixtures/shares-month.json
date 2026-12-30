@@ -1,0 +1,790 @@
+{
+ "schema_version": 1,
+ "calculation_version": 1,
+ "title": "Production",
+ "subtitle": null,
+ "organization": "Example Foods",
+ "logo": true,
+ "timezone": "Asia/Colombo",
+ "period": {
+  "starts_on": "2026-11-01",
+  "ends_on": "2026-11-30",
+  "label": "November 2026",
+  "days": 30,
+  "counted_until": null
+ },
+ "compared": {
+  "starts_on": "2026-10-01",
+  "ends_on": "2026-10-31",
+  "label": "October 2026",
+  "days": 31,
+  "counted_until": null
+ },
+ "pages": [
+  {
+   "id": "p1",
+   "component": "comparison",
+   "message": {
+    "text": "Stenter 1 has 17.5% of fabric",
+    "by": "platform"
+   },
+   "body": {
+    "text": "This report covers 11 devices in November 2026, compared with October. Readings are missing for Stenter 11, as the last page shows.",
+    "by": "platform"
+   },
+   "comparison": {
+    "columns": [
+     {
+      "label": "Fabric",
+      "unit": "m",
+      "figure": "total",
+      "limit": null,
+      "price": null
+     }
+    ],
+    "draw": "doughnut",
+    "bars": null,
+    "shares": {
+     "whole_text": "1,310,000 m",
+     "parts": [
+      {
+       "row": 0,
+       "percent": 17.5,
+       "text": "17.5%",
+       "from": 0,
+       "to": 0.175
+      },
+      {
+       "row": 1,
+       "percent": 15.5,
+       "text": "15.5%",
+       "from": 0.175,
+       "to": 0.33
+      },
+      {
+       "row": 2,
+       "percent": 14.5,
+       "text": "14.5%",
+       "from": 0.33,
+       "to": 0.475
+      },
+      {
+       "row": 3,
+       "percent": 13.2,
+       "text": "13.2%",
+       "from": 0.475,
+       "to": 0.607
+      },
+      {
+       "row": 4,
+       "percent": 11.6,
+       "text": "11.6%",
+       "from": 0.607,
+       "to": 0.723
+      },
+      {
+       "row": 5,
+       "percent": 9.9,
+       "text": "9.9%",
+       "from": 0.723,
+       "to": 0.822
+      },
+      {
+       "row": 6,
+       "percent": 8.2,
+       "text": "8.2%",
+       "from": 0.822,
+       "to": 0.904
+      },
+      {
+       "row": 7,
+       "percent": 5,
+       "text": "5.0%",
+       "from": 0.904,
+       "to": 0.954
+      }
+     ],
+     "others": {
+      "percent": 4.6,
+      "text": "4.6%",
+      "from": 0.954,
+      "to": 1,
+      "rows": [
+       {
+        "row": 8,
+        "percent": 2.9,
+        "text": "2.9%"
+       },
+       {
+        "row": 9,
+        "percent": 1.7,
+        "text": "1.7%"
+       }
+      ]
+     },
+     "left_out": [
+      "Stenter 11"
+     ]
+    },
+    "rows": [
+     {
+      "name": "Stenter 1",
+      "group": null,
+      "device_uuid": "00000000-0000-4000-8000-003100000001",
+      "cells": [
+       {
+        "text": "230,000",
+        "value": 230000,
+        "compared_value": 248400,
+        "difference_text": "−7.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Stenter 2",
+      "group": null,
+      "device_uuid": "00000000-0000-4000-8000-003100000002",
+      "cells": [
+       {
+        "text": "202,500",
+        "value": 202500,
+        "compared_value": 218700,
+        "difference_text": "−7.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Stenter 3",
+      "group": null,
+      "device_uuid": "00000000-0000-4000-8000-003100000003",
+      "cells": [
+       {
+        "text": "190,000",
+        "value": 190000,
+        "compared_value": 205200,
+        "difference_text": "−7.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Stenter 4",
+      "group": null,
+      "device_uuid": "00000000-0000-4000-8000-003100000004",
+      "cells": [
+       {
+        "text": "172,500",
+        "value": 172500,
+        "compared_value": 186300,
+        "difference_text": "−7.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Stenter 5",
+      "group": null,
+      "device_uuid": "00000000-0000-4000-8000-003100000005",
+      "cells": [
+       {
+        "text": "152,500",
+        "value": 152500,
+        "compared_value": 164700,
+        "difference_text": "−7.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Stenter 6",
+      "group": null,
+      "device_uuid": "00000000-0000-4000-8000-003100000006",
+      "cells": [
+       {
+        "text": "130,000",
+        "value": 130000,
+        "compared_value": 140400,
+        "difference_text": "−7.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Stenter 7",
+      "group": null,
+      "device_uuid": "00000000-0000-4000-8000-003100000007",
+      "cells": [
+       {
+        "text": "107,500",
+        "value": 107500,
+        "compared_value": 116100,
+        "difference_text": "−7.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Stenter 8",
+      "group": null,
+      "device_uuid": "00000000-0000-4000-8000-003100000008",
+      "cells": [
+       {
+        "text": "65,000",
+        "value": 65000,
+        "compared_value": 70200,
+        "difference_text": "−7.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Stenter 9",
+      "group": null,
+      "device_uuid": "00000000-0000-4000-8000-003100000009",
+      "cells": [
+       {
+        "text": "37,500",
+        "value": 37500,
+        "compared_value": 40500,
+        "difference_text": "−7.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Stenter 10",
+      "group": null,
+      "device_uuid": "00000000-0000-4000-8000-003100000010",
+      "cells": [
+       {
+        "text": "22,500",
+        "value": 22500,
+        "compared_value": 24300,
+        "difference_text": "−7.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Stenter 11",
+      "group": null,
+      "device_uuid": "00000000-0000-4000-8000-003100000011",
+      "cells": [
+       {
+        "text": "No readings",
+        "value": null,
+        "compared_value": null,
+        "difference_text": null,
+        "target": null,
+        "verdict": null,
+        "marks": [
+         "low_coverage"
+        ],
+        "problem": {
+         "code": "no_readings",
+         "message": "No readings"
+        }
+       }
+      ],
+      "devices": []
+     }
+    ],
+    "combined": {
+     "name": "All devices",
+     "cells": [
+      {
+       "text": "1,310,000",
+       "value": 1310000,
+       "compared_value": 1414800,
+       "difference_text": "−7.4%",
+       "target": null,
+       "verdict": null,
+       "marks": [
+        "low_coverage"
+       ],
+       "problem": null
+      }
+     ]
+    },
+    "print_devices": false,
+    "described": "Fabric. Stenter 1: 230,000 m, −7.4% since October. Stenter 2: 202,500 m, −7.4% since October. Stenter 3: 190,000 m, −7.4% since October. Stenter 4: 172,500 m, −7.4% since October. Stenter 5: 152,500 m, −7.4% since October. Stenter 6: 130,000 m, −7.4% since October. Stenter 7: 107,500 m, −7.4% since October. Stenter 8: 65,000 m, −7.4% since October. Stenter 9: 37,500 m, −7.4% since October. Stenter 10: 22,500 m, −7.4% since October. Stenter 11: No readings. All together: 1,310,000 m."
+   }
+  },
+  {
+   "id": "p2",
+   "component": "comparison",
+   "message": {
+    "text": "Stenter 1 has 17.5% of fabric",
+    "by": "platform"
+   },
+   "body": null,
+   "comparison": {
+    "columns": [
+     {
+      "label": "Fabric",
+      "unit": "m",
+      "figure": "total",
+      "limit": null,
+      "price": null
+     }
+    ],
+    "draw": "pie",
+    "bars": null,
+    "shares": {
+     "whole_text": "1,310,000 m",
+     "parts": [
+      {
+       "row": 0,
+       "percent": 17.5,
+       "text": "17.5%",
+       "from": 0,
+       "to": 0.175
+      },
+      {
+       "row": 1,
+       "percent": 15.5,
+       "text": "15.5%",
+       "from": 0.175,
+       "to": 0.33
+      },
+      {
+       "row": 2,
+       "percent": 14.5,
+       "text": "14.5%",
+       "from": 0.33,
+       "to": 0.475
+      },
+      {
+       "row": 3,
+       "percent": 13.2,
+       "text": "13.2%",
+       "from": 0.475,
+       "to": 0.607
+      },
+      {
+       "row": 4,
+       "percent": 11.6,
+       "text": "11.6%",
+       "from": 0.607,
+       "to": 0.723
+      },
+      {
+       "row": 5,
+       "percent": 9.9,
+       "text": "9.9%",
+       "from": 0.723,
+       "to": 0.822
+      },
+      {
+       "row": 6,
+       "percent": 8.2,
+       "text": "8.2%",
+       "from": 0.822,
+       "to": 0.904
+      },
+      {
+       "row": 7,
+       "percent": 5,
+       "text": "5.0%",
+       "from": 0.904,
+       "to": 0.954
+      }
+     ],
+     "others": {
+      "percent": 4.6,
+      "text": "4.6%",
+      "from": 0.954,
+      "to": 1,
+      "rows": [
+       {
+        "row": 8,
+        "percent": 2.9,
+        "text": "2.9%"
+       },
+       {
+        "row": 9,
+        "percent": 1.7,
+        "text": "1.7%"
+       }
+      ]
+     },
+     "left_out": [
+      "Stenter 11"
+     ]
+    },
+    "rows": [
+     {
+      "name": "Stenter 1",
+      "group": null,
+      "device_uuid": "00000000-0000-4000-8000-003100000001",
+      "cells": [
+       {
+        "text": "230,000",
+        "value": 230000,
+        "compared_value": 248400,
+        "difference_text": "−7.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Stenter 2",
+      "group": null,
+      "device_uuid": "00000000-0000-4000-8000-003100000002",
+      "cells": [
+       {
+        "text": "202,500",
+        "value": 202500,
+        "compared_value": 218700,
+        "difference_text": "−7.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Stenter 3",
+      "group": null,
+      "device_uuid": "00000000-0000-4000-8000-003100000003",
+      "cells": [
+       {
+        "text": "190,000",
+        "value": 190000,
+        "compared_value": 205200,
+        "difference_text": "−7.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Stenter 4",
+      "group": null,
+      "device_uuid": "00000000-0000-4000-8000-003100000004",
+      "cells": [
+       {
+        "text": "172,500",
+        "value": 172500,
+        "compared_value": 186300,
+        "difference_text": "−7.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Stenter 5",
+      "group": null,
+      "device_uuid": "00000000-0000-4000-8000-003100000005",
+      "cells": [
+       {
+        "text": "152,500",
+        "value": 152500,
+        "compared_value": 164700,
+        "difference_text": "−7.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Stenter 6",
+      "group": null,
+      "device_uuid": "00000000-0000-4000-8000-003100000006",
+      "cells": [
+       {
+        "text": "130,000",
+        "value": 130000,
+        "compared_value": 140400,
+        "difference_text": "−7.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Stenter 7",
+      "group": null,
+      "device_uuid": "00000000-0000-4000-8000-003100000007",
+      "cells": [
+       {
+        "text": "107,500",
+        "value": 107500,
+        "compared_value": 116100,
+        "difference_text": "−7.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Stenter 8",
+      "group": null,
+      "device_uuid": "00000000-0000-4000-8000-003100000008",
+      "cells": [
+       {
+        "text": "65,000",
+        "value": 65000,
+        "compared_value": 70200,
+        "difference_text": "−7.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Stenter 9",
+      "group": null,
+      "device_uuid": "00000000-0000-4000-8000-003100000009",
+      "cells": [
+       {
+        "text": "37,500",
+        "value": 37500,
+        "compared_value": 40500,
+        "difference_text": "−7.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Stenter 10",
+      "group": null,
+      "device_uuid": "00000000-0000-4000-8000-003100000010",
+      "cells": [
+       {
+        "text": "22,500",
+        "value": 22500,
+        "compared_value": 24300,
+        "difference_text": "−7.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Stenter 11",
+      "group": null,
+      "device_uuid": "00000000-0000-4000-8000-003100000011",
+      "cells": [
+       {
+        "text": "No readings",
+        "value": null,
+        "compared_value": null,
+        "difference_text": null,
+        "target": null,
+        "verdict": null,
+        "marks": [
+         "low_coverage"
+        ],
+        "problem": {
+         "code": "no_readings",
+         "message": "No readings"
+        }
+       }
+      ],
+      "devices": []
+     }
+    ],
+    "combined": {
+     "name": "All devices",
+     "cells": [
+      {
+       "text": "1,310,000",
+       "value": 1310000,
+       "compared_value": 1414800,
+       "difference_text": "−7.4%",
+       "target": null,
+       "verdict": null,
+       "marks": [
+        "low_coverage"
+       ],
+       "problem": null
+      }
+     ]
+    },
+    "print_devices": false,
+    "described": "Fabric. Stenter 1: 230,000 m, −7.4% since October. Stenter 2: 202,500 m, −7.4% since October. Stenter 3: 190,000 m, −7.4% since October. Stenter 4: 172,500 m, −7.4% since October. Stenter 5: 152,500 m, −7.4% since October. Stenter 6: 130,000 m, −7.4% since October. Stenter 7: 107,500 m, −7.4% since October. Stenter 8: 65,000 m, −7.4% since October. Stenter 9: 37,500 m, −7.4% since October. Stenter 10: 22,500 m, −7.4% since October. Stenter 11: No readings. All together: 1,310,000 m."
+   }
+  },
+  {
+   "id": "about",
+   "component": "about",
+   "message": {
+    "text": "11 devices stand behind these pages",
+    "by": "platform"
+   },
+   "body": null,
+   "coverage": [
+    {
+     "name": "All devices",
+     "devices": 11,
+     "lowest_covered_percent": 0,
+     "lowest_device": "Stenter 11"
+    }
+   ],
+   "devices": [
+    {
+     "device": "Stenter 1",
+     "reading": "Length",
+     "group": null,
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    },
+    {
+     "device": "Stenter 2",
+     "reading": "Length",
+     "group": null,
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    },
+    {
+     "device": "Stenter 3",
+     "reading": "Length",
+     "group": null,
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    },
+    {
+     "device": "Stenter 4",
+     "reading": "Length",
+     "group": null,
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    },
+    {
+     "device": "Stenter 5",
+     "reading": "Length",
+     "group": null,
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    },
+    {
+     "device": "Stenter 6",
+     "reading": "Length",
+     "group": null,
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    },
+    {
+     "device": "Stenter 7",
+     "reading": "Length",
+     "group": null,
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    },
+    {
+     "device": "Stenter 8",
+     "reading": "Length",
+     "group": null,
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    },
+    {
+     "device": "Stenter 9",
+     "reading": "Length",
+     "group": null,
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    },
+    {
+     "device": "Stenter 10",
+     "reading": "Length",
+     "group": null,
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    },
+    {
+     "device": "Stenter 11",
+     "reading": "Length",
+     "group": null,
+     "covered_percent": 0,
+     "compared_covered_percent": 0
+    }
+   ],
+   "notes": [
+    {
+     "code": "low_coverage",
+     "message": "Stenter 11's Length has no readings for November."
+    },
+    {
+     "code": "low_coverage",
+     "message": "Stenter 11's Length has no readings for October."
+    }
+   ]
+  }
+ ]
+}

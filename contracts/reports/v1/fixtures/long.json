@@ -1,0 +1,3665 @@
+{
+ "schema_version": 1,
+ "calculation_version": 1,
+ "title": "Energy of every distribution board in the north-eastern production buildings",
+ "subtitle": "For the meeting of the operations managers with the board",
+ "organization": "Example Foods",
+ "logo": true,
+ "timezone": "Europe/London",
+ "period": {
+  "starts_on": "2026-11-01",
+  "ends_on": "2026-11-30",
+  "label": "November 2026",
+  "days": 30,
+  "counted_until": null
+ },
+ "compared": {
+  "starts_on": "2026-10-01",
+  "ends_on": "2026-10-31",
+  "label": "October 2026",
+  "days": 31,
+  "counted_until": null
+ },
+ "pages": [
+  {
+   "id": "p1",
+   "component": "comparison",
+   "message": {
+    "text": "Energy imported by the distribution boards was highest at Distribution board 18 of the north-eastern production building, second floor, with 14,700 kWh",
+    "by": "platform"
+   },
+   "body": {
+    "text": "This report covers 30 devices in November 2026, compared with October. The readings are complete enough for every figure.",
+    "by": "platform"
+   },
+   "comparison": {
+    "columns": [
+     {
+      "label": "Energy imported by the distribution boards",
+      "unit": "kWh",
+      "figure": "total",
+      "limit": null,
+      "price": null
+     },
+     {
+      "label": "Energy imported by the distribution boards a day",
+      "unit": "kWh",
+      "figure": "per_day",
+      "limit": null,
+      "price": null
+     },
+     {
+      "label": "Energy imported by the distribution boards, highest day",
+      "unit": "kWh",
+      "figure": "highest_bucket",
+      "limit": null,
+      "price": null
+     },
+     {
+      "label": "Cost of energy imported by the distribution boards",
+      "unit": "EUR",
+      "figure": "cost",
+      "limit": null,
+      "price": "At 0.2075 EUR for each kWh"
+     }
+    ],
+    "draw": "bars",
+    "bars": {
+     "column": 0,
+     "lowest": 0,
+     "highest": 20000
+    },
+    "shares": null,
+    "rows": [
+     {
+      "name": "Distribution board 18 of the north-eastern production building, second floor",
+      "group": "g2",
+      "device_uuid": "00000000-0000-4000-8000-006100000018",
+      "cells": [
+       {
+        "text": "14,700",
+        "value": 14700,
+        "compared_value": 15210.4,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "490",
+        "value": 490,
+        "compared_value": 490.66,
+        "difference_text": "−0.1%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "490",
+        "value": 490,
+        "compared_value": 510.4,
+        "difference_text": "−4.0%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "3,050",
+        "value": 3050.25,
+        "compared_value": 3156.16,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Distribution board 5 of the north-eastern production building, second floor",
+      "group": "g1",
+      "device_uuid": "00000000-0000-4000-8000-006100000005",
+      "cells": [
+       {
+        "text": "14,400",
+        "value": 14400,
+        "compared_value": 14900,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "480",
+        "value": 480,
+        "compared_value": 480.65,
+        "difference_text": "−0.1%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "480",
+        "value": 480,
+        "compared_value": 500,
+        "difference_text": "−4.0%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "2,988",
+        "value": 2988,
+        "compared_value": 3091.75,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Distribution board 22 of the north-eastern production building, second floor",
+      "group": "g3",
+      "device_uuid": "00000000-0000-4000-8000-006100000022",
+      "cells": [
+       {
+        "text": "14,100",
+        "value": 14100,
+        "compared_value": 14589.6,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "470",
+        "value": 470,
+        "compared_value": 470.63,
+        "difference_text": "−0.1%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "470",
+        "value": 470,
+        "compared_value": 489.6,
+        "difference_text": "−4.0%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "2,926",
+        "value": 2925.75,
+        "compared_value": 3027.34,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Distribution board 9 of the north-eastern production building, second floor",
+      "group": "g1",
+      "device_uuid": "00000000-0000-4000-8000-006100000009",
+      "cells": [
+       {
+        "text": "13,800",
+        "value": 13800,
+        "compared_value": 14279.2,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "460",
+        "value": 460,
+        "compared_value": 460.62,
+        "difference_text": "−0.1%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "460",
+        "value": 460,
+        "compared_value": 479.2,
+        "difference_text": "−4.0%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "2,864",
+        "value": 2863.5,
+        "compared_value": 2962.93,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Distribution board 26 of the north-eastern production building, second floor",
+      "group": "g3",
+      "device_uuid": "00000000-0000-4000-8000-006100000026",
+      "cells": [
+       {
+        "text": "13,500",
+        "value": 13500,
+        "compared_value": 13968.8,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "450",
+        "value": 450,
+        "compared_value": 450.61,
+        "difference_text": "−0.1%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "450",
+        "value": 450,
+        "compared_value": 468.8,
+        "difference_text": "−4.0%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "2,801",
+        "value": 2801.25,
+        "compared_value": 2898.53,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Distribution board 13 of the north-eastern production building, second floor",
+      "group": "g2",
+      "device_uuid": "00000000-0000-4000-8000-006100000013",
+      "cells": [
+       {
+        "text": "13,200",
+        "value": 13200,
+        "compared_value": 13658.3,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "440",
+        "value": 440,
+        "compared_value": 440.59,
+        "difference_text": "−0.1%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "440",
+        "value": 440,
+        "compared_value": 458.3,
+        "difference_text": "−4.0%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "2,739",
+        "value": 2739,
+        "compared_value": 2834.1,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Distribution board 30 of the north-eastern production building, second floor",
+      "group": "g3",
+      "device_uuid": "00000000-0000-4000-8000-006100000030",
+      "cells": [
+       {
+        "text": "12,900",
+        "value": 12900,
+        "compared_value": 13347.9,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "430",
+        "value": 430,
+        "compared_value": 430.58,
+        "difference_text": "−0.1%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "430",
+        "value": 430,
+        "compared_value": 447.9,
+        "difference_text": "−4.0%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "2,677",
+        "value": 2676.75,
+        "compared_value": 2769.69,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Distribution board 17 of the north-eastern production building, second floor",
+      "group": "g2",
+      "device_uuid": "00000000-0000-4000-8000-006100000017",
+      "cells": [
+       {
+        "text": "12,600",
+        "value": 12600,
+        "compared_value": 13037.5,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "420",
+        "value": 420,
+        "compared_value": 420.56,
+        "difference_text": "−0.1%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "420",
+        "value": 420,
+        "compared_value": 437.5,
+        "difference_text": "−4.0%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "2,614",
+        "value": 2614.5,
+        "compared_value": 2705.28,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Distribution board 4 of the north-eastern production building, second floor",
+      "group": "g1",
+      "device_uuid": "00000000-0000-4000-8000-006100000004",
+      "cells": [
+       {
+        "text": "12,300",
+        "value": 12300,
+        "compared_value": 12727.1,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "410",
+        "value": 410,
+        "compared_value": 410.55,
+        "difference_text": "−0.1%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "410",
+        "value": 410,
+        "compared_value": 427.1,
+        "difference_text": "−4.0%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "2,552",
+        "value": 2552.25,
+        "compared_value": 2640.87,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Distribution board 21 of the north-eastern production building, second floor",
+      "group": "g3",
+      "device_uuid": "00000000-0000-4000-8000-006100000021",
+      "cells": [
+       {
+        "text": "12,000",
+        "value": 12000,
+        "compared_value": 12416.7,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "400",
+        "value": 400,
+        "compared_value": 400.54,
+        "difference_text": "−0.1%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "400",
+        "value": 400,
+        "compared_value": 416.7,
+        "difference_text": "−4.0%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "2,490",
+        "value": 2490,
+        "compared_value": 2576.47,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Distribution board 8 of the north-eastern production building, second floor",
+      "group": "g1",
+      "device_uuid": "00000000-0000-4000-8000-006100000008",
+      "cells": [
+       {
+        "text": "11,700",
+        "value": 11700,
+        "compared_value": 12106.3,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "390",
+        "value": 390,
+        "compared_value": 390.53,
+        "difference_text": "−0.1%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "390",
+        "value": 390,
+        "compared_value": 406.3,
+        "difference_text": "−4.0%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "2,428",
+        "value": 2427.75,
+        "compared_value": 2512.06,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Distribution board 25 of the north-eastern production building, second floor",
+      "group": "g3",
+      "device_uuid": "00000000-0000-4000-8000-006100000025",
+      "cells": [
+       {
+        "text": "11,400",
+        "value": 11400,
+        "compared_value": 11795.8,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "380",
+        "value": 380,
+        "compared_value": 380.51,
+        "difference_text": "−0.1%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "380",
+        "value": 380,
+        "compared_value": 395.8,
+        "difference_text": "−4.0%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "2,366",
+        "value": 2365.5,
+        "compared_value": 2447.63,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Distribution board 12 of the north-eastern production building, second floor",
+      "group": "g2",
+      "device_uuid": "00000000-0000-4000-8000-006100000012",
+      "cells": [
+       {
+        "text": "11,100",
+        "value": 11100,
+        "compared_value": 11485.4,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "370",
+        "value": 370,
+        "compared_value": 370.5,
+        "difference_text": "no change",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "370",
+        "value": 370,
+        "compared_value": 385.4,
+        "difference_text": "−4.0%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "2,303",
+        "value": 2303.25,
+        "compared_value": 2383.22,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Distribution board 29 of the north-eastern production building, second floor",
+      "group": "g3",
+      "device_uuid": "00000000-0000-4000-8000-006100000029",
+      "cells": [
+       {
+        "text": "10,800",
+        "value": 10800,
+        "compared_value": 11175,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "360",
+        "value": 360,
+        "compared_value": 360.48,
+        "difference_text": "no change",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "360",
+        "value": 360,
+        "compared_value": 375,
+        "difference_text": "−4.0%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "2,241",
+        "value": 2241,
+        "compared_value": 2318.81,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Distribution board 16 of the north-eastern production building, second floor",
+      "group": "g2",
+      "device_uuid": "00000000-0000-4000-8000-006100000016",
+      "cells": [
+       {
+        "text": "10,500",
+        "value": 10500,
+        "compared_value": 10864.6,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "350",
+        "value": 350,
+        "compared_value": 350.47,
+        "difference_text": "no change",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "350",
+        "value": 350,
+        "compared_value": 364.6,
+        "difference_text": "−4.0%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "2,179",
+        "value": 2178.75,
+        "compared_value": 2254.4,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Distribution board 3 of the north-eastern production building, second floor",
+      "group": "g1",
+      "device_uuid": "00000000-0000-4000-8000-006100000003",
+      "cells": [
+       {
+        "text": "10,200",
+        "value": 10200,
+        "compared_value": 10554.2,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "340",
+        "value": 340,
+        "compared_value": 340.46,
+        "difference_text": "no change",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "340",
+        "value": 340,
+        "compared_value": 354.2,
+        "difference_text": "−4.0%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "2,116",
+        "value": 2116.5,
+        "compared_value": 2190,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Distribution board 20 of the north-eastern production building, second floor",
+      "group": "g2",
+      "device_uuid": "00000000-0000-4000-8000-006100000020",
+      "cells": [
+       {
+        "text": "9,900",
+        "value": 9900,
+        "compared_value": 10243.7,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "330",
+        "value": 330,
+        "compared_value": 330.44,
+        "difference_text": "no change",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "330",
+        "value": 330,
+        "compared_value": 343.7,
+        "difference_text": "−4.0%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "2,054",
+        "value": 2054.25,
+        "compared_value": 2125.57,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Distribution board 7 of the north-eastern production building, second floor",
+      "group": "g1",
+      "device_uuid": "00000000-0000-4000-8000-006100000007",
+      "cells": [
+       {
+        "text": "9,600",
+        "value": 9600,
+        "compared_value": 9933.3,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "320",
+        "value": 320,
+        "compared_value": 320.43,
+        "difference_text": "no change",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "320",
+        "value": 320,
+        "compared_value": 333.3,
+        "difference_text": "−4.0%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "1,992",
+        "value": 1992,
+        "compared_value": 2061.16,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Distribution board 24 of the north-eastern production building, second floor",
+      "group": "g3",
+      "device_uuid": "00000000-0000-4000-8000-006100000024",
+      "cells": [
+       {
+        "text": "9,300",
+        "value": 9300,
+        "compared_value": 9622.9,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "310",
+        "value": 310,
+        "compared_value": 310.42,
+        "difference_text": "no change",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "310",
+        "value": 310,
+        "compared_value": 322.9,
+        "difference_text": "−4.0%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "1,930",
+        "value": 1929.75,
+        "compared_value": 1996.75,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Distribution board 11 of the north-eastern production building, second floor",
+      "group": "g2",
+      "device_uuid": "00000000-0000-4000-8000-006100000011",
+      "cells": [
+       {
+        "text": "9,000",
+        "value": 9000,
+        "compared_value": 9312.5,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "300",
+        "value": 300,
+        "compared_value": 300.4,
+        "difference_text": "no change",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "300",
+        "value": 300,
+        "compared_value": 312.5,
+        "difference_text": "−4.0%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "1,868",
+        "value": 1867.5,
+        "compared_value": 1932.34,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Distribution board 28 of the north-eastern production building, second floor",
+      "group": "g3",
+      "device_uuid": "00000000-0000-4000-8000-006100000028",
+      "cells": [
+       {
+        "text": "8,700",
+        "value": 8700,
+        "compared_value": 9002.1,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "290",
+        "value": 290,
+        "compared_value": 290.39,
+        "difference_text": "no change",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "290",
+        "value": 290,
+        "compared_value": 302.1,
+        "difference_text": "−4.0%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "1,805",
+        "value": 1805.25,
+        "compared_value": 1867.94,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Distribution board 15 of the north-eastern production building, second floor",
+      "group": "g2",
+      "device_uuid": "00000000-0000-4000-8000-006100000015",
+      "cells": [
+       {
+        "text": "8,400",
+        "value": 8400,
+        "compared_value": 8691.7,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "280",
+        "value": 280,
+        "compared_value": 280.38,
+        "difference_text": "no change",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "280",
+        "value": 280,
+        "compared_value": 291.7,
+        "difference_text": "−4.0%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "1,743",
+        "value": 1743,
+        "compared_value": 1803.53,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Distribution board 2 of the north-eastern production building, second floor",
+      "group": "g1",
+      "device_uuid": "00000000-0000-4000-8000-006100000002",
+      "cells": [
+       {
+        "text": "8,100",
+        "value": 8100,
+        "compared_value": 8381.3,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "270",
+        "value": 270,
+        "compared_value": 270.36,
+        "difference_text": "no change",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "270",
+        "value": 270,
+        "compared_value": 281.3,
+        "difference_text": "−4.0%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "1,681",
+        "value": 1680.75,
+        "compared_value": 1739.12,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Distribution board 19 of the north-eastern production building, second floor",
+      "group": "g2",
+      "device_uuid": "00000000-0000-4000-8000-006100000019",
+      "cells": [
+       {
+        "text": "7,800",
+        "value": 7800,
+        "compared_value": 8070.8,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "260",
+        "value": 260,
+        "compared_value": 260.35,
+        "difference_text": "no change",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "260",
+        "value": 260,
+        "compared_value": 270.8,
+        "difference_text": "−4.0%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "1,618",
+        "value": 1618.5,
+        "compared_value": 1674.69,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Distribution board 6 of the north-eastern production building, second floor",
+      "group": "g1",
+      "device_uuid": "00000000-0000-4000-8000-006100000006",
+      "cells": [
+       {
+        "text": "7,500",
+        "value": 7500,
+        "compared_value": 7760.4,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "250",
+        "value": 250,
+        "compared_value": 250.34,
+        "difference_text": "no change",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "250",
+        "value": 250,
+        "compared_value": 260.4,
+        "difference_text": "−4.0%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "1,556",
+        "value": 1556.25,
+        "compared_value": 1610.28,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Distribution board 23 of the north-eastern production building, second floor",
+      "group": "g3",
+      "device_uuid": "00000000-0000-4000-8000-006100000023",
+      "cells": [
+       {
+        "text": "7,200",
+        "value": 7200,
+        "compared_value": 7450,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "240",
+        "value": 240,
+        "compared_value": 240.32,
+        "difference_text": "no change",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "240",
+        "value": 240,
+        "compared_value": 250,
+        "difference_text": "−4.0%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "1,494",
+        "value": 1494,
+        "compared_value": 1545.88,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Distribution board 10 of the north-eastern production building, second floor",
+      "group": "g1",
+      "device_uuid": "00000000-0000-4000-8000-006100000010",
+      "cells": [
+       {
+        "text": "6,900",
+        "value": 6900,
+        "compared_value": 7139.6,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "230",
+        "value": 230,
+        "compared_value": 230.31,
+        "difference_text": "no change",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "230",
+        "value": 230,
+        "compared_value": 239.6,
+        "difference_text": "−4.0%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "1,432",
+        "value": 1431.75,
+        "compared_value": 1481.47,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Distribution board 27 of the north-eastern production building, second floor",
+      "group": "g3",
+      "device_uuid": "00000000-0000-4000-8000-006100000027",
+      "cells": [
+       {
+        "text": "6,600",
+        "value": 6600,
+        "compared_value": 6829.2,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "220",
+        "value": 220,
+        "compared_value": 220.3,
+        "difference_text": "no change",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "220",
+        "value": 220,
+        "compared_value": 229.2,
+        "difference_text": "−4.0%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "1,370",
+        "value": 1369.5,
+        "compared_value": 1417.06,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Distribution board 14 of the north-eastern production building, second floor",
+      "group": "g2",
+      "device_uuid": "00000000-0000-4000-8000-006100000014",
+      "cells": [
+       {
+        "text": "6,300",
+        "value": 6300,
+        "compared_value": 6518.7,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "210",
+        "value": 210,
+        "compared_value": 210.28,
+        "difference_text": "no change",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "210",
+        "value": 210,
+        "compared_value": 218.7,
+        "difference_text": "−4.0%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "1,307",
+        "value": 1307.25,
+        "compared_value": 1352.63,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Distribution board 1 of the north-eastern production building, second floor",
+      "group": "g1",
+      "device_uuid": "00000000-0000-4000-8000-006100000001",
+      "cells": [
+       {
+        "text": "6,000",
+        "value": 6000,
+        "compared_value": 6208.3,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "200",
+        "value": 200,
+        "compared_value": 200.27,
+        "difference_text": "no change",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "200",
+        "value": 200,
+        "compared_value": 208.3,
+        "difference_text": "−4.0%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "1,245",
+        "value": 1245,
+        "compared_value": 1288.22,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": []
+     }
+    ],
+    "combined": {
+     "name": "All devices",
+     "cells": [
+      {
+       "text": "310,500",
+       "value": 310500,
+       "compared_value": 321281.3,
+       "difference_text": "−3.4%",
+       "target": null,
+       "verdict": null,
+       "marks": [],
+       "problem": null
+      },
+      {
+       "text": "10,350",
+       "value": 10350,
+       "compared_value": 10363.91,
+       "difference_text": "−0.1%",
+       "target": null,
+       "verdict": null,
+       "marks": [],
+       "problem": null
+      },
+      {
+       "text": "10,350",
+       "value": 10350,
+       "compared_value": 10781.3,
+       "difference_text": "−4.0%",
+       "target": null,
+       "verdict": null,
+       "marks": [],
+       "problem": null
+      },
+      {
+       "text": "64,429",
+       "value": 64428.75,
+       "compared_value": 66665.87,
+       "difference_text": "−3.4%",
+       "target": null,
+       "verdict": null,
+       "marks": [],
+       "problem": null
+      }
+     ]
+    },
+    "print_devices": false,
+    "described": "Energy imported by the distribution boards. Distribution board 18 of the north-eastern production building, second floor: 14,700 kWh, −3.4% since October. Distribution board 5 of the north-eastern production building, second floor: 14,400 kWh, −3.4% since October. Distribution board 22 of the north-eastern production building, second floor: 14,100 kWh, −3.4% since October. Distribution board 9 of the north-eastern production building, second floor: 13,800 kWh, −3.4% since October. Distribution board 26 of the north-eastern production building, second floor: 13,500 kWh, −3.4% since October. Distribution board 13 of the north-eastern production building, second floor: 13,200 kWh, −3.4% since October. Distribution board 30 of the north-eastern production building, second floor: 12,900 kWh, −3.4% since October. Distribution board 17 of the north-eastern production building, second floor: 12,600 kWh, −3.4% since October. Distribution board 4 of the north-eastern production building, second floor: 12,300 kWh, −3.4% since October. Distribution board 21 of the north-eastern production building, second floor: 12,000 kWh, −3.4% since October. Distribution board 8 of the north-eastern production building, second floor: 11,700 kWh, −3.4% since October. Distribution board 25 of the north-eastern production building, second floor: 11,400 kWh, −3.4% since October. Distribution board 12 of the north-eastern production building, second floor: 11,100 kWh, −3.4% since October. Distribution board 29 of the north-eastern production building, second floor: 10,800 kWh, −3.4% since October. Distribution board 16 of the north-eastern production building, second floor: 10,500 kWh, −3.4% since October. Distribution board 3 of the north-eastern production building, second floor: 10,200 kWh, −3.4% since October. Distribution board 20 of the north-eastern production building, second floor: 9,900 kWh, −3.4% since October. Distribution board 7 of the north-eastern production building, second floor: 9,600 kWh, −3.4% since October. Distribution board 24 of the north-eastern production building, second floor: 9,300 kWh, −3.4% since October. Distribution board 11 of the north-eastern production building, second floor: 9,000 kWh, −3.4% since October. Distribution board 28 of the north-eastern production building, second floor: 8,700 kWh, −3.4% since October. Distribution board 15 of the north-eastern production building, second floor: 8,400 kWh, −3.4% since October. Distribution board 2 of the north-eastern production building, second floor: 8,100 kWh, −3.4% since October. Distribution board 19 of the north-eastern production building, second floor: 7,800 kWh, −3.4% since October. Distribution board 6 of the north-eastern production building, second floor: 7,500 kWh, −3.4% since October. Distribution board 23 of the north-eastern production building, second floor: 7,200 kWh, −3.4% since October. Distribution board 10 of the north-eastern production building, second floor: 6,900 kWh, −3.4% since October. Distribution board 27 of the north-eastern production building, second floor: 6,600 kWh, −3.4% since October. Distribution board 14 of the north-eastern production building, second floor: 6,300 kWh, −3.4% since October. Distribution board 1 of the north-eastern production building, second floor: 6,000 kWh, −3.4% since October. All together: 310,500 kWh."
+   }
+  },
+  {
+   "id": "p2",
+   "component": "comparison",
+   "message": {
+    "text": "Energy imported by the distribution boards was highest at Production building 3, with its offices, workshops and stores, with 106,500 kWh",
+    "by": "platform"
+   },
+   "body": null,
+   "comparison": {
+    "columns": [
+     {
+      "label": "Energy imported by the distribution boards",
+      "unit": "kWh",
+      "figure": "total",
+      "limit": null,
+      "price": null
+     },
+     {
+      "label": "Energy imported by the distribution boards a day",
+      "unit": "kWh",
+      "figure": "per_day",
+      "limit": null,
+      "price": null
+     },
+     {
+      "label": "Energy imported by the distribution boards, highest day",
+      "unit": "kWh",
+      "figure": "highest_bucket",
+      "limit": null,
+      "price": null
+     },
+     {
+      "label": "Cost of energy imported by the distribution boards",
+      "unit": "EUR",
+      "figure": "cost",
+      "limit": null,
+      "price": "At 0.2075 EUR for each kWh"
+     }
+    ],
+    "draw": "bars",
+    "bars": {
+     "column": 0,
+     "lowest": 0,
+     "highest": 125000
+    },
+    "shares": null,
+    "rows": [
+     {
+      "name": "Production building 1, with its offices, workshops and stores",
+      "group": "g1",
+      "device_uuid": null,
+      "cells": [
+       {
+        "text": "100,500",
+        "value": 100500,
+        "compared_value": 103989.7,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "3,350",
+        "value": 3350,
+        "compared_value": 3354.51,
+        "difference_text": "−0.1%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "3,350",
+        "value": 3350,
+        "compared_value": 3489.7,
+        "difference_text": "−4.0%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "20,854",
+        "value": 20853.75,
+        "compared_value": 21577.86,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": [
+       {
+        "name": "Distribution board 1 of the north-eastern production building, second floor",
+        "device_uuid": "00000000-0000-4000-8000-006100000001",
+        "reading": "Total active energy imported",
+        "cells": [
+         {
+          "text": "6,000",
+          "value": 6000,
+          "compared_value": 6208.3,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "200",
+          "value": 200,
+          "compared_value": 200.27,
+          "difference_text": "no change",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "200",
+          "value": 200,
+          "compared_value": 208.3,
+          "difference_text": "−4.0%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "1,245",
+          "value": 1245,
+          "compared_value": 1288.22,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Distribution board 2 of the north-eastern production building, second floor",
+        "device_uuid": "00000000-0000-4000-8000-006100000002",
+        "reading": "Total active energy imported",
+        "cells": [
+         {
+          "text": "8,100",
+          "value": 8100,
+          "compared_value": 8381.3,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "270",
+          "value": 270,
+          "compared_value": 270.36,
+          "difference_text": "no change",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "270",
+          "value": 270,
+          "compared_value": 281.3,
+          "difference_text": "−4.0%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "1,681",
+          "value": 1680.75,
+          "compared_value": 1739.12,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Distribution board 3 of the north-eastern production building, second floor",
+        "device_uuid": "00000000-0000-4000-8000-006100000003",
+        "reading": "Total active energy imported",
+        "cells": [
+         {
+          "text": "10,200",
+          "value": 10200,
+          "compared_value": 10554.2,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "340",
+          "value": 340,
+          "compared_value": 340.46,
+          "difference_text": "no change",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "340",
+          "value": 340,
+          "compared_value": 354.2,
+          "difference_text": "−4.0%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "2,116",
+          "value": 2116.5,
+          "compared_value": 2190,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Distribution board 4 of the north-eastern production building, second floor",
+        "device_uuid": "00000000-0000-4000-8000-006100000004",
+        "reading": "Total active energy imported",
+        "cells": [
+         {
+          "text": "12,300",
+          "value": 12300,
+          "compared_value": 12727.1,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "410",
+          "value": 410,
+          "compared_value": 410.55,
+          "difference_text": "−0.1%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "410",
+          "value": 410,
+          "compared_value": 427.1,
+          "difference_text": "−4.0%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "2,552",
+          "value": 2552.25,
+          "compared_value": 2640.87,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Distribution board 5 of the north-eastern production building, second floor",
+        "device_uuid": "00000000-0000-4000-8000-006100000005",
+        "reading": "Total active energy imported",
+        "cells": [
+         {
+          "text": "14,400",
+          "value": 14400,
+          "compared_value": 14900,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "480",
+          "value": 480,
+          "compared_value": 480.65,
+          "difference_text": "−0.1%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "480",
+          "value": 480,
+          "compared_value": 500,
+          "difference_text": "−4.0%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "2,988",
+          "value": 2988,
+          "compared_value": 3091.75,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Distribution board 6 of the north-eastern production building, second floor",
+        "device_uuid": "00000000-0000-4000-8000-006100000006",
+        "reading": "Total active energy imported",
+        "cells": [
+         {
+          "text": "7,500",
+          "value": 7500,
+          "compared_value": 7760.4,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "250",
+          "value": 250,
+          "compared_value": 250.34,
+          "difference_text": "no change",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "250",
+          "value": 250,
+          "compared_value": 260.4,
+          "difference_text": "−4.0%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "1,556",
+          "value": 1556.25,
+          "compared_value": 1610.28,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Distribution board 7 of the north-eastern production building, second floor",
+        "device_uuid": "00000000-0000-4000-8000-006100000007",
+        "reading": "Total active energy imported",
+        "cells": [
+         {
+          "text": "9,600",
+          "value": 9600,
+          "compared_value": 9933.3,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "320",
+          "value": 320,
+          "compared_value": 320.43,
+          "difference_text": "no change",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "320",
+          "value": 320,
+          "compared_value": 333.3,
+          "difference_text": "−4.0%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "1,992",
+          "value": 1992,
+          "compared_value": 2061.16,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Distribution board 8 of the north-eastern production building, second floor",
+        "device_uuid": "00000000-0000-4000-8000-006100000008",
+        "reading": "Total active energy imported",
+        "cells": [
+         {
+          "text": "11,700",
+          "value": 11700,
+          "compared_value": 12106.3,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "390",
+          "value": 390,
+          "compared_value": 390.53,
+          "difference_text": "−0.1%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "390",
+          "value": 390,
+          "compared_value": 406.3,
+          "difference_text": "−4.0%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "2,428",
+          "value": 2427.75,
+          "compared_value": 2512.06,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Distribution board 9 of the north-eastern production building, second floor",
+        "device_uuid": "00000000-0000-4000-8000-006100000009",
+        "reading": "Total active energy imported",
+        "cells": [
+         {
+          "text": "13,800",
+          "value": 13800,
+          "compared_value": 14279.2,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "460",
+          "value": 460,
+          "compared_value": 460.62,
+          "difference_text": "−0.1%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "460",
+          "value": 460,
+          "compared_value": 479.2,
+          "difference_text": "−4.0%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "2,864",
+          "value": 2863.5,
+          "compared_value": 2962.93,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Distribution board 10 of the north-eastern production building, second floor",
+        "device_uuid": "00000000-0000-4000-8000-006100000010",
+        "reading": "Total active energy imported",
+        "cells": [
+         {
+          "text": "6,900",
+          "value": 6900,
+          "compared_value": 7139.6,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "230",
+          "value": 230,
+          "compared_value": 230.31,
+          "difference_text": "no change",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "230",
+          "value": 230,
+          "compared_value": 239.6,
+          "difference_text": "−4.0%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "1,432",
+          "value": 1431.75,
+          "compared_value": 1481.47,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "name": "Production building 2, with its offices, workshops and stores",
+      "group": "g2",
+      "device_uuid": null,
+      "cells": [
+       {
+        "text": "103,500",
+        "value": 103500,
+        "compared_value": 107093.6,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "3,450",
+        "value": 3450,
+        "compared_value": 3454.63,
+        "difference_text": "−0.1%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "3,450",
+        "value": 3450,
+        "compared_value": 3593.6,
+        "difference_text": "−4.0%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "21,476",
+        "value": 21476.25,
+        "compared_value": 22221.92,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": [
+       {
+        "name": "Distribution board 11 of the north-eastern production building, second floor",
+        "device_uuid": "00000000-0000-4000-8000-006100000011",
+        "reading": "Total active energy imported",
+        "cells": [
+         {
+          "text": "9,000",
+          "value": 9000,
+          "compared_value": 9312.5,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "300",
+          "value": 300,
+          "compared_value": 300.4,
+          "difference_text": "no change",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "300",
+          "value": 300,
+          "compared_value": 312.5,
+          "difference_text": "−4.0%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "1,868",
+          "value": 1867.5,
+          "compared_value": 1932.34,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Distribution board 12 of the north-eastern production building, second floor",
+        "device_uuid": "00000000-0000-4000-8000-006100000012",
+        "reading": "Total active energy imported",
+        "cells": [
+         {
+          "text": "11,100",
+          "value": 11100,
+          "compared_value": 11485.4,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "370",
+          "value": 370,
+          "compared_value": 370.5,
+          "difference_text": "no change",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "370",
+          "value": 370,
+          "compared_value": 385.4,
+          "difference_text": "−4.0%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "2,303",
+          "value": 2303.25,
+          "compared_value": 2383.22,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Distribution board 13 of the north-eastern production building, second floor",
+        "device_uuid": "00000000-0000-4000-8000-006100000013",
+        "reading": "Total active energy imported",
+        "cells": [
+         {
+          "text": "13,200",
+          "value": 13200,
+          "compared_value": 13658.3,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "440",
+          "value": 440,
+          "compared_value": 440.59,
+          "difference_text": "−0.1%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "440",
+          "value": 440,
+          "compared_value": 458.3,
+          "difference_text": "−4.0%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "2,739",
+          "value": 2739,
+          "compared_value": 2834.1,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Distribution board 14 of the north-eastern production building, second floor",
+        "device_uuid": "00000000-0000-4000-8000-006100000014",
+        "reading": "Total active energy imported",
+        "cells": [
+         {
+          "text": "6,300",
+          "value": 6300,
+          "compared_value": 6518.7,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "210",
+          "value": 210,
+          "compared_value": 210.28,
+          "difference_text": "no change",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "210",
+          "value": 210,
+          "compared_value": 218.7,
+          "difference_text": "−4.0%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "1,307",
+          "value": 1307.25,
+          "compared_value": 1352.63,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Distribution board 15 of the north-eastern production building, second floor",
+        "device_uuid": "00000000-0000-4000-8000-006100000015",
+        "reading": "Total active energy imported",
+        "cells": [
+         {
+          "text": "8,400",
+          "value": 8400,
+          "compared_value": 8691.7,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "280",
+          "value": 280,
+          "compared_value": 280.38,
+          "difference_text": "no change",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "280",
+          "value": 280,
+          "compared_value": 291.7,
+          "difference_text": "−4.0%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "1,743",
+          "value": 1743,
+          "compared_value": 1803.53,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Distribution board 16 of the north-eastern production building, second floor",
+        "device_uuid": "00000000-0000-4000-8000-006100000016",
+        "reading": "Total active energy imported",
+        "cells": [
+         {
+          "text": "10,500",
+          "value": 10500,
+          "compared_value": 10864.6,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "350",
+          "value": 350,
+          "compared_value": 350.47,
+          "difference_text": "no change",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "350",
+          "value": 350,
+          "compared_value": 364.6,
+          "difference_text": "−4.0%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "2,179",
+          "value": 2178.75,
+          "compared_value": 2254.4,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Distribution board 17 of the north-eastern production building, second floor",
+        "device_uuid": "00000000-0000-4000-8000-006100000017",
+        "reading": "Total active energy imported",
+        "cells": [
+         {
+          "text": "12,600",
+          "value": 12600,
+          "compared_value": 13037.5,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "420",
+          "value": 420,
+          "compared_value": 420.56,
+          "difference_text": "−0.1%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "420",
+          "value": 420,
+          "compared_value": 437.5,
+          "difference_text": "−4.0%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "2,614",
+          "value": 2614.5,
+          "compared_value": 2705.28,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Distribution board 18 of the north-eastern production building, second floor",
+        "device_uuid": "00000000-0000-4000-8000-006100000018",
+        "reading": "Total active energy imported",
+        "cells": [
+         {
+          "text": "14,700",
+          "value": 14700,
+          "compared_value": 15210.4,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "490",
+          "value": 490,
+          "compared_value": 490.66,
+          "difference_text": "−0.1%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "490",
+          "value": 490,
+          "compared_value": 510.4,
+          "difference_text": "−4.0%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "3,050",
+          "value": 3050.25,
+          "compared_value": 3156.16,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Distribution board 19 of the north-eastern production building, second floor",
+        "device_uuid": "00000000-0000-4000-8000-006100000019",
+        "reading": "Total active energy imported",
+        "cells": [
+         {
+          "text": "7,800",
+          "value": 7800,
+          "compared_value": 8070.8,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "260",
+          "value": 260,
+          "compared_value": 260.35,
+          "difference_text": "no change",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "260",
+          "value": 260,
+          "compared_value": 270.8,
+          "difference_text": "−4.0%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "1,618",
+          "value": 1618.5,
+          "compared_value": 1674.69,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Distribution board 20 of the north-eastern production building, second floor",
+        "device_uuid": "00000000-0000-4000-8000-006100000020",
+        "reading": "Total active energy imported",
+        "cells": [
+         {
+          "text": "9,900",
+          "value": 9900,
+          "compared_value": 10243.7,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "330",
+          "value": 330,
+          "compared_value": 330.44,
+          "difference_text": "no change",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "330",
+          "value": 330,
+          "compared_value": 343.7,
+          "difference_text": "−4.0%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "2,054",
+          "value": 2054.25,
+          "compared_value": 2125.57,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "name": "Production building 3, with its offices, workshops and stores",
+      "group": "g3",
+      "device_uuid": null,
+      "cells": [
+       {
+        "text": "106,500",
+        "value": 106500,
+        "compared_value": 110198,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "3,550",
+        "value": 3550,
+        "compared_value": 3554.77,
+        "difference_text": "−0.1%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "3,550",
+        "value": 3550,
+        "compared_value": 3698,
+        "difference_text": "−4.0%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "22,099",
+        "value": 22098.75,
+        "compared_value": 22866.09,
+        "difference_text": "−3.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": [
+       {
+        "name": "Distribution board 21 of the north-eastern production building, second floor",
+        "device_uuid": "00000000-0000-4000-8000-006100000021",
+        "reading": "Total active energy imported",
+        "cells": [
+         {
+          "text": "12,000",
+          "value": 12000,
+          "compared_value": 12416.7,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "400",
+          "value": 400,
+          "compared_value": 400.54,
+          "difference_text": "−0.1%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "400",
+          "value": 400,
+          "compared_value": 416.7,
+          "difference_text": "−4.0%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "2,490",
+          "value": 2490,
+          "compared_value": 2576.47,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Distribution board 22 of the north-eastern production building, second floor",
+        "device_uuid": "00000000-0000-4000-8000-006100000022",
+        "reading": "Total active energy imported",
+        "cells": [
+         {
+          "text": "14,100",
+          "value": 14100,
+          "compared_value": 14589.6,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "470",
+          "value": 470,
+          "compared_value": 470.63,
+          "difference_text": "−0.1%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "470",
+          "value": 470,
+          "compared_value": 489.6,
+          "difference_text": "−4.0%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "2,926",
+          "value": 2925.75,
+          "compared_value": 3027.34,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Distribution board 23 of the north-eastern production building, second floor",
+        "device_uuid": "00000000-0000-4000-8000-006100000023",
+        "reading": "Total active energy imported",
+        "cells": [
+         {
+          "text": "7,200",
+          "value": 7200,
+          "compared_value": 7450,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "240",
+          "value": 240,
+          "compared_value": 240.32,
+          "difference_text": "no change",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "240",
+          "value": 240,
+          "compared_value": 250,
+          "difference_text": "−4.0%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "1,494",
+          "value": 1494,
+          "compared_value": 1545.88,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Distribution board 24 of the north-eastern production building, second floor",
+        "device_uuid": "00000000-0000-4000-8000-006100000024",
+        "reading": "Total active energy imported",
+        "cells": [
+         {
+          "text": "9,300",
+          "value": 9300,
+          "compared_value": 9622.9,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "310",
+          "value": 310,
+          "compared_value": 310.42,
+          "difference_text": "no change",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "310",
+          "value": 310,
+          "compared_value": 322.9,
+          "difference_text": "−4.0%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "1,930",
+          "value": 1929.75,
+          "compared_value": 1996.75,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Distribution board 25 of the north-eastern production building, second floor",
+        "device_uuid": "00000000-0000-4000-8000-006100000025",
+        "reading": "Total active energy imported",
+        "cells": [
+         {
+          "text": "11,400",
+          "value": 11400,
+          "compared_value": 11795.8,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "380",
+          "value": 380,
+          "compared_value": 380.51,
+          "difference_text": "−0.1%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "380",
+          "value": 380,
+          "compared_value": 395.8,
+          "difference_text": "−4.0%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "2,366",
+          "value": 2365.5,
+          "compared_value": 2447.63,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Distribution board 26 of the north-eastern production building, second floor",
+        "device_uuid": "00000000-0000-4000-8000-006100000026",
+        "reading": "Total active energy imported",
+        "cells": [
+         {
+          "text": "13,500",
+          "value": 13500,
+          "compared_value": 13968.8,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "450",
+          "value": 450,
+          "compared_value": 450.61,
+          "difference_text": "−0.1%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "450",
+          "value": 450,
+          "compared_value": 468.8,
+          "difference_text": "−4.0%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "2,801",
+          "value": 2801.25,
+          "compared_value": 2898.53,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Distribution board 27 of the north-eastern production building, second floor",
+        "device_uuid": "00000000-0000-4000-8000-006100000027",
+        "reading": "Total active energy imported",
+        "cells": [
+         {
+          "text": "6,600",
+          "value": 6600,
+          "compared_value": 6829.2,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "220",
+          "value": 220,
+          "compared_value": 220.3,
+          "difference_text": "no change",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "220",
+          "value": 220,
+          "compared_value": 229.2,
+          "difference_text": "−4.0%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "1,370",
+          "value": 1369.5,
+          "compared_value": 1417.06,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Distribution board 28 of the north-eastern production building, second floor",
+        "device_uuid": "00000000-0000-4000-8000-006100000028",
+        "reading": "Total active energy imported",
+        "cells": [
+         {
+          "text": "8,700",
+          "value": 8700,
+          "compared_value": 9002.1,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "290",
+          "value": 290,
+          "compared_value": 290.39,
+          "difference_text": "no change",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "290",
+          "value": 290,
+          "compared_value": 302.1,
+          "difference_text": "−4.0%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "1,805",
+          "value": 1805.25,
+          "compared_value": 1867.94,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Distribution board 29 of the north-eastern production building, second floor",
+        "device_uuid": "00000000-0000-4000-8000-006100000029",
+        "reading": "Total active energy imported",
+        "cells": [
+         {
+          "text": "10,800",
+          "value": 10800,
+          "compared_value": 11175,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "360",
+          "value": 360,
+          "compared_value": 360.48,
+          "difference_text": "no change",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "360",
+          "value": 360,
+          "compared_value": 375,
+          "difference_text": "−4.0%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "2,241",
+          "value": 2241,
+          "compared_value": 2318.81,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Distribution board 30 of the north-eastern production building, second floor",
+        "device_uuid": "00000000-0000-4000-8000-006100000030",
+        "reading": "Total active energy imported",
+        "cells": [
+         {
+          "text": "12,900",
+          "value": 12900,
+          "compared_value": 13347.9,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "430",
+          "value": 430,
+          "compared_value": 430.58,
+          "difference_text": "−0.1%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "430",
+          "value": 430,
+          "compared_value": 447.9,
+          "difference_text": "−4.0%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "2,677",
+          "value": 2676.75,
+          "compared_value": 2769.69,
+          "difference_text": "−3.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "combined": {
+     "name": "All groups",
+     "cells": [
+      {
+       "text": "310,500",
+       "value": 310500,
+       "compared_value": 321281.3,
+       "difference_text": "−3.4%",
+       "target": null,
+       "verdict": null,
+       "marks": [],
+       "problem": null
+      },
+      {
+       "text": "10,350",
+       "value": 10350,
+       "compared_value": 10363.91,
+       "difference_text": "−0.1%",
+       "target": null,
+       "verdict": null,
+       "marks": [],
+       "problem": null
+      },
+      {
+       "text": "10,350",
+       "value": 10350,
+       "compared_value": 10781.3,
+       "difference_text": "−4.0%",
+       "target": null,
+       "verdict": null,
+       "marks": [],
+       "problem": null
+      },
+      {
+       "text": "64,429",
+       "value": 64428.75,
+       "compared_value": 66665.87,
+       "difference_text": "−3.4%",
+       "target": null,
+       "verdict": null,
+       "marks": [],
+       "problem": null
+      }
+     ]
+    },
+    "print_devices": true,
+    "described": "Energy imported by the distribution boards. Production building 1, with its offices, workshops and stores: 100,500 kWh, −3.4% since October. Production building 2, with its offices, workshops and stores: 103,500 kWh, −3.4% since October. Production building 3, with its offices, workshops and stores: 106,500 kWh, −3.4% since October. All together: 310,500 kWh."
+   }
+  },
+  {
+   "id": "p3",
+   "component": "text",
+   "message": {
+    "text": "Message 3, which says in one long sentence what the reader of this page should take with them",
+    "by": "person"
+   },
+   "body": {
+    "text": "Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter.",
+    "by": "person"
+   }
+  },
+  {
+   "id": "p4",
+   "component": "text",
+   "message": {
+    "text": "Message 4, which says in one long sentence what the reader of this page should take with them",
+    "by": "person"
+   },
+   "body": {
+    "text": "Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter.",
+    "by": "person"
+   }
+  },
+  {
+   "id": "p5",
+   "component": "text",
+   "message": {
+    "text": "Message 5, which says in one long sentence what the reader of this page should take with them",
+    "by": "person"
+   },
+   "body": {
+    "text": "Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter.",
+    "by": "person"
+   }
+  },
+  {
+   "id": "p6",
+   "component": "text",
+   "message": {
+    "text": "Message 6, which says in one long sentence what the reader of this page should take with them",
+    "by": "person"
+   },
+   "body": {
+    "text": "Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter.",
+    "by": "person"
+   }
+  },
+  {
+   "id": "p7",
+   "component": "text",
+   "message": {
+    "text": "Message 7, which says in one long sentence what the reader of this page should take with them",
+    "by": "person"
+   },
+   "body": {
+    "text": "Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter.",
+    "by": "person"
+   }
+  },
+  {
+   "id": "p8",
+   "component": "text",
+   "message": {
+    "text": "Message 8, which says in one long sentence what the reader of this page should take with them",
+    "by": "person"
+   },
+   "body": {
+    "text": "Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter.",
+    "by": "person"
+   }
+  },
+  {
+   "id": "p9",
+   "component": "text",
+   "message": {
+    "text": "Message 9, which says in one long sentence what the reader of this page should take with them",
+    "by": "person"
+   },
+   "body": {
+    "text": "Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter.",
+    "by": "person"
+   }
+  },
+  {
+   "id": "p10",
+   "component": "text",
+   "message": {
+    "text": "Message 10, which says in one long sentence what the reader of this page should take with them",
+    "by": "person"
+   },
+   "body": {
+    "text": "Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter.",
+    "by": "person"
+   }
+  },
+  {
+   "id": "p11",
+   "component": "text",
+   "message": {
+    "text": "Message 11, which says in one long sentence what the reader of this page should take with them",
+    "by": "person"
+   },
+   "body": {
+    "text": "Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter.",
+    "by": "person"
+   }
+  },
+  {
+   "id": "p12",
+   "component": "text",
+   "message": {
+    "text": "Message 12, which says in one long sentence what the reader of this page should take with them",
+    "by": "person"
+   },
+   "body": {
+    "text": "Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter.",
+    "by": "person"
+   }
+  },
+  {
+   "id": "p13",
+   "component": "text",
+   "message": {
+    "text": "Message 13, which says in one long sentence what the reader of this page should take with them",
+    "by": "person"
+   },
+   "body": {
+    "text": "Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter.",
+    "by": "person"
+   }
+  },
+  {
+   "id": "p14",
+   "component": "text",
+   "message": {
+    "text": "Message 14, which says in one long sentence what the reader of this page should take with them",
+    "by": "person"
+   },
+   "body": {
+    "text": "Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter.",
+    "by": "person"
+   }
+  },
+  {
+   "id": "p15",
+   "component": "text",
+   "message": {
+    "text": "Message 15, which says in one long sentence what the reader of this page should take with them",
+    "by": "person"
+   },
+   "body": {
+    "text": "Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter.",
+    "by": "person"
+   }
+  },
+  {
+   "id": "p16",
+   "component": "text",
+   "message": {
+    "text": "Message 16, which says in one long sentence what the reader of this page should take with them",
+    "by": "person"
+   },
+   "body": {
+    "text": "Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter.",
+    "by": "person"
+   }
+  },
+  {
+   "id": "p17",
+   "component": "text",
+   "message": {
+    "text": "Message 17, which says in one long sentence what the reader of this page should take with them",
+    "by": "person"
+   },
+   "body": {
+    "text": "Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter.",
+    "by": "person"
+   }
+  },
+  {
+   "id": "p18",
+   "component": "text",
+   "message": {
+    "text": "Message 18, which says in one long sentence what the reader of this page should take with them",
+    "by": "person"
+   },
+   "body": {
+    "text": "Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter.",
+    "by": "person"
+   }
+  },
+  {
+   "id": "p19",
+   "component": "text",
+   "message": {
+    "text": "Message 19, which says in one long sentence what the reader of this page should take with them",
+    "by": "person"
+   },
+   "body": {
+    "text": "Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter. Each building has its own boards, and each board its own meter.",
+    "by": "person"
+   }
+  },
+  {
+   "id": "about",
+   "component": "about",
+   "message": {
+    "text": "30 devices stand behind these pages",
+    "by": "platform"
+   },
+   "body": null,
+   "coverage": [
+    {
+     "name": "Production building 1, with its offices, workshops and stores",
+     "devices": 10,
+     "lowest_covered_percent": 100,
+     "lowest_device": "Distribution board 1 of the north-eastern production building, second floor"
+    },
+    {
+     "name": "Production building 2, with its offices, workshops and stores",
+     "devices": 10,
+     "lowest_covered_percent": 100,
+     "lowest_device": "Distribution board 11 of the north-eastern production building, second floor"
+    },
+    {
+     "name": "Production building 3, with its offices, workshops and stores",
+     "devices": 10,
+     "lowest_covered_percent": 100,
+     "lowest_device": "Distribution board 21 of the north-eastern production building, second floor"
+    }
+   ],
+   "devices": [
+    {
+     "device": "Distribution board 1 of the north-eastern production building, second floor",
+     "reading": "Total active energy imported",
+     "group": "Production building 1, with its offices, workshops and stores",
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    },
+    {
+     "device": "Distribution board 2 of the north-eastern production building, second floor",
+     "reading": "Total active energy imported",
+     "group": "Production building 1, with its offices, workshops and stores",
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    },
+    {
+     "device": "Distribution board 3 of the north-eastern production building, second floor",
+     "reading": "Total active energy imported",
+     "group": "Production building 1, with its offices, workshops and stores",
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    },
+    {
+     "device": "Distribution board 4 of the north-eastern production building, second floor",
+     "reading": "Total active energy imported",
+     "group": "Production building 1, with its offices, workshops and stores",
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    },
+    {
+     "device": "Distribution board 5 of the north-eastern production building, second floor",
+     "reading": "Total active energy imported",
+     "group": "Production building 1, with its offices, workshops and stores",
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    },
+    {
+     "device": "Distribution board 6 of the north-eastern production building, second floor",
+     "reading": "Total active energy imported",
+     "group": "Production building 1, with its offices, workshops and stores",
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    },
+    {
+     "device": "Distribution board 7 of the north-eastern production building, second floor",
+     "reading": "Total active energy imported",
+     "group": "Production building 1, with its offices, workshops and stores",
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    },
+    {
+     "device": "Distribution board 8 of the north-eastern production building, second floor",
+     "reading": "Total active energy imported",
+     "group": "Production building 1, with its offices, workshops and stores",
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    },
+    {
+     "device": "Distribution board 9 of the north-eastern production building, second floor",
+     "reading": "Total active energy imported",
+     "group": "Production building 1, with its offices, workshops and stores",
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    },
+    {
+     "device": "Distribution board 10 of the north-eastern production building, second floor",
+     "reading": "Total active energy imported",
+     "group": "Production building 1, with its offices, workshops and stores",
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    },
+    {
+     "device": "Distribution board 11 of the north-eastern production building, second floor",
+     "reading": "Total active energy imported",
+     "group": "Production building 2, with its offices, workshops and stores",
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    },
+    {
+     "device": "Distribution board 12 of the north-eastern production building, second floor",
+     "reading": "Total active energy imported",
+     "group": "Production building 2, with its offices, workshops and stores",
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    },
+    {
+     "device": "Distribution board 13 of the north-eastern production building, second floor",
+     "reading": "Total active energy imported",
+     "group": "Production building 2, with its offices, workshops and stores",
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    },
+    {
+     "device": "Distribution board 14 of the north-eastern production building, second floor",
+     "reading": "Total active energy imported",
+     "group": "Production building 2, with its offices, workshops and stores",
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    },
+    {
+     "device": "Distribution board 15 of the north-eastern production building, second floor",
+     "reading": "Total active energy imported",
+     "group": "Production building 2, with its offices, workshops and stores",
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    },
+    {
+     "device": "Distribution board 16 of the north-eastern production building, second floor",
+     "reading": "Total active energy imported",
+     "group": "Production building 2, with its offices, workshops and stores",
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    },
+    {
+     "device": "Distribution board 17 of the north-eastern production building, second floor",
+     "reading": "Total active energy imported",
+     "group": "Production building 2, with its offices, workshops and stores",
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    },
+    {
+     "device": "Distribution board 18 of the north-eastern production building, second floor",
+     "reading": "Total active energy imported",
+     "group": "Production building 2, with its offices, workshops and stores",
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    },
+    {
+     "device": "Distribution board 19 of the north-eastern production building, second floor",
+     "reading": "Total active energy imported",
+     "group": "Production building 2, with its offices, workshops and stores",
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    },
+    {
+     "device": "Distribution board 20 of the north-eastern production building, second floor",
+     "reading": "Total active energy imported",
+     "group": "Production building 2, with its offices, workshops and stores",
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    },
+    {
+     "device": "Distribution board 21 of the north-eastern production building, second floor",
+     "reading": "Total active energy imported",
+     "group": "Production building 3, with its offices, workshops and stores",
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    },
+    {
+     "device": "Distribution board 22 of the north-eastern production building, second floor",
+     "reading": "Total active energy imported",
+     "group": "Production building 3, with its offices, workshops and stores",
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    },
+    {
+     "device": "Distribution board 23 of the north-eastern production building, second floor",
+     "reading": "Total active energy imported",
+     "group": "Production building 3, with its offices, workshops and stores",
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    },
+    {
+     "device": "Distribution board 24 of the north-eastern production building, second floor",
+     "reading": "Total active energy imported",
+     "group": "Production building 3, with its offices, workshops and stores",
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    },
+    {
+     "device": "Distribution board 25 of the north-eastern production building, second floor",
+     "reading": "Total active energy imported",
+     "group": "Production building 3, with its offices, workshops and stores",
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    },
+    {
+     "device": "Distribution board 26 of the north-eastern production building, second floor",
+     "reading": "Total active energy imported",
+     "group": "Production building 3, with its offices, workshops and stores",
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    },
+    {
+     "device": "Distribution board 27 of the north-eastern production building, second floor",
+     "reading": "Total active energy imported",
+     "group": "Production building 3, with its offices, workshops and stores",
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    },
+    {
+     "device": "Distribution board 28 of the north-eastern production building, second floor",
+     "reading": "Total active energy imported",
+     "group": "Production building 3, with its offices, workshops and stores",
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    },
+    {
+     "device": "Distribution board 29 of the north-eastern production building, second floor",
+     "reading": "Total active energy imported",
+     "group": "Production building 3, with its offices, workshops and stores",
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    },
+    {
+     "device": "Distribution board 30 of the north-eastern production building, second floor",
+     "reading": "Total active energy imported",
+     "group": "Production building 3, with its offices, workshops and stores",
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    }
+   ],
+   "notes": []
+  }
+ ]
+}

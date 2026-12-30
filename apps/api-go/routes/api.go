@@ -148,6 +148,10 @@ var comparisonLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(30, "user", f
 // while somebody types would use up what the person's other pages share.
 var reportLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(60, "user", func(r *web.Request) string { return "report-save:" + personKey(r) })}}
 
+// calculationLimit is reading a report's figures again, ten times a minute: each may read a month
+// of sixty readings.
+var calculationLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(10, "user", func(r *web.Request) string { return "report-figures:" + personKey(r) })}}
+
 // platformSettingsLimit is changing the platform's features, thirty a minute on a counter of
 // its own: other work must not keep someone from turning a feature off.
 var platformSettingsLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(30, "user", func(r *web.Request) string { return "platform-settings:" + personKey(r) })}}
@@ -719,6 +723,8 @@ var Operations = []Operation{
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/reports/{report}", Handler: reports.Save, SignedIn: true, Organization: true, Throttle: &reportLimit, LargeJSON: true},
 	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/reports/{report}", Handler: reports.Destroy, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/reports/{report}/editions/{edition}", Handler: reports.ShowEdition, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/reports/{report}/editions/{edition}/calculation", Handler: reports.Recalculate, SignedIn: true, Organization: true, Throttle: &calculationLimit},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/reports/{report}/editions/{edition}/messages", Handler: reports.WriteMessages, SignedIn: true, Organization: true, Throttle: &reportLimit},
 	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/reports/{report}/editions/{edition}", Handler: reports.DestroyEdition, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/thresholds", Handler: thresholds.Index, SignedIn: true, Organization: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/thresholds", Handler: thresholds.Save, SignedIn: true, Organization: true},

@@ -1,0 +1,555 @@
+{
+ "schema_version": 1,
+ "calculation_version": 1,
+ "title": "Nothing yet",
+ "subtitle": null,
+ "organization": "Example Foods",
+ "logo": false,
+ "timezone": "UTC",
+ "period": {
+  "starts_on": "2026-11-01",
+  "ends_on": "2026-11-30",
+  "label": "November 2026",
+  "days": 30,
+  "counted_until": null
+ },
+ "compared": {
+  "starts_on": "2026-10-01",
+  "ends_on": "2026-10-31",
+  "label": "October 2026",
+  "days": 31,
+  "counted_until": null
+ },
+ "pages": [
+  {
+   "id": "p1",
+   "component": "figures",
+   "message": {
+    "text": "Energy has no readings",
+    "by": "platform"
+   },
+   "body": {
+    "text": "This report covers 3 devices in November 2026, compared with October. No alerts were raised, as in October. Readings are missing for Line 1, Line 2 and Store 1, as the last page shows.",
+    "by": "platform"
+   },
+   "figures": [
+    {
+     "id": "f1",
+     "label": "Energy",
+     "of": {
+      "name": "All 2 devices",
+      "devices": 2
+     },
+     "figure": "total",
+     "unit": null,
+     "text": "No readings",
+     "value": null,
+     "compared_text": null,
+     "compared_value": null,
+     "difference_text": null,
+     "difference_percent": null,
+     "per_day": null,
+     "target": null,
+     "verdict": null,
+     "limit": null,
+     "price": null,
+     "covered_percent": 0,
+     "compared_covered_percent": 0,
+     "marks": [
+      "low_coverage"
+     ],
+     "from_edition": null,
+     "problem": {
+      "code": "no_readings",
+      "message": "No readings"
+     }
+    },
+    {
+     "id": "f2",
+     "label": "Temperature above −18 °C",
+     "of": {
+      "name": "Store 1",
+      "devices": 1,
+      "device_uuid": "00000000-0000-4000-8000-005100000003",
+      "reading": "Temperature"
+     },
+     "figure": "time_above",
+     "unit": null,
+     "text": "No readings",
+     "value": null,
+     "compared_text": null,
+     "compared_value": null,
+     "difference_text": null,
+     "difference_percent": null,
+     "per_day": null,
+     "target": null,
+     "verdict": null,
+     "limit": {
+      "value": -18,
+      "text": "−18 °C",
+      "set_by": "person"
+     },
+     "price": null,
+     "covered_percent": 0,
+     "compared_covered_percent": 0,
+     "marks": [
+      "low_coverage"
+     ],
+     "from_edition": null,
+     "problem": {
+      "code": "no_readings",
+      "message": "No readings"
+     }
+    },
+    {
+     "id": "f3",
+     "label": "Average temperature",
+     "of": {
+      "name": "Store 1",
+      "devices": 1,
+      "device_uuid": "00000000-0000-4000-8000-005100000003",
+      "reading": "Temperature"
+     },
+     "figure": "average",
+     "unit": null,
+     "text": "No readings",
+     "value": null,
+     "compared_text": null,
+     "compared_value": null,
+     "difference_text": null,
+     "difference_percent": null,
+     "per_day": null,
+     "target": null,
+     "verdict": null,
+     "limit": null,
+     "price": null,
+     "covered_percent": 0,
+     "compared_covered_percent": 0,
+     "marks": [
+      "low_coverage"
+     ],
+     "from_edition": null,
+     "problem": {
+      "code": "no_readings",
+      "message": "No readings"
+     }
+    }
+   ]
+  },
+  {
+   "id": "p2",
+   "component": "comparison",
+   "message": {
+    "text": "Energy: no readings",
+    "by": "platform"
+   },
+   "body": null,
+   "comparison": {
+    "columns": [
+     {
+      "label": "Energy",
+      "unit": "kWh",
+      "figure": "total",
+      "limit": null,
+      "price": null
+     }
+    ],
+    "draw": "bars",
+    "bars": {
+     "column": 0,
+     "lowest": 0,
+     "highest": 1
+    },
+    "shares": null,
+    "rows": [
+     {
+      "name": "Line 1",
+      "group": null,
+      "device_uuid": "00000000-0000-4000-8000-005100000001",
+      "cells": [
+       {
+        "text": "No readings",
+        "value": null,
+        "compared_value": null,
+        "difference_text": null,
+        "target": null,
+        "verdict": null,
+        "marks": [
+         "low_coverage"
+        ],
+        "problem": {
+         "code": "no_readings",
+         "message": "No readings"
+        }
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Line 2",
+      "group": null,
+      "device_uuid": "00000000-0000-4000-8000-005100000002",
+      "cells": [
+       {
+        "text": "No readings",
+        "value": null,
+        "compared_value": null,
+        "difference_text": null,
+        "target": null,
+        "verdict": null,
+        "marks": [
+         "low_coverage"
+        ],
+        "problem": {
+         "code": "no_readings",
+         "message": "No readings"
+        }
+       }
+      ],
+      "devices": []
+     }
+    ],
+    "combined": {
+     "name": "All devices",
+     "cells": [
+      {
+       "text": "No readings",
+       "value": null,
+       "compared_value": null,
+       "difference_text": null,
+       "target": null,
+       "verdict": null,
+       "marks": [
+        "low_coverage"
+       ],
+       "problem": {
+        "code": "no_readings",
+        "message": "No readings"
+       }
+      }
+     ]
+    },
+    "print_devices": false,
+    "described": "Energy. Line 1: No readings. Line 2: No readings."
+   }
+  },
+  {
+   "id": "p3",
+   "component": "comparison",
+   "message": {
+    "text": "Energy: no readings",
+    "by": "platform"
+   },
+   "body": null,
+   "comparison": {
+    "columns": [
+     {
+      "label": "Energy",
+      "unit": "kWh",
+      "figure": "total",
+      "limit": null,
+      "price": null
+     }
+    ],
+    "draw": "doughnut",
+    "bars": null,
+    "shares": {
+     "whole_text": "No readings",
+     "parts": [],
+     "others": null,
+     "left_out": [
+      "Line 1",
+      "Line 2"
+     ]
+    },
+    "rows": [
+     {
+      "name": "Line 1",
+      "group": null,
+      "device_uuid": "00000000-0000-4000-8000-005100000001",
+      "cells": [
+       {
+        "text": "No readings",
+        "value": null,
+        "compared_value": null,
+        "difference_text": null,
+        "target": null,
+        "verdict": null,
+        "marks": [
+         "low_coverage"
+        ],
+        "problem": {
+         "code": "no_readings",
+         "message": "No readings"
+        }
+       }
+      ],
+      "devices": []
+     },
+     {
+      "name": "Line 2",
+      "group": null,
+      "device_uuid": "00000000-0000-4000-8000-005100000002",
+      "cells": [
+       {
+        "text": "No readings",
+        "value": null,
+        "compared_value": null,
+        "difference_text": null,
+        "target": null,
+        "verdict": null,
+        "marks": [
+         "low_coverage"
+        ],
+        "problem": {
+         "code": "no_readings",
+         "message": "No readings"
+        }
+       }
+      ],
+      "devices": []
+     }
+    ],
+    "combined": {
+     "name": "All devices",
+     "cells": [
+      {
+       "text": "No readings",
+       "value": null,
+       "compared_value": null,
+       "difference_text": null,
+       "target": null,
+       "verdict": null,
+       "marks": [
+        "low_coverage"
+       ],
+       "problem": {
+        "code": "no_readings",
+        "message": "No readings"
+       }
+      }
+     ]
+    },
+    "print_devices": false,
+    "described": "Energy. Line 1: No readings. Line 2: No readings."
+   }
+  },
+  {
+   "id": "p4",
+   "component": "trend",
+   "message": {
+    "text": "Energy: no readings",
+    "by": "platform"
+   },
+   "body": null,
+   "trend": {
+    "kind": "use",
+    "label": "Energy",
+    "unit": "kWh",
+    "bucket": "1d",
+    "marked_from": null,
+    "axis": {
+     "lowest": 0,
+     "highest": 1,
+     "steps": [
+      0,
+      0.2,
+      0.4,
+      0.6,
+      0.8,
+      1
+     ]
+    },
+    "lines": [],
+    "series": [
+     {
+      "name": "All 2 devices",
+      "period": "current",
+      "points": []
+     }
+    ],
+    "marks": [],
+    "described": "Energy: No readings",
+    "problem": {
+     "code": "no_readings",
+     "message": "No readings"
+    }
+   }
+  },
+  {
+   "id": "p5",
+   "component": "trend",
+   "message": {
+    "text": "Temperature: no readings",
+    "by": "platform"
+   },
+   "body": null,
+   "trend": {
+    "kind": "line",
+    "label": "Temperature",
+    "unit": "°C",
+    "bucket": null,
+    "marked_from": null,
+    "axis": {
+     "lowest": -1,
+     "highest": 1,
+     "steps": [
+      -1,
+      -0.5,
+      0,
+      0.5,
+      1
+     ]
+    },
+    "lines": [],
+    "series": [
+     {
+      "name": "Store 1",
+      "period": "current",
+      "points": []
+     }
+    ],
+    "marks": [],
+    "described": "Temperature: No readings",
+    "problem": {
+     "code": "no_readings",
+     "message": "No readings"
+    }
+   }
+  },
+  {
+   "id": "p6",
+   "component": "times",
+   "message": {
+    "text": "Temperature above −18 °C: no readings",
+    "by": "platform"
+   },
+   "body": null,
+   "times": {
+    "figure": "time_above",
+    "label": "Temperature above −18 °C",
+    "limit": {
+     "value": -18,
+     "text": "−18 °C",
+     "set_by": "person"
+    },
+    "highest": 1,
+    "steps": [
+     0,
+     1
+    ],
+    "rows": [
+     {
+      "name": "Store 1",
+      "device_uuid": "00000000-0000-4000-8000-005100000003",
+      "text": "No readings",
+      "value": null,
+      "compared_text": null,
+      "compared_value": null,
+      "spans": [],
+      "marks": [
+       "low_coverage"
+      ],
+      "problem": {
+       "code": "no_readings",
+       "message": "No readings"
+      }
+     }
+    ],
+    "combined": null,
+    "described": "Temperature above −18 °C. Store 1: No readings."
+   }
+  },
+  {
+   "id": "p7",
+   "component": "alerts",
+   "message": {
+    "text": "No alerts, as in October",
+    "by": "platform"
+   },
+   "body": null,
+   "alerts": {
+    "count": 0,
+    "compared_count": 0,
+    "muted": 0,
+    "shown_all": true,
+    "groups": [],
+    "listed": [],
+    "problem": null
+   }
+  },
+  {
+   "id": "p8",
+   "component": "actions",
+   "message": null,
+   "body": null,
+   "actions": []
+  },
+  {
+   "id": "about",
+   "component": "about",
+   "message": {
+    "text": "3 devices stand behind these pages",
+    "by": "platform"
+   },
+   "body": null,
+   "coverage": [
+    {
+     "name": "All devices",
+     "devices": 3,
+     "lowest_covered_percent": 0,
+     "lowest_device": "Line 1"
+    }
+   ],
+   "devices": [
+    {
+     "device": "Line 1",
+     "reading": "Energy",
+     "group": null,
+     "covered_percent": 0,
+     "compared_covered_percent": 0
+    },
+    {
+     "device": "Line 2",
+     "reading": "Energy",
+     "group": null,
+     "covered_percent": 0,
+     "compared_covered_percent": 0
+    },
+    {
+     "device": "Store 1",
+     "reading": "Temperature",
+     "group": null,
+     "covered_percent": 0,
+     "compared_covered_percent": 0
+    }
+   ],
+   "notes": [
+    {
+     "code": "low_coverage",
+     "message": "Line 1's Energy has no readings for November."
+    },
+    {
+     "code": "low_coverage",
+     "message": "Line 1's Energy has no readings for October."
+    },
+    {
+     "code": "low_coverage",
+     "message": "Line 2's Energy has no readings for November."
+    },
+    {
+     "code": "low_coverage",
+     "message": "Line 2's Energy has no readings for October."
+    },
+    {
+     "code": "low_coverage",
+     "message": "Store 1's Temperature has no readings for November."
+    },
+    {
+     "code": "low_coverage",
+     "message": "Store 1's Temperature has no readings for October."
+    }
+   ]
+  }
+ ]
+}
