@@ -59,6 +59,24 @@ provider, the line leaves out alerts and filters, as the server does.
 An answer that looked something up ends with **What this used**: the devices, the reading,
 the period and how many values, never the values themselves.
 
+### Questions about places
+
+A person can ask about a plant, a line or a floor, and name it with "@". A tagged place goes to
+the provider with its type, its path and how many devices are in it and below it
+([`context.go`](../../apps/api-go/domain/assistant/context.go)). The assistant then works with
+the same three tools as [agents](agents.md):
+
+1. `find_readings` says what the devices there measure, also when two makes name energy
+   differently.
+2. `group_figures` answers [finished figures for each group](devices.md#figures-for-groups),
+   such as each line's use against the month before. The model adds up nothing itself.
+3. `list_places` finds a place that is named in words, and the types that make a level.
+
+For "why" it compares with the period before and asks again inside the place that changed the
+most, at most three levels down. It says how many devices an answer covers, and names what is
+not in it. While readings may not go to the AI provider, `list_places` and `find_readings` still
+work, because they answer names only, and `group_figures` does not.
+
 ### Charts and comparisons
 
 Asked to compare 2 to 4 devices or one device's periods, or for one reading's average, use or

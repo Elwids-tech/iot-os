@@ -75,9 +75,13 @@ func viewToolsOf(a *workspaceReply) []tool {
 		kinds = append(kinds, kind)
 	}
 
+	groups, takes := agents.ToolSchema(groupFiguresTool)
+	of, _ := takes.Values["properties"].(*php.Object)
+
 	return []tool{
 		titled(compareTool, "compare_measurements", compareExtra, php.List{"title", "series"}, a.compare),
 		titled(totalUsageTool, totalUsageTool, totalUsageExtra, php.List{"title", "sources", "from", "to"}, a.totalUsage),
+		{Name: groupFiguresTool, Description: groups, Properties: of, Required: php.List{"by", "figure"}, Handle: a.reading(groupFiguresTool, a.groupFigures)},
 		{Name: showPanelTool, Description: showPanelText, Required: php.List{"type", "sources", "title", "period"},
 			Properties: object("type", object("type", "string", "enum", kinds,
 				"description", "timeseries: numbers of one unit over time. consumption: how much up to 30 counters used in each bucket, and in the whole period. state_history: on/off or named states over time. status: the latest values. table: values in rows."),
@@ -104,7 +108,7 @@ func (a *workspaceReply) compare(ctx context.Context, in *access.Context, argume
 		if assumed, err = a.assumed(ctx, result.Data.Values["limit"]); err != nil {
 			return nil, nil, err
 		}
-		result.Data.Set("limit_chosen_by", map[bool]string{true: "you: say so", false: "the person"}[assumed])
+		result.Data.Set("limit_chosen_by", chosenBy[assumed])
 	}
 	shown := php.List{}
 	for _, chart := range read.charts(title) {
@@ -591,6 +595,36 @@ func usedTotal(one, data *php.Object) {
 	one.Set("to", period.Values["to"])
 	one.Set("kind", "counter")
 }
+
+// usedGroups adds the period that the figures of groups are about. Which figure it was is in the
+// answer itself.
+func usedGroups(one, data *php.Object) {
+	for _, name := range []string{"from", "to"} {
+		if at := data.Values[name]; at != nil {
+			one.Set(name, at)
+		}
+	}
+}
+
+// groupFigures answers finished figures for groups of devices, and says whose limit they are
+// counted from.
+func (a *workspaceReply) groupFigures(ctx context.Context, in *access.Context, arguments *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
+	result, refusal, err := devices.AgentGroupFigures(ctx, in, arguments)
+	if err != nil || refusal != nil || arguments.Values["limit"] == nil {
+		return result, refusal, err
+	}
+	assumed, err := a.assumed(ctx, arguments.Values["limit"])
+	if err != nil {
+		return nil, nil, err
+	}
+	result.Data.Set("limit", arguments.Values["limit"])
+	result.Data.Set("limit_chosen_by", chosenBy[assumed])
+
+	return result, nil, nil
+}
+
+// chosenBy says who a limit comes from, by whether the model assumed it.
+var chosenBy = map[bool]string{true: "you: say so", false: "the person"}
 
 // comparing says what a comparison compares while it runs.
 func comparing(arguments php.Value) string {

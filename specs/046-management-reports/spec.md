@@ -707,8 +707,10 @@ questions of SC-014. The figures equal a separate calculation, and nothing is co
   together. The "@" list MUST show where a device or place is, so that two of one name can be told
   apart.
 - **FR-053**: Nothing MUST be counted twice without saying so. A device in two groups MUST be named, and
-  no total over them given. A counter placed above others of the same kind MUST stand apart from
-  their sum, with the difference, until the person says that they belong together.
+  no total over them given. A counter placed above others of the same kind that
+  measured at least about what they did MUST stand apart from their sum, with the difference, until
+  the person says that they belong together. One that measured less contains none of them: it is in
+  the sum, and the answer says so.
 - **FR-054**: An answer MUST say how many devices it covers and name what is not in it and why: no
   readings, another unit, no fitting reading, no place, moved during the period, low coverage. When
   the question covers more than the limit, it MUST be refused with the places below and their size.

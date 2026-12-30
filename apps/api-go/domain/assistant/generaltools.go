@@ -28,8 +28,11 @@ import (
 // with their permissions at each call, so both give one answer.
 
 const (
-	findDevicesTool = "find_devices"
-	listSitesTool   = "list_sites"
+	findDevicesTool  = "find_devices"
+	listSitesTool    = "list_sites"
+	listPlacesTool   = "list_places"
+	findReadingsTool = "find_readings"
+	groupFiguresTool = "group_figures"
 	// maxReadCharacters is how much one tool may answer with.
 	maxReadCharacters = 60000
 	// maxUsed is how many calls a reply keeps to say what it used.
@@ -78,7 +81,13 @@ var readingTools = []struct {
 
 		return devices.AgentListSites(ctx, in, settings.From(ctx).Portal, *zone, true)
 	}},
+	{listPlacesTool, devices.AgentListPlaces},
+	{findReadingsTool, devices.AgentFindReadings},
 }
+
+// namesTools answer names and never a reading, a state or an alert, so they work while those may
+// not go to the provider.
+var namesTools = []string{findDevicesTool, listSitesTool, listPlacesTool, findReadingsTool}
 
 func organizationZone(ctx context.Context, in *access.Context) (*string, error) {
 	return db.SelectOne[*string](ctx, `select timezone from public.organizations where id = ?`, in.OrganizationID)
@@ -135,7 +144,7 @@ func (a *workspaceReply) read(ctx context.Context, name string, run reads, given
 		arguments = php.NewObject()
 	}
 	// Which devices are offline is a state too.
-	if !on && (name != findDevicesTool && name != listSitesTool || lookup(arguments, "presence") != nil) {
+	if !on && (!slices.Contains(namesTools, name) || lookup(arguments, "presence") != nil) {
 		return a.readingsOff(ctx, name, arguments)
 	}
 	result, refused, err := a.asPerson(ctx, name, run, arguments)
@@ -156,7 +165,7 @@ func (a *workspaceReply) read(ctx context.Context, name string, run reads, given
 		return codedRefusal("too_large", "The result is too large. Narrow the request: a smaller limit, fewer readings or a shorter period."), nil
 	}
 	// A chart reads as the person who looks at it: nothing of it is given to the model.
-	if on && name != listSitesTool && name != showPanelTool {
+	if on && name != showPanelTool && (name == findDevicesTool || !slices.Contains(namesTools, name)) {
 		if err := a.used(ctx, name, arguments, result); err != nil {
 			return "", a.reported(ctx, name, err)
 		}
@@ -290,6 +299,13 @@ func (a *workspaceReply) readingNames(ctx context.Context, device string) (php.L
 // refusedRead is a refusal as the model is told of it, with a code its prompt explains.
 func refusedRead(refusal *devices.AgentRefusal) string {
 	switch {
+	case refusal.Code != "":
+		said := object("error", refusal.Message, "code", refusal.Code)
+		if refusal.Details != nil {
+			said.Set("details", refusal.Details)
+		}
+
+		return php.EncodeFlags(said, true, true)
 	case refusal.Invalid != nil:
 		details := php.NewObject()
 		for _, field := range refusal.Invalid.Fields() {
@@ -346,6 +362,8 @@ func (a *workspaceReply) used(ctx context.Context, name string, arguments *php.O
 		usedComparison(one, result.Data)
 	case totalUsageTool:
 		usedTotal(one, result.Data)
+	case groupFiguresTool:
+		usedGroups(one, result.Data)
 	}
 	_, err := db.Exec(ctx, `update public.assistant_runs set used = coalesce(used, '[]') || jsonb_build_array(?::jsonb)
 		where id = ?::uuid and jsonb_array_length(coalesce(used, '[]')) < ?`, php.EncodeStored(one, false), a.run.ID, maxUsed)

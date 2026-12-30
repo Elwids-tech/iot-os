@@ -107,37 +107,46 @@ places that are members of it.
 
 ```json
 {
-  "figure": "total", "unit": "kWh", "from": "…", "to": "…",
+  "figure": "total", "unit": "kWh", "from": "…", "to": "…", "compared_from": "…", "compared_to": "…",
   "groups": [
     { "place": { "uuid": "…", "name": "Line 2", "path": "RiversidePlant/Line2" }, "devices": 8,
-      "value": 42300, "share_percent": 34.1, "compared": 36900,
+      "value": 42300, "share_percent": 34.1, "compared": 36900, "difference": 5400, "difference_percent": 14.6,
       "difference_in_words": "Line 2 used 5,400 kWh (14.6%) more than in the period before",
       "part_of_change_percent": 71.0, "covered_percent": 98.2 }
   ],
-  "together": { "value": 124100, "compared": 116500, "devices": 24 },
+  "together": { "devices": 24, "value": 124100, "compared": 116500 },
   "directly_here": { "devices": 1, "value": 2100 },
   "above_others": [
-    { "device": { "uuid": "…", "name": "Main incomer" }, "place": "RiversidePlant", "value": 131000,
-      "measured_below": 124100, "difference": 6900 }
+    { "devices": [{ "uuid": "…", "name": "Main incomer" }], "place": "RiversidePlant", "value": 131000,
+      "measured_below": 124100, "meters_below": 24, "difference": 6900 }
   ],
   "not_in_it": [
-    { "device": { "uuid": "…", "name": "Oven 3" }, "why": "no_readings" }
+    { "why": "no_readings", "devices": 1, "names": ["Oven 3"] }
   ],
   "moved": [
     { "device": { "uuid": "…", "name": "Compressor 4" }, "from": "RiversidePlant/Line1", "at": "2026-11-17T09:20:00Z" }
   ],
-  "notes": []
+  "notes": [{ "code": "low_coverage", "message": "…" }]
 }
 ```
 
-- Groups are ordered by the figure, the largest first. Beyond 30, the rest is one group, "Others".
+- Groups are ordered by the figure, the largest first. Beyond 30, the rest is one group with `others`,
+  how many it holds. A figure that is a time also has `value_text`, such as "3 h 20 min".
 - `directly_here` is what stands at the place itself and in none of the groups. `together` has it, and
   does not have `above_others`.
-- `share_percent` and `together` are left out for averages of groups that no sum describes, and when
-  a device is in two groups (`in_two_groups` names it).
-- `not_in_it.why` is `no_readings`, `other_unit`, `no_fitting_reading` or `no_place`. The unit most
-  devices have is used. Those with another one can be asked for on their own.
+- `above_others` holds a counter that has others at places below it and measured at least 90% of what
+  they did. Several at one place are one entry. One that measured less contains none of them: it is in
+  the sum, and the note `not_a_main_meter` names it.
+- `together` of an average is the average of the devices. `share_percent` is only for figures that add
+  up. Both are left out when a device is in two groups, which `in_two_groups` names.
+- `groups_without_a_figure` names places that have no device with this reading.
+- `not_in_it.why` is `no_readings`, `other_unit`, `no_fitting_reading`, `no_place`, or the code of what
+  kept a reading from being read, such as `not_kept` or `took_too_long`. The unit most devices have is
+  used. Those with another one can be asked for on their own.
 - Two readings of one device are accepted only where each has a place of its own.
+- `devices_now` gives each group `online`, `offline`, `unknown` and `never_seen`, and names the offline
+  ones. `alerts` gives how many were raised, and of those `still_open`, `critical` and `muted`.
+- `limit_chosen_by` is in the assistant's answer only: the person, or the assistant itself.
 
 **It refuses**: `too_many`, with how many readings it would be and the size of each place below;
 `invalid_input` for a reading that is of another kind, or a figure that does not fit it; `too_slow`;

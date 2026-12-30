@@ -134,14 +134,14 @@ everything but PR 5.
 
 ## Phase 6a: US8, tools for places (PR 10)
 
-- [ ] T119 [P] [US8] Tests for grouping: the next level and a named one, a branch and its group members, a reading with a place of its own, a device in two places asked for, directly at the place, no place, 30 groups and the rest, by profile, tag, device and named, in apps/api-go/domain/devices/grouped_internal_test.go (FR-051, FR-053)
-- [ ] T120 [P] [US8] Tests for what is set apart and named: a main meter with its difference, `count_together`, two levels of meters, other units, no readings, no fitting reading, moved in the period, too many with the size of each place, in the same file (FR-053, FR-054)
-- [ ] T121 [P] [US8] Tests for the tools: another organization, no `Device.view`, no `Entity.view`, the organization's switch, reading data off, 60,000 characters, and a group's figures equal to a report's, in apps/api-go/tests/feature/agent_places_test.go
-- [ ] T122 [US8] Places, readings of a branch and groups in apps/api-go/domain/devices/grouped.go and places.go, on combined.go
-- [ ] T123 [US8] `list_places`, `find_readings`, `group_figures` and the place in `find_devices` in contracts/agents/go-tools.json and apps/api-go/domain/agents/
-- [ ] T124 [US8] The same tools in the assistant, type, path and number of devices of a tagged place, the instructions, and the check of figures, in apps/api-go/domain/assistant/generaltools.go, context.go, general_prompt.txt and figures.go; recorded answers in apps/api-go/tests/template/changes/
-- [ ] T125 [US8] A simulated plant of three levels with known readings, two makes, a main meter, a moved device, two units and a gap in tooling/verify-places.mjs; measure 30, 50 and 100 readings over a month and record it in research.md R20 (SC-015)
-- [ ] T126 [P] [US8] docs/features/agents.md, docs/features/assistant.md and docs/features/hierarchy.md
+- [x] T119 [P] [US8] Tests for grouping: the next level and a named one, a branch and its group members, a reading with a place of its own, a device in two places asked for, directly at the place, no place, 30 groups and the rest, by profile, tag, device and named, in apps/api-go/domain/devices/grouped_internal_test.go (FR-051, FR-053)
+- [x] T120 [P] [US8] Tests for what is set apart and named: a main meter with its difference, `count_together`, two levels of meters, other units, no readings, no fitting reading, moved in the period, too many with the size of each place, in the same file (FR-053, FR-054)
+- [x] T121 [P] [US8] Tests for the tools: another organization, no `Device.view`, no `Entity.view`, the organization's switch, reading data off, 60,000 characters, and a group's figures equal to a report's, in apps/api-go/tests/feature/agent_places_test.go
+- [x] T122 [US8] Places, readings of a branch and groups in apps/api-go/domain/devices/grouped.go and places.go, on combined.go
+- [x] T123 [US8] `list_places`, `find_readings`, `group_figures` and the place in `find_devices` in contracts/agents/go-tools.json and apps/api-go/domain/agents/
+- [x] T124 [US8] The same tools in the assistant, type, path and number of devices of a tagged place, the instructions, and the check of figures, in apps/api-go/domain/assistant/generaltools.go, context.go, general_prompt.txt and figures.go; recorded answers in apps/api-go/tests/template/changes/
+- [x] T125 [US8] A simulated plant of three levels with known readings, two makes, a main meter, a moved device, two units and a gap in tooling/verify-places.mjs; measure 30, 50 and 100 readings over a month and record it in research.md R20 (SC-015)
+- [x] T126 [P] [US8] docs/features/agents.md, docs/features/assistant.md and docs/features/hierarchy.md
 
 ## Phase 6b: US8, in the conversation (PR 15, portal)
 

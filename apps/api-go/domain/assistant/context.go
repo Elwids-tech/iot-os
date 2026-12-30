@@ -2,6 +2,8 @@ package assistant
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -10,6 +12,7 @@ import (
 	"app/domain/access"
 	"app/domain/authorization"
 	"app/domain/dashboards"
+	"app/domain/devices"
 	"app/support/php"
 	"app/support/rules"
 )
@@ -156,6 +159,51 @@ func pageItems(ctx context.Context, in *access.Context, given php.List) (php.Lis
 	}
 
 	return items, nil
+}
+
+// sayWhere adds what a place is and what is in it to those on the page or tagged: its type, its
+// path and how many devices it has, which a name does not say (spec 046, FR-052).
+func (a *workspaceReply) sayWhere(ctx context.Context, page *php.Object) error {
+	const kind = "entity"
+	found := map[string][]func(*php.Object){}
+	note := func(item php.Value, put func(*php.Object)) {
+		if lookup(item, "kind") == php.Value(kind) {
+			uuid := rules.String(lookup(item, "uuid"))
+			found[uuid] = append(found[uuid], put)
+		}
+	}
+	note(page.Values["item"], func(one *php.Object) { page.Set("item", one) })
+	for _, name := range []string{"mentions", "selected"} {
+		items := slices.Clone(values(page.Values[name]))
+		for i, item := range items {
+			note(item, func(one *php.Object) {
+				items[i] = one
+				page.Set(name, items)
+			})
+		}
+	}
+	if len(found) == 0 {
+		return nil
+	}
+	in, refused, err := workerAccess(ctx, a.conversation)
+	if err != nil || refused != nil {
+		return err
+	}
+	places, err := devices.DescribePlaces(ctx, in, slices.Collect(maps.Keys(found)))
+	if err != nil {
+		return err
+	}
+	for uuid, place := range places {
+		for _, put := range found[uuid] {
+			one := object("kind", kind)
+			for _, key := range place.Keys {
+				one.Set(key, place.Values[key])
+			}
+			put(one)
+		}
+	}
+
+	return nil
 }
 
 // pageFor is the page as the provider is told of it. While readings may not go there, an

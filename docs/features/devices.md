@@ -611,6 +611,29 @@ devices are read at a time, and all of them within 45 seconds, or it asks for a 
 period. Mixed units, a reading that is not a counter and two counters of one device are
 refused.
 
+### Figures for groups
+
+`group_figures` ([`groupfigures.go`](../../apps/api-go/domain/devices/groupfigures.go) reads,
+[`grouped.go`](../../apps/api-go/domain/devices/grouped.go) calculates) is a tool of the
+[assistant](assistant.md#questions-about-places) and of [agents](agents.md), not an operation of
+the API. It answers one figure for each group of devices: by place, profile, tag or device. It
+combines devices with the function that reports use, so a line has one total in an answer and in
+a [report](reports.md).
+
+- **Figures**: those of a report for one reading, the latest average, lowest and highest, how many
+  devices are online, and alerts.
+- **Limits**: 100 readings over one period, 50 when it is compared with another, and 500 devices
+  for what is true now. More is refused with the size of each place below. Everything is read
+  within 45 seconds, four readings at a time.
+- **Main meters.** A counter that has others at places below it, and measured at least 90% of what
+  they did, stands apart from the sum with the difference. One that measured less is an ordinary
+  machine: it is in the sum, and a note names it.
+- **What is not in the figure is named**: devices without readings, with another unit or without a
+  place, and those that moved during the period.
+
+`node tooling/verify-places.mjs` makes a simulated plant on the local stack, asks through an
+agent's connection and compares every answer with its own calculation.
+
 ### States of many readings
 
 `POST measurements/states` answers the states of up to 30 boolean or enum readings over one
