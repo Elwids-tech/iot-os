@@ -33,6 +33,9 @@ static uint32_t boot_id, sequence;
 static bool healthy = true;
 static char acknowledgement[65];
 
+#define SETUP_HOLD_MS 5000 // BOOT held this long opens the Wi-Fi setup
+#define STATUS_PERCENT 25
+
 static int64_t now_ms(void) { return esp_timer_get_time()/1000; }
 
 static void amp(bool enabled) {
@@ -123,6 +126,7 @@ static void report(void) {
     cJSON_AddNumberToObject(root,"seq",sequence++);
     cJSON_AddBoolToObject(root,"hardware_ok",healthy);
     cJSON_AddStringToObject(root,"network",wave_network_state());
+    cJSON_AddBoolToObject(root,"wifi_setup",wave_network_setup_is_open());
     cJSON_AddNumberToObject(root,"wifi_disconnect_reason",wave_network_disconnect_reason());
     cJSON_AddBoolToObject(values,"power",state.power);
     cJSON_AddStringToObject(values,"color",state.color);
@@ -147,6 +151,7 @@ void app_main(void) {
     init_hardware(); wave_network_start(); boot_id=esp_random(); last_ping=now_ms();
     char line[512]; size_t used=0; bool overflow=false;
     int64_t last_report=0; double phase=0; bool amp_on=false;
+    int64_t pressed_at=0, status_since=now_ms(); bool setup_asked=false; iotos_light status=IOTOS_LIGHT_OFF;
     while (true) {
         // Network and USB use the same hardware validation and alarm timer.
         char network_command[512];
@@ -168,6 +173,7 @@ void app_main(void) {
                 cJSON *root=overflow?NULL:cJSON_Parse(line);
                 if (root) {
                     if (cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(root,"ping"))) last_ping=now_ms();
+                    if (cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(root,"wifi_setup"))) wave_network_open_setup();
                     cJSON *id=cJSON_GetObjectItemCaseSensitive(root,"id");
                     if (cJSON_IsString(id) && strlen(id->valuestring)<sizeof(acknowledgement) && apply(cJSON_GetObjectItemCaseSensitive(root,"set"))) {
                         strcpy(acknowledgement,id->valuestring); changed=true;
@@ -179,14 +185,27 @@ void app_main(void) {
             else overflow=true;
         }
         int64_t now=now_ms();
-        if (now-last_ping>5000 || !gpio_get_level(0) || !healthy) {
+        // BOOT stops both outputs at once, as below. Held on, it also opens the Wi-Fi setup.
+        bool pressed=!gpio_get_level(0);
+        if (!pressed) { pressed_at=0; setup_asked=false; }
+        else if (!pressed_at) pressed_at=now;
+        else if (!setup_asked && now-pressed_at>=SETUP_HOLD_MS) { setup_asked=true; wave_network_open_setup(); }
+        if (now-last_ping>5000 || pressed || !healthy) {
             changed |= state.power || state.alarm_active;
             state.power=false; state.alarm_active=false;
         }
         if (state.alarm_active && now>=alarm_until) { state.alarm_active=false; changed=true; }
         bool lit=state.power && (!strcmp(state.mode,"solid") || (!strcmp(state.mode,"blink")?now%1000<500:now%1000<100));
         unsigned rgb=(unsigned)strtoul(state.color+1,NULL,16);
+        // The first LED shows the connection only while the light that people control is off.
+        iotos_light wanted=wave_network_light();
+        if (wanted!=status) { status=wanted; status_since=now; }
+        iotos_light_colour shown=state.power?(iotos_light_colour){0}:iotos_light_at(status,(uint32_t)(now-status_since));
         for (int i=0;i<7;i++) {
+            if (!i && (shown.red || shown.green || shown.blue)) {
+                healthy &= led_strip_set_pixel(leds,0,shown.red*STATUS_PERCENT/100,shown.green*STATUS_PERCENT/100,shown.blue*STATUS_PERCENT/100)==ESP_OK;
+                continue;
+            }
             esp_err_t e=led_strip_set_pixel(leds,i,lit?((rgb>>16)&255)*state.brightness/100:0,lit?((rgb>>8)&255)*state.brightness/100:0,lit?(rgb&255)*state.brightness/100:0);
             healthy &= e==ESP_OK;
         }

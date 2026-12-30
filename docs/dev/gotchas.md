@@ -1468,6 +1468,12 @@ The portal is a progressive web app (spec 033,
   installed package's types pull in newer libraries, so `findLast`, `toSorted` and other
   ES2023 array methods pass `pnpm --filter @iot-os/portal lint` and `build` locally and
   then fail `tsc -b` in the Docker build (TS2550). Keep to ES2022 methods.
+- **An ESP32 does not say plainly that a Wi-Fi password is wrong.** A router's answer ended
+  as disconnect reason 15 and an iPhone hotspot's as reason 2, and the second attempt then
+  fails with 205 or 201, which say nothing about the password. `firmware/wifi-setup`
+  therefore remembers the first attempt's reason. A weak signal can look the same.
+- **A starter ships every file under `firmware/sdk/ports`, for every target.** Code that no
+  kit builds yet belongs outside `firmware/sdk`, as `firmware/wifi-setup` does.
 
 ## Building simulator (OPC UA)
 

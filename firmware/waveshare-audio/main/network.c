@@ -5,7 +5,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 #include <sys/time.h>
 #include <time.h>
 #include "cJSON.h"
@@ -16,6 +15,7 @@
 #include "esp_netif.h"
 #include "esp_sntp.h"
 #include "esp_wifi.h"
+#include "iotos_wifi_setup.h"
 #include "mqtt_client.h"
 #include "nvs_flash.h"
 #include "freertos/FreeRTOS.h"
@@ -31,8 +31,16 @@
 #define READY (CONNECTED | HOST_ONLINE | BORN)
 static const char *TAG="waveshare-wifi";
 static const char *keys[]={"power","color","mode","brightness","alarm_active","alarm_mode","volume","alarm_duration"};
-static const char *names[]={"Power","Color","Mode","Brightness","Alarm active","Alarm mode","Volume","Alarm duration"};
 static const uint8_t types[]={11,12,12,3,11,12,3,3};
+// WAVE_SP_DIRECT: the board is a platform "direct device". Its eight controls
+// travel on the edge node itself (NBIRTH/NDATA/NCMD) under the profile keys,
+// with no rgb-light sub-device. Without it the board keeps the gateway layout.
+#ifdef WAVE_SP_DIRECT
+#define METRIC_NAME(i) keys[i]
+#else
+static const char *names[]={"Power","Color","Mode","Brightness","Alarm active","Alarm mode","Volume","Alarm duration"};
+#define METRIC_NAME(i) names[i]
+#endif
 typedef struct { char json[512]; } report_t;
 typedef struct { bool node; size_t length; uint8_t bytes[2048]; } incoming_t;
 static QueueHandle_t reports, incoming, commands;
@@ -44,7 +52,7 @@ static uint8_t bd_seq, sequence, death_bytes[256];
 static uint64_t last_command_timestamp;
 static int disconnect_reason;
 static bool clock_ready;
-static unsigned wifi_failures;
+static volatile bool broker_refused; // the broker did not accept this board's credentials
 static incoming_t rx_frame;
 static size_t rx_used, rx_total;
 static int rx_kind;
@@ -71,37 +79,12 @@ static void forget_connection(void) {
     xQueueReset(incoming); xQueueReset(commands); last_command_timestamp=0;
 }
 static void wifi_event(void *arg, esp_event_base_t base, int32_t event, void *data) {
-    if (base==WIFI_EVENT && event==WIFI_EVENT_STA_START) {
-        if (esp_wifi_scan_start(NULL,false)!=ESP_OK) esp_wifi_connect();
-    }
-    if (base==WIFI_EVENT && event==WIFI_EVENT_SCAN_DONE) {
-        uint16_t total=0; esp_wifi_scan_get_ap_num(&total);
-        ESP_LOGI(TAG,"2.4 GHz scan found %u nearby networks",total);
-        uint16_t count=32; wifi_ap_record_t *aps=calloc(count,sizeof(*aps));
-        if (aps && esp_wifi_scan_get_ap_records(&count,aps)==ESP_OK) {
-            size_t prefix=strcspn(WAVE_WIFI_SSID," '");
-            for (uint16_t i=0;i<count;i++) {
-                // Only log names matching the requested owner's name prefix.
-                if (prefix>=3 && !strncasecmp((char *)aps[i].ssid,WAVE_WIFI_SSID,prefix))
-                    ESP_LOGI(TAG,"Matching hotspot advertised as '%s' (channel %u)",aps[i].ssid,aps[i].primary);
-            }
-        }
-        free(aps); esp_wifi_connect();
-    }
     if (base==WIFI_EVENT && event==WIFI_EVENT_STA_DISCONNECTED) {
         disconnect_reason=((wifi_event_sta_disconnected_t *)data)->reason;
-        ESP_LOGI(TAG,"Hotspot disconnected; Wi-Fi reason %d",disconnect_reason);
         xEventGroupClearBits(flags,WIFI_READY); forget_connection();
-        if (disconnect_reason==WIFI_REASON_NO_AP_FOUND && (++wifi_failures % 3)==0) {
-            if (esp_wifi_scan_start(NULL,false)!=ESP_OK) esp_wifi_connect();
-        } else esp_wifi_connect();
     }
     if (base==IP_EVENT && event==IP_EVENT_STA_GOT_IP) {
-        ip_event_got_ip_t *ip=data;
-        ESP_LOGI(TAG,"Hotspot connected; IP " IPSTR,IP2STR(&ip->ip_info.ip));
-        disconnect_reason=0;
-        wifi_failures=0;
-        xEventGroupSetBits(flags,WIFI_READY);
+        disconnect_reason=0; xEventGroupSetBits(flags,WIFI_READY);
     }
 }
 static void mqtt_event(void *arg, esp_event_base_t base, int32_t id, void *data) {
@@ -109,16 +92,23 @@ static void mqtt_event(void *arg, esp_event_base_t base, int32_t id, void *data)
     if (id==MQTT_EVENT_BEFORE_CONNECT) {
         connection_sequence();
     } else if (id==MQTT_EVENT_CONNECTED) {
-        forget_connection(); xEventGroupSetBits(flags,CONNECTED);
+        broker_refused=false; forget_connection(); xEventGroupSetBits(flags,CONNECTED);
         esp_mqtt_client_subscribe(client,node_command,0);
         // Existing scoped broker ACL permits this literal subscription. Incoming
         // messages are still matched to this board's exact rgb-light topic.
+#ifndef WAVE_SP_DIRECT
         esp_mqtt_client_subscribe(client,device_subscription,0);
+#endif
         esp_mqtt_client_subscribe(client,host_state,1);
         ESP_LOGI(TAG,"Staging MQTT connected with verified TLS");
     } else if (id==MQTT_EVENT_DISCONNECTED) {
         rx_used=rx_total=0; rx_kind=0;
         forget_connection();
+    } else if (id==MQTT_EVENT_ERROR) {
+        // Any other failure, such as no route to the broker, is a connection still being made.
+        esp_mqtt_connect_return_code_t code=e->error_handle->connect_return_code;
+        broker_refused=e->error_handle->error_type==MQTT_ERROR_TYPE_CONNECTION_REFUSED
+            && (code==MQTT_CONNECTION_REFUSE_BAD_USERNAME || code==MQTT_CONNECTION_REFUSE_NOT_AUTHORIZED);
     } else if (id==MQTT_EVENT_SUBSCRIBED) {
         ESP_LOGI(TAG,"MQTT subscription acknowledged (%d)",e->msg_id);
     } else if (id==MQTT_EVENT_DATA) {
@@ -167,7 +157,7 @@ static bool hardware_payload(const char *json, wave_sp_payload_t *payload) {
     memset(payload,0,sizeof(*payload)); payload->count=8;
     for (int i=0; i<8 && okay; i++) {
         cJSON *v=cJSON_GetObjectItemCaseSensitive(values,keys[i]); wave_sp_metric_t *m=&payload->metrics[i];
-        snprintf(m->name,sizeof(m->name),"%s",names[i]); m->alias=i+1; m->has_alias=m->has_value=true; m->datatype=types[i];
+        snprintf(m->name,sizeof(m->name),"%s",METRIC_NAME(i)); m->alias=i+1; m->has_alias=m->has_value=true; m->datatype=types[i];
         if (types[i]==11) { okay=cJSON_IsBool(v); m->value=cJSON_IsTrue(v); }
         else if (types[i]==3) { okay=cJSON_IsNumber(v) && v->valueint>=0; if(okay)m->value=v->valueint; }
         else { okay=cJSON_IsString(v) && strlen(v->valuestring)<sizeof(m->string_value); if(okay)strcpy(m->string_value,v->valuestring); }
@@ -181,8 +171,15 @@ static void command(const incoming_t *message) {
         ESP_LOGW(TAG,"Rejected malformed Sparkplug command"); return;
     }
     if (message->node) {
-        for (size_t i=0;i<p.count;i++) if (!strcmp(p.metrics[i].name,"Node Control/Rebirth") && p.metrics[i].datatype==11 && p.metrics[i].value) xEventGroupClearBits(flags,BORN);
-        return;
+        bool rebirth=false;
+        for (size_t i=0;i<p.count;i++) if (!strcmp(p.metrics[i].name,"Node Control/Rebirth") && p.metrics[i].datatype==11) {
+            rebirth=true; if (p.metrics[i].value) xEventGroupClearBits(flags,BORN);
+        }
+#ifdef WAVE_SP_DIRECT
+        if (rebirth) return; // any other command to the node is for its controls, below
+#else
+        (void)rebirth; return;
+#endif
     }
     uint64_t now=wall_ms();
     if (!p.has_timestamp || p.timestamp+15000<now || p.timestamp>now+2000 || p.timestamp<=last_command_timestamp) {
@@ -192,7 +189,7 @@ static void command(const incoming_t *message) {
     bool okay=true; unsigned seen=0;
     for (size_t i=0;i<p.count && okay;i++) {
         wave_sp_metric_t *m=&p.metrics[i]; int index=-1;
-        for (int j=0;j<8;j++) if ((m->name[0] && !strcmp(m->name,names[j])) || (!m->name[0] && m->has_alias && m->alias==(uint64_t)j+1)) index=j;
+        for (int j=0;j<8;j++) if ((m->name[0] && !strcmp(m->name,METRIC_NAME(j))) || (!m->name[0] && m->has_alias && m->alias==(uint64_t)j+1)) index=j;
         if (index<0 || (seen & (1u<<index)) || m->datatype!=types[index]) { okay=false; break; }
         seen |= 1u<<index;
         if (m->datatype==11)cJSON_AddBoolToObject(changes,keys[index],m->value);
@@ -247,10 +244,20 @@ static void network_task(void *arg) {
             sequence=0; wave_sp_payload_t node={.count=2};
             strcpy(node.metrics[0].name,"bdSeq"); node.metrics[0].datatype=4; node.metrics[0].value=bd_seq; node.metrics[0].has_value=true;
             strcpy(node.metrics[1].name,"Node Control/Rebirth"); node.metrics[1].datatype=11; node.metrics[1].has_value=true;
+#ifdef WAVE_SP_DIRECT
+            _Static_assert(WAVE_SP_MAX_METRICS>=10,"direct NBIRTH carries ten metrics");
+            for (int i=0;i<8;i++) node.metrics[2+i]=hardware.metrics[i];
+            node.count=10;
+            if (publish("NBIRTH",&node,false)) {
+                xEventGroupSetBits(flags,BORN); ESP_LOGI(TAG,"Direct device online: eight metrics on the node");
+            }
+        } else if (!publish("NDATA",&hardware,false)) xEventGroupClearBits(flags,BORN);
+#else
             if (publish("NBIRTH",&node,false) && publish("DBIRTH",&hardware,true)) {
                 xEventGroupSetBits(flags,BORN | ANNOUNCED); ESP_LOGI(TAG,"Physical board online: eight hardware metrics");
             }
         } else if (!publish("DDATA",&hardware,true)) xEventGroupClearBits(flags,BORN);
+#endif
     }
 }
 void wave_network_start(void) {
@@ -266,19 +273,22 @@ void wave_network_start(void) {
     snprintf(device_command,sizeof(device_command),"spBv1.0/%s/DCMD/%s/rgb-light",WAVE_SP_GROUP,WAVE_SP_NODE);
     snprintf(device_subscription,sizeof(device_subscription),"spBv1.0/%s/DCMD/%s/+",WAVE_SP_GROUP,WAVE_SP_NODE);
     snprintf(host_state,sizeof(host_state),"spBv1.0/STATE/%s",WAVE_SP_HOST);
-    ESP_ERROR_CHECK(esp_netif_init()); ESP_ERROR_CHECK(esp_event_loop_create_default()); esp_netif_create_default_wifi_sta();
-    wifi_init_config_t init=WIFI_INIT_CONFIG_DEFAULT(); ESP_ERROR_CHECK(esp_wifi_init(&init));
-    ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT,ESP_EVENT_ANY_ID,wifi_event,NULL));
+    ESP_ERROR_CHECK(esp_netif_init()); ESP_ERROR_CHECK(esp_event_loop_create_default());
+    ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT,WIFI_EVENT_STA_DISCONNECTED,wifi_event,NULL));
     ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT,IP_EVENT_STA_GOT_IP,wifi_event,NULL));
-    wifi_config_t wifi={0};
-    _Static_assert(sizeof(WAVE_WIFI_SSID)-1<=32,"SSID too long");
-    _Static_assert(sizeof(WAVE_WIFI_PASSWORD)-1<=63,"Wi-Fi password too long");
-    memcpy(wifi.sta.ssid,WAVE_WIFI_SSID,sizeof(WAVE_WIFI_SSID)-1); memcpy(wifi.sta.password,WAVE_WIFI_PASSWORD,sizeof(WAVE_WIFI_PASSWORD)-1);
-    wifi.sta.threshold.authmode=WIFI_AUTH_WPA2_PSK; wifi.sta.pmf_cfg.capable=true;
-    ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM)); ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
-    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA,&wifi));
     esp_log_level_set(TAG,ESP_LOG_INFO);
-    ESP_ERROR_CHECK(esp_wifi_start()); ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
+    // Networks in the private header are optional: without one the board opens its setup network.
+    static const iotos_wifi_network built_in[]={
+#ifdef WAVE_WIFI_SSID
+        {WAVE_WIFI_SSID,WAVE_WIFI_PASSWORD},
+#endif
+#ifdef WAVE_WIFI_SSID_ALT
+        {WAVE_WIFI_SSID_ALT,WAVE_WIFI_PASSWORD},
+#endif
+        {NULL,NULL}
+    };
+    iotos_wifi_options options={.built_in=built_in,.built_in_count=sizeof(built_in)/sizeof(built_in[0])-1};
+    ESP_ERROR_CHECK(iotos_wifi_start(&options)); ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
     assert(xTaskCreate(network_task,"wave-network",14336,NULL,5,NULL)==pdPASS);
 }
 bool wave_network_ready(void) { return flags && (xEventGroupGetBits(flags) & READY)==READY; }
@@ -290,6 +300,16 @@ const char *wave_network_state(void) {
     if (!(bits & HOST_ONLINE)) return "waiting_for_host";
     return (bits & BORN)?"online":"birth_pending";
 }
+iotos_light wave_network_light(void) {
+    EventBits_t bits=flags?xEventGroupGetBits(flags):0;
+    if (iotos_wifi_setup_is_open() && !(bits & WIFI_READY)) return IOTOS_LIGHT_SETUP;
+    if (!(bits & WIFI_READY)) return iotos_wifi_get_state()==IOTOS_WIFI_REFUSED?IOTOS_LIGHT_ATTENTION:IOTOS_LIGHT_JOINING;
+    if (!clock_ready) return IOTOS_LIGHT_CLOCK;
+    if (wave_network_ready()) return iotos_wifi_setup_is_open()?IOTOS_LIGHT_SETUP:IOTOS_LIGHT_ONLINE;
+    return broker_refused?IOTOS_LIGHT_ATTENTION:IOTOS_LIGHT_BROKER;
+}
+void wave_network_open_setup(void) { iotos_wifi_open_setup(); }
+bool wave_network_setup_is_open(void) { return iotos_wifi_setup_is_open(); }
 int wave_network_disconnect_reason(void) { return disconnect_reason; }
 void wave_network_report(const char *json) {
     if (!reports || strlen(json)>=sizeof(((report_t *)0)->json)) return;
@@ -308,4 +328,7 @@ void wave_network_report(const char *json) {}
 bool wave_network_command(char *json, size_t capacity) { return false; }
 const char *wave_network_state(void) { return "usb_only"; }
 int wave_network_disconnect_reason(void) { return 0; }
+iotos_light wave_network_light(void) { return IOTOS_LIGHT_OFF; }
+void wave_network_open_setup(void) {}
+bool wave_network_setup_is_open(void) { return false; }
 #endif
