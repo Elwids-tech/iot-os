@@ -90,7 +90,7 @@ var Tasks = []Task{
 	}},
 	// The figures of drafts that are gone or were calculated again (spec 046).
 	{PHP: "reports:prune", Cron: "40 4 * * *", Overlap: 2 * time.Hour, Run: func(ctx context.Context) error {
-		_, err := reports.Prune(ctx)
+		_, _, err := reports.Prune(ctx)
 
 		return err
 	}},

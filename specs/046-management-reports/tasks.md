@@ -91,18 +91,18 @@ everything but PR 5.
 
 ## Phase 4: US1, PDF and issuing (PR 3, API)
 
-- [ ] T031 [P] [US1] Tests for charts against the fixtures: places of points, bars, rows, slices and spans, a percentage printed for every slice, a gap stays open, limit and target lines, dashed and patterned forms, in apps/api-go/support/pdf/chart_test.go
-- [ ] T032 [P] [US1] Tests for the document: text by `tests.SamePDF`, one page for each page, rows that go on, page numbers, a two-line message, long names, logo and no logo, in apps/api-go/domain/reports/document_internal_test.go
-- [ ] T033 [P] [US1] Tests for issuing: each block and warning, old revision or calculation, two people at once, content unchanged after a rename, a late reading and deleted readings (SC-006), files removed when the transaction fails, the trigger, in apps/api-go/tests/feature/report_issuing_test.go
-- [ ] T034 [P] [US1] Tests for the PDF operation: draft and issued, a reader, another organization, the same SHA-256 every time, a missing file, in apps/api-go/tests/feature/report_pdf_test.go
-- [ ] T035 [US1] Line, bars over time, doughnut, pie and state charts in apps/api-go/support/pdf/chart.go
-- [ ] T112 [US1] The rows of a comparison with bars, compared period and target, going on to another page with the message repeated, in apps/api-go/support/pdf/ and domain/reports/document.go
-- [ ] T036 [US1] Images, wide pages, a footer with page numbers and `Missing` in apps/api-go/support/pdf/pdf.go; invoices unchanged by their tests
-- [ ] T037 [US1] The document's layout in apps/api-go/domain/reports/document.go
-- [ ] T038 [US1] The logo by the branding rule, with a copy for the edition, from apps/api-go/domain/branding/
-- [ ] T039 [US1] Issue, delete an edition, files and activity in apps/api-go/domain/reports/issuing.go and files.go; folders without a row in `reports:prune`
-- [ ] T040 [US1] Operations in contracts/openapi/openapi.json, apps/api-go/routes/api.go and packages/api-client/src/reports.ts
-- [ ] T041 [US1] Issue the three examples on the rebuilt stack, print one on A4 in black and white, and look at every page; run a backup and restore with an issued edition (docs/ops/release.md)
+- [X] T031 [P] [US1] Tests for charts against the fixtures: places of points, bars, rows, slices and spans, a percentage printed for every slice, a gap stays open, limit and target lines, dashed and patterned forms, in apps/api-go/support/pdf/chart_test.go
+- [X] T032 [P] [US1] Tests for the document: text by `tests.SamePDF`, one page for each page, rows that go on, page numbers, a two-line message, long names, logo and no logo, in apps/api-go/domain/reports/print_internal_test.go
+- [X] T033 [P] [US1] Tests for issuing: each block and warning, old revision or calculation, two people at once, content unchanged after a rename, a late reading and deleted readings (SC-006), files removed when the transaction fails, the trigger, in apps/api-go/tests/feature/report_issuing_test.go
+- [X] T034 [P] [US1] Tests for the PDF operation: draft and issued, a reader, another organization, the same SHA-256 every time, a missing file, in apps/api-go/tests/feature/report_pdf_test.go
+- [X] T035 [US1] Line, bars over time, doughnut, pie and state charts in apps/api-go/support/pdf/chart.go
+- [X] T112 [US1] The rows of a comparison with bars, compared period and target, going on to another page with the message repeated, in apps/api-go/support/pdf/ and domain/reports/print.go
+- [X] T036 [US1] Images, wide pages, a footer with page numbers and `Missing` in apps/api-go/support/pdf/wide.go; invoices unchanged by their tests
+- [X] T037 [US1] The document's layout in apps/api-go/domain/reports/print.go
+- [X] T038 [US1] The logo by the branding rule, with a copy for the edition, from apps/api-go/domain/branding/
+- [X] T039 [US1] Issue, delete an edition, files and activity in apps/api-go/domain/reports/issuing.go and files.go; folders without a row in `reports:prune`
+- [X] T040 [US1] Operations in contracts/openapi/openapi.json, apps/api-go/routes/api.go and packages/api-client/src/reports.ts
+- [ ] T041 [US1] Issue the three examples on the rebuilt stack, print one on A4 in black and white, and look at every page; run a backup and restore with an issued edition (docs/ops/release.md). Done 2026-12-30: `tooling/verify-reports.mjs` issues three reports and reads each PDF twice, and every page was looked at, in grey too; the release's backup archives `STATE_DIR/app` with `reports/`. Open: paper, and the restore drill of the first release that has it
 
 **Checkpoint**: PR 3 merges.
 

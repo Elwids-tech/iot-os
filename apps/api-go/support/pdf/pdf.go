@@ -61,7 +61,10 @@ type Document struct {
 
 // New starts a document with its first page. The time is kept as when it was made.
 func New(title string, at time.Time) *Document {
-	file := fpdf.New("P", "pt", "A4", "")
+	return newDocument(fpdf.New("P", "pt", "A4", ""), title, at)
+}
+
+func newDocument(file *fpdf.Fpdf, title string, at time.Time) *Document {
 	file.SetAutoPageBreak(false, 0)
 	file.SetMargins(0, 0, 0)
 	file.SetTitle(Clean(title), true)

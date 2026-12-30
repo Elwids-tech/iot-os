@@ -29,6 +29,7 @@ const (
 	maxMessage, maxBody                       = 160, 1200
 	maxWhat, maxWho, maxNote, maxDecision     = 200, 80, 80, 500
 	maxReports                                = 200
+	maxIssued, maxIssuedDays                  = 260, 800
 	keptRevisions                             = 50
 	oneVersion                                = 10 * time.Minute
 	defaultPerPage, maxPerPage, longestSearch = 25, 100, 255

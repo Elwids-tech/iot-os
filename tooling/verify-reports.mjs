@@ -3,7 +3,8 @@
 //
 //   node tooling/verify-reports.mjs --prepare   make devices with known readings, then check
 //   node tooling/verify-reports.mjs             check again: reports are made through the API,
-//                                               and compared with figures worked out here
+//                                               compared with figures worked out here, and issued.
+//                                               --keep <folder> leaves their PDFs there
 //   node tooling/verify-reports.mjs --measure   how long reports take over a reading a minute, a
 //                                               reading a second, and 30 devices. It writes 2.5
 //                                               million readings, and stops when a disk runs low
@@ -20,7 +21,9 @@ import assert from "node:assert/strict"
 import { execFile, execFileSync, spawn } from "node:child_process"
 import { createHash } from "node:crypto"
 import { once } from "node:events"
+import { writeFileSync } from "node:fs"
 import { homedir } from "node:os"
+import { join } from "node:path"
 import { setTimeout as delay } from "node:timers/promises"
 import { promisify } from "node:util"
 import { portalSession } from "./lib/portal-session.mjs"
@@ -225,6 +228,24 @@ async function reported(definition, period) {
   return { report, open, took, first: first ?? took, page: id => open.content.pages.find(page => page.id === id) }
 }
 
+/** Issues a report as it was looked at. Its document stays the same, and so does its PDF. */
+async function issue({ report, open }) {
+  const edition = `/${report.uuid}/editions/${open.uuid}`
+  assert.deepEqual(open.blocks, [], "The report cannot be issued.")
+  const { draft: issued } = await call("POST", `${edition}/issue`, { revision: open.revision, calculation_uuid: open.calculation.uuid, accept: open.warnings.map(warning => warning.code) })
+  assert.equal(issued.state, "issued")
+  assert.deepEqual(issued.content.pages, open.content.pages.filter(page => issued.content.pages.some(({ id }) => id === page.id)))
+  const files = []
+  for (let i = 0; i < 2; i++) {
+    const response = await session("GET", `${base}/api/v1/organizations/${organization}/reports${edition}/pdf`)
+    assert.equal(response.status, 200)
+    files.push(Buffer.from(await response.arrayBuffer()))
+  }
+  assert.ok(files[0].subarray(0, 5).equals(Buffer.from("%PDF-")) && files[0].equals(files[1]), "The PDF is not the same twice.")
+  const kept = arg("keep")
+  if (kept) writeFileSync(join(kept, `${report.title.replace(/\W+/g, "-").toLowerCase()}.pdf`), files[0])
+}
+
 let failures = 0, compared = 0
 /** A value keeps two decimals. */
 function same(what, got, want, off = 0.0051) {
@@ -252,6 +273,7 @@ async function check() {
     pages: [
       { id: "all", component: "figures", items: ["total", "cost", "highest_bucket"].map(figure => ({ measure: "energy", figure })) },
       { id: "groups", component: "comparison", rows: "groups", combined: true, columns: [{ measure: "energy", figure: "total" }] },
+      { id: "shares", component: "comparison", rows: "devices", combined: true, draw: "doughnut", columns: [{ measure: "energy", figure: "total" }] },
       { id: "days", component: "trend", measure: "energy", series: [{ device: uuid("meter 3") }], bucket: "1d", compared: true },
       { id: "about", component: "about" },
     ],
@@ -311,6 +333,7 @@ async function check() {
     same(`use of ten meters, ${when}`, value(use), sum(meters.map(m => used(m, period))))
     same(`highest day, ${when}`, value(day), highestDay(meters, period))
   })
+  for (const one of [month, cold, week]) await issue(one)
   for (const { report } of [month, cold, week]) await call("DELETE", `/${report.uuid}`)
   if (failures) throw new Error(`${failures} of ${compared} figures are not right.`)
   console.log(`PASS ${compared} figures of ${written(MONTH.from).slice(0, 7)}, ${written(BEFORE.from).slice(0, 7)} and the week from ${written(WEEK.from)}${WEEK.changes ? ", in which the clocks change" : ""}`)

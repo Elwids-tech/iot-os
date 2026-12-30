@@ -462,13 +462,18 @@ func (j Calculate) read(ctx context.Context, in *access.Context, row *calculatio
 // keptFor is how long a calculation stays that no draft shows.
 const keptFor = 24 * time.Hour
 
-// Prune deletes the calculations no draft shows, a day after they were made.
-func Prune(ctx context.Context) (int64, error) {
+// Prune deletes the calculations no draft shows, a day after they were made, and the files no
+// edition has.
+func Prune(ctx context.Context) (calculations, folders int64, err error) {
 	done, err := db.Exec(ctx, `delete from public.report_calculations c where c.created_at < ?
 		and not exists (select 1 from public.report_editions e where e.calculation_id = c.id)`, date.Now(ctx).UTC().Add(-keptFor))
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
+	if calculations, err = done.RowsAffected(); err != nil {
+		return 0, 0, err
+	}
+	folders, err = pruneFiles(ctx)
 
-	return done.RowsAffected()
+	return calculations, folders, err
 }

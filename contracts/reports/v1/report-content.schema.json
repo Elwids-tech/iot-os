@@ -38,7 +38,7 @@
       "type": "string"
     },
     "logo": {
-      "description": "Whether the organization has a logo of its own.",
+      "description": "Whether a logo stands on its pages: the organization's own, else its account's brand.",
       "type": "boolean"
     },
     "timezone": {

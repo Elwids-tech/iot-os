@@ -373,6 +373,30 @@ func TestTheDifferenceToNothingHasNoPercentage(t *testing.T) {
 	}
 }
 
+// Devices whose own days start elsewhere share one note.
+func TestDevicesOfOneZoneShareANote(t *testing.T) {
+	d := newDesk(t, figures(energyOf("total", nil)))
+	steady := steadyMeters(t)
+	d.answer = func(q devices.Question) *devices.PeriodReading {
+		answer := steady(q)
+		if answer != nil {
+			answer.OwnTimezone, answer.Kind = "Europe/Oslo", kindCounter
+		}
+
+		return answer
+	}
+	_, content := d.write()
+	notes := []string{}
+	for _, note := range pageOf(t, content, "about").Notes {
+		if note.Code == markOtherDays {
+			notes = append(notes, note.Message)
+		}
+	}
+	if len(notes) != 1 || !strings.Contains(notes[0], " and ") || !strings.Contains(notes[0], "start at midnight in Europe/Oslo on their own pages, and in ") {
+		t.Errorf("the notes are %q", notes)
+	}
+}
+
 func TestAChangedUnitIsAProblemAndNotAFigure(t *testing.T) {
 	d := newDesk(t, figures(energyOf("total", nil)))
 	steady := steadyMeters(t)
@@ -388,7 +412,10 @@ func TestAChangedUnitIsAProblemAndNotAFigure(t *testing.T) {
 	if shown.Value != nil || shown.Text != "No figure" || shown.Problem == nil || shown.Problem.Code != devices.ProblemUnitChanged {
 		t.Errorf("the total is %+v", shown)
 	}
-	blocks, _ := c.remarks(content, &calculationRow{Status: calculationReady}, d.now)
+	blocks, _, err := c.remarks(content, &calculationRow{Status: calculationReady}, d.now)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(blocks) != 1 || blocks[0].Code != "figure_problem" || said(blocks[0].PageID) != "one" {
 		t.Errorf("the blocks are %+v", blocks)
 	}
@@ -421,7 +448,10 @@ func TestAnUnfinishedPeriodIsComparedByTheDay(t *testing.T) {
 	if content.Period.CountedUntil == nil {
 		t.Error("the document does not say until when it counts")
 	}
-	_, warnings := c.remarks(content, &calculationRow{Status: calculationReady}, d.now)
+	_, warnings, err := c.remarks(content, &calculationRow{Status: calculationReady}, d.now)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(warnings) != 1 || warnings[0].Message != "November 2026 ends in 21 days." {
 		t.Errorf("the warnings are %+v", warnings)
 	}

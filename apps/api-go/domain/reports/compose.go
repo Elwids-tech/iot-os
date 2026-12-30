@@ -30,7 +30,9 @@ type composer struct {
 	noted       []Note
 	// doubted are the measures whose limit a page uses and no person has confirmed.
 	doubted []*Measure
-	facts   []sentence
+	// confirmed is whether the person who issues it accepts those limits.
+	confirmed bool
+	facts     []sentence
 }
 
 // compose writes the document. It can be called once.
@@ -78,7 +80,7 @@ func (c *composer) note(code, message string) {
 
 // doubt remembers a measure whose limit a page uses and an AI chose.
 func (c *composer) doubt(measure *Measure) bool {
-	if measure.Limit == nil || measure.Limit.SetBy == "person" {
+	if measure.Limit == nil || measure.Limit.SetBy == "person" || c.confirmed {
 		return false
 	}
 	if !slices.Contains(c.doubted, measure) {
@@ -739,7 +741,8 @@ func (c *composer) about(shown *ContentPage) {
 		ShownCoverage
 	}
 	groups := map[string]*together{}
-	var named []string
+	var named, zones []string
+	otherDays := map[string][]string{}
 	for _, reading := range order {
 		one, group := found[reading], c.groupWith(reading.DeviceUUID)
 		device := ShownDevice{Device: c.deviceName(reading.DeviceUUID), Reading: ""}
@@ -787,6 +790,12 @@ func (c *composer) about(shown *ContentPage) {
 			}
 			if answer != nil && answer.Problem == nil {
 				c.notesOn(answer, compared)
+				if zone := answer.OwnTimezone; answer.Kind == kindCounter && zone != c.at.zone.String() && !slices.Contains(otherDays[zone], answer.Device) {
+					if otherDays[zone] == nil {
+						zones = append(zones, zone)
+					}
+					otherDays[zone] = append(otherDays[zone], answer.Device)
+				}
 			}
 		}
 	}
@@ -794,6 +803,14 @@ func (c *composer) about(shown *ContentPage) {
 		one := groups[name]
 		one.Devices = len(one.devices)
 		shown.Coverage = append(shown.Coverage, one.ShownCoverage)
+	}
+	// Devices of one zone share a note, or a report of thirty would have thirty.
+	for _, zone := range zones {
+		own := "its own pages"
+		if len(otherDays[zone]) > 1 {
+			own = "their own pages"
+		}
+		c.note(markOtherDays, "The days of "+someOf(otherDays[zone])+" start at midnight in "+zone+" on "+own+", and in "+c.at.zone.String()+" here.")
 	}
 	for _, measure := range c.doubted {
 		c.note(markUnconfirmed, "The limit of "+measure.Name+" was chosen by an AI and is not confirmed.")
@@ -823,8 +840,5 @@ func (c *composer) notesOn(answer *devices.PeriodReading, compared bool) {
 	}
 	if answer.AveragesDiffer() {
 		c.note(markAverages, about+" is not reported at an even pace, so the average of its readings is not its average over time.")
-	}
-	if answer.Kind == kindCounter && answer.OwnTimezone != c.at.zone.String() {
-		c.note(markOtherDays, "The days of "+name+" start at midnight in "+answer.OwnTimezone+" on its own pages, and in "+c.at.zone.String()+" here.")
 	}
 }

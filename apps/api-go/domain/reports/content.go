@@ -23,7 +23,7 @@ type Content struct {
 	Title              string  `json:"title"`
 	Subtitle           *string `json:"subtitle"`
 	Organization       string  `json:"organization"`
-	// Logo is whether the organization has one of its own.
+	// Logo is whether one stands on the pages: the organization's own, else its account's brand.
 	Logo     bool          `json:"logo"`
 	Timezone string        `json:"timezone"`
 	Period   ShownPeriod   `json:"period"`
@@ -257,6 +257,8 @@ func (p TrendPoint) MarshalJSON() ([]byte, error) {
 }
 
 var errPoint = errors.New("a stored report has a point of an unknown shape")
+
+var errPeriod = errors.New("a stored report has a period that is no date")
 
 // UnmarshalJSON reads what MarshalJSON writes.
 func (p *TrendPoint) UnmarshalJSON(raw []byte) error {

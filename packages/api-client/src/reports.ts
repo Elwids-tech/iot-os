@@ -140,6 +140,12 @@ export type ReportCalculation = {
 /** Why a draft cannot be issued, or what to read before it is. */
 export type ReportRemark = { code: string; page_id: string | null; message: string }
 
+/** Issues what was looked at: the draft's `revision` and its calculation. `accept` has the codes of the warnings that were shown. */
+export type ReportIssueInput = { revision: number; calculation_uuid: string; accept?: string[] }
+
+/** Why a draft was not issued: `blocks` to put right, or `warnings` to accept. */
+export type ReportIssueRefusal = { message: string; blocks?: ReportRemark[]; warnings?: ReportRemark[] }
+
 /** An edition opened. */
 export type ReportOpenEdition = ReportEdition & {
   /** The report's, which a save of the draft names. */
