@@ -9546,7 +9546,7 @@
                     "items": {
                       "type": "string"
                     },
-                    "description": "True or false for a feature. `platform_name`: 1 to 60 characters. `platform_url` and `map_style_url`: an `https://` address, or empty for none. `agent_redirect_domains`: up to 50 address prefixes that start with `https://` (`http://` for `localhost`), or `*` alone for any."
+                    "description": "True or false for a feature. `platform_name`: 1 to 60 characters. `platform_url` and `map_style_url`: an `https://` address, or empty for none. `agent_redirect_domains`: up to 50 address prefixes that start with `https://` (`http://` for `localhost`), or `*` alone for any. `product_analytics_key`: a PostHog project key, `phc_` and up to 96 letters, numbers or `_`, or empty for none. `product_analytics_region`: `eu` or `us`. `privacy_notice_url`: an `https://` address, or empty for none."
                   },
                   "revision": {
                     "type": "integer",
@@ -64402,7 +64402,11 @@
               "platform_name",
               "platform_url",
               "agent_redirect_domains",
-              "map_style_url"
+              "map_style_url",
+              "product_analytics",
+              "product_analytics_key",
+              "product_analytics_region",
+              "privacy_notice_url"
             ]
           },
           "value": {
@@ -64414,7 +64418,7 @@
             "items": {
               "type": "string"
             },
-            "description": "What is in effect: true or false for a feature; text for `platform_name`, `platform_url` and `map_style_url`, where empty text is none; a list for `agent_redirect_domains`, where `*` alone is any address."
+            "description": "What is in effect: true or false for a feature; text for `platform_name`, `platform_url`, `map_style_url`, `product_analytics_key`, `product_analytics_region` and `privacy_notice_url`, where empty text is none; a list for `agent_redirect_domains`, where `*` alone is any address."
           },
           "source": {
             "type": "string",
@@ -64433,7 +64437,7 @@
             "items": {
               "type": "string"
             },
-            "description": "What applies while nothing is saved."
+            "description": "What applies while nothing is saved. The product analytics settings and `privacy_notice_url` have fixed ones, which nothing on the server changes: off, no key, `eu` and no address."
           },
           "saved_value": {
             "type": [
@@ -64491,6 +64495,8 @@
               "no_provider_key",
               "assistant_off",
               "adapters_not_installed",
+              "no_analytics_key",
+              "no_privacy_notice",
               null
             ]
           },

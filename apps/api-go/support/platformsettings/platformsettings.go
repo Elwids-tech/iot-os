@@ -30,7 +30,17 @@ const (
 	PlatformURL          = "platform_url"
 	AgentRedirectDomains = "agent_redirect_domains"
 	MapStyleURL          = "map_style_url"
+
+	ProductAnalytics       = "product_analytics"
+	ProductAnalyticsKey    = "product_analytics_key"
+	ProductAnalyticsRegion = "product_analytics_region"
+	PrivacyNoticeURL       = "privacy_notice_url"
 )
+
+// Product analytics has no server value: it starts off, without a key, in the EU, whatever
+// the environment says. A copied environment file must not send anybody's activity
+// (ADR-085).
+const regionAtFirst = "eu"
 
 // keptFor is how long a process goes on using the rows it read. A change is in effect
 // everywhere within 10 seconds (FR-009).
@@ -51,6 +61,12 @@ type Values struct {
 	AgentRedirectDomains []string
 	// MapStyleURL is the map's style, empty for the built-in one.
 	MapStyleURL string
+	// ProductAnalytics is the switch alone: nothing is recorded without PostHog's project
+	// key and the address of the privacy notice people are sent to, empty for none.
+	ProductAnalytics                      bool
+	ProductAnalyticsKey, PrivacyNoticeURL string
+	// ProductAnalyticsRegion is where PostHog keeps it: eu or us.
+	ProductAnalyticsRegion string
 }
 
 // Kept is what one process read of the saved values. The application's services hold it,
@@ -80,7 +96,7 @@ func Effective(ctx context.Context) Values {
 		}
 
 		return Values{PlatformName: server.PlatformName, PlatformSite: server.PlatformSite,
-			AgentRedirectDomains: server.AgentRedirectDomains, MapStyleURL: server.MapStyleURL}
+			AgentRedirectDomains: server.AgentRedirectDomains, MapStyleURL: server.MapStyleURL, ProductAnalyticsRegion: regionAtFirst}
 	}
 
 	return inEffect(saved, server)
@@ -106,6 +122,11 @@ func inEffect(saved map[string]json.RawMessage, server settings.Server) Values {
 		PlatformSite:         preferred(saved[PlatformURL], server.PlatformSite),
 		AgentRedirectDomains: preferred(saved[AgentRedirectDomains], server.AgentRedirectDomains),
 		MapStyleURL:          preferred(saved[MapStyleURL], server.MapStyleURL),
+
+		ProductAnalytics:       On(saved[ProductAnalytics], false),
+		ProductAnalyticsKey:    preferred(saved[ProductAnalyticsKey], ""),
+		ProductAnalyticsRegion: preferred(saved[ProductAnalyticsRegion], regionAtFirst),
+		PrivacyNoticeURL:       preferred(saved[PrivacyNoticeURL], ""),
 	}
 }
 
@@ -169,14 +190,16 @@ func kept(ctx context.Context) (map[string]json.RawMessage, error) {
 }
 
 // ServerValues are the server's values of the settings an administrator can change, by key:
-// true or false for a switch, text or a list of texts for the others.
+// true or false for a switch, text or a list of texts for the others. Product analytics has
+// fixed ones.
 func ServerValues(ctx context.Context) map[string]any {
 	server := settings.From(ctx).Server
 
 	return map[string]any{Agents: server.Agents, PartnerConnections: server.Partners, SignInApps: server.SignInApps,
 		Assistant: server.Assistant, AssistantHelp: server.AssistantHelp, BuildingWrites: server.BuildingWrites,
 		PlatformName: server.PlatformName, PlatformURL: server.PlatformSite, AgentRedirectDomains: server.AgentRedirectDomains,
-		MapStyleURL: server.MapStyleURL}
+		MapStyleURL:      server.MapStyleURL,
+		ProductAnalytics: false, ProductAnalyticsKey: "", ProductAnalyticsRegion: regionAtFirst, PrivacyNoticeURL: ""}
 }
 
 // InEffect is a setting's value by the rules of its kind, which is the server value's.

@@ -38,6 +38,8 @@ type About = {
   off?: (setting: PlatformSwitch) => string
   /** What turning it on sets going, where that needs a question too. */
   on?: string
+  /** No server value: it starts off everywhere, whatever the environment says (spec 055). */
+  fixed?: boolean
 }
 
 const features: Record<PlatformSwitch["key"], About> = {
@@ -82,6 +84,13 @@ const features: Record<PlatformSwitch["key"], About> = {
       } ${redeploys}`,
     on: `Commands will reach real equipment, wherever an organization and its connection allow writing too. ${redeploys}`,
   },
+  product_analytics: {
+    name: "Product analytics",
+    description: "Shows how people use the portal, in a PostHog project, so that it can be improved. This release does not record anything yet.",
+    off: () => "Nothing more is recorded or sent, in any organization. What PostHog already has stays there.",
+    on: "This release does not record anything yet. A later one will send what people do on dashboards and alerts to PostHog, without names, emails, readings or anything they type. Organizations are included unless they turn it off, except those whose account has set up its own brand. People are told before anything is recorded, and can turn it off for themselves.",
+    fixed: true,
+  },
 }
 
 /** What a missing prerequisite asks of the person. */
@@ -98,10 +107,20 @@ const missing: Record<NonNullable<PlatformSetting["unavailable_reason"]>, ReactN
   ),
   assistant_off: "The assistant is off.",
   adapters_not_installed: "Device adapters are not installed on this server.",
+  no_analytics_key: "There is no PostHog project key. Add it below.",
+  no_privacy_notice: "There is no privacy notice's address. Add it below.",
 }
 
 const isSwitch = (setting: PlatformSetting): setting is PlatformSwitch => setting.key in features
 const isPreference = (setting: PlatformSetting): setting is PlatformPreference => setting.key in preferences
+
+const forAnalytics = ({ key }: PlatformPreference) => key === "product_analytics_key" || key === "product_analytics_region" || key === "privacy_notice_url"
+
+/** The preferences, by the panel they are in. */
+const groups: { id: string; title: string; description: string; holds: (setting: PlatformPreference) => boolean }[] = [
+  { id: "preferences-title", title: "Name, links and map", description: "Pages that are open show a change when they are next loaded.", holds: (setting) => !forAnalytics(setting) },
+  { id: "analytics-title", title: "Product analytics", description: "Where activity is sent, and what people are told. The project key and the privacy notice are needed before it can be turned on.", holds: forAnalytics },
+]
 
 /** A change waiting for the person: a value to save, or null to follow the server. */
 type Change = { setting: PlatformSwitch; value: boolean | null }
@@ -219,21 +238,26 @@ export function PlatformFeaturesPage({ onChanged }: { onChanged: () => void }) {
             </PanelContent>
           </Panel>
         )}
-        {settings?.some(isPreference) && (
-          <Panel aria-labelledby="preferences-title">
-            <PanelHeader className="flex-col items-start gap-0.5 py-3">
-              <PanelTitle id="preferences-title">Name, links and map</PanelTitle>
-              <PanelDescription>Pages that are open show a change when they are next loaded.</PanelDescription>
-            </PanelHeader>
-            <PanelContent flush>
-              <ul className="divide-y">
-                {settings.filter(isPreference).map((setting) => (
-                  <Preference key={setting.key} setting={setting} busy={busy} onEdit={() => setEditing(setting)} onFollow={() => void follow(setting)} />
-                ))}
-              </ul>
-            </PanelContent>
-          </Panel>
-        )}
+        {groups.map(({ id, title, description, holds }) => {
+          const held = settings?.filter(isPreference).filter(holds) ?? []
+          return (
+            held.length > 0 && (
+              <Panel key={id} aria-labelledby={id}>
+                <PanelHeader className="flex-col items-start gap-0.5 py-3">
+                  <PanelTitle id={id}>{title}</PanelTitle>
+                  <PanelDescription>{description}</PanelDescription>
+                </PanelHeader>
+                <PanelContent flush>
+                  <ul className="divide-y">
+                    {held.map((setting) => (
+                      <Preference key={setting.key} setting={setting} busy={busy} onEdit={() => setEditing(setting)} onFollow={() => void follow(setting)} />
+                    ))}
+                  </ul>
+                </PanelContent>
+              </Panel>
+            )
+          )
+        })}
       </div>
       {editing && (
         <PreferenceDialog
@@ -242,6 +266,8 @@ export function PlatformFeaturesPage({ onChanged }: { onChanged: () => void }) {
           onStale={() => void load()}
           onSaved={(saved) => {
             keep(saved)
+            // Product analytics cannot be turned on without these.
+            if (saved.key === "product_analytics_key" || saved.key === "privacy_notice_url") void load()
             setEditing(null)
             setError(null)
             toast.success(`${preferences[editing.key].name} saved`)
@@ -266,20 +292,20 @@ export function PlatformFeaturesPage({ onChanged }: { onChanged: () => void }) {
   )
 }
 
-/** Where a setting's value comes from, who changed it, and the way back to the server's. */
-function Origin({ setting, name, server, disabled, onFollow }: { setting: PlatformSetting; name: string; server?: string; disabled: boolean; onFollow: () => void }) {
+/** Where a setting's value comes from, who changed it, and the way back to the server's, where it has one. */
+function Origin({ setting, name, server, fixed, disabled, onFollow }: { setting: PlatformSetting; name: string; server?: string; fixed?: boolean; disabled: boolean; onFollow: () => void }) {
   return (
     <div className="flex flex-wrap items-center gap-x-2 text-meta text-muted-foreground">
       <span className="min-w-0 break-words">
-        {setting.source === "saved" ? "Set here" : "Follows the server's value"}
+        {setting.source === "saved" ? "Set here" : fixed ? "Not changed yet" : "Follows the server's value"}
         {setting.updated_at && (
           <>
             , changed{setting.updated_by && ` by ${setting.updated_by.name}`} <RelativeTime at={setting.updated_at} />
           </>
         )}
-        {setting.source === "saved" && server !== undefined && `. The server's value is ${server}`}.
+        {setting.source === "saved" && !fixed && server !== undefined && `. The server's value is ${server}`}.
       </span>
-      {setting.source === "saved" && (
+      {setting.source === "saved" && !fixed && (
         <Button variant="link" size="sm" className="h-auto px-0 text-meta" disabled={disabled} aria-label={`Use the server's value for ${name}`} onClick={onFollow}>
           Use the server&apos;s value
         </Button>
@@ -289,7 +315,7 @@ function Origin({ setting, name, server, disabled, onFollow }: { setting: Platfo
 }
 
 function Preference({ setting, busy, onEdit, onFollow }: { setting: PlatformPreference; busy: boolean; onEdit: () => void; onFollow: () => void }) {
-  const { name, description } = preferences[setting.key]
+  const { name, description, fixed } = preferences[setting.key]
   const value = shownValue(setting, setting.value)
   const differs = shownValue(setting, setting.server_value) !== value
 
@@ -299,7 +325,7 @@ function Preference({ setting, busy, onEdit, onFollow }: { setting: PlatformPref
         <h3 className="text-body font-medium">{name}</h3>
         <p className="text-body text-muted-foreground">{description}</p>
         <p className="text-body break-words">{value}</p>
-        <Origin setting={setting} name={name} server={differs ? shownValue(setting, setting.server_value, { inSentence: true }) : undefined} disabled={busy} onFollow={onFollow} />
+        <Origin setting={setting} name={name} fixed={fixed} server={differs ? shownValue(setting, setting.server_value, { inSentence: true }) : undefined} disabled={busy} onFollow={onFollow} />
       </div>
       <Button variant="outline" size="sm" disabled={busy} aria-label={`Edit ${name}`} onClick={onEdit}>
         Edit
@@ -310,7 +336,7 @@ function Preference({ setting, busy, onEdit, onFollow }: { setting: PlatformPref
 
 function Feature({ setting, busy, onChange }: { setting: PlatformSwitch; busy: boolean; onChange: (value: boolean | null) => void }) {
   const id = useId()
-  const { name, description } = features[setting.key]
+  const { name, description, fixed } = features[setting.key]
   const reason = setting.unavailable_reason && missing[setting.unavailable_reason]
   // It can always be turned off.
   const locked = !setting.value && !setting.available
@@ -331,6 +357,7 @@ function Feature({ setting, busy, onChange }: { setting: PlatformSwitch; busy: b
           <Origin
             setting={setting}
             name={name}
+            fixed={fixed}
             server={setting.server_value === setting.value ? undefined : setting.server_value ? "on" : "off"}
             disabled={busy || (locked && setting.server_value)}
             onFollow={() => onChange(null)}
