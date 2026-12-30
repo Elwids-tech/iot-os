@@ -15,6 +15,7 @@ export function PortalCommandPalette({
   pages,
   canManageDevices,
   canViewDashboards = true,
+  canCreateReports = false,
   open,
   onOpenChange,
 }: {
@@ -22,6 +23,7 @@ export function PortalCommandPalette({
   pages: { path: string; label: string; icon: LucideIcon }[]
   canManageDevices: boolean
   canViewDashboards?: boolean
+  canCreateReports?: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
@@ -86,6 +88,7 @@ export function PortalCommandPalette({
           ? [{ id: "add-device", label: "Add device", icon: <PlusIcon />, onSelect: go(path(org, "devices/onboard")) }]
           : []),
         { id: "new-automation", label: "New automation", icon: <PlusIcon />, onSelect: go(path(org, "automation/new")) },
+        ...(canCreateReports ? [{ id: "new-report", label: "New report", icon: <PlusIcon />, onSelect: go(path(org, "reports?new=1")) }] : []),
         { id: "report-problem", label: "Report a problem", keywords: ["bug", "support", "ticket"], icon: <BugIcon />, onSelect: go(newTicketPath(org, "bug", location.pathname)) },
         { id: "suggest-improvement", label: "Suggest an improvement", keywords: ["feature", "idea", "support", "ticket"], icon: <LightbulbIcon />, onSelect: go(newTicketPath(org, "improvement", location.pathname)) },
       ],

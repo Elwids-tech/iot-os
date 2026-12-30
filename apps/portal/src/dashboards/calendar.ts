@@ -56,6 +56,12 @@ function instant(year: number, month: number, day: number, timezone: string) {
   return local - offset(guess, timezone)
 }
 
+/** The first moment of a day written as 2026-11-30, in milliseconds. */
+export function dayStart(day: string, timezone: string, later = 0) {
+  const [year, month, date] = day.split("-").map(Number)
+  return instant(year, month, date + later, timezone)
+}
+
 /** Start of the bucket that contains this instant. */
 export function bucketStart(ms: number, bucket: CounterBucket, timezone: string): number {
   const wall = parts(ms, timezone)

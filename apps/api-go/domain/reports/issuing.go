@@ -223,6 +223,40 @@ func ShowPDF(r *web.Request) *web.Response {
 		WithHeader("Cache-Control", "no-store, private")
 }
 
+// ShowLogo answers GET …/reports/{report}/editions/{edition}/logo: the logo an edition was issued
+// with, or the one a draft would be issued with now. Without one it is 404.
+func ShowLogo(r *web.Request) *web.Response {
+	in, report, _, refused := opened(r)
+	if refused != nil {
+		return refused
+	}
+	found, err := editionOf(r, report)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if found == nil {
+		return api.Message(http.StatusNotFound, "")
+	}
+	var logo []byte
+	if found.State == draft {
+		logo, err = logoNow(r.Context(), in.OrganizationID)
+	} else {
+		logo, err = storage.Use(filesDisk).Get(r.Context(), folderOf(found.UUID)+"/"+logoName)
+	}
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return web.Fail(err)
+	}
+	if len(logo) == 0 {
+		return api.Message(http.StatusNotFound, "")
+	}
+
+	return web.Text(string(logo)).
+		WithHeader("Content-Type", "image/png").
+		WithHeader("Content-Length", strconv.Itoa(len(logo))).
+		WithHeader("X-Content-Type-Options", "nosniff").
+		WithHeader("Cache-Control", "no-store, private")
+}
+
 // drawDraft is a draft's PDF, drawn now and marked as a draft.
 func (e editionRow) drawDraft(ctx context.Context, in *access.Context, report *reportRow) ([]byte, string, error) {
 	now := date.Now(ctx)

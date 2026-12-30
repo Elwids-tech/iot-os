@@ -490,6 +490,7 @@
    "comparison": {
     "columns": [
      {
+      "measure": "running",
       "label": "Running: Runs, part of the time",
       "unit": "%",
       "figure": "share:time_in:true",
@@ -497,6 +498,7 @@
       "price": null
      },
      {
+      "measure": "energy",
       "label": "Energy",
       "unit": "kWh",
       "figure": "total",
@@ -745,11 +747,23 @@
     },
     {
      "code": "low_coverage",
-     "message": "Compressor 6's Energy has readings for 71.6% of this week."
+     "message": "Compressor 6's Energy has readings for 71.6% of this week.",
+     "measures": [
+      "energy"
+     ],
+     "devices": [
+      "Compressor 6"
+     ]
     },
     {
      "code": "use_after_gap",
-     "message": "Compressor 6 sent nothing from 22 October to 23 October, and what it used then counts on 24 October."
+     "message": "Compressor 6 sent nothing from 22 October to 23 October, and what it used then counts on 24 October.",
+     "measures": [
+      "energy"
+     ],
+     "devices": [
+      "Compressor 6"
+     ]
     }
    ]
   }

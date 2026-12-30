@@ -613,6 +613,20 @@
         },
         "message": {
           "type": "string"
+        },
+        "measures": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The measures it is about, for a note about some."
+        },
+        "devices": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The names of the devices it is about, for a note about some."
         }
       },
       "additionalProperties": false
@@ -880,6 +894,7 @@
       "type": "object",
       "description": "One figure of a comparison.",
       "required": [
+        "measure",
         "label",
         "unit",
         "figure",
@@ -887,6 +902,10 @@
         "price"
       ],
       "properties": {
+        "measure": {
+          "type": "string",
+          "description": "The measure of the definition it is a figure of."
+        },
         "label": {
           "type": "string"
         },
@@ -1069,6 +1088,7 @@
       "description": "One figure. Its value is null when there is none, and the text then says so.",
       "required": [
         "id",
+        "measure",
         "label",
         "of",
         "figure",
@@ -1093,6 +1113,10 @@
       "properties": {
         "id": {
           "type": "string"
+        },
+        "measure": {
+          "type": "string",
+          "description": "The measure of the definition it is a figure of."
         },
         "label": {
           "type": "string"

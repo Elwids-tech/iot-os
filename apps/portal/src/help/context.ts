@@ -26,7 +26,7 @@ export function pageAddress(org: string, page: string, item?: string): { path: s
     "getting-started": "/home", assistant: "/assistant", devices: "/devices", "device-profiles": "/device-profiles", automation: "/automation",
     geofences: "/geofences", hierarchy: "/hierarchy", "hierarchy.types": "/hierarchy/types", integrations: "/integrations", alerts: "/alerts",
     "alerts.events": "/alerts/events", "alerts.preferences": "/alerts/preferences", "alerts.notifications": "/settings/notifications",
-    "devices.onboarding": "/devices/onboard", dashboards: "/dashboards", "dashboards.library": "/dashboards", discovery: "/discovery", gateways: "/gateways", telemetry: "/telemetry",
+    "devices.onboarding": "/devices/onboard", dashboards: "/dashboards", "dashboards.library": "/dashboards", reports: "/reports", discovery: "/discovery", gateways: "/gateways", telemetry: "/telemetry",
     members: "/settings/members", roles: "/settings/roles", "settings.my-notifications": "/settings/my-notifications", "billing.usage": "/settings/usage", "settings.sign-in-apps": "/settings/sign-in-apps",
   }
   if (page in plain) return { path: base + plain[page] }
@@ -111,6 +111,7 @@ export function helpContextForPath(pathname: string): string {
       return resource ? "dashboards.workspace" : "dashboards";
     case "roles":
       return resource ? "roles.editor" : "roles";
+    case "reports":
     case "discovery":
     case "gateways":
     case "telemetry":

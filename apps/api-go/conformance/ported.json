@@ -2442,7 +2442,7 @@
       "ported_in": "046"
     },
     "report.create": {
-      "contract": "sha256:f3cb0f84608381207912fff7d474a2a36d63a47e891a28ea1570f57cd8318847",
+      "contract": "sha256:c286c24328f76535f6bbeded282183ba302316cc6f862745d049ffea0770e156",
       "ported_in": "046"
     },
     "report.suggest": {
@@ -2454,7 +2454,7 @@
       "ported_in": "046"
     },
     "report.save": {
-      "contract": "sha256:40f7fcaec88c59d497361b89ed54c3ff0f668a78751288be6a9368e7621c97a8",
+      "contract": "sha256:82634cc025d2903698144dfd5ce00c6c196b577d437215877a71d2b0333fde0f",
       "ported_in": "046"
     },
     "report.destroy": {
@@ -2462,19 +2462,19 @@
       "ported_in": "046"
     },
     "report.edition.show": {
-      "contract": "sha256:ae13ae27b3dcb5d41164f176aa45501a9551aa9554ce95b936fff97ae5c37305",
+      "contract": "sha256:bdd942b6fb180096a4e95dbd913c343c4e0b65f030aa93e66eb03b5868877c46",
       "ported_in": "046"
     },
     "report.edition.calculate": {
-      "contract": "sha256:3fc89012582c4c92ce1c3eb4fc78ce40e46b241073065ce6ec9434912086c28f",
+      "contract": "sha256:19842cbea8195253fe61230c5cd5292ea60003bbba7a3e956f0b3f800ca0edbf",
       "ported_in": "046"
     },
     "report.edition.messages": {
-      "contract": "sha256:d69654e4992ec099fe4afe5c3405ab80424e71d375ed1d20737d82e98803a336",
+      "contract": "sha256:c522d47c1fdf4013d109bdbb12513df38ec5880392e18ce8bdb39f3af5e33bae",
       "ported_in": "046"
     },
     "report.edition.issue": {
-      "contract": "sha256:7b7e3b747f7ee63d71293f9bc58644cf731e9ee2925cfa05c81a405c7bf3755e",
+      "contract": "sha256:910d490fbc9382ac7f2fb035d31b72f060a396a3e5a51ad9ac1ac96a1eb400ab",
       "ported_in": "046"
     },
     "report.edition.pdf": {
@@ -2483,6 +2483,10 @@
     },
     "report.edition.destroy": {
       "contract": "sha256:cad8dea292c8a709f779310cee8790b42a2f715d0377fbcd9e9b1d7ab4d4d582",
+      "ported_in": "046"
+    },
+    "report.edition.logo": {
+      "contract": "sha256:e134cc45e094518e832e98b8ff5ccd90a248b61e03ac236dfc288f1a99cb3831",
       "ported_in": "046"
     }
   }

@@ -16,3 +16,17 @@ export {
 } from "./timeSeries"
 export { timelineOption, type TimelineInput, type TimeSegment } from "./timeline"
 export { GAUGE_ASPECT, gaugeAspect, gaugeCentre, gaugeEndInset, gaugeLimitAnchor, gaugeOption, gaugeThickness, type GaugeInput } from "./gauge"
+export {
+  OTHERS_COLOR,
+  SHARE_COLORS,
+  inkOn,
+  reportBarsOption,
+  reportLinesOption,
+  reportSharesOption,
+  type ReportAxis,
+  type ReportBarsInput,
+  type ReportLinePoint,
+  type ReportLinesInput,
+  type ReportRule,
+  type ReportSharesInput,
+} from "./report"

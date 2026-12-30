@@ -423,6 +423,7 @@ Permissions are enums under each domain's `Permissions/` directory:
 | `DeviceProfile.*`, `TransportBinding.manage` | Profile authoring and publication ([profiles](device-profiles.md#permissions)) |
 | `Workflow.*` | `view`, `manage`, `activate` for DAG automations ([automation](automation.md#api)) |
 | `Dashboard.*` | `view`, `create`, `manage` ([dashboards](dashboards.md#access-and-sharing)) |
+| `Report.*` | `create`, `manage` ([reports](reports.md#access)) |
 | `PlatformAdministration.*` | `access`, `manage-organizations`, `manage-retention` (admin app only; `GET me` sends `capabilities.manage_organizations` and `manage_retention`, and admin shows only the pages they allow) |
 
 Built-in roles: **Organization Admin** (always holds exactly the organization's

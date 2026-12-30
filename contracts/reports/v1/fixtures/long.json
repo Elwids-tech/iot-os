@@ -35,6 +35,7 @@
    "comparison": {
     "columns": [
      {
+      "measure": "energy",
       "label": "Energy imported by the distribution boards",
       "unit": "kWh",
       "figure": "total",
@@ -42,6 +43,7 @@
       "price": null
      },
      {
+      "measure": "energy",
       "label": "Energy imported by the distribution boards a day",
       "unit": "kWh",
       "figure": "per_day",
@@ -49,6 +51,7 @@
       "price": null
      },
      {
+      "measure": "energy",
       "label": "Energy imported by the distribution boards, highest day",
       "unit": "kWh",
       "figure": "highest_bucket",
@@ -56,6 +59,7 @@
       "price": null
      },
      {
+      "measure": "energy",
       "label": "Cost of energy imported by the distribution boards",
       "unit": "EUR",
       "figure": "cost",
@@ -1572,6 +1576,7 @@
    "comparison": {
     "columns": [
      {
+      "measure": "energy",
       "label": "Energy imported by the distribution boards",
       "unit": "kWh",
       "figure": "total",
@@ -1579,6 +1584,7 @@
       "price": null
      },
      {
+      "measure": "energy",
       "label": "Energy imported by the distribution boards a day",
       "unit": "kWh",
       "figure": "per_day",
@@ -1586,6 +1592,7 @@
       "price": null
      },
      {
+      "measure": "energy",
       "label": "Energy imported by the distribution boards, highest day",
       "unit": "kWh",
       "figure": "highest_bucket",
@@ -1593,6 +1600,7 @@
       "price": null
      },
      {
+      "measure": "energy",
       "label": "Cost of energy imported by the distribution boards",
       "unit": "EUR",
       "figure": "cost",

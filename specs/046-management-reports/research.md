@@ -152,6 +152,11 @@ The portal forbids being framed (`frame-ancestors 'none'`). That should not stop
 fetched file, but it is the first thing to try in PR 4. If it does, the preview opens in its
 own tab.
 
+**Outcome (PR 4, 2026-12-30, on the rebuilt stack).** Chrome 159 and Edge 159 show the fetched
+file inside the page, in their own viewers. A browser that says it has no viewer
+(`navigator.pdfViewerEnabled` is false) gets a sentence and **Open in its own tab**, which every
+browser also has below the viewer. Safari and Firefox have not been tried yet.
+
 **Alternative considered.** *pdf.js.* The same look in every browser, for a large new
 dependency. Worth it only if the browsers' viewers disappoint.
 

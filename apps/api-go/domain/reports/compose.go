@@ -5,6 +5,7 @@ import (
 	"math"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"app/domain/devices"
@@ -72,10 +73,36 @@ func (c *composer) shownPeriod(s span) ShownPeriod {
 }
 
 // note adds what a reader must know, once.
-func (c *composer) note(code, message string) {
-	if one := (Note{code, message}); message != "" && !slices.Contains(c.noted, one) {
-		c.noted = append(c.noted, one)
+func (c *composer) note(code, message string) { c.noteOf(nil, nil, code, message) }
+
+// noteOf adds one about some measures and devices. The same said of another measure is one note.
+func (c *composer) noteOf(measures, names []string, code, message string) {
+	if message == "" {
+		return
 	}
+	i := slices.IndexFunc(c.noted, func(one Note) bool { return one.Code == code && one.Message == message })
+	if i < 0 {
+		c.noted = append(c.noted, Note{code, message, slices.Clone(measures), slices.Clone(names)})
+
+		return
+	}
+	for _, measure := range measures {
+		if !slices.Contains(c.noted[i].Measures, measure) {
+			c.noted[i].Measures = append(c.noted[i].Measures, measure)
+		}
+	}
+}
+
+// measuresOf are the measures that hold a reading.
+func (c *composer) measuresOf(reading Reading) []string {
+	var found []string
+	for _, measure := range c.definition.Measures {
+		if slices.Contains(measure.Readings, reading) {
+			found = append(found, measure.ID)
+		}
+	}
+
+	return found
 }
 
 // doubt remembers a measure whose limit a page uses and an AI chose.
@@ -288,7 +315,7 @@ func (c *composer) comparison(asked *Comparison) *ShownComparison {
 			}
 		}
 		scales[j] = scaleOf(column.Figure, whole.unit, values...)
-		heading := ShownColumn{Label: c.labelOf(whole), Figure: column.Figure, Limit: c.limitOf(whole), noun: c.noun(whole, column.Label)}
+		heading := ShownColumn{Measure: column.Measure, Label: c.labelOf(whole), Figure: column.Figure, Limit: c.limitOf(whole), noun: c.noun(whole, column.Label)}
 		if column.Label != nil {
 			heading.Label = *column.Label
 		}
@@ -742,9 +769,16 @@ func (c *composer) about(shown *ContentPage) {
 	}
 	groups := map[string]*together{}
 	var named, zones []string
-	otherDays := map[string][]string{}
+	otherDays, otherMeasures := map[string][]string{}, map[string][]string{}
+	// silent are the devices without readings, by the reading and the periods it is missing in.
+	type missing struct {
+		reading, periods string
+		devices          []string
+		measures         []string
+	}
+	var silent []*missing
 	for _, reading := range order {
-		one, group := found[reading], c.groupWith(reading.DeviceUUID)
+		one, group, measures := found[reading], c.groupWith(reading.DeviceUUID), c.measuresOf(reading)
 		device := ShownDevice{Device: c.deviceName(reading.DeviceUUID), Reading: ""}
 		name := "All devices"
 		if len(c.definition.Groups) > 0 {
@@ -783,20 +817,33 @@ func (c *composer) about(shown *ContentPage) {
 			in.LowestCoveredPercent, in.LowestDevice = device.CoveredPercent, &device.Device
 		}
 		shown.Devices = append(shown.Devices, device)
+		var without []string
 		for _, compared := range []bool{false, true} {
 			answer := one.current
 			if compared {
 				answer = one.before
 			}
 			if answer != nil && answer.Problem == nil {
-				c.notesOn(answer, compared)
+				c.notesOn(answer, measures, compared)
+				if !answer.HasReadings() {
+					without = append(without, c.at.name(compared))
+				}
 				if zone := answer.OwnTimezone; answer.Kind == kindCounter && zone != c.at.zone.String() && !slices.Contains(otherDays[zone], answer.Device) {
 					if otherDays[zone] == nil {
 						zones = append(zones, zone)
 					}
 					otherDays[zone] = append(otherDays[zone], answer.Device)
+					otherMeasures[zone] = append(otherMeasures[zone], measures...)
 				}
 			}
+		}
+		if periods := strings.Join(without, " or "); periods != "" {
+			i := slices.IndexFunc(silent, func(one *missing) bool { return one.reading == device.Reading && one.periods == periods })
+			if i < 0 {
+				i, silent = len(silent), append(silent, &missing{reading: device.Reading, periods: periods})
+			}
+			silent[i].devices = append(silent[i].devices, device.Device)
+			silent[i].measures = append(silent[i].measures, measures...)
 		}
 	}
 	for _, name := range named {
@@ -804,41 +851,58 @@ func (c *composer) about(shown *ContentPage) {
 		one.Devices = len(one.devices)
 		shown.Coverage = append(shown.Coverage, one.ShownCoverage)
 	}
-	// Devices of one zone share a note, or a report of thirty would have thirty.
+	// Devices share these notes, or a report of thirty would have thirty of each.
+	for _, one := range silent {
+		has := " has"
+		if len(one.devices) > 1 {
+			has = " have"
+		}
+		c.noteOf(distinct(one.measures), one.devices, markLowCoverage, someOf(one.devices)+has+" no readings of "+one.reading+" for "+one.periods+".")
+	}
 	for _, zone := range zones {
 		own := "its own pages"
 		if len(otherDays[zone]) > 1 {
 			own = "their own pages"
 		}
-		c.note(markOtherDays, "The days of "+someOf(otherDays[zone])+" start at midnight in "+zone+" on "+own+", and in "+c.at.zone.String()+" here.")
+		c.noteOf(distinct(otherMeasures[zone]), otherDays[zone], markOtherDays, "The days of "+someOf(otherDays[zone])+" start at midnight in "+zone+" on "+own+", and in "+c.at.zone.String()+" here.")
 	}
 	for _, measure := range c.doubted {
-		c.note(markUnconfirmed, "The limit of "+measure.Name+" was chosen by an AI and is not confirmed.")
+		c.noteOf([]string{measure.ID}, nil, markUnconfirmed, "The limit of "+measure.Name+" was chosen by an AI and is not confirmed.")
 	}
 	shown.Notes = append([]Note{}, c.noted...)
 }
 
 // notesOn says what is missing behind one reading.
-func (c *composer) notesOn(answer *devices.PeriodReading, compared bool) {
+func (c *composer) notesOn(answer *devices.PeriodReading, measures []string, compared bool) {
 	name, period := answer.Device, c.at.name(compared)
+	note := func(code, message string) { c.noteOf(measures, []string{name}, code, message) }
 	about := name + "'s " + answer.Reading
-	switch {
-	case !answer.HasReadings():
-		c.note(markLowCoverage, about+" has no readings for "+period+".")
-	case answer.Covered < devices.LowCoverage:
-		c.note(markLowCoverage, about+" has readings for "+number(roundTo(answer.Covered, 1), 1)+"% of "+period+".")
+	if answer.HasReadings() && answer.Covered < devices.LowCoverage {
+		note(markLowCoverage, about+" has readings for "+number(roundTo(answer.Covered, 1), 1)+"% of "+period+".")
 	}
 	if answer.Shortened() {
-		c.note(markShortened, about+" is kept from "+answer.StartedAt.In(c.at.zone).Format("2 January 2006")+" on, so what was before is not in its figures.")
+		note(markShortened, about+" is kept from "+answer.StartedAt.In(c.at.zone).Format("2 January 2006")+" on, so what was before is not in its figures.")
 	}
-	c.note(markAfterGap, c.missed(answer, compared))
+	note(markAfterGap, c.missed(answer, compared))
 	if answer.AcrossStart() {
-		c.note(markAfterGap, name+" was silent when "+period+" began. What it used until it reported again counts in "+period+".")
+		note(markAfterGap, name+" was silent when "+period+" began. What it used until it reported again counts in "+period+".")
 	}
 	if answer.AcrossEnd() && (compared || !c.at.open()) {
-		c.note(markAfterGap, name+" was silent when "+period+" ended. What it used from then on counts in the period after.")
+		note(markAfterGap, name+" was silent when "+period+" ended. What it used from then on counts in the period after.")
 	}
 	if answer.AveragesDiffer() {
-		c.note(markAverages, about+" is not reported at an even pace, so the average of its readings is not its average over time.")
+		note(markAverages, about+" is not reported at an even pace, so the average of its readings is not its average over time.")
 	}
+}
+
+// distinct is a list with each of its names once, in order.
+func distinct(names []string) []string {
+	var found []string
+	for _, name := range names {
+		if !slices.Contains(found, name) {
+			found = append(found, name)
+		}
+	}
+
+	return found
 }

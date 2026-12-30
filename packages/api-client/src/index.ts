@@ -1000,6 +1000,12 @@ export class ApiClient {
   reportEditionPdfUrl(org: string, report: string, edition: string, download = false) {
     return `${this.baseUrl}${this.reportsPath(org, report)}/editions/${encodeURIComponent(edition)}/pdf${download ? "?download=1" : ""}`
   }
+  /** The logo on the edition's pages, a PNG. */
+  async reportEditionLogo(org: string, report: string, edition: string): Promise<Blob> {
+    const response = await this.send(`${this.baseUrl}${this.reportsPath(org, report)}/editions/${encodeURIComponent(edition)}/logo`, { credentials: "include", headers: { Accept: "image/png, application/json" } })
+    if (!response.ok) throw new ApiError(response.status, await readBody(response, false))
+    return response.blob()
+  }
   async deleteReportEdition(org: string, report: string, edition: string): Promise<void> {
     await this.request(`${this.reportsPath(org, report)}/editions/${encodeURIComponent(edition)}`, { method: "DELETE" })
   }

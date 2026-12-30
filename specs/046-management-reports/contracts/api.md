@@ -24,6 +24,7 @@ Under `/v1/organizations/{organization}`, for a signed-in member. Each enters
 | `POST …/editions/{edition}/messages` `{page_ids[]}` | Writes the platform's messages and summary again for these pages | who may edit |
 | `POST …/editions/{edition}/issue` `{revision, calculation_uuid, accept[]}` | Issues it. `accept` names the warnings the person was shown | who may edit |
 | `GET …/editions/{edition}/pdf` | The PDF, `inline` or with `?download=1`. A draft's is drawn now and marked "Draft" on every page | who may open it |
+| `GET …/editions/{edition}/logo` | The logo the edition was issued with, for its pages on screen; a draft's is the current one. 404 without one | who may open it |
 | `DELETE …/editions/{edition}` | Deletes a draft or an issued edition. 409 for the only one: delete the report. Step 4 can prepare a new one, and lifts this | author, manage; a draft also who may edit |
 
 **A draft**:

@@ -292,6 +292,7 @@ export type ReportVerdict = "better" | "worse"
 
 export type ReportShownFigure = {
   id: string
+  measure: string
   label: string
   of: { name: string; devices: number; device_uuid?: string | null; reading?: string | null }
   figure: string
@@ -328,7 +329,7 @@ export type ReportCell = {
 }
 
 export type ReportShownComparison = {
-  columns: { label: string; unit: string | null; figure: string; limit: ReportShownLimit | null; price: string | null }[]
+  columns: { measure: string; label: string; unit: string | null; figure: string; limit: ReportShownLimit | null; price: string | null }[]
   draw: "bars" | "doughnut" | "pie"
   /** The scale of the bars, which belong to one column; `null` for a doughnut or a pie. */
   bars: { column: number; lowest: number; highest: number } | null
@@ -421,7 +422,8 @@ export type ReportShownDevice = {
   compared_covered_percent: number | null
 }
 
-export type ReportNote = { code: string; message: string }
+/** `measures` (ids) and `devices` (names) are what it is about; a note about everything has neither. */
+export type ReportNote = { code: string; message: string; measures?: string[]; devices?: string[] }
 
 /** The pages whose message and text the platform writes again. */
 export type ReportMessagesInput = { page_ids: string[] }

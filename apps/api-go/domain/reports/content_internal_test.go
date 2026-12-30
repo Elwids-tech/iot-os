@@ -258,7 +258,10 @@ func TestAnOutageInsideThePeriodIsMarkedAndChangesNoTotal(t *testing.T) {
 		t.Errorf("the marks are %v", shown[0].Marks)
 	}
 	about := pageOf(t, content, "about")
-	if !slices.Contains(about.Notes, Note{markAfterGap, "Line 1 sent nothing from 11 November to 12 November, and what it used then counts on 13 November."}) {
+	if !slices.ContainsFunc(about.Notes, func(one Note) bool {
+		return one.Code == markAfterGap && one.Message == "Line 1 sent nothing from 11 November to 12 November, and what it used then counts on 13 November." &&
+			slices.Equal(one.Measures, []string{shown[0].Measure}) && slices.Equal(one.Devices, []string{"Line 1"})
+	}) {
 		t.Errorf("the notes are %v", about.Notes)
 	}
 	points := pageOf(t, content, "days").Trend.Series[0].Points

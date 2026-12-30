@@ -14,7 +14,7 @@ export function InlineName({
       aria-label={label}
       data-slot="inline-name"
       className={cn(
-        "-mx-1.5 h-8 w-full min-w-40 max-w-[32rem] truncate rounded-md border border-transparent bg-transparent px-1.5 text-title outline-none hover:border-input focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
+        "-mx-1.5 h-8 w-full max-md:h-9 min-w-40 max-w-[32rem] truncate rounded-md border border-transparent bg-transparent px-1.5 text-title outline-none hover:border-input focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
         className,
       )}
       {...props}

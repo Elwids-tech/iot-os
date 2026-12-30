@@ -721,6 +721,7 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/reports/{report}/editions/{edition}/messages", Handler: reports.WriteMessages, SignedIn: true, Organization: true, Throttle: &reportLimit},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/reports/{report}/editions/{edition}/issue", Handler: reports.Issue, SignedIn: true, Organization: true, Throttle: &reportFileLimit},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/reports/{report}/editions/{edition}/pdf", Handler: reports.ShowPDF, SignedIn: true, Organization: true, Throttle: &reportFileLimit},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/reports/{report}/editions/{edition}/logo", Handler: reports.ShowLogo, SignedIn: true, Organization: true},
 	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/reports/{report}/editions/{edition}", Handler: reports.DestroyEdition, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/thresholds", Handler: thresholds.Index, SignedIn: true, Organization: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/thresholds", Handler: thresholds.Save, SignedIn: true, Organization: true},

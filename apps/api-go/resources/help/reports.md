@@ -1,0 +1,72 @@
+---
+{
+  "slug": "reports",
+  "title": "Make a report for management",
+  "section": "Reports",
+  "contexts": [
+    "reports"
+  ],
+  "keywords": [
+    "report",
+    "reports",
+    "management",
+    "monthly",
+    "weekly",
+    "pdf",
+    "print",
+    "present",
+    "presentation",
+    "meeting",
+    "edition",
+    "issue",
+    "draft",
+    "doughnut",
+    "pie",
+    "percentage",
+    "share",
+    "target",
+    "budget",
+    "group",
+    "compare",
+    "action",
+    "decision"
+  ],
+  "required_capabilities": [
+    "reports.create"
+  ],
+  "revision": 1,
+  "summary": "A report shows a week or a month of your devices as finished pages: figures against the period before and your targets, groups side by side, alerts, actions and the decision you need.",
+  "questions": [
+    "How do I make a monthly report?",
+    "How do I show each machine's share as a percentage?",
+    "How do I compare lines or areas in a report?",
+    "What does issuing a report do?",
+    "Why is there a star behind a figure?",
+    "How do I present a report in a meeting?"
+  ]
+}
+---
+## Purpose
+A report covers one week or one month of up to 30 devices. Its pages are finished when you open them: the platform reads the figures, compares them with the period before and writes a message for each page. You change what you want, issue it, and present it or send the PDF.
+
+## Before you start
+You need permission to create reports, and you choose from the devices you may see. Figures come from readings that are still kept, so a period older than your organization's retention has none.
+
+## Steps
+1. Open **Reports** under Monitor and choose **New report**. Say what it is for, the period, and the devices. Take a main meter or the meters behind it, never both, or their use counts twice.
+2. Look through the pages on the left. **Add a component** adds one: key figures, a comparison, a trend, time in a state, alerts, text, or actions and decision. The arrows change the order.
+3. Write the **Message** of a page: one sentence that says what the reader should take from it. Left empty, the platform writes it from the figures. **Explanation** says why, and what was done.
+4. Under **Devices and targets**, put devices into groups such as lines or areas, set targets, a limit for a temperature, or the price of a unit. Groups can come from the places of the devices.
+5. To show shares, open a comparison and choose **Doughnut** or **Pie**. Every part has its percentage. This needs a figure that adds up, such as a total or a cost, and 2 to 12 parts.
+6. **Preview PDF** shows the pages as they are printed. Changes are saved as you make them.
+7. Choose **Issue…**. What is in the way comes with a link to its page. An issued edition is fixed: later readings and changes do not touch it.
+8. **Present** shows the pages full screen, by keyboard or a presenter's remote. It keeps working if the connection drops. **Download PDF** saves the file.
+
+## Expected result
+The list shows the report with its latest issued period. Everyone who opens that edition sees the same figures, on screen and in the PDF, even after the readings behind them are deleted.
+
+## Troubleshooting
+A star behind a figure means that the last page has a note on it, for example that a device was silent for a while. **No readings** means that none are kept for the period. A figure marked **set a limit first** or **set a price first** needs that under **Devices and targets**. If someone else changed the report while you had it open, copy your last words and load the report as it is now.
+
+## Related guides
+[Read the dashboards guide](/help/dashboards)

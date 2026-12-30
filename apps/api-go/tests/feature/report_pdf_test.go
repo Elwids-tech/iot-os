@@ -135,13 +135,30 @@ func Test_v1_reports_an_edition_keeps_its_logo(t *testing.T) {
 
 		return size.Width
 	}
+	// shown is how wide the logo on the pages is, 0 for none.
+	shown := func(who *tests.Browser, report, edition map[string]any) int {
+		t.Helper()
+		answer := who.Send(http.MethodGet, m.edition(report, edition)+"/logo", nil, nil)
+		if answer.Status == http.StatusNotFound {
+			return 0
+		}
+		size, err := png.DecodeConfig(bytes.NewReader([]byte(answer.Body)))
+		if err != nil || answer.Header.Get("Content-Type") != "image/png" {
+			t.Fatalf("the logo is %s: %v", answer.Header.Get("Content-Type"), err)
+		}
+
+		return size.Width
+	}
 	brandLogo(t, m.client, "account", "00000000-0000-4000-8000-0000000e8201", 111)
-	_, first := m.issued(nil, "empty_page")
+	report, first := m.issued(nil, "empty_page")
 	if first["content"].(map[string]any)["logo"] != true || width(first) != 111 {
 		t.Errorf("the account's logo is not kept: %v", first["content"].(map[string]any)["logo"])
 	}
 	brandLogo(t, m.client, "organization", "00000000-0000-4000-8000-0000000e8202", 222)
-	_, second := m.issued(nil, "empty_page")
+	other, second := m.issued(nil, "empty_page")
+	if shown(m.asha, report, first) != 111 || shown(m.asha, other, second) != 222 {
+		t.Errorf("the pages show logos %d and %d wide", shown(m.asha, report, first), shown(m.asha, other, second))
+	}
 	if width(second) != 222 || width(first) != 111 {
 		t.Errorf("the logos are %d and %d wide", width(first), width(second))
 	}
@@ -149,7 +166,8 @@ func Test_v1_reports_an_edition_keeps_its_logo(t *testing.T) {
 	if err := storage.Use("local").DeleteDirectory(m.client.Context(), "branding"); err != nil {
 		t.Fatal(err)
 	}
-	if _, third := m.issued(nil, "empty_page"); third["content"].(map[string]any)["logo"] != false {
+	bare, third := m.issued(nil, "empty_page")
+	if third["content"].(map[string]any)["logo"] != false || shown(m.asha, bare, third) != 0 {
 		t.Error("an edition says it has a logo that was not there")
 	}
 }

@@ -1,0 +1,121 @@
+import { describe, expect, it } from "vitest"
+import type { DeviceProfileParameter, ReportDefinition, ReportMeasure } from "@iot-os/api-client"
+import { covered, figuresFor, fitted, freshId, kindOf, moved, newPage, notesOn, pagesLost, periodLabel, periodOf, periodsUntil, statesOf, textsToSend, today, type MeasureFacts } from "./model"
+
+const reading = (device: string) => ({ device_uuid: device, parameter_uuid: "p" })
+const energy: ReportMeasure = { id: "m1", name: "Energy", readings: [reading("a"), reading("b")], limit: null, price: null }
+const cold: ReportMeasure = { id: "m2", name: "Temperature", readings: [reading("c")], limit: { value: 5, set_by: "person" }, price: null }
+const definition = (more: Partial<ReportDefinition> = {}): ReportDefinition => ({
+  title: "Report", subtitle: null, audience: null, timezone: null, period: { unit: "month", comparison: "previous" },
+  measures: [energy, cold], groups: [{ id: "g1", name: "North", device_uuids: ["a", "b"] }, { id: "g2", name: "South", device_uuids: ["c"] }],
+  targets: [], pages: [{ id: "z", component: "about" }], ...more,
+})
+const counter: MeasureFacts = { kind: "counter", unit: "kWh", states: [] }
+const number: MeasureFacts = { kind: "number", unit: "°C", states: [] }
+const factsOf = (measure: ReportMeasure) => (measure.id === "m1" ? counter : number)
+
+describe("periods", () => {
+  it("are whole months and weeks from Monday", () => {
+    expect(periodOf("month", "2028-02-10")).toEqual({ starts_on: "2028-02-01", ends_on: "2028-02-29" })
+    expect(periodOf("week", "2026-11-29")).toEqual({ starts_on: "2026-11-23", ends_on: "2026-11-29" })
+    expect(periodOf("week", "2026-11-30")).toEqual({ starts_on: "2026-11-30", ends_on: "2026-12-06" })
+    expect(periodsUntil("month", "2027-01-31", 3).map((one) => one.starts_on)).toEqual(["2027-01-01", "2026-12-01", "2026-11-01"])
+  })
+  it("have the names the pages use", () => {
+    expect(periodLabel({ starts_on: "2026-11-01", ends_on: "2026-11-30" })).toBe("November 2026")
+    expect(periodLabel({ starts_on: "2026-11-23", ends_on: "2026-11-29" })).toBe("23 to 29 November 2026")
+    expect(periodLabel({ starts_on: "2026-11-30", ends_on: "2026-12-06" })).toBe("30 November to 6 December 2026")
+    expect(periodLabel({ starts_on: "2026-12-28", ends_on: "2027-01-03" })).toBe("28 December 2026 to 3 January 2027")
+    expect(periodLabel({ starts_on: "2026-11-05", ends_on: "2026-11-05" })).toBe("5 November 2026")
+  })
+  it("begin with today in the report's zone", () => {
+    expect(today("Asia/Colombo", new Date("2026-11-30T19:00:00Z"))).toBe("2026-12-01")
+  })
+})
+
+describe("readings", () => {
+  const parameter = (more: object) => ({ kind: "telemetry", data_type: "number", format: null, counter: null, validation: null, display: null, ...more }) as unknown as DeviceProfileParameter
+  it("are a number, a counter or a state", () => {
+    expect(kindOf(parameter({}))).toBe("number")
+    expect(kindOf(parameter({ kind: "counter" }))).toBe("counter")
+    expect(kindOf(parameter({ data_type: "boolean" }))).toBe("state")
+    expect(kindOf(parameter({ data_type: "string" }))).toBeNull()
+  })
+  it("have the states that are allowed or named", () => {
+    expect(statesOf(parameter({ data_type: "enum", validation: { in: [{ var: "value" }, ["run", "stop"]] }, display: { states: [{ value: "run", label: "Running" }] } }))).toEqual([
+      { value: "run", label: "Running" },
+      { value: "stop", label: "stop" },
+    ])
+    expect(statesOf(parameter({ data_type: "boolean" })).map((state) => state.label)).toEqual(["On", "Off"])
+  })
+  it("offer what needs a limit or a price, and say so", () => {
+    const of = (measure: ReportMeasure, facts: MeasureFacts, value: string) => figuresFor(measure, facts, false).find((one) => one.value === value)
+    expect(of(energy, counter, "cost")).toMatchObject({ disabled: true, label: "Cost (set a price first)" })
+    expect(of(cold, number, "time_above")).toMatchObject({ disabled: false, label: "Time above the limit" })
+    expect(of({ ...cold, limit: null }, number, "time_above")?.disabled).toBe(true)
+    expect(figuresFor(cold, number, true).some((one) => one.value === "average_above")).toBe(false)
+  })
+})
+
+describe("a definition", () => {
+  it("covers all devices, a group or one", () => {
+    expect(covered(definition(), energy, null)).toEqual(["a", "b"])
+    expect(covered(definition(), energy, { group: "g2" })).toEqual([])
+    expect(covered(definition(), energy, { device: "b" })).toEqual(["b"])
+  })
+  it("gives new pages ids of their own, in the shape the API takes", () => {
+    const pages = [newPage("figures", definition(), factsOf), newPage("trend", definition(), factsOf)]
+    expect(pages[0]).toMatchObject({ component: "figures", items: [{ measure: "m1", figure: "total", of: null }] })
+    expect(pages[0]!.id).not.toBe(pages[1]!.id)
+    expect(freshId("p", [])).toMatch(/^[a-z0-9][a-z0-9_-]{0,31}$/)
+  })
+  it("adds no page that no measure fits", () => {
+    expect(newPage("comparison", definition({ measures: [] }), factsOf)).toBeNull()
+    expect(newPage("times", definition({ measures: [energy] }), factsOf)).toBeNull()
+    expect(newPage("text", definition({ measures: [] }), factsOf)).toMatchObject({ component: "text" })
+  })
+  it("loses what points to a measure or group that is gone, and says which pages", () => {
+    const before = definition({
+      targets: [{ measure: "m2", figure: "average", group: null, value: 4, better: "lower", for: "month" }, { measure: "m1", figure: "total", group: "g1", value: 9, better: "lower", for: "month" }],
+      pages: [
+        { id: "p1", component: "trend", measure: "m2", series: [null], bucket: "1d", compared: false },
+        { id: "p2", component: "figures", items: [{ measure: "m1", figure: "total", of: { group: "g1" }, label: null }, { measure: "m2", figure: "average", of: null, label: null }] },
+        { id: "z", component: "about" },
+      ],
+    })
+    const after = fitted({ ...before, measures: [energy] })
+    expect(after.groups.map((group) => group.id)).toEqual(["g1"])
+    expect(after.targets).toHaveLength(1)
+    expect(after.pages[0]).toMatchObject({ id: "p2", items: [{ measure: "m1" }] })
+    expect(pagesLost(before, after).map((page) => page.id)).toEqual(["p1"])
+  })
+  it("moves a page to its new place", () => {
+    expect(moved(["a", "b", "c"], 0, 2)).toEqual(["b", "c", "a"])
+  })
+  it("sends words, and none for the last page or a page that is gone", () => {
+    const text = (words: string) => ({ text: words, by: "platform" as const, based_on: null, unmatched: [] })
+    const sent = textsToSend(
+      { p1: { message: text("Less"), body: text("  ") }, z: { message: text("x"), body: null }, gone: { message: text("x"), body: null } },
+      definition({ pages: [{ id: "p1", component: "text" }, { id: "z", component: "about" }] }),
+    )
+    expect(sent).toEqual({ p1: { message: { text: "Less" }, body: null } })
+  })
+})
+
+describe("the notes behind a figure", () => {
+  const notes = [
+    { code: "low_coverage", message: "energy, 1", measures: ["energy"], devices: ["Meter 1"] },
+    { code: "low_coverage", message: "energy, 2", measures: ["energy"], devices: ["Meter 2"] },
+    { code: "low_coverage", message: "heat, 1", measures: ["heat"], devices: ["Meter 1"] },
+    { code: "use_after_gap", message: "gap", measures: ["energy"], devices: ["Meter 1"] },
+    { code: "alerts_muted", message: "of everything" },
+  ]
+  const of = (...given: [string[], string[], string[]]) => notesOn(notes, ...given).map((note) => note.message)
+
+  it("are those of its reading, its devices and its marks", () => {
+    expect(of(["low_coverage"], ["energy"], [])).toEqual(["energy, 1", "energy, 2"])
+    expect(of(["low_coverage"], ["energy"], ["Meter 2"])).toEqual(["energy, 2"])
+    expect(of(["low_coverage", "use_after_gap"], ["energy", "heat"], ["Meter 1"])).toEqual(["energy, 1", "heat, 1", "gap"])
+    expect(of(["alerts_muted"], ["energy"], ["Meter 2"])).toEqual(["of everything"])
+  })
+})

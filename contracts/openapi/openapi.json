@@ -45135,6 +45135,84 @@
         ]
       }
     },
+    "/v1/organizations/{organization}/reports/{report}/editions/{edition}/logo": {
+      "get": {
+        "operationId": "report.edition.logo",
+        "summary": "Returns the logo on an edition's pages",
+        "description": "The logo an edition was issued with, which stays when the organization's changes. For a draft, the one it would be issued with now. 404 where there is none, as `content.logo` says.",
+        "tags": [
+          "Report"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "report",
+            "in": "path",
+            "required": true,
+            "description": "The report's UUID. One the person may not open returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "edition",
+            "in": "path",
+            "required": true,
+            "description": "The edition's UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The logo, a PNG.",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "x-rate-limits": [
+          {
+            "limit": 20,
+            "per": "minute",
+            "key": "user"
+          }
+        ]
+      }
+    },
     "/v1/organizations/{organization}/reports/{report}/editions/{edition}/messages": {
       "post": {
         "operationId": "report.edition.messages",
@@ -67767,6 +67845,7 @@
         "type": "object",
         "description": "One figure of a comparison.",
         "required": [
+          "measure",
           "label",
           "unit",
           "figure",
@@ -67774,6 +67853,10 @@
           "price"
         ],
         "properties": {
+          "measure": {
+            "type": "string",
+            "description": "The measure of the definition it is a figure of."
+          },
           "label": {
             "type": "string"
           },
@@ -68059,6 +68142,7 @@
         "description": "One figure. Its value is null when there is none, and the text then says so.",
         "required": [
           "id",
+          "measure",
           "label",
           "of",
           "figure",
@@ -68083,6 +68167,10 @@
         "properties": {
           "id": {
             "type": "string"
+          },
+          "measure": {
+            "type": "string",
+            "description": "The measure of the definition it is a figure of."
           },
           "label": {
             "type": "string"
@@ -68361,6 +68449,20 @@
           },
           "message": {
             "type": "string"
+          },
+          "measures": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The measures it is about, for a note about some."
+          },
+          "devices": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The names of the devices it is about, for a note about some."
           }
         }
       },
