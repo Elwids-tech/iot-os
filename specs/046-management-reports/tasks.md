@@ -67,25 +67,25 @@ everything but PR 5.
 
 **Goal**: a draft has right figures, chart points, alerts and a plain summary.
 
-- [ ] T018 [P] [US1] Schema and the fixtures of contracts/report-content.md in contracts/reports/v1/, with a check in contracts' own tests
-- [ ] T019 [P] [US1] Tests for figures against hand-worked numbers: every key of the definition, `per_day` with an outage, `share`, unequal months, no readings, zero before, unit changed, coverage below 90% in either period, use after a gap across the end of a period, in apps/api-go/domain/reports/content_internal_test.go
-- [ ] T020 [P] [US1] Tests for the calculation: the same question asked once, unchanged blocks reused, two reads at a time, a failed read leaves the rest, a person who lost `Device.view`, a job run twice, another organization, in apps/api-go/tests/feature/report_calculation_test.go
-- [ ] T085 [P] [US1] Tests for several devices: each figure's rule for combining, groups that add up to the total, devices in no group, 30 devices, two makes, the order of the rows, one without readings or with low coverage, no verdict below 90% together, in apps/api-go/domain/devices/combined_internal_test.go (FR-008, FR-044, FR-045)
-- [ ] T113 [P] [US1] Tests for shares: percentages that add up to 100, a slice under 8%, "Others", a row without readings, all zero, in apps/api-go/domain/reports/shares_internal_test.go (FR-049)
-- [ ] T114 [P] [US1] Tests for targets and prices: met, missed, thin data, per day in a trend, another period unit, one price for both periods, in apps/api-go/domain/reports/targets_internal_test.go (FR-046)
-- [ ] T021 [P] [US1] Tests for alerts of a period: several devices, the edges of the period, still active at its end, muted ones, the order, in apps/api-go/tests/feature/report_alerts_test.go
-- [ ] T022 [US1] `CompareFor` with a zone for the days, and history and states for charts, exported from apps/api-go/domain/devices/comparison.go and measurements.go; the comparison's own answers unchanged
-- [ ] T023 [US1] `AlertsRaised`, several devices and a time range in `alertFilter`, in apps/api-go/domain/devices/alerts.go, with the index in the migration of T024
-- [ ] T024 [US1] Migration for `report_calculations`, `calculation_id` and the alerts index in apps/api-go/database/platform/
-- [ ] T025 [US1] The job on the `reports` queue in apps/api-go/domain/reports/calculation.go, `reports:prune` in apps/api-go/commands/schedule.go and apps/api-go/tests/feature/scheduler_test.go
-- [ ] T026 [US1] The content document: texts of figures, marks, verdicts, problems, axes, chart descriptions, coverage and notes, in apps/api-go/domain/reports/content.go and axis.go
-- [ ] T115 [US1] Targets and prices in apps/api-go/domain/reports/targets.go
-- [ ] T086 [US1] Devices combined and compared in apps/api-go/domain/devices/combined.go, shares in apps/api-go/domain/reports/shares.go, and a job that goes on in the next one after 120 seconds
-- [ ] T027 [P] [US1] The platform's message for each component and the summary, with their tests, in apps/api-go/domain/reports/messages.go
-- [ ] T028 [US1] Calculation and message operations, and the draft with `calculation`, `blocks` and `warnings`, in contracts/openapi/openapi.json, apps/api-go/routes/api.go and packages/api-client/src/reports.ts
-- [ ] T029 [US1] tooling/verify-reports.mjs: devices with known readings, expected figures worked out on its own, comparison and times
-- [ ] T030 [US1] Rebuild; run T029 with one reading a minute and one a second for a month, beside ingestion from the simulator; record times, the worker's memory and any ingestion delay in research.md R2 (SC-003, SC-007)
-- [ ] T087 [US1] Measure a report of 30 devices and 60 readings for a month with tooling/verify-reports.mjs, and record it in research.md R16
+- [x] T018 [P] [US1] Schema and the fixtures of contracts/report-content.md in contracts/reports/v1/, with a check in contracts' own tests
+- [x] T019 [P] [US1] Tests for figures against hand-worked numbers: every key of the definition, `per_day` with an outage, `share`, unequal months, no readings, zero before, unit changed, coverage below 90% in either period, use after a gap across the end of a period, in apps/api-go/domain/reports/content_internal_test.go
+- [x] T020 [P] [US1] Tests for the calculation: the same question asked once, unchanged blocks reused, two reads at a time, a failed read leaves the rest, a person who lost `Device.view`, a job run twice, another organization, in apps/api-go/tests/feature/report_calculation_test.go
+- [x] T085 [P] [US1] Tests for several devices: each figure's rule for combining, groups that add up to the total, devices in no group, 30 devices, two makes, the order of the rows, one without readings or with low coverage, no verdict below 90% together, in apps/api-go/domain/devices/combined_internal_test.go (FR-008, FR-044, FR-045)
+- [x] T113 [P] [US1] Tests for shares: percentages that add up to 100, a slice under 8%, "Others", a row without readings, all zero, in apps/api-go/domain/reports/shares_internal_test.go (FR-049)
+- [x] T114 [P] [US1] Tests for targets and prices: met, missed, thin data, per day in a trend, another period unit, one price for both periods, in apps/api-go/domain/reports/targets_internal_test.go (FR-046)
+- [x] T021 [P] [US1] Tests for alerts of a period: several devices, the edges of the period, still active at its end, muted ones, the order, in apps/api-go/tests/feature/report_alerts_test.go
+- [x] T022 [US1] `ReadPeriod`, one reading over one period with a zone for the days, and points and states for charts, in apps/api-go/domain/devices/periodreading.go, with the comparison's figures; the comparison's own answers unchanged
+- [x] T023 [US1] `AlertsRaised`, several devices and a time range in `alertFilter`, in apps/api-go/domain/devices/alerts.go, with the index in the migration of T024
+- [x] T024 [US1] Migration for `report_calculations`, `calculation_id` and the alerts index in apps/api-go/database/platform/
+- [x] T025 [US1] The job on the `reports` queue in apps/api-go/domain/reports/calculation.go, `reports:prune` in apps/api-go/commands/schedule.go and apps/api-go/tests/feature/scheduler_test.go
+- [x] T026 [US1] The content document: texts of figures, marks, verdicts, problems, axes, chart descriptions, coverage and notes, in apps/api-go/domain/reports/content.go and axis.go
+- [x] T115 [US1] Targets and prices in apps/api-go/domain/reports/targets.go
+- [x] T086 [US1] Devices combined and compared in apps/api-go/domain/devices/combined.go, shares in apps/api-go/domain/reports/shares.go, and a job that goes on in the next one after 90 seconds
+- [x] T027 [P] [US1] The platform's message for each component and the summary, with their tests, in apps/api-go/domain/reports/messages.go
+- [x] T028 [US1] Calculation and message operations, and the draft with `calculation`, `blocks` and `warnings`, in contracts/openapi/openapi.json, apps/api-go/routes/api.go and packages/api-client/src/reports.ts
+- [x] T029 [US1] tooling/verify-reports.mjs: devices with known readings, expected figures worked out on its own, comparison and times
+- [x] T030 [US1] Rebuild; run T029 with one reading a minute for a month and one a second for a week, beside ingestion from the simulator; record times, the worker's memory and any ingestion delay in research.md R2 (SC-003, SC-007)
+- [x] T087 [US1] Measure a report of 30 devices and 60 readings for a month with tooling/verify-reports.mjs, and record it in research.md R16
 
 **Checkpoint**: PR 2 merges.
 

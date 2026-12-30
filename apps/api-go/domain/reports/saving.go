@@ -194,6 +194,9 @@ func create(ctx context.Context, in *access.Context, definition *Definition, per
 	if _, err := keep(ctx, in, made.ID, &first, origin, now); err != nil {
 		return 0, 0, err
 	}
+	if err := calculate(ctx, in, definition, first, false); err != nil {
+		return 0, 0, err
+	}
 
 	return made.ID, first, audit.Record(ctx, entry("report.created", in, made.ID, made.UUID, definition.Title, detailsOf(period, 1, origin)))
 }
@@ -314,7 +317,7 @@ func answered(ctx context.Context, in *access.Context, report int64, saved *int6
 			return web.Fail(err)
 		}
 		if found != nil {
-			if open, err = found.opened(row.Revision); err != nil {
+			if open, err = found.opened(ctx, in, &row); err != nil {
 				return web.Fail(err)
 			}
 		}
@@ -416,6 +419,11 @@ func save(ctx context.Context, in *access.Context, id int64, asked change) (*int
 	}
 	if !changed {
 		return saved, nil
+	}
+	for _, one := range drafts {
+		if err := calculate(ctx, in, definition, one.ID, false); err != nil {
+			return nil, err
+		}
 	}
 	if _, err := db.Exec(ctx, `update public.reports set title = ?, definition = ?::jsonb, revision = revision + 1, updated_by = ?, updated_at = ? where id = ?`,
 		definition.Title, string(written), in.User.ID, now, id); err != nil {

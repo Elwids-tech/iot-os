@@ -128,8 +128,34 @@ export type ReportEdition = {
   updated_at: string
 }
 
-/** An edition opened. `revision` is the report's, which a save of the draft names. */
-export type ReportOpenEdition = ReportEdition & { revision: number; texts: ReportTexts }
+/** How far the figures of a draft are: `done` of `of` readings are there. */
+export type ReportCalculation = {
+  uuid: string
+  status: "queued" | "running" | "ready" | "failed"
+  done: number
+  of: number
+  finished_at: string | null
+}
+
+/** Why a draft cannot be issued, or what to read before it is. */
+export type ReportRemark = { code: string; page_id: string | null; message: string }
+
+/** An edition opened. */
+export type ReportOpenEdition = ReportEdition & {
+  /** The report's, which a save of the draft names. */
+  revision: number
+  texts: ReportTexts
+  /** `null` before the figures were asked for. */
+  calculation: ReportCalculation | null
+  /** What the pages show, as far as it is read. `null` when `figures_hidden`. */
+  content: ReportContent | null
+  /** What keeps the draft from being issued. */
+  blocks: ReportRemark[]
+  /** What to read before issuing it. */
+  warnings: ReportRemark[]
+  /** Whether the person may not see devices, and so no figures. */
+  figures_hidden: boolean
+}
 
 export type ReportAbilities = { edit: boolean; delete: boolean }
 
@@ -195,3 +221,201 @@ export type ReportSuggestion = {
   /** The devices no measure has: they report nothing a report can show, or nothing it has room for. */
   left_out: string[]
 }
+
+/**
+ * What an edition shows (contracts/reports/v1): the pages, the PDF and agents read this and
+ * nothing else. Every text is ready to print; no value is worked out or rounded again.
+ */
+export type ReportContent = {
+  schema_version: 1
+  calculation_version: number
+  title: string
+  subtitle: string | null
+  organization: string
+  /** Whether the organization has a logo of its own. */
+  logo: boolean
+  timezone: string
+  period: ReportShownPeriod
+  compared: ReportShownPeriod | null
+  pages: ReportContentPage[]
+}
+
+export type ReportShownPeriod = {
+  starts_on: string
+  ends_on: string
+  label: string
+  days: number
+  /** Set while the period lasts: its figures stop here. */
+  counted_until: string | null
+}
+
+export type ReportSaid = { text: string; by: ReportText["by"] }
+
+export type ReportContentPage = { id: string; message: ReportSaid | null; body: ReportSaid | null } & (
+  | { component: "figures"; figures: ReportShownFigure[] }
+  | { component: "comparison"; comparison: ReportShownComparison }
+  | { component: "trend"; trend: ReportShownTrend }
+  | { component: "times"; times: ReportShownTimes }
+  | { component: "alerts"; alerts: ReportShownAlerts }
+  | { component: "text" }
+  | { component: "actions"; actions: ReportAction[]; decision?: string }
+  | { component: "about"; coverage: ReportShownCoverage[]; devices: ReportShownDevice[]; notes: ReportNote[] }
+)
+
+/** `calculating` is only in a draft. A report with `no_readings` can be issued, with another problem it cannot. */
+export type ReportProblem = {
+  code: "no_readings" | "calculating" | "device_gone" | "unit_changed" | "took_too_long" | "not_kept" | "unavailable"
+  message: string
+}
+
+/** What a reader must know of a figure. The notes of the last page explain each. */
+export type ReportMark =
+  | "low_coverage"
+  | "use_after_gap"
+  | "range_shortened"
+  | "averages_differ"
+  | "other_day_start"
+  | "limit_not_confirmed"
+
+/** `met` is `null` when the readings are too few to say, and while the period lasts. */
+export type ReportShownTarget = { value: number; text: string; difference_text: string; met: boolean | null }
+
+export type ReportShownLimit = { value: number; text: string; set_by: "person" | "agent" | "assistant" }
+
+export type ReportVerdict = "better" | "worse"
+
+export type ReportShownFigure = {
+  id: string
+  label: string
+  of: { name: string; devices: number; device_uuid?: string | null; reading?: string | null }
+  figure: string
+  unit: string | null
+  text: string
+  /** `null` without a figure; `text` then says so. */
+  value: number | null
+  compared_text: string | null
+  compared_value: number | null
+  difference_text: string | null
+  difference_percent: number | null
+  /** A total for each day, where the periods have different lengths. */
+  per_day: { text: string; compared_text: string | null; difference_text: string | null } | null
+  target: ReportShownTarget | null
+  verdict: ReportVerdict | null
+  limit: ReportShownLimit | null
+  price: string | null
+  covered_percent: number | null
+  compared_covered_percent: number | null
+  marks: ReportMark[]
+  from_edition: string | null
+  problem: ReportProblem | null
+}
+
+export type ReportCell = {
+  text: string
+  value: number | null
+  compared_value: number | null
+  difference_text: string | null
+  target: ReportShownTarget | null
+  verdict: ReportVerdict | null
+  marks: ReportMark[]
+  problem: ReportProblem | null
+}
+
+export type ReportShownComparison = {
+  columns: { label: string; unit: string | null; figure: string; limit: ReportShownLimit | null; price: string | null }[]
+  draw: "bars" | "doughnut" | "pie"
+  /** The scale of the bars, which belong to one column; `null` for a doughnut or a pie. */
+  bars: { column: number; lowest: number; highest: number } | null
+  shares: ReportShownShares | null
+  rows: ReportShownRow[]
+  combined: { name: string; cells: (ReportCell | null)[] } | null
+  print_devices: boolean
+  described: string
+}
+
+export type ReportShownRow = {
+  name: string
+  group: string | null
+  device_uuid: string | null
+  /** `null` where a device is not in the column. */
+  cells: (ReportCell | null)[]
+  /** What opening a group shows. */
+  devices: { name: string; device_uuid: string; reading: string | null; cells: (ReportCell | null)[] }[]
+}
+
+/** `from` and `to` are parts of the circle, clockwise from the top. The percentages add up to 100. */
+export type ReportShownShares = {
+  whole_text: string
+  parts: { row: number; percent: number; text: string; from: number; to: number }[]
+  others: { percent: number; text: string; from: number; to: number; rows: { row: number; percent: number; text: string }[] } | null
+  /** The rows without readings. */
+  left_out: string[]
+}
+
+export type ReportShownTrend = {
+  /** Bars of use for a counter, or a line. */
+  kind: "use" | "line"
+  label: string
+  unit: string | null
+  bucket: "1h" | "1d" | "1w" | null
+  marked_from: string | null
+  axis: { lowest: number; highest: number; steps: number[] } | null
+  lines: { kind: "target" | "limit"; value: number; label: string }[]
+  series: { name: string; period: "current" | "compared"; points: ReportTrendPoint[] }[]
+  marks: ReportMark[]
+  described: string
+  problem: ReportProblem | null
+}
+
+/** For use `[start, use, whether it is cut]`, and for a line `[time, value, lowest, highest]`. No line joins over a `null`. */
+export type ReportTrendPoint = [string, number | null, boolean] | [string, number | null, number | null, number | null]
+
+/** Values are in seconds. */
+export type ReportShownTimes = {
+  figure: string
+  label: string
+  limit: ReportShownLimit | null
+  highest: number
+  steps: number[]
+  rows: {
+    name: string
+    device_uuid: string | null
+    text: string
+    value: number | null
+    compared_text: string | null
+    compared_value: number | null
+    /** `[from, to, whether it was so]`, the last `null` where it is not known; `null` when not drawn. */
+    spans: [string, string, boolean | null][] | null
+    marks: ReportMark[]
+    problem: ReportProblem | null
+  }[]
+  combined: { text: string; value: number | null; compared_text: string | null; compared_value: number | null } | null
+  described: string
+}
+
+export type ReportShownAlerts = {
+  count: number
+  compared_count: number | null
+  /** How many more were held back, and are not counted. */
+  muted: number
+  /** Whether `listed` has every one of them. */
+  shown_all: boolean
+  groups: { name: string; count: number; compared_count: number | null; longest: string | null }[]
+  listed: { uuid: string; name: string; severity: "info" | "warning" | "critical"; started_at: string; lasted_text: string; active_at_end: boolean }[]
+  problem: ReportProblem | null
+}
+
+export type ReportShownCoverage = { name: string; devices: number; lowest_covered_percent: number | null; lowest_device: string | null }
+
+export type ReportShownDevice = {
+  device: string
+  reading: string
+  group: string | null
+  covered_percent: number | null
+  compared_covered_percent: number | null
+}
+
+export type ReportNote = { code: string; message: string }
+
+/** The pages whose message and text the platform writes again. */
+export type ReportMessagesInput = { page_ids: string[] }

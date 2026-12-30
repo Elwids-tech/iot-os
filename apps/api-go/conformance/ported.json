@@ -2442,7 +2442,7 @@
       "ported_in": "046"
     },
     "report.create": {
-      "contract": "sha256:f65eaf2f6447c86d17ce495daced9920a2b09d9b65021c71588423d84989deb8",
+      "contract": "sha256:9ae608ae1bb6abf4b0314697b44a1e5b45aa15d5d9a80fe9b095b73ae57f3cf2",
       "ported_in": "046"
     },
     "report.suggest": {
@@ -2454,7 +2454,7 @@
       "ported_in": "046"
     },
     "report.save": {
-      "contract": "sha256:f8220af3a1c3d19c5b2ec45a9cb2f4b955a60aa03db70f4183ee7f9313c15abd",
+      "contract": "sha256:0717e2f174dae1e3974d869fa3677ac0ed8b892d123c5095446d4819f12299d2",
       "ported_in": "046"
     },
     "report.destroy": {
@@ -2462,7 +2462,15 @@
       "ported_in": "046"
     },
     "report.edition.show": {
-      "contract": "sha256:1e94f894177b66063f10056b2b42ddce9668063603690f6f01d30cae51125db7",
+      "contract": "sha256:8d8b3a13fff330032e0b892b3659cca03abe08025a7a4c7c0ae7015f4081bf8f",
+      "ported_in": "046"
+    },
+    "report.edition.calculate": {
+      "contract": "sha256:cba9b90822cd4cfa37b3516a683312c6d200777338ad9820090e1256f2bbb608",
+      "ported_in": "046"
+    },
+    "report.edition.messages": {
+      "contract": "sha256:ead88948dcf4e19d3588ad38b88735b3c2d751680a9623a953ece8861b3e0736",
       "ported_in": "046"
     },
     "report.edition.destroy": {

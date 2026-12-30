@@ -47,7 +47,7 @@ on request because it costs money
 more, in 9 of 10 tries (SC-007)
 
 **Constraints**: at most two report reads at a time on the runtime, each stopped after 25
-seconds; a calculation job stops after 120 seconds and a longer one goes on in the next; the new
+seconds; a calculation job starts nothing new after 90 seconds and a longer one goes on in the next; the new
 worker has 256 MB; works offline and without AI; the limits of [R15](research.md#r15-limits-fr-042)
 
 **Scale/Scope**: 15 pull requests in 8 steps, each step released alone, built in the order 1, 8,
@@ -276,7 +276,7 @@ apps/api-go/
 ├── domain/reports/               # definition, saving, access, starters, calculation,
 │                                 # targets, content, messages, document, issuing, tools, sharing, schedule, sending,
 │                                 # automatic
-├── domain/devices/               # CompareFor, AlertsRaised, combined; grouped and places (PR 10)
+├── domain/devices/               # ReadPeriod, AlertsRaised, combined; grouped and places (PR 10)
 ├── domain/assistant/             # draft_report (PR 7)
 ├── support/pdf/                  # chart, image, page size, page numbers (PR 3)
 ├── support/figures/              # number matching, from domain/assistant (PR 6)

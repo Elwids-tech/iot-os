@@ -872,6 +872,13 @@ Things that have cost time before. Add to this list when something surprises you
   The start-up seed that reads 7 days of observed times therefore also returns when the
   newest non-historical reading was received. Silence still counts from the restart
   (D3); only what alerts show changed.
+- **Millions of test readings can fill the computer, not only the database.** A reading takes
+  about 1 KB until its day is compressed, and Docker Desktop's disk file grows with it. When the
+  computer's own disk is full, PostgreSQL crashes and Docker stops answering until there is
+  space and Docker is started again. Write a day or two at a time, `compress_chunk` it before
+  the next, and check the free space of both disks, as `tooling/verify-reports.mjs --measure`
+  does. Writing into days that are already compressed is very slow, and deleting there needs
+  the device UUIDs written out, not a subquery.
 - **A simulator restarted from a script ignores Ctrl-C.** A background job of a
   non-interactive shell (`cmd &` in a script or an agent's shell) starts with SIGINT
   ignored, so `pkill -INT` never reaches `sparkplug_simulator.py`'s handler, no NDEATH is

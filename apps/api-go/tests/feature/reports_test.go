@@ -29,7 +29,12 @@ type reportsTest struct {
 
 func newReports(t *testing.T) *reportsTest {
 	t.Helper()
-	client := tests.New(t)
+
+	return newReportsOn(t, tests.New(t))
+}
+
+func newReportsOn(t *testing.T, client *laraveltest.Client) *reportsTest {
+	t.Helper()
 	exec(t, client, thresholdSetup)
 	// The second room never had an applied configuration: give it the first one's reading.
 	exec(t, client, `update public.devices set lifecycle = 'active', applied_configuration_uuid = last_applied_configuration_uuid where uuid = '`+coldRoomTwo+`'`)

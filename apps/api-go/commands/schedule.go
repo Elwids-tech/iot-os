@@ -12,6 +12,7 @@ import (
 	"app/domain/authentication"
 	"app/domain/devices"
 	"app/domain/integrations"
+	"app/domain/reports"
 	"app/domain/signup"
 	"app/support/build"
 	"app/support/operations"
@@ -84,6 +85,12 @@ var Tasks = []Task{
 	}},
 	{PHP: "sign-ups:prune", Cron: "10 4 * * *", Overlap: 2 * time.Hour, Run: func(ctx context.Context) error {
 		_, _, err := signup.Prune(ctx)
+
+		return err
+	}},
+	// The figures of drafts that are gone or were calculated again (spec 046).
+	{PHP: "reports:prune", Cron: "40 4 * * *", Overlap: 2 * time.Hour, Run: func(ctx context.Context) error {
+		_, err := reports.Prune(ctx)
 
 		return err
 	}},
