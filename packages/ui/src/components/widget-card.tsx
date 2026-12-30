@@ -15,6 +15,9 @@ export type WidgetSignal = {
   alarm?: boolean
 }
 
+/** What stands at the right of a widget's footer, and whether the body's own footer shows it. */
+const FooterEndContext = React.createContext<{ end: React.ReactNode; own: boolean; claim: () => () => void } | null>(null)
+
 const ReportContext = React.createContext<((signal: WidgetSignal | null) => void) | null>(null)
 
 /**
@@ -38,17 +41,27 @@ export function useWidgetSignal(signal: WidgetSignal | null) {
  * actions), a body and an optional quiet footer. Its colours, corners and
  * glow come from the `--widget-*` variables, so a palette, brand colour or corner
  * setting re-values them without touching widgets. The body reports its state with
- * `useWidgetSignal`; `signal` fixes it from outside instead.
+ * `useWidgetSignal`; `signal` fixes it from outside instead. `footerEnd` stands at the right
+ * of the footer: in the body's own WidgetFooter when it has one, else in one the card adds.
  */
 function WidgetCard({
   signal: fixed,
+  footerEnd,
   className,
   style,
   children,
   ...props
-}: React.ComponentProps<"section"> & { signal?: WidgetSignal }) {
+}: React.ComponentProps<"section"> & { signal?: WidgetSignal; footerEnd?: React.ReactNode }) {
   const [reported, setReported] = React.useState<WidgetSignal | null>(null)
   const signal = fixed ?? reported
+  // A body with a footer for each of several readings has none for the whole card.
+  const [footers, setFooters] = React.useState(0)
+  const claim = React.useCallback(() => {
+    setFooters((count) => count + 1)
+    return () => setFooters((count) => count - 1)
+  }, [])
+  const own = footers === 1
+  const footer = React.useMemo(() => ({ end: footerEnd, own, claim }), [footerEnd, own, claim])
   return (
     <ReportContext.Provider value={setReported}>
       <section
@@ -61,7 +74,12 @@ function WidgetCard({
         style={style}
         {...props}
       >
-        {children}
+        <FooterEndContext.Provider value={footer}>{children}</FooterEndContext.Provider>
+        {footerEnd && !own && (
+          <div data-slot="widget-footer" className={cn(FOOTER, "mx-3 mb-2 shrink-0 justify-end")}>
+            {footerEnd}
+          </div>
+        )}
       </section>
     </ReportContext.Provider>
   )
@@ -108,17 +126,19 @@ function WidgetBody({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-/** The quiet last line: a state on the left, a time or range on the right. */
-function WidgetFooter({ className, ...props }: React.ComponentProps<"div">) {
+const FOOTER =
+  "mt-auto flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 border-t border-border/70 pt-1.5 text-meta text-muted-foreground"
+
+/** The quiet last line: a state on the left, a time or range on the right, then the card's `footerEnd`. */
+function WidgetFooter({ className, children, ...props }: React.ComponentProps<"div">) {
+  const card = React.useContext(FooterEndContext)
+  const claim = card?.claim
+  React.useLayoutEffect(() => claim?.(), [claim])
   return (
-    <div
-      data-slot="widget-footer"
-      className={cn(
-        "mt-auto flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 border-t border-border/70 pt-1.5 text-meta text-muted-foreground",
-        className,
-      )}
-      {...props}
-    />
+    <div data-slot="widget-footer" className={cn(FOOTER, className)} {...props}>
+      {children}
+      {card?.own && card.end && <div className="ml-auto flex min-w-0 max-w-full">{card.end}</div>}
+    </div>
   )
 }
 

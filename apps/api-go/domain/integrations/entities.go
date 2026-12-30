@@ -196,6 +196,60 @@ func MoveChanges(ctx context.Context, organization, entity int64, oldParent, new
 	return result, nil
 }
 
+// PlacementChanges is the applications that gain or lose devices when devices go to the
+// entity, or nowhere for nil. from is where each device is now, nil for nowhere.
+func PlacementChanges(ctx context.Context, organization int64, from []*int64, to *int64) (php.List, error) {
+	result := php.List{}
+	applications, err := db.Select[struct {
+		UUID    string
+		Name    string
+		Devices string `db:"device_uuids"`
+		Scope   string `db:"entity_uuids"`
+	}](ctx, `select uuid::text as uuid, name, device_uuids::text as device_uuids, entity_uuids::text as entity_uuids
+		from public.integration_applications where organization_id = ? and revoked_at is null and entity_uuids is not null order by name`, organization)
+	if err != nil || len(from) == 0 {
+		return result, err
+	}
+	for _, application := range applications {
+		scope, _ := php.Decode([]byte(application.Scope))
+		listed, _ := php.Decode([]byte(application.Devices))
+		if len(itemsOf(scope)) == 0 || len(itemsOf(listed)) > 0 {
+			continue
+		}
+		query, args := branchQuery(&Application{OrganizationID: organization, EntityUUIDs: textsOf(scope)})
+		scoped, err := db.Select[int64](ctx, query, args...)
+		if err != nil {
+			return nil, err
+		}
+		covered := map[int64]bool{}
+		for _, id := range scoped {
+			covered[id] = true
+		}
+		after := to != nil && covered[*to]
+		var gains, loses int64
+		for _, place := range from {
+			before := place != nil && covered[*place]
+			if after && !before {
+				gains++
+			}
+			if before && !after {
+				loses++
+			}
+		}
+		if gains+loses == 0 {
+			continue
+		}
+		change := php.NewObject()
+		change.Set("uuid", application.UUID)
+		change.Set("name", application.Name)
+		change.Set("gains", php.Int(gains))
+		change.Set("loses", php.Int(loses))
+		result = append(result, change)
+	}
+
+	return result, nil
+}
+
 func sameParent(a, b *int64) bool {
 	if a == nil || b == nil {
 		return a == nil && b == nil

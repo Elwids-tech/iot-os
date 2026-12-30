@@ -110,6 +110,7 @@ begin
 	insert into public.entities (uuid, organization_id, entity_type_id, name, path_name, depth, path, created_at, updated_at) values ({memberGroup}, org, i_grouptype, '{mark} group {n}', '{mark} group {n}', 0, '/', now(), now()) returning id into i_entity;
 	update public.entities set path = '/' || id || '/' where id in (i_site, i_entity);
 	update public.devices set entity_id = i_site where id = i_device;
+	insert into public.entity_dashboards (entity_id, dashboard_id, created_at) select e.id, d.id, now() from public.entities e, public.dashboards d where e.uuid in ({site}, {memberGroup}) and d.uuid = {dashboard};
 	insert into public.entity_closure (ancestor_id, descendant_id, depth) values (i_site, i_site, 0), (i_entity, i_entity, 0);
 	insert into public.entity_memberships (organization_id, member_id, group_id, group_type_id, started_at) values (org, i_site, i_entity, i_grouptype, now());
 

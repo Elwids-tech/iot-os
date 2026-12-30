@@ -199,7 +199,7 @@ A **Read and drafts** connection also builds dashboards for the person
 
 | Tool | Permission | What it does |
 | --- | --- | --- |
-| `list_dashboards` | `Dashboard.view` | The dashboards the person may open (read connections too) |
+| `list_dashboards` | `Dashboard.view` | The dashboards the person may open, found by name or by a place that shows them (read connections too) |
 | `get_dashboard` | `Dashboard.view` | One dashboard's panels, layouts, revision and the devices it shows (read connections too) |
 | `save_dashboard` | `Dashboard.create`, or edit on the dashboard | Saves a new dashboard, or a change at the revision the agent read; a dashboard that has moved on is refused with a conflict |
 | `copy_dashboard` | `Dashboard.create` | Saves copies of a one-device dashboard onto up to 100 devices, leaving out panels a device cannot show and skipping copies that fail the check |

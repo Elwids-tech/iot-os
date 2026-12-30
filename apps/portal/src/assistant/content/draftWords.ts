@@ -17,6 +17,7 @@ const parts: Record<string, string> = {
   type: "kind of panel",
   readings: "readings",
   devices: "devices",
+  links: "links to other dashboards",
   text: "text",
   automation: "automation",
   geofence: "area",

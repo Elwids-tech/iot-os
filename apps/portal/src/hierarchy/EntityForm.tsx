@@ -1,12 +1,15 @@
 import { useEffect, useState } from "react"
 import { useForm } from "react-hook-form"
 import { useQuery } from "@tanstack/react-query"
-import type { Entity, EntityInput, EntitySummary } from "@iot-os/api-client"
-import { FieldGroup } from "@iot-os/ui/components/field"
+import type { Entity, EntityIcon, EntityInput, EntitySummary } from "@iot-os/api-client"
+import { ColorPicker } from "@iot-os/ui/components/color-picker"
+import { Field, FieldDescription, FieldError, FieldGroup, FieldTitle } from "@iot-os/ui/components/field"
+import { IconPicker } from "@iot-os/ui/components/icon-picker"
 import { api } from "../lib/api"
 import { useUnsaved } from "../lib/unsaved"
 import { Choice, EditorSheet, RequestError, SaveBar, TextField, fieldError } from "../components/forms"
 import { TimezoneField } from "../devices/TimezoneField"
+import { entityIconGroups, isEntityIcon, typeIcon } from "./icons"
 import { allowedTypes, namingHint } from "./model"
 import { useEntityTypes } from "./shared"
 
@@ -19,6 +22,8 @@ type Values = {
   address: string
   latitude: string
   longitude: string
+  icon: EntityIcon | null
+  color: string | null
 }
 
 /** Waits until typing pauses before asking the server. */
@@ -82,6 +87,8 @@ export function EntityForm({
       address: entity?.address ?? "",
       latitude: entity?.latitude?.toString() ?? "",
       longitude: entity?.longitude?.toString() ?? "",
+      icon: entity?.icon ?? null,
+      color: entity?.color ?? null,
     },
   })
   // One allowed type is chosen for the person.
@@ -103,6 +110,9 @@ export function EntityForm({
   })
   const suggested = suggestion.data?.path_name ?? ""
   const timezone = form.watch("timezone")
+  const icon = form.watch("icon")
+  const color = form.watch("color")
+  const lookError = fieldError(error, "icon") ?? fieldError(error, "color")
   const where = parentPath ? `${parentPath}/` : ""
   return (
     <EditorSheet
@@ -125,6 +135,8 @@ export function EntityForm({
             name: values.name.trim(),
             path_name: values.path_name.trim() || (entity ? entity.path_name : null),
             description: values.description.trim() || null,
+            icon: values.icon,
+            color: values.color,
             ...(type?.carries_timezone ? { timezone: values.timezone || null } : {}),
             ...(type?.carries_location
               ? {
@@ -191,6 +203,30 @@ export function EntityForm({
             {!entity && !pathNameTouched && suggested && (
               <p className="-mt-2 text-meta text-muted-foreground">Leave it empty to use {suggested}.</p>
             )}
+            <Field role="group" aria-label="Icon and color" data-invalid={Boolean(lookError)}>
+              <FieldTitle>Icon and color</FieldTitle>
+              <div className="flex min-w-0 items-center gap-2">
+                <IconPicker
+                  label="Icon"
+                  value={icon}
+                  groups={entityIconGroups}
+                  none={{ label: type ? `${type.name} icon` : "Icon of its type", icon: typeIcon(typeKey) }}
+                  color={color}
+                  onChange={(next) => form.setValue("icon", next && isEntityIcon(next) ? next : null, { shouldDirty: true })}
+                />
+                <ColorPicker
+                  label="Color"
+                  color={color ?? "var(--muted-foreground)"}
+                  value={color ?? "#878787"}
+                  presets={[{ value: "none", label: "No color", color: "var(--muted-foreground)" }]}
+                  preset={color ? undefined : "none"}
+                  onPreset={() => form.setValue("color", null, { shouldDirty: true })}
+                  onColor={(hex) => form.setValue("color", hex, { shouldDirty: true })}
+                />
+              </div>
+              <FieldDescription>Shown in the tree, in place pickers and on its page.</FieldDescription>
+              {lookError && <FieldError>{lookError}</FieldError>}
+            </Field>
             <TextField label="Description" optional error={fieldError(error, "description")} {...form.register("description")} />
             {type?.carries_timezone && (
               <TimezoneField

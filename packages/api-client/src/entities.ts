@@ -52,6 +52,21 @@ export type EntityPreset = {
 
 export type EntityTypeSummary = { key: string; name: string }
 
+/** The icons an entity can carry, as the API lists them. */
+export type EntityIcon =
+  | "map-pin" | "globe" | "map" | "flag" | "landmark" | "tent" | "trees" | "mountain" | "milestone"
+  | "buildings" | "building" | "house" | "warehouse" | "factory" | "store" | "hospital" | "school" | "hotel"
+  | "floors" | "door" | "zone" | "area" | "sofa" | "bed" | "bath" | "kitchen" | "cafe" | "meeting"
+  | "shelves" | "parking" | "gym" | "line" | "cog" | "wrench" | "hammer" | "drill" | "robot" | "gauge"
+  | "tank" | "flask" | "forklift" | "package" | "boxes" | "container" | "scale" | "scissors" | "shirt"
+  | "printer" | "pickaxe" | "zap" | "plug" | "generator" | "battery" | "utility-pole" | "wind" | "sun"
+  | "light" | "fuel" | "flame" | "circuit" | "cable" | "switch" | "snowflake" | "fridge" | "thermometer"
+  | "fan" | "heater" | "air-vent" | "oven" | "microwave" | "washing-machine" | "droplet" | "droplets"
+  | "waves" | "shower" | "sprout" | "wheat" | "tractor" | "fish" | "leaf" | "beef" | "milk" | "egg" | "truck"
+  | "car" | "bus" | "train" | "ship" | "plane" | "bike" | "anchor" | "users" | "shield" | "lock" | "star"
+  | "tag" | "box" | "network" | "server" | "chip" | "antenna" | "camera" | "monitor" | "speaker" | "health"
+  | "bin"
+
 /** An entity in a level of the tree or a search result. */
 export type EntitySummary = {
   uuid: string
@@ -61,6 +76,10 @@ export type EntitySummary = {
   depth: number
   type: EntityTypeSummary
   parent_uuid: string | null
+  /** Its own icon; null shows the icon of its type. */
+  icon: EntityIcon | null
+  /** Its own color, `#rrggbb`. */
+  color: string | null
   children_count: number
   archived_at: string | null
 }
@@ -97,6 +116,8 @@ export type EntityInput = {
   address?: string | null
   latitude?: number | null
   longitude?: number | null
+  icon?: EntityIcon | null
+  color?: string | null
   attributes?: EntityAttributes | null
 }
 
@@ -122,6 +143,25 @@ export type EntityPlacement = {
   end_reason: "moved" | "unplaced" | "device_archived" | "moved_out" | "entity_archived" | null
   started_by: number | null
   ended_by: number | null
+}
+
+/** What placing devices at an entity, or taking them out of the hierarchy, does; the review and the change say it alike. */
+export type DevicePlacementChange = {
+  /** Null for out of the hierarchy. */
+  entity: { uuid: string; name: string; path: string } | null
+  placed: number
+  moved: number
+  removed: number
+  unchanged: number
+  devices_changing_site: number
+  devices_changing_timezone: number
+  /** The devices' reporting time zone afterwards. */
+  timezone: string
+  /** Devices whose points take the device's name first there, because their names are used. */
+  renamed: { uuid: string; name: string; example: string }[]
+  /** Devices that cannot be placed; the change is refused while it names one. */
+  refused: { uuid: string; name: string; reason: string }[]
+  applications: { uuid: string; name: string; gains: number; loses: number }[]
 }
 
 export type PlacedDevice = {

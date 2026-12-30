@@ -35,6 +35,8 @@ var All = []db.Migration{
 	{Name: "2026_12_27_000200_sign_in_permission", Run: script(signInPermission)},
 	{Name: "2026_12_27_000300_sign_in_stopped_by_platform", Run: script(signInStopped)},
 	{Name: "2026_12_27_000400_platform_settings", Run: script(platformSettings)},
+	{Name: "2026_12_29_000100_entity_icons", Run: script(entityIcons)},
+	{Name: "2026_12_29_000200_entity_dashboards", Run: script(entityDashboards)},
 }
 
 //go:embed 2026_12_23_000100_assistant_subjects.sql
@@ -75,6 +77,12 @@ var signInStopped string
 
 //go:embed 2026_12_27_000400_platform_settings.sql
 var platformSettings string
+
+//go:embed 2026_12_29_000100_entity_icons.sql
+var entityIcons string
+
+//go:embed 2026_12_29_000200_entity_dashboards.sql
+var entityDashboards string
 
 // script is a migration written in SQL.
 func script(statements string) func(context.Context) error {

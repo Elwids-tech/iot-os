@@ -118,6 +118,8 @@ func panelSchema() *php.Object {
 		"text", text("text: plain text, at most 4000 characters."),
 		"automation_uuid", id("alerts: from find_items or on_page."),
 		"geofence_uuid", text("location: an area to draw, from find_items. Empty removes it."),
+		"links", described("Other dashboards the panel leads to: their names stand in its footer, to open with one click. Every kind of panel can have them. All of them, up to 10, with uuids from list_dashboards, \"mentions\" or on_page; an empty list removes them.",
+			"type", "array", "maxItems", dashboards.MaxLinks, "items", object("type", "string", "format", "uuid")),
 		"settings", settings,
 		"reading_settings", list("How readings look. Each entry goes for every reading of the panel it fits, or for the device or reading it names.", look),
 		"place", place,
@@ -130,7 +132,8 @@ func panelRules() [][2]string {
 
 	return [][2]string{
 		{"panels", "nullable|array|max:" + strconv.Itoa(maxPanelsAtOnce)},
-		{"panels.*", "array:panel_id,panel_ids,title,description,type,readings,devices,text,automation_uuid,geofence_uuid,settings,reading_settings,place"},
+		{"panels.*", "array:panel_id,panel_ids,title,description,type,readings,devices,text,automation_uuid,geofence_uuid,links,settings,reading_settings,place"},
+		{"panels.*.links", "nullable|array|max:" + strconv.Itoa(dashboards.MaxLinks)}, {"panels.*.links.*", "required|uuid"},
 		{"panels.*.panel_id", "nullable|string|max:100"}, {"panels.*.panel_ids", "nullable|array|max:100"}, {"panels.*.panel_ids.*", "required|string|max:100"},
 		{"panels.*.title", "nullable|string|max:120"}, {"panels.*.description", "nullable|string|max:1000"}, {"panels.*.type", in(dashboards.PanelTypes()...)},
 		{"panels.*.readings", "nullable|array|min:1|max:" + strconv.Itoa(maxPanelReadings)}, {"panels.*.readings.*", "array:device_uuid,parameter_uuid"},
@@ -246,6 +249,21 @@ func (a *workspaceReply) composed(ctx context.Context, in *access.Context, asked
 			return nil, problems, err
 		}
 	}
+	// Links stay whatever the panel becomes.
+	var links []string
+	if was != nil {
+		links = dashboards.LinksOf(was)
+	}
+	if given("links") {
+		links = nil
+		for _, one := range values(asked.Values["links"]) {
+			links = append(links, rules.String(one))
+		}
+		if why, err := dashboards.LinkRefused(ctx, in, links); err != nil || why != "" {
+			return nil, panelProblem("links", why), err
+		}
+	}
+	dashboards.SetLinks(config, links)
 	panel.Set("config", config)
 
 	return panel, nil, nil
@@ -784,6 +802,9 @@ func shownPanel(panel *php.Object, layouts php.Value, applying followed) *php.Ob
 			shown.Set(part[0], value)
 		}
 	}
+	if links := dashboards.LinksOf(panel); len(links) > 0 {
+		shown.Set("links", enumerated(links...))
+	}
 	settings := php.NewObject()
 	for _, name := range dashboards.SettingsOf(kind) {
 		if value := dashboards.SettingOf(kind, config, name); value != nil {
@@ -893,6 +914,7 @@ func panelDiffers(was, is *php.Object) php.List {
 		return append(list, values(lookup(panel, "config", "location_device_uuids"))...)
 	}
 	add("devices", alike(shows(was), shows(is)))
+	add("links", slices.Equal(dashboards.LinksOf(was), dashboards.LinksOf(is)))
 	if alike(was.Values["type"], is.Values["type"]) {
 		before, _ := php.ObjectOf(was.Values["config"])
 		after, _ := php.ObjectOf(is.Values["config"])

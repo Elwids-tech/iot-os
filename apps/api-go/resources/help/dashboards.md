@@ -29,7 +29,7 @@
   "required_capabilities": [
     "devices.view"
   ],
-  "revision": 7,
+  "revision": 8,
   "summary": "Dashboards combine device readings, history, location, controls, and workflow information in one view.",
   "questions": [
     "How do I add a chart to a dashboard?",
@@ -86,9 +86,10 @@ You need permission to view dashboards. Making one needs permission to create da
 1. Open **Dashboards** and choose a dashboard or create one.
 2. Enter edit mode and choose **Add panel**. Select a panel type, then its devices and parameters.
 3. Arrange and resize panels. Use **Time range** at the top of the dashboard to choose the period for historical panels.
-4. Choose **Save** to keep dashboard changes.
-5. Return to viewing mode to monitor data. Use the dashboard library for reusable dashboards and panels.
-6. Choose **Share** to let other people open it. Choose who can open it, add people or roles with view or edit access, and save.
+4. To lead people to other dashboards, open a panel's **…** menu and choose **Link dashboards…**. Find them by name or by their place in the hierarchy. The names stand at the right of the panel's footer, and each person sees only those they can open.
+5. Choose **Save** to keep dashboard changes.
+6. Return to viewing mode to monitor data. Use the dashboard library for reusable dashboards and panels.
+7. Choose **Share** to let other people open it. Choose who can open it, add people or roles with view or edit access, and save.
 
 ## Energy meter card
 For a meter whose device profile marks its readings, **Add panel** offers **Energy meter** first. The card shows the energy used today, counted from midnight at the meter's site, then the current and voltage of each phase side by side, the apparent power now and the energy used this month. The meter's own running total is in small print. A meter with one phase has one column, and what a meter does not measure is left out.

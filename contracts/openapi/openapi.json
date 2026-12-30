@@ -24953,6 +24953,86 @@
         "x-schema-status": "pending"
       }
     },
+    "/v1/organizations/{organization}/dashboard-places": {
+      "get": {
+        "operationId": "dashboard.allPlaces",
+        "summary": "Which places in the hierarchy show which dashboards, for the dashboards the person can open",
+        "tags": [
+          "Dashboard"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "dashboard_uuid": {
+                            "type": "string"
+                          },
+                          "uuid": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "path": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "dashboard_uuid",
+                          "uuid",
+                          "name",
+                          "path"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true
+      }
+    },
     "/v1/organizations/{organization}/dashboard-share-targets": {
       "get": {
         "operationId": "dashboard.shareTargets",
@@ -25592,6 +25672,92 @@
         "x-audience": "organization",
         "x-organization-scoped": true,
         "x-schema-status": "pending"
+      }
+    },
+    "/v1/organizations/{organization}/dashboards/{dashboard}/entities": {
+      "get": {
+        "operationId": "dashboard.places",
+        "summary": "The places in the hierarchy whose pages show the dashboard",
+        "tags": [
+          "Dashboard"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "dashboard",
+            "in": "path",
+            "required": true,
+            "description": "The dashboard UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "uuid": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "path": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "uuid",
+                          "name",
+                          "path"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true
       }
     },
     "/v1/organizations/{organization}/dashboards/{dashboard}/restore": {
@@ -29829,6 +29995,202 @@
         "x-schema-status": "pending"
       }
     },
+    "/v1/organizations/{organization}/device-placements": {
+      "post": {
+        "operationId": "devicePlacement.store",
+        "summary": "Places up to 500 devices at one entity, or takes them out of the hierarchy",
+        "tags": [
+          "Placement"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "entity_uuid": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid",
+                    "description": "Where the devices go; null takes them out of the hierarchy."
+                  },
+                  "device_uuids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "minItems": 1,
+                    "maxItems": 500,
+                    "uniqueItems": true
+                  }
+                },
+                "required": [
+                  "entity_uuid",
+                  "device_uuids"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/DevicePlacementChange"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "description": "All of the devices or none. A device placed elsewhere moves, with its history kept; one already there is left as it is. Points whose names would clash take the device's name first."
+      }
+    },
+    "/v1/organizations/{organization}/device-placements/review": {
+      "post": {
+        "operationId": "devicePlacement.review",
+        "summary": "What placing the devices would do. It changes nothing",
+        "tags": [
+          "Placement"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "entity_uuid": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid",
+                    "description": "Where the devices go; null takes them out of the hierarchy."
+                  },
+                  "device_uuids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "minItems": 1,
+                    "maxItems": 500,
+                    "uniqueItems": true
+                  }
+                },
+                "required": [
+                  "entity_uuid",
+                  "device_uuids"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/DevicePlacementChange"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "description": "Answers in the same words as the change itself; ask before placing."
+      }
+    },
     "/v1/organizations/{organization}/device-profiles": {
       "get": {
         "operationId": "v1.organizations.device-profiles.index",
@@ -32944,6 +33306,22 @@
                 "null"
               ],
               "format": "uuid"
+            }
+          },
+          {
+            "name": "placed",
+            "in": "query",
+            "description": "`1` for devices with a place in the hierarchy, `0` for those without one.",
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "0",
+                "1",
+                null
+              ]
             }
           },
           {
@@ -37058,6 +37436,23 @@
                     "minimum": -180,
                     "maximum": 180
                   },
+                  "icon": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/EntityIcon"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "color": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
                   "attributes": {
                     "type": "object",
                     "properties": {
@@ -37615,6 +38010,23 @@
                     "minimum": -180,
                     "maximum": 180
                   },
+                  "icon": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/EntityIcon"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "color": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
                   "attributes": {
                     "type": "object",
                     "properties": {
@@ -37936,6 +38348,239 @@
           },
           "422": {
             "$ref": "#/components/responses/ValidationFailed"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true
+      }
+    },
+    "/v1/organizations/{organization}/entities/{entity}/dashboards": {
+      "get": {
+        "operationId": "entityDashboard.index",
+        "summary": "The dashboards on the place's page that the person can open, in the order they were attached",
+        "tags": [
+          "Dashboard"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "entity",
+            "in": "path",
+            "required": true,
+            "description": "The entity UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/EntityDashboard"
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true
+      },
+      "post": {
+        "operationId": "entityDashboard.store",
+        "summary": "Puts dashboards the person can open on the place's page; at most 20 on one place. It gives nobody access to them",
+        "tags": [
+          "Dashboard"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "entity",
+            "in": "path",
+            "required": true,
+            "description": "The entity UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "dashboard_uuids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "minItems": 1,
+                    "maxItems": 20
+                  }
+                },
+                "required": [
+                  "dashboard_uuids"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/EntityDashboard"
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true
+      }
+    },
+    "/v1/organizations/{organization}/entities/{entity}/dashboards/{dashboard}": {
+      "delete": {
+        "operationId": "entityDashboard.destroy",
+        "summary": "Takes the dashboard off the place's page; the dashboard stays as it is",
+        "tags": [
+          "Dashboard"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "entity",
+            "in": "path",
+            "required": true,
+            "description": "The entity UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "dashboard",
+            "in": "path",
+            "required": true,
+            "description": "The dashboard UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
           }
         },
         "security": [
@@ -58061,6 +58706,155 @@
           }
         }
       },
+      "DevicePlacementChange": {
+        "type": "object",
+        "description": "What placing devices at an entity, or taking them out of the hierarchy, does.",
+        "properties": {
+          "entity": {
+            "description": "Where the devices go; null for out of the hierarchy.",
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "uuid": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "uuid",
+                  "name",
+                  "path"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "placed": {
+            "type": "integer",
+            "description": "Devices that were nowhere in the hierarchy."
+          },
+          "moved": {
+            "type": "integer",
+            "description": "Devices that leave another entity."
+          },
+          "removed": {
+            "type": "integer",
+            "description": "Devices taken out of the hierarchy."
+          },
+          "unchanged": {
+            "type": "integer",
+            "description": "Devices already there, which keep their placement."
+          },
+          "devices_changing_site": {
+            "type": "integer"
+          },
+          "devices_changing_timezone": {
+            "type": "integer"
+          },
+          "timezone": {
+            "type": "string",
+            "description": "The devices' reporting time zone afterwards."
+          },
+          "renamed": {
+            "type": "array",
+            "description": "Devices whose points take the device's name first there, because another point has or wants the same name.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "uuid": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "example": {
+                  "type": "string",
+                  "description": "One of its points' new names, such as `PumpA.flow`."
+                }
+              },
+              "required": [
+                "uuid",
+                "name",
+                "example"
+              ]
+            }
+          },
+          "refused": {
+            "type": "array",
+            "description": "Devices that cannot be placed, each with the reason. The change itself is refused while it names one.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "uuid": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "uuid",
+                "name",
+                "reason"
+              ]
+            }
+          },
+          "applications": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "uuid": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "gains": {
+                  "type": "integer"
+                },
+                "loses": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "uuid",
+                "name",
+                "gains",
+                "loses"
+              ]
+            },
+            "description": "Integration applications following an entity that gain or lose devices."
+          }
+        },
+        "required": [
+          "entity",
+          "placed",
+          "moved",
+          "removed",
+          "unchanged",
+          "devices_changing_site",
+          "devices_changing_timezone",
+          "timezone",
+          "renamed",
+          "refused",
+          "applications"
+        ]
+      },
       "DeviceThresholds": {
         "type": "object",
         "required": [
@@ -58174,6 +58968,158 @@
             "$ref": "#/components/schemas/ThresholdDefinition"
           }
         }
+      },
+      "EntityDashboard": {
+        "type": "object",
+        "properties": {
+          "uuid": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "folder": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "organization",
+              "restricted"
+            ],
+            "description": "`restricted`: only the people it is shared with see it on the place's page."
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "uuid",
+          "name",
+          "folder",
+          "access",
+          "updated_at"
+        ],
+        "title": "EntityDashboard"
+      },
+      "EntityIcon": {
+        "type": "string",
+        "enum": [
+          "map-pin",
+          "globe",
+          "map",
+          "flag",
+          "landmark",
+          "tent",
+          "trees",
+          "mountain",
+          "milestone",
+          "buildings",
+          "building",
+          "house",
+          "warehouse",
+          "factory",
+          "store",
+          "hospital",
+          "school",
+          "hotel",
+          "floors",
+          "door",
+          "zone",
+          "area",
+          "sofa",
+          "bed",
+          "bath",
+          "kitchen",
+          "cafe",
+          "meeting",
+          "shelves",
+          "parking",
+          "gym",
+          "line",
+          "cog",
+          "wrench",
+          "hammer",
+          "drill",
+          "robot",
+          "gauge",
+          "tank",
+          "flask",
+          "forklift",
+          "package",
+          "boxes",
+          "container",
+          "scale",
+          "scissors",
+          "shirt",
+          "printer",
+          "pickaxe",
+          "zap",
+          "plug",
+          "generator",
+          "battery",
+          "utility-pole",
+          "wind",
+          "sun",
+          "light",
+          "fuel",
+          "flame",
+          "circuit",
+          "cable",
+          "switch",
+          "snowflake",
+          "fridge",
+          "thermometer",
+          "fan",
+          "heater",
+          "air-vent",
+          "oven",
+          "microwave",
+          "washing-machine",
+          "droplet",
+          "droplets",
+          "waves",
+          "shower",
+          "sprout",
+          "wheat",
+          "tractor",
+          "fish",
+          "leaf",
+          "beef",
+          "milk",
+          "egg",
+          "truck",
+          "car",
+          "bus",
+          "train",
+          "ship",
+          "plane",
+          "bike",
+          "anchor",
+          "users",
+          "shield",
+          "lock",
+          "star",
+          "tag",
+          "box",
+          "network",
+          "server",
+          "chip",
+          "antenna",
+          "camera",
+          "monitor",
+          "speaker",
+          "health",
+          "bin"
+        ],
+        "description": "An icon the entity carries in the tree; the application draws it.",
+        "title": "EntityIcon"
       },
       "EntityPage": {
         "type": "object",
@@ -58309,6 +59255,24 @@
               ]
             }
           },
+          "icon": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EntityIcon"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The entity's own icon; null shows the icon of its type."
+          },
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The entity's own color as `#rrggbb`; null leaves it uncolored."
+          },
           "children_count": {
             "type": "integer"
           },
@@ -58357,6 +59321,8 @@
           "latitude",
           "longitude",
           "attributes",
+          "icon",
+          "color",
           "children_count",
           "outside_rules",
           "archived_at",
@@ -58404,6 +59370,24 @@
               "null"
             ]
           },
+          "icon": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EntityIcon"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The entity's own icon; null shows the icon of its type."
+          },
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The entity's own color as `#rrggbb`; null leaves it uncolored."
+          },
           "children_count": {
             "type": "integer"
           },
@@ -58422,6 +59406,8 @@
           "depth",
           "type",
           "parent_uuid",
+          "icon",
+          "color",
           "children_count",
           "archived_at"
         ],

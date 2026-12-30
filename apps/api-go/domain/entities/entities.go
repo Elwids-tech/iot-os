@@ -43,6 +43,8 @@ type Entity struct {
 	Latitude       *float64   `db:"latitude"`
 	Longitude      *float64   `db:"longitude"`
 	Attributes     *string    `db:"custom_attributes"`
+	Icon           *string    `db:"icon"`
+	Color          *string    `db:"color"`
 	ArchivedAt     *time.Time `db:"archived_at"`
 	ArchivedBy     *int64     `db:"archived_by"`
 	CreatedAt      *time.Time `db:"created_at"`
@@ -50,7 +52,7 @@ type Entity struct {
 }
 
 const entityColumns = `e.id, e.uuid::text as uuid, e.organization_id, e.entity_type_id, e.parent_id, e.name, e.path_name, e.depth, e.path, e.description,
-	e.timezone, e.address, e.latitude::float8 as latitude, e.longitude::float8 as longitude, e.custom_attributes::text as custom_attributes,
+	e.timezone, e.address, e.latitude::float8 as latitude, e.longitude::float8 as longitude, e.custom_attributes::text as custom_attributes, e.icon, e.color,
 	e.archived_at, e.archived_by, e.created_at, e.updated_at`
 
 func entityWhere(ctx context.Context, where string, args ...any) (*Entity, error) {
@@ -120,6 +122,8 @@ func (s *summaryRow) view() *php.Object {
 	view.Set("depth", php.Int(s.Depth))
 	view.Set("type", typeSummary(&Type{Key: s.TypeKey, Name: s.TypeName}))
 	view.Set("parent_uuid", textOf(s.Parent))
+	view.Set("icon", textOf(s.Icon))
+	view.Set("color", textOf(s.Color))
 	view.Set("children_count", php.Int(s.Children))
 	view.Set("archived_at", iso(s.ArchivedAt))
 
@@ -363,6 +367,8 @@ func entityView(ctx context.Context, entity *Entity) (*php.Object, error) {
 	view.Set("latitude", floatOf(entity.Latitude))
 	view.Set("longitude", floatOf(entity.Longitude))
 	view.Set("attributes", attributesOf(entity.Attributes))
+	view.Set("icon", textOf(entity.Icon))
+	view.Set("color", textOf(entity.Color))
 	view.Set("children_count", php.Int(children))
 	view.Set("outside_rules", broken)
 	view.Set("archived_at", iso(entity.ArchivedAt))
@@ -385,6 +391,24 @@ func boundEntity(r *web.Request) (*Entity, *web.Response) {
 	}
 
 	return found, nil
+}
+
+// Place is an entity as other domains name it.
+type Place struct {
+	ID       int64
+	UUID     string
+	Path     string
+	Archived bool
+}
+
+// Bound is the entity the path names, or a 404 for another organization's.
+func Bound(r *web.Request) (*Place, *web.Response) {
+	found, refused := boundEntity(r)
+	if refused != nil {
+		return nil, refused
+	}
+
+	return &Place{ID: found.ID, UUID: found.UUID, Path: found.Path, Archived: found.ArchivedAt != nil}, nil
 }
 
 // Show answers `GET .../entities/{entity}`.

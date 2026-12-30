@@ -1631,3 +1631,53 @@ test("a reading's thresholds that do not load say so and offer to try again", as
   await expect(sheet.getByRole("button", { name: "Save thresholds" })).toBeVisible()
   expect(state.errors).toEqual([])
 })
+
+test("selected devices are placed, or moved from where they are, in one change", async ({ page }) => {
+  const hall = { uuid: "00000000-0000-4000-8000-000000000002", name: "North hall", path: "RiversidePlant/NorthHall" }
+  const all = [1, 2, 3].map((n) => ({
+    ...idle, uuid: `22222222-2222-4222-8222-${String(n).padStart(12, "0")}`, code: `sensor-${n}`, name: `Sensor ${n}`, entity: n === 3 ? hall : null,
+  }))
+  const state = await setup(page, { devices: all })
+  const plant = { uuid: "00000000-0000-4000-8000-000000000001", name: "Riverside plant", path_name: "RiversidePlant", path: "RiversidePlant", depth: 0, type: { key: "site", name: "Site" }, parent_uuid: null, children_count: 1, archived_at: null }
+  const capabilities = { devices: { view: true, manage: true }, entities: { view: true, manage: true } }
+  await page.route("**/api/v1/me", (route) => route.fulfill({ json: { data: { id: 1, name: "Operator", email: "operator@example.test", email_verified_at: "2026-01-01", capabilities: { platform_administration: false }, organizations: [{ uuid: org, name: "Acme", slug: "acme", capabilities }] } } }))
+  await page.route("**/context", (route) => route.fulfill({ json: { data: { uuid: org, name: "Acme", slug: "acme", capabilities } } }))
+  await page.route("**/entity-types", (route) => route.fulfill({ json: { data: [{ uuid: "type-site", key: "site", name: "Site", top_level: true, parent_type_keys: [], accepts_devices: true, carries_timezone: true, carries_location: true, member_type_keys: [], naming: null, preset_keys: [], entities_count: 1 }] } }))
+  await page.route(/\/entities(\/search)?(\?|$)/, (route) => route.fulfill({ json: { data: [plant], meta: { current_page: 1, last_page: 1, per_page: 100, total: 1 } } }))
+  const asked: unknown[] = []
+  await page.route("**/device-placements**", (route) => {
+    const body = route.request().postDataJSON()
+    if (!route.request().url().endsWith("/review")) asked.push(body)
+    const out = body.entity_uuid === null
+    return route.fulfill({ json: { data: {
+      entity: out ? null : { uuid: plant.uuid, name: plant.name, path: plant.path }, placed: out ? 0 : 1, moved: out ? 0 : 1, removed: out ? 1 : 0, unchanged: 0,
+      devices_changing_site: 0, devices_changing_timezone: 0, timezone: "Europe/Berlin", renamed: [], applications: [], refused: [],
+    } } })
+  })
+  await page.goto(`${base}/devices`)
+  const table = page.getByRole("table")
+  await table.getByRole("checkbox", { name: "Select Sensor 1" }).click()
+  await table.getByRole("checkbox", { name: "Select Sensor 3" }).click()
+  await page.getByRole("button", { name: "Bulk actions" }).click()
+  await page.getByRole("menuitem", { name: "Place in the hierarchy…" }).click()
+  const dialog = page.getByRole("dialog", { name: "Place 2 devices in the hierarchy" })
+  await expect(dialog.getByRole("listitem").filter({ hasText: hall.path })).toContainText("1 device")
+  await expect(dialog.getByRole("listitem").filter({ hasText: "Not placed" })).toContainText("1 device")
+  await dialog.getByRole("combobox", { name: "Place at" }).click()
+  await page.getByRole("option", { name: /Riverside/ }).first().click()
+  await expect(dialog.getByRole("region", { name: "What changes" })).toContainText("1 device moves to RiversidePlant")
+  await axe(page)
+  await dialog.getByRole("button", { name: "Place 2 devices" }).click()
+  await expect(dialog).toBeHidden()
+  expect(asked).toEqual([{ entity_uuid: plant.uuid, device_uuids: [all[0]!.uuid, all[2]!.uuid] }])
+
+  // Only those that have a place can be taken out.
+  await table.getByRole("checkbox", { name: "Select Sensor 1" }).click()
+  await table.getByRole("checkbox", { name: "Select Sensor 3" }).click()
+  await page.getByRole("button", { name: "Bulk actions" }).click()
+  await page.getByRole("menuitem", { name: "Take out of the hierarchy…" }).click()
+  await page.getByRole("dialog", { name: "Take Sensor 3 out of the hierarchy" }).getByRole("button", { name: "Take out 1 device" }).click()
+  await expect.poll(() => asked.length).toBe(2)
+  expect(asked[1]).toEqual({ entity_uuid: null, device_uuids: [all[2]!.uuid] })
+  expect(state.errors).toEqual([])
+})

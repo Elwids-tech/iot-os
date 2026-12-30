@@ -43,7 +43,9 @@ func documentRules(updating bool) [][2]string {
 		{"widgets.*.type", "required|in:" + panelTypes},
 		{"widgets.*.title", "required|string|max:120"},
 		{"widgets.*.description", "nullable|string|max:1000"},
-		{"widgets.*.config", "required|array:sources,columns,workflow_uuid,min,max,text,devices,location_device_uuids,geofence_uuid,show_trails,show_labels,trail_window,bucket,period,stacked,alert_limits,range_labels,align,value_size,unit_style,detail,color_mode,value_layout,trend,layout,rows,preset,compare_limit,order,text_size"},
+		{"widgets.*.config", "required|array:sources,columns,workflow_uuid,min,max,text,devices,location_device_uuids,geofence_uuid,show_trails,show_labels,trail_window,bucket,period,stacked,alert_limits,range_labels,align,value_size,unit_style,detail,color_mode,value_layout,trend,layout,rows,preset,compare_limit,order,text_size," + linksKey},
+		{"widgets.*.config." + linksKey, "sometimes|array|max:" + strconv.Itoa(MaxLinks)},
+		{"widgets.*.config." + linksKey + ".*", "required|uuid"},
 		{"widgets.*.config.sources", "present|array|max:100"},
 		{"widgets.*.config.workflow_uuid", "sometimes|uuid"},
 		{"widgets.*.config.location_device_uuids", "sometimes|array|max:100"},
@@ -288,6 +290,9 @@ func checked(ctx context.Context, organization int64, data *php.Object) (*refuse
 		}
 		widgets.Set(wi, widget)
 	}
+	if err := checkLinks(ctx, organization, widgets); err != nil {
+		return nil, err
+	}
 	data.Set("widgets", php.Array(widgets))
 
 	return checkLayouts(data, widgets), nil
@@ -385,7 +390,7 @@ func checkPanel(ctx context.Context, organization int64, path string, widget *ph
 		settings = []string{"sources", "columns", "workflow_uuid"}
 	}
 	for _, key := range config.Keys {
-		if !contains(settings, key) {
+		if key != linksKey && !contains(settings, key) {
 			return &refused{path + ".config", "This panel type does not accept these settings."}, nil
 		}
 	}

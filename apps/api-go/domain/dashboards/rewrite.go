@@ -14,7 +14,7 @@ import (
 // from old UUIDs to new ones. Device references are panel sources (`config.sources[]`,
 // `device_uuid` and `parameter_uuid`), device health devices (`config.devices[]`) and
 // map devices (`config.location_device_uuids[]`); a map's geofence and an alert
-// panel's automation stay only when mapped. Anything unmapped is dropped, a panel left
+// panel's automation stay only when mapped, and so do links to other dashboards. Anything unmapped is dropped, a panel left
 // with nothing to show is omitted, and both are reported.
 
 // OmittedPanel is a panel a rewrite leaves out, with the devices it named.
@@ -144,6 +144,18 @@ func Rewrite(widgets, layouts php.Value, devices, parameters, references map[str
 				droppedReferences = append(droppedReferences, OmittedReference{Panel: panel, Kind: field[1], UUID: rules.String(stored)})
 				config.Delete(field[0])
 			}
+		}
+
+		// Other dashboards stay behind unless mapped, and are not worth a report: the panel shows
+		// what it did.
+		if links := LinksOf(all.Values[key]); len(links) > 0 {
+			var kept []string
+			for _, uuid := range links {
+				if mapped, found := references[uuid]; found {
+					kept = append(kept, mapped)
+				}
+			}
+			SetLinks(config, kept)
 		}
 
 		counted := func(field string) int {

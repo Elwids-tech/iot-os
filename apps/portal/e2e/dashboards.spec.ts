@@ -2701,3 +2701,82 @@ test("a copied dashboard link opens on the billing account's main address", asyn
   expect(copied.pathname).toBe(basePath + "/first")
 })
 
+
+test("a panel links to other dashboards, found by name or place, and its footer leads there", async ({ page }, info) => {
+  const { calls, dashboards, errors } = await setup(page)
+  const line = "99999999-9999-4999-8999-999999999991", hidden = "99999999-9999-4999-8999-999999999992"
+  dashboards.push(
+    { ...structuredClone(dashboards[1]!), uuid: line, name: "Line speeds" },
+    { ...structuredClone(dashboards[1]!), uuid: "99999999-9999-4999-8999-999999999993", name: "Water" },
+  )
+  // The other panel already leads to one this person cannot open: it stays, and is not named.
+  dashboards[0]!.widgets[1]!.config.dashboard_links = [hidden, "second"]
+  await page.route("**/dashboard-places", (route) =>
+    route.fulfill({ json: { data: [{ dashboard_uuid: line, uuid: "place", name: "North hall", path: "RiversidePlant/NorthHall" }] } }))
+  await page.goto(basePath + "/first")
+  const history = page.locator("#panel-chart")
+  await expect(history.getByRole("navigation", { name: "Linked dashboards" }).getByRole("link")).toHaveText(["Utilities"])
+
+  // Reading the dashboard is enough to start: choosing links opens its draft.
+  await menu(page)
+  await page.getByRole("menuitem", { name: "Link dashboards…" }).click()
+  const dialog = page.getByRole("dialog", { name: "Link dashboards to Current temperature" })
+  await dialog.getByRole("combobox", { name: "Dashboards" }).click()
+  const options = page.getByRole("listbox", { name: "Dashboards" }).getByRole("option")
+  await expect(options).toHaveCount(3)
+  await page.screenshot({ path: info.outputPath("picker.png") })
+  await page.getByPlaceholder(/^Search/).last().fill("riverside plant")
+  await expect(options).toHaveCount(1)
+  await options.filter({ hasText: "Line speeds" }).click()
+  await page.getByPlaceholder(/^Search/).last().fill("util")
+  await options.filter({ hasText: "Utilities" }).click()
+  await page.getByPlaceholder(/^Search/).last().fill("water")
+  await options.filter({ hasText: "Water" }).click()
+  await page.getByPlaceholder(/^Search/).last().fill("")
+  await page.screenshot({ path: info.outputPath("picked.png") })
+  await page.keyboard.press("Escape")
+  await expect(dialog.getByRole("combobox", { name: "Dashboards" })).toContainText("Line speeds, Utilities, Water")
+  await expect(page.getByRole("listbox", { name: "Dashboards" })).toHaveCount(0)
+  const results = await new AxeBuilder({ page }).include('[role="dialog"]').analyze()
+  expect(results.violations).toEqual([])
+  await dialog.getByRole("button", { name: "Apply to dashboard" }).click()
+  await expect(page.getByText("Unsaved changes", { exact: true })).toBeVisible()
+  expect(calls.writes).toBe(0)
+  await page.getByRole("button", { name: "Save dashboard", exact: true }).click()
+  await expect.poll(() => calls.writes).toBe(1)
+  expect(dashboards[0]!.widgets[0]!.config.dashboard_links).toEqual([line, "second", "99999999-9999-4999-8999-999999999993"])
+  expect(dashboards[0]!.widgets[1]!.config.dashboard_links).toEqual([hidden, "second"])
+
+  // One footer, with the names at its right end and those that do not fit in a menu.
+  const card = page.locator("#panel-status")
+  const links = card.getByRole("navigation", { name: "Linked dashboards" })
+  await expect(card.locator('[data-slot="widget-footer"]')).toHaveCount(1)
+  await expect(links.getByRole("link")).toHaveText(["Line speeds", "Utilities"])
+  const edges = await Promise.all([links, card].map(async (one) => { const box = (await one.boundingBox())!; return box.x + box.width }))
+  expect(edges[1]! - edges[0]!).toBeLessThan(24)
+  await page.screenshot({ path: info.outputPath("linked.png") })
+  await links.getByRole("button", { name: "1 more" }).click()
+  await expect(page.getByRole("menuitem", { name: "Water" })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await links.getByRole("link", { name: "Line speeds" }).click()
+  await expect(page).toHaveURL(`${basePath}/${line}`)
+  await expect(page.getByRole("heading", { level: 1, name: "Line speeds" })).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test("links are kept in the panel editor when the panel becomes another kind", async ({ page }) => {
+  const { calls, dashboards, errors } = await setup(page)
+  dashboards[0]!.widgets[0]!.config.dashboard_links = ["second"]
+  await page.goto(basePath + "/first?edit-panel=status")
+  const links = page.getByRole("combobox", { name: "Dashboards" })
+  await expect(links).toContainText("Utilities")
+  await page.getByRole("combobox", { name: "Visualization: Status" }).click()
+  await page.getByRole("option", { name: /Gauge/ }).first().click()
+  await expect(page.getByRole("combobox", { name: "Visualization: Gauge" })).toBeVisible()
+  await expect(links).toContainText("Utilities")
+  await page.getByRole("button", { name: "Apply to dashboard" }).click()
+  await page.getByRole("button", { name: "Save dashboard", exact: true }).click()
+  await expect.poll(() => calls.writes).toBe(1)
+  expect(dashboards[0]!.widgets[0]).toMatchObject({ type: "gauge", config: { dashboard_links: ["second"] } })
+  expect(errors).toEqual([])
+})

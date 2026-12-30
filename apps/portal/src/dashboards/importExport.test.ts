@@ -138,6 +138,16 @@ describe("import", () => {
     expect(parse(withWidget({ id: "s", schema_version: 2, type: "status", title: "Stat", description: "", config: { sources: [source], range_labels: false } })).errors).not.toEqual([])
   })
 
+  it("carries a panel's links to other dashboards, whatever its kind", () => {
+    const text = { id: "t", schema_version: 2, type: "text", title: "Note", description: "", config: { sources: [], text: "Hello", dashboard_links: [device] } }
+    const file = exportFile({ ...withWidget(text), uuid: "x" } as unknown as Dashboard)
+    expect(parse(file).errors).toEqual([])
+    expect(parse(file).definitions[0].widgets[0].config.dashboard_links).toEqual([device])
+    expect("dashboard_links" in parse(withWidget({ ...text, config: { ...text.config, dashboard_links: [] } })).definitions[0].widgets[0].config).toBe(false)
+    expect(parse(withWidget({ ...text, config: { ...text.config, dashboard_links: ["energy"] } })).errors[0]).toContain("dashboard_links.0")
+    expect(parse(withWidget({ ...text, config: { ...text.config, dashboard_links: Array(11).fill(device) } })).errors).not.toEqual([])
+  })
+
   it("carries a Stat's display settings, and no default", () => {
     const stat = { id: "s", schema_version: 2, type: "status", title: "Stat", description: "", config: { sources: [source] } }
     const chosen = { align: "right", value_size: "xl", unit_style: "raised", detail: "change", color_mode: "background", value_layout: "side", trend: false }

@@ -471,3 +471,45 @@ test("a place opens on the first page of its points and devices, whatever page a
   }
   expect(errors).toEqual([])
 })
+
+test("devices are added to a place from others, after reading what that changes", async ({ page }, info) => {
+  const { state, errors } = await setup(page)
+  state.applied = true
+  const plant = { uuid: "00000000-0000-4000-8000-000000000001", name: "Riverside plant", path_name: "RiversidePlant", type: { key: "site", name: "Site" }, parent_uuid: null, icon: "warehouse", color: "#0d9488" }
+  const hall = { uuid: "00000000-0000-4000-8000-000000000002", name: "North hall", path_name: "NorthHall", type: { key: "building", name: "Building" }, parent_uuid: plant.uuid }
+  state.entities.push(plant, hall)
+  const devices = [1, 2, 3].map((n) => ({
+    uuid: `device-${n}`, code: `meter-${n}`, name: `Meter ${n}`, lifecycle: "active", profile: null,
+    entity: n < 3 ? null : { uuid: hall.uuid, name: hall.name, path: "RiversidePlant/NorthHall" },
+  }))
+  const asked: { target: string | null; devices: string[] }[] = []
+  await page.route(/\/organizations\/[^/]+\/devices\?/, (route) => {
+    const placed = new URL(route.request().url()).searchParams.get("placed")
+    const rows = devices.filter((one) => placed === null || Boolean(one.entity) === (placed === "1"))
+    return route.fulfill({ json: { data: rows, meta: { current_page: 1, last_page: 1, total: rows.length } } })
+  })
+  await page.route("**/device-placements**", (route) => {
+    const body = route.request().postDataJSON()
+    const chosen = devices.filter((one) => body.device_uuids.includes(one.uuid))
+    if (!route.request().url().endsWith("/review")) asked.push({ target: body.entity_uuid, devices: body.device_uuids })
+    return route.fulfill({ json: { data: {
+      entity: { uuid: plant.uuid, name: plant.name, path: "RiversidePlant" }, placed: chosen.filter((one) => !one.entity).length, moved: chosen.filter((one) => one.entity).length,
+      removed: 0, unchanged: 0, devices_changing_site: 0, devices_changing_timezone: 0, timezone: "Europe/Berlin", renamed: [], applications: [], refused: [],
+    } } })
+  })
+  await page.goto(`/organizations/${org}/hierarchy/${plant.uuid}/devices`)
+  await page.getByRole("button", { name: "Add devices" }).first().click()
+  const dialog = page.getByRole("dialog", { name: "Add devices to Riverside plant" })
+  await dialog.getByRole("checkbox", { name: "Select Meter 1" }).click()
+  await expect(dialog.getByRole("region", { name: "What changes" })).toContainText("1 device goes to RiversidePlant.")
+  // A device of another place joins the same change.
+  await dialog.getByRole("button", { name: /^At another place/ }).or(dialog.getByRole("tab", { name: /^At another place/ })).or(dialog.getByRole("radio", { name: /^At another place/ })).click()
+  await dialog.getByRole("checkbox", { name: "Select Meter 3" }).click()
+  await expect(dialog.getByRole("region", { name: "What changes" })).toContainText("1 device moves to RiversidePlant from where it is now.")
+  await page.screenshot({ path: info.outputPath("add-devices.png") })
+  expect(asked).toEqual([])
+  await dialog.getByRole("button", { name: "Place or move 2 devices" }).click()
+  await expect(dialog).toBeHidden()
+  expect(asked).toEqual([{ target: plant.uuid, devices: ["device-1", "device-3"] }])
+  expect(errors).toEqual([])
+})
