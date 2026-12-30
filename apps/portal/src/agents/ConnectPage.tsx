@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { useMutation, useQuery } from "@tanstack/react-query"
-import { AppWindowIcon, BotIcon, CornerDownLeftIcon, ShieldAlertIcon } from "lucide-react"
+import { AppWindowIcon, BotIcon, CornerDownLeftIcon, InfoIcon, ShieldAlertIcon } from "lucide-react"
 import { ApiError, type AgentAccessLevel, type AgentAuthorization } from "@iot-os/api-client"
 import { Alert, AlertDescription, AlertTitle } from "@iot-os/ui/components/alert"
 import { Badge } from "@iot-os/ui/components/badge"
@@ -308,6 +308,16 @@ function Decision({ request }: { request: AgentAuthorization }) {
             ))}
           </RadioGroup>
         </FieldSet>
+        {!application && (
+          <Alert>
+            <InfoIcon />
+            <AlertTitle>Where the data goes</AlertTitle>
+            <AlertDescription>
+              What the agent reads, such as readings, alerts and dashboards, goes to your own AI provider. This platform
+              neither chose that provider nor controls what it does with the data.
+            </AlertDescription>
+          </Alert>
+        )}
         <RequestError error={error} />
       </CardContent>
       <CardFooter className="flex justify-end gap-2">

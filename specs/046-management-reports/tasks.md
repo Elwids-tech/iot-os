@@ -129,8 +129,8 @@ everything but PR 5.
 
 ## Phase 6: US3, the notice (PR 5)
 
-- [ ] T055 [P] [US3] Playwright for both sentences in apps/portal/e2e/agents-reach.spec.ts
-- [ ] T056 [US3] Say that what an agent reads goes to the person's own AI provider, in apps/portal/src/agents/ConnectPage.tsx and AiAppsSettings.tsx, docs/features/agents.md and apps/api-go/resources/help/
+- [x] T055 [P] [US3] Playwright for both sentences in apps/portal/e2e/agents-reach.spec.ts
+- [x] T056 [US3] Say that what an agent reads goes to the person's own AI provider, in apps/portal/src/agents/ConnectPage.tsx and AiAppsSettings.tsx, docs/features/agents.md and apps/api-go/resources/help/
 
 ## Phase 6a: US8, tools for places (PR 10)
 
