@@ -59,7 +59,7 @@ everything but PR 5.
 - [x] T014 Operations of step 1 without figures, PDF and issue in contracts/openapi/openapi.json, apps/api-go/routes/api.go and packages/api-client/src/reports.ts
 - [x] T015 [P] Add the tables to apps/api-go/domain/administration/platformdeletion.go and its test
 - [x] T016 Service `reports-worker` (queue `reports`, 256 MB) and a private `reports` folder shared with `api` and `scheduler` in deploy/compose/compose.app.yml, compose.devices.yml, compose.monitoring.yml, deploy/release/compose.yml, tooling/release/manage.py, verify_local.py, verify_external_database.py, tooling/monitoring/local.py and tooling/claim-api-database; docs/dev/local-setup.md
-- [ ] T017 Rebuild the API family, run the migration on a copy of a used database, make and delete a report through the API
+- [x] T017 Rebuild the API family, run the migration on a copy of a used database, make and delete a report through the API
 
 **Checkpoint**: PR 1 merges. The portal shows only the new permissions under Roles.
 
