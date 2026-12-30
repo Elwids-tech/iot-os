@@ -37,6 +37,8 @@ type OpenEdition struct {
 	// Blocks keep a draft from being issued, and Warnings are to be read first.
 	Blocks   []Remark `json:"blocks"`
 	Warnings []Remark `json:"warnings"`
+	// ForReference are the last period's texts, for a draft of a new one.
+	ForReference *Reference `json:"for_reference"`
 	// FiguresHidden is for a person who may not see devices.
 	FiguresHidden bool `json:"figures_hidden"`
 }
@@ -69,6 +71,9 @@ func (e editionRow) opened(ctx context.Context, in *access.Context, report *repo
 		open.Content, err = e.issuedContent(ctx)
 
 		return open, err
+	}
+	if open.ForReference, err = e.reference(ctx, report); err != nil {
+		return nil, err
 	}
 	if !in.Can(authorization.DeviceView) {
 		open.FiguresHidden = true
@@ -112,7 +117,14 @@ func (e editionRow) composer(ctx context.Context, in *access.Context, report *re
 		return nil, nil, err
 	}
 
-	return c, row, c.aboutOrganization(ctx, in.OrganizationID)
+	if err := c.aboutOrganization(ctx, in.OrganizationID); err != nil {
+		return nil, nil, err
+	}
+	if err := c.nameGone(ctx, report.ID); err != nil {
+		return nil, nil, err
+	}
+
+	return c, row, c.useEarlier(ctx, report.ID)
 }
 
 // aboutOrganization reads the names a document has beside its figures.
@@ -175,7 +187,10 @@ func (c *composer) remarks(content *Content, row *calculationRow, now time.Time)
 			switch problem.Code {
 			case problemNoReadings, problemCalculating:
 			case devices.ProblemDeviceGone:
-				block("device_gone", &page.ID, problem.Message)
+				// A figure says it of its first device; the author has to know them all.
+				for _, message := range c.gone() {
+					block("device_gone", &page.ID, message)
+				}
 			default:
 				block("figure_problem", &page.ID, problem.Message)
 			}
@@ -236,14 +251,38 @@ func (c *composer) remarks(content *Content, row *calculationRow, now time.Time)
 	}
 	for _, target := range c.definition.Targets {
 		measure := c.definition.measure(target.Measure)
-		if target.Value == nil || !forItsPeriod(target.Figure) || target.For == c.definition.Period.Unit || measure == nil || said[measure.ID] {
+		if measure == nil || said[measure.ID] || !target.forAnother(c.definition.Period.Unit, c.at.period.days()) {
 			continue
 		}
 		said[measure.ID] = true
-		warn("target_for_other_period", nil, "The targets of "+measure.Name+" are for a "+target.For+". Set them for a "+c.definition.Period.Unit+".")
+		warn("target_for_other_period", nil, "The targets of "+measure.Name+" are for "+lengthOf(target.For, target.ForDays)+". Set them for "+lengthOf(c.definition.Period.Unit, c.at.period.days())+".")
 	}
 
 	return blocks, warnings, nil
+}
+
+// gone says of each device or reading the organization no longer has what the author can do.
+func (c *composer) gone() []string {
+	var said []string
+	for _, q := range c.asked {
+		answer := c.answers[q.Key()]
+		if answer == nil || answer.Problem == nil || answer.Problem.Code != devices.ProblemDeviceGone {
+			continue
+		}
+		message := answer.Problem.Message + " Choose another reading for it, or take it out of the report."
+		if answer.Device == "" {
+			name := c.names[q.Device]
+			if name == "" {
+				name = "A device of this report"
+			}
+			message = name + " is no longer in the organization. Choose another device for it, or take it out of the report."
+		}
+		if !slices.Contains(said, message) {
+			said = append(said, message)
+		}
+	}
+
+	return said
 }
 
 // problems are why figures of the page are missing.

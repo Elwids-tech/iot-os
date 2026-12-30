@@ -520,6 +520,19 @@ func sharesMonth(t *testing.T) *Content {
 		"measures": []any{measureFor("length", "Fabric", machines, nil)}, "pages": []any{shares("p1", "doughnut"), shares("p2", "pie")}}})
 }
 
+// quarterAgainstLastYear is a quarter beside the same one a year earlier.
+func quarterAgainstLastYear(t *testing.T) *Content {
+	w := newWorld(t)
+	meter := w.add("0061", 1, "Line 1", "Energy", kindCounter, "kWh", func(at time.Time) float64 { return swing(at, 300-float64(at.Year()-2025)*30, 180) / 288 })
+	other := w.add("0061", 2, "Line 2", "Energy", kindCounter, "kWh", func(at time.Time) float64 { return swing(at, 200, 120) / 288 })
+
+	return w.document(scene{unit: "quarter", first: "2026-07-01", last: "2026-09-30", definition: map[string]any{"title": "Energy of the quarter", "timezone": "Europe/London", "period": map[string]any{"unit": "quarter", "comparison": "year_before"},
+		"measures": []any{measureFor("energy", "Energy", []string{meter, other}, nil)},
+		"targets":  []any{map[string]any{"measure": "energy", "figure": "total", "group": nil, "value": 46000, "better": "lower", "for": "quarter"}},
+		"pages": []any{map[string]any{"id": "p1", "component": "figures", "items": []any{figureFor("energy", "total", nil), figureFor("energy", "per_day", nil)}},
+			map[string]any{"id": "p2", "component": "trend", "measure": "energy", "bucket": "1w", "compared": true}}}})
+}
+
 // oneDay is the Sunday the clocks go forward, of 23 hours, beside the Sunday before.
 func oneDay(t *testing.T) *Content {
 	w := newWorld(t)
@@ -581,7 +594,7 @@ func long(t *testing.T) *Content {
 
 func TestTheSharedDocumentsAreWhatThePlatformWrites(t *testing.T) {
 	made := map[string]*Content{"management-month": managementMonth(t), "cold-chain-month": coldChainMonth(t), "maintenance-week": maintenanceWeek(t),
-		"shares-month": sharesMonth(t), "day": oneDay(t), "no-readings": noReadings(t), "long": long(t)}
+		"shares-month": sharesMonth(t), "day": oneDay(t), "quarter": quarterAgainstLastYear(t), "no-readings": noReadings(t), "long": long(t)}
 	for name, content := range made {
 		for i := range content.Pages {
 			for _, problem := range content.Pages[i].problems() {

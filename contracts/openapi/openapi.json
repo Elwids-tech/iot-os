@@ -46256,6 +46256,120 @@
         "x-organization-scoped": true
       }
     },
+    "/v1/organizations/{organization}/reports/{report}/editions": {
+      "post": {
+        "operationId": "report.edition.prepare",
+        "summary": "Prepares another period of a report",
+        "description": "Makes the draft of a period the report has no edition for: with no body, the one after the latest. It has the pages, groups, limits and targets of the report, new figures, and the actions of the edition before that are still open. No other text is copied; `for_reference` has the last ones. The other editions and the report stay as they are, its `revision` too. A period that exists is refused with 409, one that has not begun with 422, and so is a report with 12 drafts.",
+        "tags": [
+          "Report"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "report",
+            "in": "path",
+            "required": true,
+            "description": "The report's UUID. One the person may not open returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The draft, with its figures as far as they are read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ReportSaved"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "x-rate-limits": [
+          {
+            "limit": 10,
+            "per": "minute",
+            "key": "user"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "starts_on": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date"
+                  },
+                  "ends_on": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date",
+                    "description": "The last day, included. Both or neither."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/organizations/{organization}/reports/{report}/editions/{edition}": {
       "get": {
         "operationId": "report.edition.show",
@@ -46474,6 +46588,103 @@
           },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "x-rate-limits": [
+          {
+            "limit": 10,
+            "per": "minute",
+            "key": "user"
+          }
+        ]
+      }
+    },
+    "/v1/organizations/{organization}/reports/{report}/editions/{edition}/correction": {
+      "post": {
+        "operationId": "report.edition.correct",
+        "summary": "Corrects an issued edition",
+        "description": "Makes a draft of the next version of an issued edition, with its texts and figures read again. The version before stays as it was issued, and is `replaced` once the new one is issued. A draft, a version that was replaced, and one whose correction is already a draft are refused with 409.",
+        "tags": [
+          "Report"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "report",
+            "in": "path",
+            "required": true,
+            "description": "The report's UUID. One the person may not open returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "edition",
+            "in": "path",
+            "required": true,
+            "description": "The edition's UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The draft, with its figures as far as they are read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ReportSaved"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -68232,6 +68443,7 @@
           "revision",
           "definition",
           "editions",
+          "next_period",
           "abilities",
           "author",
           "updated_by",
@@ -68259,6 +68471,17 @@
               "$ref": "#/components/schemas/ReportEdition"
             },
             "description": "The latest period first."
+          },
+          "next_period": {
+            "description": "The period after the latest edition, which `report.edition.prepare` makes by itself. Null while it has not begun.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportNextPeriod"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "abilities": {
             "type": "object",
@@ -68631,17 +68854,22 @@
               "unit": {
                 "type": "string",
                 "enum": [
+                  "week",
                   "month",
-                  "week"
-                ]
+                  "quarter",
+                  "year",
+                  "dates"
+                ],
+                "description": "`dates` are two chosen days, at most a year apart. The others are whole calendar periods; a week begins on Monday."
               },
               "comparison": {
                 "type": "string",
                 "enum": [
                   "previous",
+                  "year_before",
                   "none"
                 ],
-                "description": "`previous` when not given."
+                "description": "The period before, or the same period a year earlier. A week is compared with the one 52 weeks earlier. `previous` when not given."
               }
             }
           },
@@ -69065,6 +69293,28 @@
           }
         }
       },
+      "ReportNextPeriod": {
+        "type": "object",
+        "required": [
+          "starts_on",
+          "ends_on",
+          "over"
+        ],
+        "properties": {
+          "starts_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "ends_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "over": {
+            "type": "boolean",
+            "description": "Whether it has ended, so that its figures are final."
+          }
+        }
+      },
       "ReportOf": {
         "type": "object",
         "description": "Devices of a measure: a group or one device. Null where it is used stands for all of them.",
@@ -69101,6 +69351,7 @@
           "content",
           "blocks",
           "warnings",
+          "for_reference",
           "figures_hidden"
         ],
         "properties": {
@@ -69198,6 +69449,17 @@
             "items": {
               "$ref": "#/components/schemas/ReportRemark"
             }
+          },
+          "for_reference": {
+            "description": "What was written for the period before, beside a draft of a new one. It is in no document. Null for a correction, for an issued edition, and when nothing was written.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportReference"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "figures_hidden": {
             "type": "boolean",
@@ -69398,6 +69660,62 @@
             "description": "What to read before issuing it.",
             "items": {
               "$ref": "#/components/schemas/ReportRemark"
+            }
+          }
+        }
+      },
+      "ReportReference": {
+        "type": "object",
+        "description": "The texts of an earlier edition.",
+        "required": [
+          "uuid",
+          "starts_on",
+          "ends_on",
+          "texts"
+        ],
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "starts_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "ends_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "texts": {
+            "type": "object",
+            "description": "By page id.",
+            "additionalProperties": {
+              "type": "object",
+              "required": [
+                "message",
+                "body",
+                "decision"
+              ],
+              "properties": {
+                "message": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "body": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "decision": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
             }
           }
         }
@@ -69842,7 +70160,8 @@
                 "range_shortened",
                 "averages_differ",
                 "other_day_start",
-                "limit_not_confirmed"
+                "limit_not_confirmed",
+                "from_edition"
               ]
             }
           },
@@ -70307,7 +70626,8 @@
                 "range_shortened",
                 "averages_differ",
                 "other_day_start",
-                "limit_not_confirmed"
+                "limit_not_confirmed",
+                "from_edition"
               ]
             }
           },
@@ -70458,6 +70778,7 @@
               "averages_differ",
               "other_day_start",
               "limit_not_confirmed",
+              "from_edition",
               "alerts_muted",
               "period_open",
               "compared_missing",
@@ -71039,7 +71360,8 @@
                 "range_shortened",
                 "averages_differ",
                 "other_day_start",
-                "limit_not_confirmed"
+                "limit_not_confirmed",
+                "from_edition"
               ]
             }
           },
@@ -71173,7 +71495,8 @@
                 "range_shortened",
                 "averages_differ",
                 "other_day_start",
-                "limit_not_confirmed"
+                "limit_not_confirmed",
+                "from_edition"
               ]
             }
           },
@@ -71428,10 +71751,19 @@
           "for": {
             "type": "string",
             "enum": [
+              "week",
               "month",
-              "week"
+              "quarter",
+              "year",
+              "dates"
             ],
             "description": "The length of period the value was typed for."
+          },
+          "for_days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 366,
+            "description": "How many days the value was typed for, needed with `dates` for a total or a cost."
           },
           "set_by": {
             "type": "string",

@@ -259,6 +259,10 @@ func (s span) label(unit string) string {
 	switch {
 	case unit == "month":
 		return s.first.Format("January 2006")
+	case unit == "quarter":
+		return s.first.Format("January") + " to " + s.last.Format("January 2006")
+	case unit == "year":
+		return s.first.Format("2006")
 	case s.first.Equal(s.last):
 		return s.first.Format("2 January 2006")
 	case s.first.Year() != s.last.Year():
@@ -271,11 +275,21 @@ func (s span) label(unit string) string {
 }
 
 // spoken is the compared period inside a sentence: `October`, `the week before`,
-// `the Sunday before`.
-func (s span) spoken(unit string, beside span) string {
+// `the Sunday before`, `the same quarter a year earlier`.
+func (s span) spoken(unit, comparison string, beside span) string {
 	switch {
 	case unit == "day":
 		return "the " + s.first.Format("Monday") + " before"
+	case unit == "year":
+		return s.first.Format("2006")
+	case unit == chosenDates && comparison == yearBefore:
+		return "the same dates a year earlier"
+	case unit == chosenDates && s.days() == 1:
+		return "the day before"
+	case unit == chosenDates:
+		return "the " + strconv.Itoa(s.days()) + " days before"
+	case unit != "month" && comparison == yearBefore:
+		return "the same " + unit + " a year earlier"
 	case unit != "month":
 		return "the " + unit + " before"
 	case s.first.Year() != beside.first.Year():
@@ -285,9 +299,28 @@ func (s span) spoken(unit string, beside span) string {
 	return s.first.Format("January")
 }
 
-// inPeriod is the compared period after a value: `in October`, `the week before`.
+// periodWord is a period of the unit after "a".
+func periodWord(unit string) string {
+	if unit == chosenDates {
+		return "period"
+	}
+
+	return unit
+}
+
+// lengthOf is how long a period is: `a month`, `14 days`.
+func lengthOf(unit string, days int) string {
+	if unit == chosenDates {
+		return counted(days, "day")
+	}
+
+	return "a " + unit
+}
+
+// inPeriod is the compared period after a value: `in October`, `the week before`,
+// `in the same quarter a year earlier`.
 func inPeriod(before string) string {
-	if strings.HasPrefix(before, "the ") {
+	if strings.HasPrefix(before, "the ") && !strings.HasPrefix(before, "the same ") {
 		return before
 	}
 

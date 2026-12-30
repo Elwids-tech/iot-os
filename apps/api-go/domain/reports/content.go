@@ -402,6 +402,7 @@ const (
 	markAverages    = "averages_differ"
 	markOtherDays   = "other_day_start"
 	markUnconfirmed = "limit_not_confirmed"
+	markFromEdition = "from_edition"
 	noteMuted       = "alerts_muted"
 	noteUnfinished  = "period_open"
 	noteNoCompared  = "compared_missing"

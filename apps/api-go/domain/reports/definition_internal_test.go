@@ -190,8 +190,8 @@ func TestWhatADefinitionCannotSay(t *testing.T) {
 		{"a long subtitle", set("", "subtitle", text(161)), "subtitle", "160 characters"},
 		{"an unknown zone", set("", "timezone", "Mars/Base"), "timezone", "time zone"},
 		{"an unknown field", set("", "colour", "red"), "colour", "no such field"},
-		{"a period that comes later", set("period", "unit", "quarter"), "period.unit", "month or week"},
-		{"a comparison that comes later", set("period", "comparison", "year_before"), "period.comparison", "previous or none"},
+		{"an unknown period", set("period", "unit", "decade"), "period.unit", "quarter, year or dates"},
+		{"an unknown comparison", set("period", "comparison", "budget"), "period.comparison", "year_before or none"},
 		{"no measure", set("", "measures", []any{}), "measures", "at least 1 measure"},
 		{"no pages list", set("", "pages", "all"), "pages", "at least 0 pages"},
 

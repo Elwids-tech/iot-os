@@ -12,12 +12,14 @@ import (
 	"app/support/rules"
 )
 
-// The periods and comparisons a report can have today. Quarters, years, chosen dates and days
-// follow with the parts of spec 046 that need them.
+// The periods and comparisons a report can have today. Days follow with the schedule of spec 046.
 var (
-	units       = []string{"month", "week"}
-	comparisons = []string{"previous", "none"}
+	units       = []string{"week", "month", "quarter", "year", chosenDates}
+	comparisons = []string{"previous", yearBefore, "none"}
 )
+
+// yearBefore compares a period with the same one a year earlier.
+const yearBefore = "year_before"
 
 var currencyShape = regexp.MustCompile(`^[A-Z]{3}$`)
 
@@ -52,6 +54,12 @@ func parse(value php.Value, path string) (*Definition, *api.Invalid) {
 	fields.each("targets", 0, maxTargets, "target", func(r *reader) {
 		target := Target{Measure: r.id("measure"), Figure: r.text("figure", 200), Value: r.number("value"),
 			Better: r.one("better", false, "lower", "higher"), For: r.one("for", false, units...), SetBy: r.setBy("set_by")}
+		if days := r.whole("for_days", 1, 366, 0); target.For == chosenDates {
+			// Chosen dates have no length of their own.
+			if target.ForDays = days; days == 0 && target.Value != nil && forItsPeriod(target.Figure) {
+				r.refuse("for_days", "Say for how many days this target is.")
+			}
+		}
 		if r.value("group") != nil {
 			group := r.id("group")
 			target.Group = &group
@@ -605,7 +613,7 @@ func (c *checker) trend(at string, shown *Trend, kinds map[string]string, named 
 		c.refuse(at+".compared", "The period before can stand beside one line, and this page has "+strconv.Itoa(len(shown.Series))+".")
 	}
 	if points := pointsIn(c.definition.Period.Unit, shown.Bucket); points > maxChartPoints {
-		c.refuse(at+".bucket", "Hours of a whole "+c.definition.Period.Unit+" are too many points to read. Choose days.")
+		c.refuse(at+".bucket", "Hours of a whole "+periodWord(c.definition.Period.Unit)+" are too many points to read. Choose days.")
 	}
 	seen := []string{}
 	for i, of := range shown.Series {
@@ -635,7 +643,11 @@ func ofKey(of *Of) string {
 
 // pointsIn is the most points a line has with a bucket.
 func pointsIn(unit, bucket string) int {
-	days := map[string]int{"week": 7, "month": 31}[unit]
+	days := map[string]int{"week": 7, "month": 31, "quarter": 92}[unit]
+	if days == 0 {
+		// A year, and chosen dates may be as long.
+		days = 366
+	}
 	hours := map[string]int{"1h": 1, "1d": 24, "1w": 168}[bucket]
 	if hours == 0 {
 		return 0

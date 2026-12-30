@@ -587,7 +587,7 @@
         {
             "name": "save_report",
             "title": "Save Report",
-            "description": "Save a new management report as a draft in the person's name, or a change to a draft. Before a new one, ask who it is for if the person did not say, and find the devices and their readings (find_devices, find_readings). You say what to show and write the words; the platform calculates every figure from the readings you name and refuses values. Write one message for each page, with the conclusion in it, and at most five sentences in the summary. Save first, read the figures in the content of the answer, then write the messages from them and save again. Use no figure that is not in content: others are marked, and the person has to confirm each before the report can be issued. Give no cause that nobody told you: write [[a question to the person]] in the text instead, which they answer before issuing. Give no action, target, price, limit or decision that the person did not give; those you save are marked until the person confirms them. Draw a doughnut or a pie only for parts of one whole. To change a report, give report_uuid, the revision get_report returned, and only the texts you change. A person's own words are replaced only when you send that text, and the answer names each one under replaced. The person can restore every earlier version. A new report is private to the person. You cannot issue, send, share, schedule or delete a report: give the person the portal_url, where they check the pages and issue it.",
+            "description": "Save a new management report as a draft in the person's name, or a change to a draft. Before a new one, ask who it is for if the person did not say, and find the devices and their readings (find_devices, find_readings). You say what to show and write the words; the platform calculates every figure from the readings you name and refuses values. Write one message for each page, with the conclusion in it, and at most five sentences in the summary. Save first, read the figures in the content of the answer, then write the messages from them and save again. Use no figure that is not in content: others are marked, and the person has to confirm each before the report can be issued. Give no cause that nobody told you: write [[a question to the person]] in the text instead, which they answer before issuing. Give no action, target, price, limit or decision that the person did not give; those you save are marked until the person confirms them. Draw a doughnut or a pie only for parts of one whole. To change a report, give report_uuid, the revision get_report returned, and only the texts you change. To prepare another period of a report, such as next month, give report_uuid, revision and period: the draft has the same pages with new figures and the actions that are still open, and no other old text. A person's own words are replaced only when you send that text, and the answer names each one under replaced. The person can restore every earlier version. A new report is private to the person. You cannot issue, send, share, schedule or delete a report: give the person the portal_url, where they check the pages and issue it.",
             "inputSchema": {
                 "properties": {
                     "report_uuid": {
@@ -606,7 +606,7 @@
                         "type": "string"
                     },
                     "period": {
-                        "description": "For a new report: the first period, a whole month, or a week from Monday to Sunday, that has begun.",
+                        "description": "With a new report its first period, with report_uuid another one to prepare; get_report names it as next_period. It is a whole one of definition.period.unit, a week from Monday to Sunday, and has begun.",
                         "properties": {
                             "starts_on": {
                                 "description": "The first day.",
@@ -649,17 +649,21 @@
                             "period": {
                                 "properties": {
                                     "unit": {
-                                        "description": "What one edition covers.",
+                                        "description": "What one edition covers. dates are two days of the person's choice, at most a year.",
                                         "enum": [
+                                            "week",
                                             "month",
-                                            "week"
+                                            "quarter",
+                                            "year",
+                                            "dates"
                                         ],
                                         "type": "string"
                                     },
                                     "comparison": {
-                                        "description": "Compare with the period before, or with none.",
+                                        "description": "Compare with the period before, the same period a year earlier, or none.",
                                         "enum": [
                                             "previous",
+                                            "year_before",
                                             "none"
                                         ],
                                         "type": "string"
@@ -810,10 +814,19 @@
                                         "for": {
                                             "description": "The length of period the value is for.",
                                             "enum": [
+                                                "week",
                                                 "month",
-                                                "week"
+                                                "quarter",
+                                                "year",
+                                                "dates"
                                             ],
                                             "type": "string"
+                                        },
+                                        "for_days": {
+                                            "description": "With dates: for how many days a total or a cost is meant.",
+                                            "minimum": 1,
+                                            "maximum": 366,
+                                            "type": "integer"
                                         }
                                     },
                                     "required": [

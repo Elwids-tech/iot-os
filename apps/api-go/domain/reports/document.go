@@ -74,8 +74,10 @@ type Target struct {
 	Value   *float64 `json:"value"`
 	Better  string   `json:"better"`
 	// For is the length of period the value was typed for.
-	For   string `json:"for"`
-	SetBy setBy  `json:"set_by,omitempty"`
+	For string `json:"for"`
+	// ForDays is how many days that is, for chosen dates.
+	ForDays int   `json:"for_days,omitempty"`
+	SetBy   setBy `json:"set_by,omitempty"`
 }
 
 // setBy is empty for a person, else `agent` or `assistant` until a person has confirmed what it

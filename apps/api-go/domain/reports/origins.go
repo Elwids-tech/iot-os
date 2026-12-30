@@ -46,7 +46,7 @@ func (d *Definition) setBy(origin setBy, before *Definition) {
 		target.SetBy = origin
 		for _, was := range before.Targets {
 			if alike(target.Group, was.Group) && alike(target.Value, was.Value) && target.Measure == was.Measure && target.Figure == was.Figure &&
-				target.Better == was.Better && target.For == was.For {
+				target.Better == was.Better && target.For == was.For && target.ForDays == was.ForDays {
 				target.SetBy = was.SetBy
 			}
 		}

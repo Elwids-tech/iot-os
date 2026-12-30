@@ -6,8 +6,8 @@ import "math"
 // research R18). One for a total holds for the length of period it was typed for.
 
 // targetFor is the target of a figure for some devices, and whether it was typed for another
-// length of period.
-func (d *Definition) targetFor(measure, figure string, of *Of) (target *Target, other bool) {
+// length of period than days.
+func (d *Definition) targetFor(measure, figure string, of *Of, days int) (target *Target, other bool) {
 	if of != nil && of.Device != nil {
 		return nil, false
 	}
@@ -17,17 +17,23 @@ func (d *Definition) targetFor(measure, figure string, of *Of) (target *Target, 
 			continue
 		}
 
-		return one, one.Value != nil && forItsPeriod(figure) && one.For != d.Period.Unit
+		return one, one.forAnother(d.Period.Unit, days)
 	}
 
 	return nil, false
+}
+
+// forAnother is whether the target was typed for another length of period, and so says nothing about
+// this one. None is ever converted.
+func (t *Target) forAnother(unit string, days int) bool {
+	return t.Value != nil && forItsPeriod(t.Figure) && (t.For != unit || unit == chosenDates && t.ForDays != days)
 }
 
 // better is which way the author said is better for a figure of some devices, or "". A device takes
 // it from its group, and anything without a target of its own from the others of the figure, when
 // they agree.
 func (d *Definition) better(measure, figure string, of *Of) string {
-	if target, _ := d.targetFor(measure, figure, of); target != nil {
+	if target, _ := d.targetFor(measure, figure, of, 0); target != nil {
 		return target.Better
 	}
 	said := ""

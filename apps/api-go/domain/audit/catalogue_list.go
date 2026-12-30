@@ -198,6 +198,8 @@ var activityActions = map[string]catalogued{
 	"report.created":                             {"created report", kindOf("report")},
 	"report.updated":                             {"changed report", kindOf("report")},
 	"report.deleted":                             {"deleted report", kindOf("report")},
+	"report.edition.prepared":                    {"prepared an edition of report", kindOf("report")},
+	"report.edition.issued":                      {"issued an edition of report", kindOf("report")},
 	"report.edition.deleted":                     {"deleted an edition of report", kindOf("report")},
 	"workflow.draft_saved":                       {"saved automation", kindOf("workflow")},
 	"workflow.deployment_requested":              {"deployed automation", kindOf("workflow")},

@@ -11,17 +11,19 @@ import (
 // frame is what every figure of an edition is for: its period, the one it is compared with, and
 // how far an unfinished one is counted.
 type frame struct {
-	unit   string
-	period span
-	before *span
-	zone   *time.Location
+	unit string
+	// comparison is what the period is compared with: `previous` or `year_before`.
+	comparison string
+	period     span
+	before     *span
+	zone       *time.Location
 
 	from, to, until      time.Time
 	beforeFrom, beforeTo time.Time
 }
 
 func frameOf(definition *Definition, period span, zone *time.Location, countedUntil time.Time) frame {
-	f := frame{unit: definition.Period.Unit, period: period, zone: zone}
+	f := frame{unit: definition.Period.Unit, comparison: definition.Period.Comparison, period: period, zone: zone}
 	f.from, f.to = period.moments(zone)
 	f.until = f.to
 	if countedUntil.Before(f.to) {
@@ -30,8 +32,8 @@ func frameOf(definition *Definition, period span, zone *time.Location, countedUn
 	if f.until.Before(f.from) {
 		f.until = f.from
 	}
-	if definition.Period.Comparison == "previous" {
-		before := period.before(f.unit)
+	if f.comparison == "previous" || f.comparison == yearBefore {
+		before := period.before(f.unit, f.comparison)
 		f.before = &before
 		f.beforeFrom, f.beforeTo = before.moments(zone)
 	}
@@ -60,7 +62,7 @@ func (f frame) spoken() string {
 		return ""
 	}
 
-	return f.before.spoken(f.unit, f.period)
+	return f.before.spoken(f.unit, f.comparison, f.period)
 }
 
 // name is one of the two periods inside a sentence.
@@ -73,6 +75,10 @@ func (f frame) name(compared bool) string {
 		return f.period.first.Format("January")
 	case "day":
 		return f.period.first.Format("2 January")
+	case "year":
+		return f.period.first.Format("2006")
+	case chosenDates:
+		return "this period"
 	}
 
 	return "this " + f.unit
@@ -185,7 +191,7 @@ func (c *composer) compute(measure *Measure, figure string, of *Of, readings []R
 	if one.before.problem != nil && !one.before.waiting {
 		c.note(noteNoCompared, one.before.problem.Message)
 	}
-	target, other := c.definition.targetFor(measure.ID, figure, of)
+	target, other := c.definition.targetFor(measure.ID, figure, of, c.at.period.days())
 	if target != nil && target.Value != nil && !other {
 		one.target = target
 	}
@@ -264,6 +270,9 @@ func (c *composer) mark(one *computed) {
 		for _, part := range from.parts {
 			if part.Covered < devices.LowCoverage {
 				add(markLowCoverage)
+			}
+			if c.isEarlier(part) {
+				add(markFromEdition)
 			}
 			if part.Shortened() {
 				add(markShortened)
@@ -427,8 +436,14 @@ func (c *composer) figure(id string, item Figure) ShownFigure {
 		shown.Price = new(priceText(measure.Price, unit))
 	}
 	before := c.at.spoken()
+	if slices.Contains(one.marks, markFromEdition) {
+		shown.FromEdition = &c.earlier.UUID
+	}
 	if one.compared != nil {
 		shown.ComparedText = new(s.text(*one.compared) + " " + inPeriod(before))
+	} else if one.before.problem != nil && one.problem == nil {
+		// A note says why.
+		shown.ComparedText = new("Not compared with " + before)
 	} else if c.at.before != nil && one.problem == nil {
 		shown.ComparedText = new("No readings " + inPeriod(before))
 	}

@@ -1,0 +1,366 @@
+{
+ "schema_version": 1,
+ "calculation_version": 1,
+ "title": "Energy of the quarter",
+ "subtitle": null,
+ "organization": "Example Foods",
+ "logo": false,
+ "timezone": "Europe/London",
+ "period": {
+  "starts_on": "2026-07-01",
+  "ends_on": "2026-09-30",
+  "label": "July to September 2026",
+  "days": 92,
+  "counted_until": null
+ },
+ "compared": {
+  "starts_on": "2025-07-01",
+  "ends_on": "2025-09-30",
+  "label": "July to September 2025",
+  "days": 92,
+  "counted_until": null
+ },
+ "pages": [
+  {
+   "id": "p1",
+   "component": "figures",
+   "message": {
+    "text": "Energy was 43,240 kWh, 6.0% less than the same quarter a year earlier",
+    "by": "platform"
+   },
+   "body": {
+    "text": "This report covers 2 devices from July to September 2026, compared with the same quarter a year earlier. Energy was 43,240 kWh, 6.0% less than the same quarter a year earlier, which is better, and 2,760 kWh under target. Energy a day was 470 kWh, 6.0% less than the same quarter a year earlier.",
+    "by": "platform"
+   },
+   "figures": [
+    {
+     "id": "f1",
+     "measure": "energy",
+     "label": "Energy",
+     "of": {
+      "name": "All 2 devices",
+      "devices": 2
+     },
+     "figure": "total",
+     "unit": "kWh",
+     "text": "43,240 kWh",
+     "value": 43240,
+     "compared_text": "46,000 kWh in the same quarter a year earlier",
+     "compared_value": 46000,
+     "difference_text": "6.0% less than the same quarter a year earlier",
+     "difference_percent": -6,
+     "per_day": null,
+     "target": {
+      "value": 46000,
+      "text": "46,000 kWh",
+      "difference_text": "2,760 kWh under target",
+      "met": true
+     },
+     "verdict": "better",
+     "limit": null,
+     "price": null,
+     "covered_percent": 100,
+     "compared_covered_percent": 100,
+     "marks": [],
+     "from_edition": null,
+     "problem": null
+    },
+    {
+     "id": "f2",
+     "measure": "energy",
+     "label": "Energy a day",
+     "of": {
+      "name": "All 2 devices",
+      "devices": 2
+     },
+     "figure": "per_day",
+     "unit": "kWh",
+     "text": "470 kWh",
+     "value": 470,
+     "compared_text": "500 kWh in the same quarter a year earlier",
+     "compared_value": 500,
+     "difference_text": "6.0% less than the same quarter a year earlier",
+     "difference_percent": -6,
+     "per_day": null,
+     "target": null,
+     "verdict": null,
+     "limit": null,
+     "price": null,
+     "covered_percent": 100,
+     "compared_covered_percent": 100,
+     "marks": [],
+     "from_edition": null,
+     "problem": null
+    }
+   ]
+  },
+  {
+   "id": "p2",
+   "component": "trend",
+   "message": {
+    "text": "Energy was highest in the week from 6 July, with 3,290 kWh",
+    "by": "platform"
+   },
+   "body": null,
+   "trend": {
+    "kind": "use",
+    "label": "Energy",
+    "unit": "kWh",
+    "bucket": "1w",
+    "marked_from": null,
+    "axis": {
+     "lowest": 0,
+     "highest": 4000,
+     "steps": [
+      0,
+      1000,
+      2000,
+      3000,
+      4000
+     ]
+    },
+    "lines": [
+     {
+      "kind": "target",
+      "value": 3500,
+      "label": "Target, 3,500 kWh a week"
+     }
+    ],
+    "series": [
+     {
+      "name": "All 2 devices",
+      "period": "current",
+      "points": [
+       [
+        "2026-06-28T23:00:00Z",
+        2350,
+        true
+       ],
+       [
+        "2026-07-05T23:00:00Z",
+        3290,
+        false
+       ],
+       [
+        "2026-07-12T23:00:00Z",
+        3290,
+        false
+       ],
+       [
+        "2026-07-19T23:00:00Z",
+        3290,
+        false
+       ],
+       [
+        "2026-07-26T23:00:00Z",
+        3290,
+        false
+       ],
+       [
+        "2026-08-02T23:00:00Z",
+        3290,
+        false
+       ],
+       [
+        "2026-08-09T23:00:00Z",
+        3290,
+        false
+       ],
+       [
+        "2026-08-16T23:00:00Z",
+        3290,
+        false
+       ],
+       [
+        "2026-08-23T23:00:00Z",
+        3290,
+        false
+       ],
+       [
+        "2026-08-30T23:00:00Z",
+        3290,
+        false
+       ],
+       [
+        "2026-09-06T23:00:00Z",
+        3290,
+        false
+       ],
+       [
+        "2026-09-13T23:00:00Z",
+        3290,
+        false
+       ],
+       [
+        "2026-09-20T23:00:00Z",
+        3290,
+        false
+       ],
+       [
+        "2026-09-27T23:00:00Z",
+        1410,
+        false
+       ]
+      ]
+     },
+     {
+      "name": "All 2 devices",
+      "period": "compared",
+      "points": [
+       [
+        "2025-06-29T23:00:00Z",
+        3000,
+        true
+       ],
+       [
+        "2025-07-06T23:00:00Z",
+        3500,
+        false
+       ],
+       [
+        "2025-07-13T23:00:00Z",
+        3500,
+        false
+       ],
+       [
+        "2025-07-20T23:00:00Z",
+        3500,
+        false
+       ],
+       [
+        "2025-07-27T23:00:00Z",
+        3500,
+        false
+       ],
+       [
+        "2025-08-03T23:00:00Z",
+        3500,
+        false
+       ],
+       [
+        "2025-08-10T23:00:00Z",
+        3500,
+        false
+       ],
+       [
+        "2025-08-17T23:00:00Z",
+        3500,
+        false
+       ],
+       [
+        "2025-08-24T23:00:00Z",
+        3500,
+        false
+       ],
+       [
+        "2025-08-31T23:00:00Z",
+        3500,
+        false
+       ],
+       [
+        "2025-09-07T23:00:00Z",
+        3500,
+        false
+       ],
+       [
+        "2025-09-14T23:00:00Z",
+        3500,
+        false
+       ],
+       [
+        "2025-09-21T23:00:00Z",
+        3500,
+        false
+       ],
+       [
+        "2025-09-28T23:00:00Z",
+        1000,
+        false
+       ]
+      ]
+     }
+    ],
+    "marks": [
+     "use_after_gap"
+    ],
+    "described": "Energy a week: between 1,410 kWh on 28 September and 3,290 kWh on 6 July. Target, 3,500 kWh a week.",
+    "problem": null
+   }
+  },
+  {
+   "id": "about",
+   "component": "about",
+   "message": {
+    "text": "2 devices stand behind these pages",
+    "by": "platform"
+   },
+   "body": null,
+   "coverage": [
+    {
+     "name": "All devices",
+     "devices": 2,
+     "lowest_covered_percent": 100,
+     "lowest_device": "Line 1"
+    }
+   ],
+   "devices": [
+    {
+     "device": "Line 1",
+     "reading": "Energy",
+     "group": null,
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    },
+    {
+     "device": "Line 2",
+     "reading": "Energy",
+     "group": null,
+     "covered_percent": 100,
+     "compared_covered_percent": 100
+    }
+   ],
+   "notes": [
+    {
+     "code": "use_after_gap",
+     "message": "Line 1 was silent 13 times in this quarter. What it used then counts on the day it reported again.",
+     "measures": [
+      "energy"
+     ],
+     "devices": [
+      "Line 1"
+     ]
+    },
+    {
+     "code": "use_after_gap",
+     "message": "Line 1 was silent 13 times in the same quarter a year earlier. What it used then counts on the day it reported again.",
+     "measures": [
+      "energy"
+     ],
+     "devices": [
+      "Line 1"
+     ]
+    },
+    {
+     "code": "use_after_gap",
+     "message": "Line 2 was silent 13 times in this quarter. What it used then counts on the day it reported again.",
+     "measures": [
+      "energy"
+     ],
+     "devices": [
+      "Line 2"
+     ]
+    },
+    {
+     "code": "use_after_gap",
+     "message": "Line 2 was silent 13 times in the same quarter a year earlier. What it used then counts on the day it reported again.",
+     "measures": [
+      "energy"
+     ],
+     "devices": [
+      "Line 2"
+     ]
+    }
+   ]
+  }
+ ]
+}

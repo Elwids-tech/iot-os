@@ -23,6 +23,9 @@ type composer struct {
 	names   map[string]string
 	answers map[string]*devices.PeriodReading
 	alerts  *alertsRead
+	// earlier is the issued edition that fromEarlier, some of the answers, come from.
+	earlier     *earlierEdition
+	fromEarlier []*devices.PeriodReading
 
 	asked   []devices.Question
 	isAsked map[string]bool
@@ -504,6 +507,9 @@ func (c *composer) trend(asked *Trend, marked *string) *ShownTrend {
 				if part.HasReadings() && part.Covered < devices.LowCoverage && !slices.Contains(shown.Marks, markLowCoverage) {
 					shown.Marks = append(shown.Marks, markLowCoverage)
 				}
+				if c.isEarlier(part) && !slices.Contains(shown.Marks, markFromEdition) {
+					shown.Marks = append(shown.Marks, markFromEdition)
+				}
 				if c.missed(part, compared) != "" && !slices.Contains(shown.Marks, markAfterGap) {
 					shown.Marks = append(shown.Marks, markAfterGap)
 				}
@@ -623,9 +629,9 @@ func (c *composer) linesFor(shown *ShownTrend, measure *Measure, asked *Trend) [
 		return lines
 	}
 	a, each := 0.0, map[string]string{"1d": " a day", "1w": " a week"}[asked.Bucket]
-	if target, _ := c.definition.targetFor(measure.ID, "per_day", asked.Series[0]); target != nil && target.Value != nil {
+	if target, _ := c.definition.targetFor(measure.ID, "per_day", asked.Series[0], c.at.period.days()); target != nil && target.Value != nil {
 		a = *target.Value * days
-	} else if target, other := c.definition.targetFor(measure.ID, "total", asked.Series[0]); target != nil && target.Value != nil && !other {
+	} else if target, other := c.definition.targetFor(measure.ID, "total", asked.Series[0], c.at.period.days()); target != nil && target.Value != nil && !other {
 		a = *target.Value / float64(c.at.period.days()) * days
 	} else {
 		return lines
@@ -774,6 +780,7 @@ func (c *composer) about(shown *ContentPage) {
 	groups := map[string]*together{}
 	var named, zones []string
 	otherDays, otherMeasures := map[string][]string{}, map[string][]string{}
+	var earlierDevices, earlierMeasures []string
 	// silent are the devices without readings, by the reading and the periods it is missing in.
 	type missing struct {
 		reading, periods string
@@ -828,6 +835,9 @@ func (c *composer) about(shown *ContentPage) {
 				answer = one.before
 			}
 			if answer != nil && answer.Problem == nil {
+				if c.isEarlier(answer) {
+					earlierDevices, earlierMeasures = append(earlierDevices, answer.Device), append(earlierMeasures, measures...)
+				}
 				c.notesOn(answer, measures, compared)
 				if !answer.HasReadings() {
 					without = append(without, c.at.name(compared))
@@ -869,6 +879,10 @@ func (c *composer) about(shown *ContentPage) {
 			own = "their own pages"
 		}
 		c.noteOf(distinct(otherMeasures[zone]), otherDays[zone], markOtherDays, "The days of "+someOf(otherDays[zone])+" start at midnight in "+zone+" on "+own+", and in "+c.at.zone.String()+" here.")
+	}
+	if named := distinct(earlierDevices); len(named) > 0 {
+		c.noteOf(distinct(earlierMeasures), named, markFromEdition, "The figures of "+someOf(named)+" for "+c.at.spoken()+" are from the edition issued on "+
+			c.earlier.IssuedAt.In(c.at.zone).Format("2 January 2006")+", since their readings are no longer kept.")
 	}
 	for _, measure := range c.doubted {
 		c.noteOf([]string{measure.ID}, nil, markUnconfirmed, "The limit of "+measure.Name+" was chosen by an AI and is not confirmed.")

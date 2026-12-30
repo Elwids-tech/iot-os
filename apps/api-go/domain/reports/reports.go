@@ -119,6 +119,14 @@ func (e editionRow) shown() Edition {
 		Replaced: e.Replaced, IssuedAt: api.TimeOrNull(e.IssuedAt), IssuedBy: person(e.IssuedBy, e.IssuerName), UpdatedAt: api.Time(e.UpdatedAt)}
 }
 
+// NextPeriod is the period after the latest edition.
+type NextPeriod struct {
+	StartsOn string `json:"starts_on"`
+	EndsOn   string `json:"ends_on"`
+	// Over is whether it has ended, so that its figures are final.
+	Over bool `json:"over"`
+}
+
 // Report is a report with its editions, without what they hold.
 type Report struct {
 	UUID       string          `json:"uuid"`
@@ -126,11 +134,13 @@ type Report struct {
 	Revision   int             `json:"revision"`
 	Definition json.RawMessage `json:"definition"`
 	Editions   []Edition       `json:"editions"`
-	Abilities  Abilities       `json:"abilities"`
-	Author     *Person         `json:"author"`
-	UpdatedBy  *Person         `json:"updated_by"`
-	CreatedAt  string          `json:"created_at"`
-	UpdatedAt  string          `json:"updated_at"`
+	// Next is the period that can be prepared, null while it has not begun.
+	Next      *NextPeriod `json:"next_period"`
+	Abilities Abilities   `json:"abilities"`
+	Author    *Person     `json:"author"`
+	UpdatedBy *Person     `json:"updated_by"`
+	CreatedAt string      `json:"created_at"`
+	UpdatedAt string      `json:"updated_at"`
 }
 
 // shown is the report as the API shows it.
@@ -153,8 +163,9 @@ func (r reportRow) shown(ctx context.Context, can Abilities) (*Report, error) {
 	for i, edition := range editions {
 		shown.Editions[i] = edition.shown()
 	}
+	shown.Next, err = nextOf(ctx, editions, definition.Period.Unit)
 
-	return shown, nil
+	return shown, err
 }
 
 // ListedPeriod is a period of a report in the list.

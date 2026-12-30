@@ -420,6 +420,19 @@ func (c *composer) aboutMessage(shown ContentPage) string {
 	return counted(len(seen), "device") + " stand behind these pages"
 }
 
+// longer says that the compared period has not as many days, which decides how to read what adds up
+// (US4 scenario 2).
+func (f frame) longer() string {
+	switch by := f.before.days() - f.period.days(); {
+	case by > 0:
+		return ", which is " + counted(by, "day") + " longer"
+	case by < 0:
+		return ", which is " + counted(-by, "day") + " shorter"
+	}
+
+	return ""
+}
+
 // summary is two to five sentences for the first page. There is none before every figure is there.
 func (c *composer) summary() string {
 	var short []string
@@ -444,9 +457,16 @@ func (c *composer) summary() string {
 			covered[device] = true
 		}
 	}
-	first := "This report covers " + counted(len(covered), "device") + map[string]string{"month": " in ", "week": " from ", "day": " on "}[c.at.unit] + c.at.period.label(c.at.unit)
+	within := " from "
+	switch {
+	case c.at.unit == "month" || c.at.unit == "year":
+		within = " in "
+	case c.at.period.days() == 1:
+		within = " on "
+	}
+	first := "This report covers " + counted(len(covered), "device") + within + c.at.period.label(c.at.unit)
 	if c.at.before != nil {
-		first += ", compared with " + c.at.spoken()
+		first += ", compared with " + c.at.spoken() + c.at.longer()
 	}
 	said, taken := []string{first}, map[string]int{}
 	for _, one := range c.facts {
