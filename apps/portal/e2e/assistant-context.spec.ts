@@ -103,7 +103,7 @@ test("what is ticked and filtered goes with a message, in words, and a part can 
   await panel.getByRole("button", { name: "Send message" }).click()
   await expect(panel).toContainText("Their gateway is offline.")
   const sent = requests.find((one) => one.path.endsWith("/messages"))!
-  expect(sent.body.page_context).toEqual({ page: "devices", selected: [{ kind: "device", uuid: pump(1) }], selected_total: 1 })
+  expect(sent.body.page_context).toEqual({ page: "devices", selected: [{ kind: "device", uuid: pump(1) }], selected_total: 1, can_show: ["reports"] })
   // It stays left out for the rest of this conversation.
   await expect(line).toHaveText("Sees Pump 1 (ticked)")
   expect(errors).toEqual([])
@@ -124,7 +124,7 @@ test("sharing the page stops for the conversation and can start again", async ({
   await panel.getByRole("button", { name: "Send message" }).click()
   await expect(panel).toContainText("Their gateway is offline.")
   expect(requests.map((one) => one.method + (one.body.share_page === false ? " stop" : ""))).toEqual(["POST", "PATCH stop", "POST"])
-  expect(requests.at(-1)!.body.page_context).toEqual({ page: "devices" })
+  expect(requests.at(-1)!.body.page_context).toEqual({ page: "devices", can_show: ["reports"] })
   expect(conversations[0].share_page).toBe(false)
   await expect(panel).toContainText("Not sharing this page.")
 

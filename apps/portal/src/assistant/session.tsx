@@ -405,6 +405,9 @@ export function AssistantProvider({
             if (type === "dashboard") {
               void cache.invalidateQueries({ queryKey: ["dashboards", org] })
               void cache.invalidateQueries({ queryKey: ["dashboard", org, payload.uuid] })
+            } else if (type === "report") {
+              void cache.invalidateQueries({ queryKey: ["reports", org] })
+              void cache.invalidateQueries({ queryKey: ["report", org, payload.uuid] })
             }
           // Everything else changes cards, questions or what the conversation is about.
           if (result.events.some((event) => event.type !== "text_delta" && event.type !== "tool")) await snapshot()
@@ -479,7 +482,8 @@ export function AssistantProvider({
     }
     const body: Omit<AssistantMessageInput, "request_id"> = {
       text,
-      page_context: toPageContext(at.page, at.seen, things),
+      // This portal shows a drafted report with its pages.
+      page_context: { ...toPageContext(at.page, at.seen, things), can_show: ["reports"] },
       source_ids: at.draft.sources,
       ...(answers.length
         ? { answers, subject_id: input.subject }

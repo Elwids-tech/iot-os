@@ -1,7 +1,7 @@
 import { createContext, lazy, Suspense, useContext, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { ApiError } from "@iot-os/api-client"
-import type { AssistantDashboardChange, AssistantDashboardProposal } from "@iot-os/api-client"
+import type { AssistantDashboardChange } from "@iot-os/api-client"
 import { ActionCard } from "@iot-os/ui/components/action-card"
 import { Button } from "@iot-os/ui/components/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@iot-os/ui/components/dialog"
@@ -23,14 +23,15 @@ import { audienceInWords, changeInWords, type DashboardDraft } from "./draftWord
 // The dashboard panels come with it, which most conversations do not need.
 export const DraftGrid = lazy(() => import("./DraftGrid"))
 
-/** On a page of its own the conversation can show a dashboard, or a draft by its id, beside it. Null where it cannot. */
-export const BesideContext = createContext<{ shown: string | null; show: (dashboard: string) => void } | null>(null)
+/** On a page of its own the conversation can show a dashboard, a report, or a draft by its id, beside it. Null where it cannot. */
+export const BesideContext = createContext<{ shown: string | null; show: (what: string) => void } | null>(null)
 
 /** The usual words for a conflict are about a form that was kept, and there is none here. */
 export const whyNot = (error: unknown) =>
   (error instanceof ApiError && error.status === 409 && (error.payload as { message?: string } | null)?.message) || errorMessage(error)
 
-export function useDecide(proposal: AssistantDashboardProposal) {
+/** Saves or discards a dashboard or a report the assistant drafted. */
+export function useDecide(proposal: { id: string; content_hash: string }) {
   const { org, selected, perform, refresh, requestId } = useAssistant()
   return (decision: "approve" | "reject", done?: () => Promise<void> | void) =>
     perform(async () => {
@@ -59,17 +60,17 @@ export function What({ change, created = false, tense = "will" }: { change: Assi
           ? change.panels.map((panel) => <li key={panel.id}>{panel.title}</li>)
           : changeInWords(change, tense).map(({ key, text }) => <li key={key}>{text}</li>)}
       </ul>
-      <LeftOut parts={change.left_out} />
+      <LeftOut title="Not on the dashboard" parts={change.left_out} />
     </div>
   )
 }
 
-function LeftOut({ parts }: { parts: string[] }) {
+export function LeftOut({ title, parts }: { title: string; parts: string[] }) {
   if (!parts.length) return null
   return (
     <div className="flex flex-col gap-0.5 border-l-2 pl-2.5 text-muted-foreground">
-      <p className="font-medium text-foreground">Not on the dashboard</p>
-      <ul aria-label="Not on the dashboard" className="flex flex-col gap-0.5">
+      <p className="font-medium text-foreground">{title}</p>
+      <ul aria-label={title} className="flex flex-col gap-0.5">
         {parts.map((part) => (
           <li key={part}>{part}</li>
         ))}

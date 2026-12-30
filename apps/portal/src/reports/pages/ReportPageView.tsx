@@ -335,7 +335,8 @@ function Rows({ content, comparison, stacked, onOpen }: { content: ReportContent
         <caption className="sr-only">{comparison.described}</caption>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
-            <TableHead scope="col">
+            {/* The bars and columns leave room for names, which else break between any two letters. */}
+            <TableHead scope="col" className={cn(!stacked && "min-w-36")}>
               <span className="sr-only">Name</span>
             </TableHead>
             {bars && !stacked && (

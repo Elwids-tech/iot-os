@@ -106,7 +106,7 @@ export const mayMention = (tags: Tag[]) => thingsOf(tags).length < MENTION_LIMIT
 /* ------------------------------------------------------------ what there is */
 
 export type Mentionable = AssistantNamedThing & { detail?: string }
-type Kind = "device" | "automation" | "dashboard" | "entity" | "profile" | "gateway" | "adapter"
+type Kind = "device" | "automation" | "dashboard" | "entity" | "profile" | "gateway" | "adapter" | "report"
 export type MentionableGroup = { kind: Kind; label: string; things: Mentionable[] }
 
 const wordsOf = (text: string) => text.toLowerCase().split(/\s+/).filter(Boolean)

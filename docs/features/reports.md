@@ -45,6 +45,17 @@ show.
 A doughnut or a pie needs one figure that adds up and 2 to 12 parts. Each part has its
 percentage; small ones are drawn together as "Others" and keep their rows beside the chart.
 
+## Drafted by the assistant
+
+In a conversation the assistant drafts a report, or a change to one its person may edit
+([`reporttools.go`](../../apps/api-go/domain/assistant/reporttools.go),
+[assistant](assistant.md#reports-from-the-conversation)). The draft has its figures before anything
+is saved: a **preview** is a calculation that belongs to no edition and that only the person who
+asked can read. It is kept for a day
+([`preview.go`](../../apps/api-go/domain/reports/preview.go), `/report-previews`), and the portal
+asks for it again when the draft waited longer. The editor loads a report the assistant saved while
+it is open, unless something typed there is not saved yet.
+
 ## Written by an AI agent
 
 A person's own agent, connected with **Read and drafts**, saves reports with `save_report`
@@ -110,5 +121,4 @@ edition shows its figures to everyone who may open it.
 
 ## Later
 
-Sharing a report with people, the next edition, schedules and email, and drafts by the
-assistant: the [tasks](../../specs/046-management-reports/tasks.md) have the order.
+Sharing a report with people, the next edition, schedules and email: the [tasks](../../specs/046-management-reports/tasks.md) have the order.

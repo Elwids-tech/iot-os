@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import { toast } from "sonner"
@@ -17,6 +17,7 @@ import { cn } from "@iot-os/ui/lib/utils"
 import { WorkspacePage } from "@iot-os/ui/templates/workspace-page"
 import { ArrowDownIcon, ArrowUpIcon, CpuIcon, EllipsisIcon, EyeIcon, HistoryIcon, Loader2Icon, PlayIcon, PlusIcon, RefreshCwIcon, Trash2Icon } from "lucide-react"
 import { Confirm, RequestError, errorMessage } from "../components/forms"
+import { usePageContext } from "../assistant/pageContext"
 import { TimezoneField } from "../devices/TimezoneField"
 import { api } from "../lib/api"
 import { DevicesPanel } from "./DevicesPanel"
@@ -42,12 +43,16 @@ const WAITS: Record<string, string> = { open_question: "Has a question", unconfi
 /** Remounted with the report as it is now when someone else changed it, or after going back to a version. */
 export function ReportEditor({ org, report, draft }: { org: string; report: Report; draft: ReportOpenEdition }) {
   const [opened, setOpened] = useState({ report, draft, count: 0 })
+  // The page that is open stays open when the report is loaded again.
+  const shown = useRef<string | undefined>(undefined)
   const cache = useQueryClient()
   return (
     <Editor
       key={opened.count}
       org={org}
       report={opened.report}
+      latest={report.revision}
+      shown={shown}
       draft={opened.draft}
       onRestored={(next, edition) => setOpened(({ count }) => ({ report: next, draft: edition, count: count + 1 }))}
       onReload={async () => {
@@ -60,13 +65,19 @@ export function ReportEditor({ org, report, draft }: { org: string; report: Repo
   )
 }
 
-function Editor({ org, report, draft, onReload, onRestored }: { org: string; report: Report; draft: ReportOpenEdition; onReload: () => Promise<void>; onRestored: (report: Report, draft: ReportOpenEdition) => void }) {
+function Editor({ org, report, latest, shown: kept, draft, onReload, onRestored }: { org: string; report: Report; /** The newest revision known here. */ latest: number; shown: RefObject<string | undefined>; draft: ReportOpenEdition; onReload: () => Promise<void>; onRestored: (report: Report, draft: ReportOpenEdition) => void }) {
   const navigate = useNavigate()
   const cache = useQueryClient()
   const phone = useIsMobile()
   const editor = useDraft(org, report, draft)
   const { form, setForm, error, conflict } = editor
   const { definition, texts } = form
+  usePageContext({ item: { kind: "report", uuid: report.uuid, name: definition.title || "Report" } })
+  // Saved beside this page, as by the assistant: nothing typed here waits, so the page follows.
+  const behind = latest > editor.revision() && !editor.dirty && !editor.busy
+  useEffect(() => {
+    if (behind) void onReload().catch(() => null)
+  }, [behind, latest])
   const query = useEdition(org, report.uuid, draft.uuid)
   const edition = query.data ?? draft
   const content = edition.content
@@ -75,7 +86,8 @@ function Editor({ org, report, draft, onReload, onRestored }: { org: string; rep
   const logo = useEditionLogo(org, report.uuid, draft.uuid, content?.logo)
   // An agent's link opens the PDF at once.
   const [asked, setAsked] = useSearchParams()
-  const [selected, setSelected] = useState(definition.pages[0]?.id)
+  const [selected, setSelected] = useState(kept.current ?? definition.pages[0]?.id)
+  kept.current = selected
   const [open, setOpen] = useState<"devices" | "issue" | "present" | "preview" | "versions" | "delete" | null>(() => (asked.has("pdf") ? "preview" : null))
   const [detail, setDetail] = useState<FigureDetail | null>(null)
   const [tab, setTab] = useState("page")
@@ -257,8 +269,10 @@ function Editor({ org, report, draft, onReload, onRestored }: { org: string; rep
           ) : null
         }
       >
-        <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[13rem_minmax(0,1fr)] xl:grid-cols-[13rem_minmax(0,1fr)_21rem]">
-          <Panel className="max-lg:hidden lg:sticky lg:top-3 lg:max-h-[calc(100dvh-1.5rem)] lg:overflow-y-auto">
+        {/* As many columns as there is room for: the assistant can stand beside the page. */}
+        <div className="@container min-w-0">
+        <div className="grid min-w-0 items-start gap-4 @3xl:grid-cols-[13rem_minmax(0,1fr)] @5xl:grid-cols-[13rem_minmax(0,1fr)_21rem]">
+          <Panel className="@max-3xl:hidden @3xl:@max-5xl:row-span-2 @3xl:sticky @3xl:top-3 @3xl:max-h-[calc(100dvh-1.5rem)] @3xl:overflow-y-auto">
             <nav aria-label="Pages">
               <ol className="flex flex-col p-1.5">
                 {definition.pages.map((one, i) => (
@@ -292,12 +306,12 @@ function Editor({ org, report, draft, onReload, onRestored }: { org: string; rep
           </Panel>
 
           {/* The page stays in view while its settings scroll. */}
-          <div className="flex min-w-0 flex-col gap-3 xl:sticky xl:top-3">
+          <div className="flex min-w-0 flex-col gap-3 @5xl:sticky @5xl:top-3">
             <div className="flex flex-wrap items-center gap-2">
-              <div className="min-w-0 flex-1 basis-56 lg:hidden">
+              <div className="min-w-0 flex-1 basis-56 @3xl:hidden">
                 <SelectField label="Page" labelHidden value={page?.id ?? ""} options={definition.pages.map((one, i) => ({ value: one.id, label: `${i + 1}. ${COMPONENTS[one.component].name}` }))} onChange={setSelected} />
               </div>
-              <span className="text-body text-muted-foreground max-lg:hidden">
+              <span className="text-body text-muted-foreground @max-3xl:hidden">
                 Page {at + 1} of {definition.pages.length}
               </span>
               <div className="ml-auto flex items-center gap-1">
@@ -310,7 +324,7 @@ function Editor({ org, report, draft, onReload, onRestored }: { org: string; rep
                 <Button variant="ghost" size="icon-sm" aria-label="Remove this page" disabled={isAbout} onClick={remove}>
                   <Trash2Icon />
                 </Button>
-                <span className="lg:hidden">
+                <span className="@3xl:hidden">
                   <AddPage add={add} may={(component) => newPageFits(component, definition, facts.of)} count={definition.pages.length} />
                 </span>
               </div>
@@ -330,7 +344,7 @@ function Editor({ org, report, draft, onReload, onRestored }: { org: string; rep
             )}
           </div>
 
-          <Panel className="lg:max-xl:col-start-2">
+          <Panel className="@3xl:@max-5xl:col-start-2">
             <Tabs value={tab} onValueChange={setTab} className="gap-0">
               <TabsList className="m-3 self-start">
                 <TabsTrigger value="page">Page</TabsTrigger>
@@ -396,6 +410,7 @@ function Editor({ org, report, draft, onReload, onRestored }: { org: string; rep
               </TabsContent>
             </Tabs>
           </Panel>
+        </div>
         </div>
       </WorkspacePage>
 

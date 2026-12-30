@@ -17,6 +17,17 @@ describe("assistant suggestions", () => {
     })
   })
 
+  it("draft a report where reports are, for who may make them", () => {
+    expect(ids({ pathname: `${org}/reports`, kinds: all, reports: true })).toEqual({ here: ["report"], more: ["onboarding", "profile", "automation", "help"] })
+    const [change] = here({ pathname: `${org}/reports/r-1`, kinds: all, reports: true })
+    // The page itself says which report it is.
+    expect(change).toMatchObject({ id: "report.change", task: { text: "In this report, " } })
+    expect(change.task.work).toBeUndefined()
+    expect(ids({ pathname: `${org}/reports`, kinds: all }).here).toEqual([])
+    expect(startTasks(all, true).map((item) => item.id)).toContain("report")
+    expect(startTasks(all).map((item) => item.id)).not.toContain("report")
+  })
+
   it("improve the viewed profile, or create one from the profile list", () => {
     const viewed = assistantSuggestions({ pathname: `${org}/device-profiles/p-1/parameters`, profile: "p-1", kinds: all })
     expect(viewed.here.map((item) => item.task.work)).toEqual([{ kind: "profile", uuid: "p-1", label: "This profile" }])
