@@ -13,7 +13,8 @@ Two ways to connect it:
 - **Standalone Wi-Fi.** Optional firmware connects the board straight to the MQTT
   broker over verified TLS, with no computer in the path.
 
-Firmware: [`firmware/waveshare-audio`](../../firmware/waveshare-audio). Wire codec:
+Firmware: [`firmware/waveshare-audio`](../../firmware/waveshare-audio), with the shared
+[Wi-Fi setup page and status light](../../firmware/wifi-setup). Wire codec:
 [`main/sparkplug_wire.c`](../../firmware/waveshare-audio/main/sparkplug_wire.c).
 
 ## Controls
@@ -31,8 +32,9 @@ Firmware: [`firmware/waveshare-audio`](../../firmware/waveshare-audio). Wire cod
 
 Both outputs boot off. An alarm stops by itself after its duration; repeated
 `true` commands while it is active do not extend it, so stop then start to
-retrigger. The BOOT button stops both outputs. Losing the gateway heartbeat for
-five seconds also stops both (broker loss, computer sleep). Reconnecting never
+retrigger. The BOOT button stops both outputs; held for five seconds it also opens
+the [Wi-Fi setup](#choose-the-wi-fi-network). Losing the gateway heartbeat for five
+seconds also stops both (broker loss, computer sleep). Reconnecting never
 restores an old on-state. Changing color or mode does not turn power on.
 
 The firmware reports applied driver state, not an optical or acoustic
@@ -127,13 +129,55 @@ advances the persistent `bdSeq`. Commands are rejected if retained, stale,
 duplicated, malformed, or received while the Sparkplug host is offline. The alarm
 duration limit, BOOT-button stop and connection-loss stop still apply.
 
-The ESP32-S3 needs a 2.4 GHz WPA2 network. For an iPhone hotspot, enable **Allow
-Others to Join** and **Maximize Compatibility**, keep the hotspot screen open
-during the first join, and match the SSID exactly (including apostrophe style).
+### Choose the Wi-Fi network
 
-Put `{"ssid":"…","password":"…"}` in a private Wi-Fi JSON file and use the
-gateway JSON exported for the device's scoped MQTT credentials. Neither file, nor
-the built firmware (which embeds the credentials), belongs in Git.
+The board joins whichever network it knows and can see, newest first, then the ones built
+into the firmware. It keeps five in flash. It opens a setup network of its own when it knows
+none, or when **BOOT is held for five seconds**. With the USB-C port at the top and the logo
+facing you, five buttons follow the edge down from the port's right: RESET, BOOT, then the
+three keys. The LEDs are on the other side.
+
+1. Read the setup network's name and password from the serial log (`Setup is open: …`). The
+   password is random, made once per board.
+2. Join `IoT-Setup-XXXX` with a phone or a computer. The page opens by itself on most
+   phones; otherwise open `http://192.168.73.1/`.
+3. Pick a network or type its name, enter the password and connect. The setup network
+   closes 20 seconds after it worked.
+
+Networks saved before stay, and a password that is refused is not saved. A network that is
+not in range is saved and joined when it appears, which is how a phone sets up its own
+hotspot: type its name, connect, leave the setup network, then turn the hotspot on. An unused
+setup network closes after ten minutes when the board knows a network. Losing Wi-Fi does not
+open it. Over USB, the line `{"wifi_setup":true}` opens it too.
+
+The page answers only on the setup network. Wi-Fi passwords are in flash unencrypted, like
+the broker credentials in the firmware, so someone holding the board can read them.
+
+The ESP32-S3 needs a 2.4 GHz network with WPA2 or WPA3, or an open one. For an iPhone
+hotspot, enable **Allow Others to Join** and **Maximize Compatibility**, and keep the
+hotspot screen open during the first join.
+
+### Status light
+
+The first LED shows how far the board got, at a quarter of its brightness, while the
+controlled light is off. As soon as Power turns on, all seven LEDs belong to the controls.
+
+| State | Light |
+| --- | --- |
+| Setup network open | Blue, a slow pulse |
+| Joining Wi-Fi | Yellow, a slow blink |
+| On Wi-Fi, waiting for the time | Yellow, two short blinks |
+| Connecting to the platform | Cyan, a fast blink |
+| Sending data | Green for three seconds, then off |
+| Wi-Fi password or broker credentials refused | Red, three short blinks |
+
+### Build
+
+Use the gateway JSON exported for the device's scoped MQTT credentials. A network can be
+built in with `--wifi` and a private `{"ssid":"…","password":"…"}` file; without it the board
+asks on its setup page. `--direct` is for a board registered as a direct device: its eight
+controls are the node's own, under the profile's parameter keys. Neither file, nor the built
+firmware (which embeds the credentials), belongs in Git.
 
 ```sh
 rtk proxy python3 tooling/hardware/prepare-waveshare-wifi.py \
@@ -153,9 +197,9 @@ original NVS offset. For USB-only builds, omit `WAVE_CONFIG_DIR` and use a separ
 build directory.
 
 Serial reports expose `network` (`wifi_connecting`, `clock_sync`,
-`mqtt_connecting`, `waiting_for_host`, `birth_pending`, `online`) and
-`wifi_disconnect_reason`, never passwords. Reason 201 means the SSID was not
-found. Done means a healthy board report, fresh telemetry in the platform and a
+`mqtt_connecting`, `waiting_for_host`, `birth_pending`, `online`), `wifi_setup` and
+`wifi_disconnect_reason`, never passwords; the setup network's own is only in the log.
+Reason 201 means the SSID was not found. Done means a healthy board report, fresh telemetry in the platform and a
 platform command reflected in the driver state, not a successful flash.
 
 Opening the USB serial port on macOS resets the board, even with DTR and RTS held
