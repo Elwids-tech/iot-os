@@ -46,20 +46,20 @@ touched suites before pushing.
 **Goal**: a report and its first draft can be made, saved and deleted, without figures. Blocks
 everything but PR 5.
 
-- [ ] T004 [P] Tests for the definition check: every component, figure and limit of data-model.md, one unit and kind in a measure, a device in two groups, a target for another period, a figure that cannot be combined, a doughnut of an average, pages that point to nothing, a reading the device lacks, a device of another organization, in apps/api-go/domain/reports/definition_internal_test.go
-- [ ] T005 [P] Tests `Test_v1_...` for list, create, show, save (409 on an old revision), delete and suggestions; another organization, a member without permission, a member who is not the author; in apps/api-go/tests/feature/reports_test.go
-- [ ] T006 [P] Tests that existing built-in roles get the permissions, that restricted organizations stay inside their ceiling, and that custom roles change nothing, in apps/api-go/tests/feature/report_permissions_test.go
-- [ ] T007 Migration for `reports`, `report_editions` with its trigger, `report_revisions` and the permissions of built-in roles in apps/api-go/database/platform/, listed in apps/api-go/database/platform/platform.go
-- [ ] T008 Permissions in apps/api-go/domain/authorization/authorization.go and permissions.go, the defaults in apps/api-go/domain/administration/defaultroles.go and apps/api-go/domain/signup/owned.go, labels in packages/ui/src/lib/permission-labels.ts, `capabilities.reports` in apps/api-go/domain/organizations/organizations.go
-- [ ] T009 Definition check and limits in apps/api-go/domain/reports/definition.go and limits.go
-- [ ] T010 Who may do what, in one place, in apps/api-go/domain/reports/access.go
-- [ ] T011 [P] Periods: weeks and months in a zone, days in a period, the period before, the zone rule of FR-012, with tests for clock changes and leap years, in apps/api-go/domain/reports/period.go
-- [ ] T012 [P] Starters `management`, `maintenance`, `limits` and `empty`, with measures found, a group for each place and `choices` for each make, in apps/api-go/domain/reports/starters.go
-- [ ] T013 Create, save (report, texts and actions under one revision, saves within ten minutes folded), delete, activity log, in apps/api-go/domain/reports/saving.go and reports.go
-- [ ] T014 Operations of step 1 without figures, PDF and issue in contracts/openapi/openapi.json, apps/api-go/routes/api.go and packages/api-client/src/reports.ts
-- [ ] T015 [P] Add the tables to apps/api-go/domain/administration/platformdeletion.go and its test
-- [ ] T016 Service `reports-worker` (queue `reports`, 256 MB) and a private `reports` folder shared with `api` and `scheduler` in deploy/compose/compose.app.yml, compose.devices.yml, compose.adapters.yml, compose.monitoring.yml, deploy/release/compose.yml, compose.adapters.yml, tooling/release/manage.py, verify_local.py, verify_external_database.py, tooling/monitoring/local.py and tooling/claim-api-database; docs/dev/local-setup.md
-- [ ] T017 Rebuild the API family, run the migration on a copy of a used database, make and delete a report through the API
+- [x] T004 [P] Tests for the definition check: every component, figure and limit of data-model.md, one unit and kind in a measure, a device in two groups, a target for another period, a figure that cannot be combined, a doughnut of an average, pages that point to nothing, a reading the device lacks, a device of another organization, in apps/api-go/domain/reports/definition_internal_test.go
+- [x] T005 [P] Tests `Test_v1_...` for list, create, show, save (409 on an old revision), delete and suggestions; another organization, a member without permission, a member who is not the author; in apps/api-go/tests/feature/reports_test.go
+- [x] T006 [P] Tests that existing built-in roles get the permissions, that restricted organizations stay inside their ceiling, and that custom roles change nothing, in apps/api-go/tests/feature/report_permissions_test.go
+- [x] T007 Migration for `reports`, `report_editions` with its trigger, `report_revisions` and the permissions of built-in roles in apps/api-go/database/platform/, listed in apps/api-go/database/platform/platform.go
+- [x] T008 Permissions in apps/api-go/domain/authorization/authorization.go and permissions.go, the defaults in apps/api-go/domain/administration/defaultroles.go and apps/api-go/domain/signup/owned.go, labels in packages/ui/src/lib/permission-labels.ts, `capabilities.reports` in apps/api-go/domain/organizations/organizations.go
+- [x] T009 Definition check and limits in apps/api-go/domain/reports/definition.go and limits.go
+- [x] T010 Who may do what, in one place, in apps/api-go/domain/reports/access.go
+- [x] T011 [P] Periods: weeks and months in a zone, days in a period, the period before, the zone rule of FR-012, with tests for clock changes and leap years, in apps/api-go/domain/reports/period.go
+- [x] T012 [P] Starters `management`, `maintenance`, `limits` and `empty`, with measures found, a group for each place and `choices` for each make, in apps/api-go/domain/reports/starters.go
+- [x] T013 Create, save (report, texts and actions under one revision, saves within ten minutes folded), delete, activity log, in apps/api-go/domain/reports/saving.go and reports.go
+- [x] T014 Operations of step 1 without figures, PDF and issue in contracts/openapi/openapi.json, apps/api-go/routes/api.go and packages/api-client/src/reports.ts
+- [x] T015 [P] Add the tables to apps/api-go/domain/administration/platformdeletion.go and its test
+- [x] T016 Service `reports-worker` (queue `reports`, 256 MB) and a private `reports` folder shared with `api` and `scheduler` in deploy/compose/compose.app.yml, compose.devices.yml, compose.monitoring.yml, deploy/release/compose.yml, tooling/release/manage.py, verify_local.py, verify_external_database.py, tooling/monitoring/local.py and tooling/claim-api-database; docs/dev/local-setup.md
+- [x] T017 Rebuild the API family, run the migration on a copy of a used database, make and delete a report through the API
 
 **Checkpoint**: PR 1 merges. The portal shows only the new permissions under Roles.
 

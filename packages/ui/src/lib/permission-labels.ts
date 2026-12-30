@@ -7,6 +7,7 @@ const groupLabels: Record<string, string> = {
   Device: "Devices",
   Workflow: "Automations",
   Dashboard: "Dashboards",
+  Report: "Reports",
   Entity: "Hierarchy",
   EntityType: "Hierarchy types",
 }
@@ -55,6 +56,9 @@ const permissionLabels: Record<string, string> = {
   "Dashboard.view": "Open dashboards shared with them",
   "Dashboard.create": "Create and share their own dashboards",
   "Dashboard.manage": "Edit, share and delete every dashboard",
+  "Report.view": "Open reports shared with them",
+  "Report.create": "Create and issue their own reports",
+  "Report.manage": "Edit, issue and delete every report",
   "Entity.view": "View the hierarchy",
   "Entity.manage": "Change the hierarchy",
   "EntityType.manage": "Define entity types, rules and naming",

@@ -51,6 +51,14 @@ const (
 	DashboardManage = "Dashboard.manage"
 )
 
+// What a person may do with an organization's management reports (spec 046, FR-035): open
+// those shared with them, make their own, and work on everybody's.
+const (
+	ReportView   = "Report.view"
+	ReportCreate = "Report.create"
+	ReportManage = "Report.manage"
+)
+
 // What a person may do with an organization's automations (the PHP application's
 // WorkflowPermission).
 const (

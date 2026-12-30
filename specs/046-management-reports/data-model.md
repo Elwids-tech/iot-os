@@ -38,12 +38,12 @@ Index on `(organization_id, updated_at)`.
 | --- | --- | --- |
 | `id`, `uuid` | bigint, uuid unique | |
 | `report_id`, `organization_id` | bigint, not null | Cascade on delete |
-| `starts_on`, `ends_on` | date | First and last day of the period, both included |
+| `starts_on`, `ends_on` | date | First and last day of the period, both included. A week is Monday to Sunday |
 | `timezone` | varchar(64) | Set for the draft, fixed when issued |
 | `version` | smallint, default 1 | A correction adds one |
 | `state` | varchar(8) | `draft` or `issued`. An edition with a later issued version is shown as replaced |
 | `texts` | jsonb object | Messages, explanations and actions, [below](#the-texts) |
-| `calculation_id` | uuid, null | The figures a draft shows. Null once issued |
+| `calculation_id` | uuid, null | The figures a draft shows. Null once issued. Arrives with `report_calculations` (PR 2) |
 | `content` | jsonb, null | Set when issued ([contract](contracts/report-content.md)) |
 | `pdf_path`, `pdf_sha256`, `pdf_bytes` | varchar, char(64), integer | Set when issued |
 | `issued_by`, `issued_at` | bigint, timestamptz(0) | For an automatic edition, the owner of the schedule |
@@ -66,9 +66,9 @@ The last 50 saves of a report.
 | --- | --- | --- |
 | `report_id`, `revision` | bigint, integer | Unique together |
 | `definition` | jsonb | |
-| `edition_id`, `texts` | bigint null, jsonb null | The draft saved with it |
+| `edition_id`, `texts` | bigint null, jsonb null | The draft saved with it. Null for a save that names no draft |
 | `origin` | varchar(16) null | Null for a person, else `agent` or `assistant` |
-| `created_by`, `created_at` | | |
+| `created_by`, `created_at` | | When the version began |
 
 A person's save within ten minutes after a version of their own began replaces that row, with the
 new revision number, unless another person, an issue, another draft or another origin came
@@ -276,7 +276,7 @@ target. An edition row is one version, so this is once for each person and versi
   it. The dialog says how many issued editions that is.
 - An organization takes all of it. The tables are added to
   [`platformdeletion.go`](../../apps/api-go/domain/administration/platformdeletion.go), its
-  counts and its test.
+  counts ("Reports with their issued editions") and its test.
 - A person's account: their reports stay with the organization, without an author, open to
   people who manage reports.
 - Retention of readings changes nothing in an issued edition

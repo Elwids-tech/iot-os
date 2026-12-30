@@ -2,7 +2,7 @@
 x-ops: &ops
   IOT_OPS_ENABLED: "true"
   IOT_METRICS_TOKEN: ${IOT_METRICS_TOKEN:?Run tooling/monitoring/local.py init}
-  IOT_OPS_WORKERS: default,alerts,assistant,webhooks,automation
+  IOT_OPS_WORKERS: default,alerts,assistant,reports,webhooks,automation
   IOT_OPS_EXPECTED_SIMULATORS: ${IOT_OPS_EXPECTED_SIMULATORS:-0}
 
 x-monitor: &monitor
@@ -23,6 +23,8 @@ services:
     environment: {<<: *ops, IOT_WORKER_NAME: alerts}
   assistant-worker:
     environment: {<<: *ops, IOT_WORKER_NAME: assistant}
+  reports-worker:
+    environment: {<<: *ops, IOT_WORKER_NAME: reports}
   webhooks-worker:
     environment: {<<: *ops, IOT_WORKER_NAME: webhooks}
   automation-worker:
@@ -97,7 +99,7 @@ services:
     command: ["python", "-u", "/app/collector.py"]
     environment:
       COMPOSE_PROJECT: ${IOT_COMPOSE_PROJECT_NAME:-iot-os-dev}
-      EXPECTED_SERVICES: api,portal,admin,runtime,alerts-worker,assistant-worker,webhooks-worker,automation-worker,timescaledb,nats,mqtt,broker-admin,mailpit,prometheus,alertmanager,grafana,loki,alloy,node-exporter,blackbox,container-metrics
+      EXPECTED_SERVICES: api,portal,admin,runtime,alerts-worker,assistant-worker,reports-worker,webhooks-worker,automation-worker,timescaledb,nats,mqtt,broker-admin,mailpit,prometheus,alertmanager,grafana,loki,alloy,node-exporter,blackbox,container-metrics
     volumes:
       - ../monitoring/local/collector.py:/app/collector.py:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro

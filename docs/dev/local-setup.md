@@ -163,7 +163,7 @@ rtk proxy docker compose --env-file .env --env-file .local/devices/devices.env \
 | `apps/portal` | `portal` |
 | `apps/admin` | `admin` |
 | `packages/ui`, `packages/charts`, `packages/api-client`, `packages/auth`, `packages/workflow-editor` | `portal admin` |
-| `apps/api-go` | `api` and every service with the API's image in `compose.app.yml`: `automation-worker`, `default-worker`, `alerts-worker`, `webhooks-worker`, `assistant-worker`, `scheduler`, plus `adapter-worker` with the adapter overlay |
+| `apps/api-go` | `api` and every service with the API's image in `compose.app.yml`: `automation-worker`, `default-worker`, `alerts-worker`, `webhooks-worker`, `assistant-worker`, `reports-worker`, `scheduler`, plus `adapter-worker` with the adapter overlay |
 | A migration in `apps/api-go/database/platform` | `api-migrate api-role` and the services above, in the same command: `api` then waits for the migration |
 | `contracts/openapi/openapi.json` | The services above: the image embeds the contract's hashes |
 | `services/runtime` | `runtime` (it also builds `broker-admin` in release) |

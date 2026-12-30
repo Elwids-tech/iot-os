@@ -13,11 +13,11 @@ Under `/v1/organizations/{organization}`, for a signed-in member. Each enters
 
 | Operation | Does | Who |
 | --- | --- | --- |
-| `GET reports` | List: `search`, `sort`, `page`, `per_page`. Each with title, author, latest issued period, open drafts and what the person may do | who may open it |
-| `POST reports/suggestions` `{starter, device_uuids[], groups[]?}` | A definition from a starter (`management`, `maintenance`, `limits`, `empty`) for 1 to 30 devices: the measures it found, the groups given or one for each place, and its pages. `choices` where a make has several readings that fit, one question for each make. Saves nothing | `Report.create`, `Device.view` |
-| `POST reports` `{definition, starts_on, ends_on}` | Creates the report and its first draft, and starts the calculation | the same |
+| `GET reports` | List: `search`, `sort`, `page`, `per_page`. Each with title, author, latest issued period, open drafts and what the person may do (`abilities`: `edit`, `delete`) | who may open it |
+| `POST reports/suggestions` `{starter, device_uuids[], groups[]?}` | A definition from a starter (`management`, `maintenance`, `limits`, `empty`) for 1 to 30 devices: the measures it found, the groups given or one for each place, and its pages. `choices` where a make has several readings that fit, one question for each make: `measure`, `profile`, `device_uuids`, the reading taken and the `options`. `left_out` names the devices no measure has. Three measures, or up to six so that no device is left out: what is measured before what a command sets, and for `management` different kinds of reading. A limit comes from the thresholds the organization set. Saves nothing | `Report.create`, `Device.view` |
+| `POST reports` `{definition, starts_on, ends_on}` | Creates the report and its first draft, and starts the calculation. Answers with `report` and `draft` | the same |
 | `GET reports/{report}` | The definition, `revision`, its editions (without content) and what the person may do | who may open it |
-| `PUT reports/{report}` `{revision, definition, edition_uuid?, starts_on?, ends_on?, texts?}` | Saves the report and one draft's period and texts together. Starts a calculation when figures are touched | who may edit |
+| `PUT reports/{report}` `{revision, definition, edition_uuid?, starts_on?, ends_on?, texts?}` | Saves the report and one draft's period and texts together. Starts a calculation when figures are touched. Answers with `report` and `draft`, which is null when the save names none | who may edit |
 | `DELETE reports/{report}` | Deletes it with its editions | author, manage |
 | `GET reports/{report}/editions/{edition}` | An issued edition: its content. A draft: its texts, the content as far as calculated, `calculation`, `blocks` and `warnings` | who may open it |
 | `POST …/editions/{edition}/calculation` | Reads the figures again. 202 | who may edit |
@@ -46,7 +46,7 @@ Under `/v1/organizations/{organization}`, for a signed-in member. Each enters
 - Issuing with a `calculation_uuid` or `revision` that is not the current one is 409. With a
   block it is 422 with `blocks`. With a warning not accepted it is 422 with `warnings`.
 
-**Limits.** 60 saves and 10 calculations a minute for each person, 20 PDFs a minute.
+**Limits.** 60 saves and suggestions together and 10 calculations a minute for each person, 20 PDFs a minute.
 
 ## Step 2
 

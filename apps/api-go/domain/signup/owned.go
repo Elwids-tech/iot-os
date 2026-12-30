@@ -26,11 +26,11 @@ var defaultRoles = []struct {
 }{
 	{name: "organization-admin", displayName: "Organization Admin"},
 	{name: "moderator", displayName: "Moderator", permissions: []string{
-		"Device.view", "Entity.view", "Dashboard.view", "Dashboard.create", "Workflow.view", "Organization.view",
+		"Device.view", "Entity.view", "Dashboard.view", "Dashboard.create", "Report.view", "Report.create", "Workflow.view", "Organization.view",
 		"User.view-any", "User.view", "DeviceProfile.view-any", "DeviceProfile.view", "DeviceProfile.validate",
 	}},
 	{name: "member", displayName: "Member", permissions: []string{
-		"Device.view", "Entity.view", "Dashboard.view", "Workflow.view", "Organization.view",
+		"Device.view", "Entity.view", "Dashboard.view", "Report.view", "Workflow.view", "Organization.view",
 		"DeviceProfile.view-any", "DeviceProfile.view",
 	}},
 }

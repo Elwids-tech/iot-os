@@ -38,6 +38,9 @@ const listedAlertDevices = 100
 // alertBoundDevice is AlertQuery::device(): the bound device of an execution snapshot.
 const alertBoundDevice = `coalesce(dep.definition->'binding'->>'device_uuid', dep.definition->'bindings'->0->>'device_uuid')`
 
+// listsNone is whether an alert names no devices of its own: its automation's bound device counts.
+const listsNone = `not exists (select 1 from public.automation_alert_devices l join public.devices ld on ld.id = l.device_id where l.automation_alert_id = a.id)`
+
 // alertRecord is an alert with what its view reads from the rows it belongs to.
 type alertRecord struct {
 	ID                       int64
@@ -503,7 +506,6 @@ func alertConditions(ctx context.Context, organization int64, f alertFilter) (st
 			and(`a.acknowledged_at is null`)
 		}
 	}
-	const listsNone = `not exists (select 1 from public.automation_alert_devices l join public.devices ld on ld.id = l.device_id where l.automation_alert_id = a.id)`
 	if f.device != "" {
 		// By the devices an alert lists; a workflow alert that lists none by its bound device.
 		and(`((`+listsNone+` and exists (select 1 from public.automation_deployments dep where dep.id = a.automation_deployment_id and `+alertBoundDevice+` = ?))
@@ -1284,4 +1286,15 @@ func RetryAlertDelivery(r *web.Request) *web.Response {
 	response.Status = http.StatusAccepted
 
 	return response
+}
+
+// AlertsOf are those of the alerts that belong to the organization and to one of the devices.
+func AlertsOf(ctx context.Context, organization int64, alerts, devices []string) ([]string, error) {
+	return db.Select[string](ctx, `select a.uuid::text as uuid from public.automation_alerts a
+		where a.organization_id = ? and a.uuid = any(?::uuid[])
+		  and (a.subject_device_id in (select id from public.devices where organization_id = a.organization_id and uuid = any(?::uuid[]))
+			or exists (select 1 from public.automation_alert_devices l join public.devices ld on ld.id = l.device_id
+				where l.automation_alert_id = a.id and ld.uuid = any(?::uuid[]))
+			or `+listsNone+` and exists (select 1 from public.automation_deployments dep
+				where dep.id = a.automation_deployment_id and `+alertBoundDevice+` = any(?::text[])))`, organization, alerts, devices, devices, devices)
 }

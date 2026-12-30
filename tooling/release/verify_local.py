@@ -60,7 +60,7 @@ def main():
     subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=mqtt.release.test', '-addext', 'subjectAltName=DNS:mqtt.release.test', '-keyout', str(certs/'privkey.pem'), '-out', str(certs/'fullchain.pem')], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     os.chmod(certs/'privkey.pem', 0o644)
     compose = yaml.safe_load((RELEASE/'compose.yml').read_text())
-    selected = ['api','api-web','portal','admin','migrate','default-worker','alerts-worker','assistant-worker','webhooks-worker','automation-worker','scheduler','timescaledb','nats','mqtt','broker-admin','runtime','runtime-migrate','simulator','gps-simulator']
+    selected = ['api','api-web','portal','admin','migrate','default-worker','alerts-worker','assistant-worker','reports-worker','webhooks-worker','automation-worker','scheduler','timescaledb','nats','mqtt','broker-admin','runtime','runtime-migrate','simulator','gps-simulator']
     compose['services'] = {key:value for key,value in compose['services'].items() if key in selected}
     compose['volumes'] = {}
     for name, service in compose['services'].items():
@@ -137,7 +137,7 @@ def main():
         call('run','--rm','--no-deps','-T','api','/app/api','migrate','--force')
         # The state directory's folders, as manage.py makes them on a host.
         call('run','--rm','--no-deps','-T','--user','0','--entrypoint','sh','api','-c','cd /app/storage && mkdir -p app/private app/public logs && chown -R 33:33 .')
-        call('up','-d','api','api-web','portal','admin','default-worker','alerts-worker','assistant-worker','webhooks-worker','automation-worker','scheduler','runtime')
+        call('up','-d','api','api-web','portal','admin','default-worker','alerts-worker','assistant-worker','reports-worker','webhooks-worker','automation-worker','scheduler','runtime')
         wait('http://api-web/health/ready')
         wait('http://broker-admin:8082/health/ready')
         print('Release API/runtime readiness passed.', flush=True)
@@ -156,7 +156,7 @@ def main():
         private_write(directory/'metrics.txt',response)
         print('Bootstrap rerun and protected metrics passed.', flush=True)
         # Exercise the same Timescale pre/post restore sequence as manage.py.
-        call('stop', 'simulator', 'gps-simulator', broker, 'runtime', 'api', 'default-worker', 'alerts-worker', 'assistant-worker', 'webhooks-worker', 'automation-worker', 'scheduler')
+        call('stop', 'simulator', 'gps-simulator', broker, 'runtime', 'api', 'default-worker', 'alerts-worker', 'assistant-worker','reports-worker', 'webhooks-worker', 'automation-worker', 'scheduler')
         call('stop', 'nats')
         with (directory/'database.dump').open('wb') as stream:
             result = subprocess.run(command+['exec','-T','timescaledb','pg_dump','-U','postgres','-d','iot','-Fc'], stdout=stream, stderr=subprocess.PIPE)
@@ -178,7 +178,7 @@ def main():
         print('Independent Timescale restore and side-effect quarantine passed; accounts/devices/history preserved.', flush=True)
         call('stop','restore-db')
         call('up','-d','--no-recreate','--wait','nats',broker)
-        call('start','api','runtime','default-worker','alerts-worker','assistant-worker','webhooks-worker','automation-worker','scheduler','simulator','gps-simulator')
+        call('start','api','runtime','default-worker','alerts-worker','assistant-worker','reports-worker','webhooks-worker','automation-worker','scheduler','simulator','gps-simulator')
         wait('http://api-web/health/ready')
         time.sleep(12)
         call('exec','-T','api','/app/api','deployment:activate-staging')

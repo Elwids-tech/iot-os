@@ -80,6 +80,7 @@ export * from "./billing"
 export * from "./branding"
 export * from "./activity"
 export * from "./entities"
+export * from "./reports"
 export * from "./thresholds"
 export type * from "./security"
 export type * from "./sign-up"
@@ -117,6 +118,8 @@ export type Organization = {
     entities?: import("./entities").EntityCapabilities
     /** Dashboard permissions of their own. Older payloads omit it. */
     dashboards?: import("./dashboards").DashboardCapabilities
+    /** Management reports (spec 046). Older payloads omit it. */
+    reports?: import("./reports").ReportCapabilities
     /** Automation permissions (Workflow.*). Older payloads omit it. */
     automation?: import("./alerts").AutomationCapabilities
     /** Optional platform features enabled for this organization. */
@@ -949,6 +952,39 @@ export class ApiClient {
   async deleteThresholds(org: string, set: string): Promise<void> {
     await this.request(`${this.thresholdsPath(org)}/${encodeURIComponent(set)}`, { method: "DELETE" })
   }
+  /** The reports the person may open (spec 046). */
+  reports(org: string, query: import("./reports").ReportListQuery = {}, signal?: AbortSignal) {
+    const parameters = new URLSearchParams()
+    for (const [name, value] of Object.entries(query)) if (value !== undefined && value !== "") parameters.set(name, String(value))
+    return this.request<import("./reports").ReportPageOf<import("./reports").ReportListItem>>(`${this.reportsPath(org)}?${parameters}`, { signal })
+  }
+  report(org: string, report: string) {
+    return this.data<import("./reports").Report>(this.reportsPath(org, report))
+  }
+  /** A definition for these devices. Saves nothing. */
+  suggestReport(org: string, input: import("./reports").ReportSuggestionInput) {
+    return this.data<import("./reports").ReportSuggestion>(`${this.reportsPath(org)}/suggestions`, "POST", input)
+  }
+  createReport(org: string, input: import("./reports").ReportCreateInput) {
+    return this.data<import("./reports").ReportSaved>(this.reportsPath(org), "POST", input)
+  }
+  saveReport(org: string, report: string, input: import("./reports").ReportSaveInput) {
+    return this.data<import("./reports").ReportSaved>(this.reportsPath(org, report), "PUT", input)
+  }
+  /** Deletes the report with all its editions. */
+  async deleteReport(org: string, report: string): Promise<void> {
+    await this.request(this.reportsPath(org, report), { method: "DELETE" })
+  }
+  reportEdition(org: string, report: string, edition: string) {
+    return this.data<import("./reports").ReportOpenEdition>(`${this.reportsPath(org, report)}/editions/${encodeURIComponent(edition)}`)
+  }
+  async deleteReportEdition(org: string, report: string, edition: string): Promise<void> {
+    await this.request(`${this.reportsPath(org, report)}/editions/${encodeURIComponent(edition)}`, { method: "DELETE" })
+  }
+  private reportsPath(org: string, report?: string) {
+    return `/api/v1/organizations/${encodeURIComponent(org)}/reports${report ? `/${encodeURIComponent(report)}` : ""}`
+  }
+
   private thresholdsPath(org: string) {
     return `/api/v1/organizations/${encodeURIComponent(org)}/thresholds`
   }

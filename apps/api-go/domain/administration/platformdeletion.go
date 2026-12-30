@@ -147,19 +147,20 @@ func hostedDevices(ctx context.Context, organization int64) (int, error) {
 // confirmation.
 func removesOf(ctx context.Context, organization int64) ([]DeletionEntry, error) {
 	counts, err := db.SelectOne[struct {
-		Members, Roles, Invitations, Dashboards, Sites, Entities, Agents, Conversations, Events int
+		Members, Roles, Invitations, Dashboards, Reports, Sites, Entities, Agents, Conversations, Events int
 	}](ctx, `select
 		(select count(*) from public.organization_user where organization_id = ?) as members,
 		(select count(*) from public.roles where organization_id = ?) as roles,
 		(select count(*) from public.organization_invitations where organization_id = ? and accepted_at is null and revoked_at is null) as invitations,
 		(select count(*) from public.dashboards where organization_id = ?) as dashboards,
+		(select count(*) from public.reports where organization_id = ?) as reports,
 		(select count(*) from public.entities where organization_id = ? and archived_at is null
 			and entity_type_id in (select id from public.entity_types where key = 'site')) as sites,
 		(select count(*) from public.entities where organization_id = ? and archived_at is null) as entities,
 		(select count(*) from public.agent_connections where organization_id = ? and revoked_at is null) as agents,
 		(select count(*) from public.assistant_conversations where organization_id = ?) as conversations,
 		(select count(*) from public.activity_log where organization_id = ?) as events`,
-		organization, organization, organization, organization, organization, organization, organization, organization, organization)
+		organization, organization, organization, organization, organization, organization, organization, organization, organization, organization)
 	if err != nil {
 		return nil, err
 	}
@@ -169,6 +170,7 @@ func removesOf(ctx context.Context, organization int64) ([]DeletionEntry, error)
 		{"roles", "Roles", counts.Roles},
 		{"invitations", "Open invitations", counts.Invitations},
 		{"dashboards", "Dashboards", counts.Dashboards},
+		{"reports", "Reports with their issued editions", counts.Reports},
 		{"sites", "Sites", counts.Sites},
 		{"entities", "Other hierarchy entities", counts.Entities - counts.Sites},
 		{"agent_connections", "AI agent connections", counts.Agents},
