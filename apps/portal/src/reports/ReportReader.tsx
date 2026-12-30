@@ -1,0 +1,162 @@
+import { useState } from "react"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useNavigate } from "react-router-dom"
+import { toast } from "sonner"
+import type { Report, ReportEdition } from "@iot-os/api-client"
+import { Button } from "@iot-os/ui/components/button"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@iot-os/ui/components/dropdown-menu"
+import { EmptyState } from "@iot-os/ui/components/empty-state"
+import { SelectField } from "@iot-os/ui/components/form-fields"
+import { Panel } from "@iot-os/ui/components/panel"
+import { Skeleton } from "@iot-os/ui/components/skeleton"
+import { StatusMark } from "@iot-os/ui/components/status-mark"
+import { useIsMobile } from "@iot-os/ui/hooks/use-mobile"
+import { WorkspacePage } from "@iot-os/ui/templates/workspace-page"
+import { DownloadIcon, EllipsisIcon, FileTextIcon, PlayIcon, Trash2Icon } from "lucide-react"
+import { Confirm, LoadError, errorMessage } from "../components/forms"
+import { api } from "../lib/api"
+import { downloadFile } from "../lib/download"
+import { FigureDetails, type FigureDetail } from "./FigureDetails"
+import { PresentView } from "./PresentView"
+import { PdfPreview } from "./PdfPreview"
+import { longDay, periodLabel, reportsPath, today } from "./model"
+import { FittedPage, ReportPageView } from "./pages/ReportPageView"
+import { useEdition, useEditionLogo } from "./requests"
+
+export const editionName = (edition: Pick<ReportEdition, "starts_on" | "ends_on" | "version" | "state">) =>
+  `${periodLabel(edition)}${edition.version > 1 ? `, version ${edition.version}` : ""}${edition.state === "draft" ? ", draft" : ""}`
+
+/** The PDF, saved under the report's own name. */
+export function usePdfDownload(org: string, report: string, title: string) {
+  return useMutation({
+    mutationFn: async (edition: ReportEdition) => {
+      const file = await api.reportEditionPdf(org, report, edition.uuid)
+      downloadFile(`${title}, ${editionName(edition)}.pdf`.replace(/[\\/:*?"<>|]/g, " "), file, "application/pdf")
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  })
+}
+
+/** An edition to read (FR-032): its pages under each other, each figure opening to what stands behind it. */
+export function ReportReader({ org, report, edition }: { org: string; report: Report; edition: ReportEdition }) {
+  const navigate = useNavigate()
+  const cache = useQueryClient()
+  const phone = useIsMobile()
+  const query = useEdition(org, report.uuid, edition.uuid)
+  const open = query.data
+  const logo = useEditionLogo(org, report.uuid, edition.uuid, open?.content?.logo)
+  const [presenting, setPresenting] = useState(false)
+  const [previewing, setPreviewing] = useState(false)
+  const [detail, setDetail] = useState<FigureDetail | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const download = usePdfDownload(org, report.uuid, report.title)
+  const isDraft = edition.state === "draft"
+  const title = open?.content?.title ?? report.title
+  const others = report.editions
+  // An organization keeps one edition: without it only the report itself can go.
+  const mayDelete = report.abilities.delete && others.length > 1
+  return (
+    <>
+      <WorkspacePage
+        title={title}
+        back={{ to: reportsPath(org), label: "Reports" }}
+        helpContext="reports"
+        actions={
+          <>
+            <Button variant="outline" disabled={!open?.content || download.isPending} onClick={() => download.mutate(edition)}>
+              <DownloadIcon data-icon="inline-start" />
+              {download.isPending ? "Downloading…" : "Download PDF"}
+            </Button>
+            <Button disabled={!open?.content} onClick={() => setPresenting(true)}>
+              <PlayIcon data-icon="inline-start" />
+              Present
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon-sm" aria-label="More for this edition">
+                  <EllipsisIcon />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={() => setPreviewing(true)}>
+                  <FileTextIcon />
+                  Show the PDF
+                </DropdownMenuItem>
+                {mayDelete && (
+                  <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(true)}>
+                    <Trash2Icon />
+                    Delete this edition…
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </>
+        }
+        tools={
+          others.length > 1 ? (
+            <div className="w-64">
+              <SelectField label="Edition" labelHidden value={edition.uuid} options={others.map((one) => ({ value: one.uuid, label: editionName(one) }))} onChange={(uuid) => navigate(reportsPath(org, report.uuid, uuid))} />
+            </div>
+          ) : (
+            <span className="text-body text-muted-foreground">{editionName(edition)}</span>
+          )
+        }
+        draft={
+          isDraft ? (
+            <StatusMark tone="warning">Draft, not issued</StatusMark>
+          ) : (
+            <span className="text-body text-muted-foreground">
+              Issued on {longDay(today(edition.timezone, new Date(edition.issued_at ?? edition.updated_at)))}
+              {edition.issued_by && ` by ${edition.issued_by.name}`}
+              {edition.replaced && ", replaced by a later version"}
+            </span>
+          )
+        }
+      >
+        {query.error ? (
+          <LoadError error={query.error} what="this edition" onRetry={query.refetch} busy={query.isFetching} />
+        ) : !open ? (
+          <Skeleton className="mx-auto aspect-video w-full max-w-5xl" aria-label="Opening the pages" />
+        ) : open.content ? (
+          <ol aria-label="Pages" className="mx-auto flex w-full max-w-5xl flex-col gap-5">
+            {open.content.pages.map((page, i) => (
+              <li key={page.id}>
+                <Panel>
+                  <FittedPage stacked={phone}>
+                    <ReportPageView content={open.content!} page={page} number={i + 1} total={open.content!.pages.length} draft={isDraft} version={edition.version} issuedOn={edition.issued_at} logo={logo} stacked={phone} onOpen={setDetail} />
+                  </FittedPage>
+                </Panel>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <HiddenFigures />
+        )}
+      </WorkspacePage>
+      {open?.content && <FigureDetails content={open.content} detail={detail} onClose={() => setDetail(null)} />}
+      {presenting && open?.content && <PresentView content={open.content} draft={isDraft} version={edition.version} issuedOn={edition.issued_at} logo={logo} onClose={() => setPresenting(false)} />}
+      {previewing && <PdfPreview org={org} report={report.uuid} edition={edition.uuid} title={`${title}, ${editionName(edition)}`} onClose={() => setPreviewing(false)} />}
+      <Confirm
+        open={deleting}
+        title={`Delete ${editionName(edition)}?`}
+        description="The pages and the PDF of this edition are deleted. This cannot be undone. The report and its other editions stay."
+        action="Delete edition"
+        onClose={() => setDeleting(false)}
+        onConfirm={async () => {
+          await api.deleteReportEdition(org, report.uuid, edition.uuid)
+          toast.success("Deleted the edition")
+          navigate(reportsPath(org, report.uuid), { replace: true })
+          await cache.invalidateQueries({ queryKey: ["report", org, report.uuid], exact: true })
+          void cache.invalidateQueries({ queryKey: ["reports", org] })
+        }}
+      />
+    </>
+  )
+}
+
+/** A draft for a person who may not see devices (FR-037). */
+export const HiddenFigures = () => (
+  <Panel>
+    <EmptyState inset icon={<FileTextIcon />} title="You cannot see the figures of this draft" description="They come from devices you may not see. Once the edition is issued, you can read it here." />
+  </Panel>
+)

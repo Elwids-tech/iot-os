@@ -98,6 +98,7 @@ import {
   CableIcon,
   ChevronRightIcon,
   CpuIcon,
+  FileChartColumnIcon,
   DownloadIcon,
   HouseIcon,
   KeyRoundIcon,
@@ -144,6 +145,7 @@ import { standalone } from "./pwa/install"
 const HomePage = lazy(() => import("./home/HomePage"))
 const AutomationRoutes = lazy(() => import("./automation/Automation"))
 const DashboardPage = lazy(() => import("./dashboards/DashboardPage").then(module => ({ default: module.DashboardPage })))
+const ReportRoutes = lazy(() => import("./reports/Routes"))
 const GeofenceRoutes = lazy(() => import("./geospatial/Geofences"))
 const TelemetryViewer = lazy(() => import("./telemetry/TelemetryViewer"))
 const AdapterRoutes = lazy(() => import("./adapters/Routes"))
@@ -605,6 +607,7 @@ function Session() {
                   <Route path="organizations/:organizationUuid/sites" element={<MovedTo from="sites" section="hierarchy" />} />
                   <Route path="organizations/:organizationUuid/hierarchy/*" element={<Suspense fallback={<PageFallback />}><HierarchyRoutes /></Suspense>} />
           <Route path="organizations/:organizationUuid/dashboards/:dashboardUuid?" element={<DashboardRoute />} />
+          <Route path="organizations/:organizationUuid/reports/*" element={<Suspense fallback={<PageFallback />}><ReportRoutes /></Suspense>} />
           {/* What an AI agent prepared, applied here (spec 004 User Story 5). */}
           <Route path="organizations/:organizationUuid/agent-reviews/:group" element={<Suspense fallback={<PageFallback />}><AgentReviewPage /></Suspense>} />
           <Route path="organizations/:organizationUuid/geofences/*" element={<Suspense fallback={<PageFallback />}><GeofenceRoutes /></Suspense>} />
@@ -885,6 +888,8 @@ const navigationGroups: { label?: string; items: NavigationItem[] }[] = [
     items: [
       { path: "home", label: "Home", icon: HouseIcon, visible: devicesCan("view") },
       { path: "dashboards", label: "Dashboards", icon: LayoutGridIcon, visible: (organization) => organization.capabilities?.dashboards?.view !== false },
+      // Who can neither make nor manage reports has none to open until they can be shared (spec 046).
+      { path: "reports", label: "Reports", icon: FileChartColumnIcon, visible: (organization) => Boolean(organization.capabilities?.reports?.create || organization.capabilities?.reports?.manage) },
       { path: "alerts", label: "Alerts", icon: BellIcon, visible: devicesCan("view") },
     ],
   },
@@ -1457,6 +1462,7 @@ function PortalShellContent({ user, departing }: ShellProps) {
           pages={palettePages}
           canManageDevices={devicesCan("manage")(org)}
           canViewDashboards={org.capabilities?.dashboards?.view !== false}
+          canCreateReports={org.capabilities?.reports?.create === true}
           open={searchOpen}
           onOpenChange={setSearchOpen}
         />

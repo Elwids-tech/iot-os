@@ -257,15 +257,15 @@ type PruneReports struct{}
 
 func (*PruneReports) Name() string { return "reports:prune" }
 func (*PruneReports) Description() string {
-	return "Delete the figures of report drafts that no draft shows any more"
+	return "Delete the figures no report draft shows any more, and the files of deleted reports"
 }
 
 func (*PruneReports) Run(ctx context.Context, c *console.Console) error {
-	deleted, err := reports.Prune(ctx)
+	calculations, folders, err := reports.Prune(ctx)
 	if err != nil {
 		return err
 	}
-	c.Info("Deleted " + count(deleted) + " calculations of reports.")
+	c.Info("Deleted " + count(calculations) + " calculations of reports and " + count(folders) + " folders of files.")
 
 	return nil
 }

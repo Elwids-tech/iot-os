@@ -45180,7 +45180,7 @@
       "get": {
         "operationId": "report.edition.show",
         "summary": "Opens an edition of a report",
-        "description": "A draft or an issued edition, with its texts.",
+        "description": "A draft as it is now, or an issued edition as it was issued, with its texts.",
         "tags": [
           "Report"
         ],
@@ -45415,6 +45415,223 @@
         ]
       }
     },
+    "/v1/organizations/{organization}/reports/{report}/editions/{edition}/issue": {
+      "post": {
+        "operationId": "report.edition.issue",
+        "summary": "Issues a draft",
+        "description": "Fixes the draft as the person looked at it: its document, its texts and its PDF never change afterwards. Nothing is calculated. `revision` and `calculation_uuid` are those of the draft that was looked at; when either is no longer the current one the answer is 409. With something in `blocks` the draft cannot be issued, and with a warning that `accept` does not name the answer is 422 with those `warnings`. A page with nothing on it is left out. Needs `Device.view`.",
+        "tags": [
+          "Report"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "report",
+            "in": "path",
+            "required": true,
+            "description": "The report's UUID. One the person may not open returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "edition",
+            "in": "path",
+            "required": true,
+            "description": "The edition's UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "revision",
+                  "calculation_uuid"
+                ],
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "The report's, as the draft had it."
+                  },
+                  "calculation_uuid": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The calculation whose figures were looked at."
+                  },
+                  "accept": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "description": "The codes of the warnings the person was shown.",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 64
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The report, with the edition that is now issued as `draft`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ReportSaved"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "description": "A field is missing, something blocks the draft, or a warning was not accepted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ReportIssueRefusal"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "x-rate-limits": [
+          {
+            "limit": 20,
+            "per": "minute",
+            "key": "user"
+          }
+        ]
+      }
+    },
+    "/v1/organizations/{organization}/reports/{report}/editions/{edition}/logo": {
+      "get": {
+        "operationId": "report.edition.logo",
+        "summary": "Returns the logo on an edition's pages",
+        "description": "The logo an edition was issued with, which stays when the organization's changes. For a draft, the one it would be issued with now. 404 where there is none, as `content.logo` says.",
+        "tags": [
+          "Report"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "report",
+            "in": "path",
+            "required": true,
+            "description": "The report's UUID. One the person may not open returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "edition",
+            "in": "path",
+            "required": true,
+            "description": "The edition's UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The logo, a PNG.",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true
+      }
+    },
     "/v1/organizations/{organization}/reports/{report}/editions/{edition}/messages": {
       "post": {
         "operationId": "report.edition.messages",
@@ -45536,6 +45753,108 @@
             }
           }
         }
+      }
+    },
+    "/v1/organizations/{organization}/reports/{report}/editions/{edition}/pdf": {
+      "get": {
+        "operationId": "report.edition.pdf",
+        "summary": "Returns an edition as a PDF",
+        "description": "The file an edition was issued with, the same bytes every time. A draft is drawn now as it would be issued, and says on every page that it is a draft; that needs `Device.view`. Wide pages, 16 to 9.",
+        "tags": [
+          "Report"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "report",
+            "in": "path",
+            "required": true,
+            "description": "The report's UUID. One the person may not open returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "edition",
+            "in": "path",
+            "required": true,
+            "description": "The edition's UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "download",
+            "in": "query",
+            "required": false,
+            "description": "`1` offers the file for saving instead of showing it.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The PDF.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store, private"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "x-rate-limits": [
+          {
+            "limit": 20,
+            "per": "minute",
+            "key": "user"
+          }
+        ]
       }
     },
     "/v1/organizations/{organization}/role-permissions": {
@@ -66715,7 +67034,7 @@
             "type": "string"
           },
           "logo": {
-            "description": "Whether the organization has a logo of its own.",
+            "description": "Whether a logo stands on its pages: the organization's own, else its account's brand.",
             "type": "boolean"
           },
           "timezone": {
@@ -67034,6 +67353,30 @@
           }
         }
       },
+      "ReportIssueRefusal": {
+        "type": "object",
+        "description": "Why a draft was not issued: `blocks` to put right, or `warnings` to accept.",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "blocks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportRemark"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportRemark"
+            }
+          }
+        }
+      },
       "ReportListItem": {
         "type": "object",
         "required": [
@@ -67240,7 +67583,7 @@
       },
       "ReportOpenEdition": {
         "type": "object",
-        "description": "An edition with its texts, and for a draft its figures as far as they are read.",
+        "description": "An edition with its texts. A draft has its figures as far as they are read, an issued edition what it was issued with.",
         "required": [
           "uuid",
           "state",
@@ -67321,7 +67664,7 @@
             "$ref": "#/components/schemas/ReportTexts"
           },
           "calculation": {
-            "description": "Null before the figures were asked for.",
+            "description": "Null before the figures were asked for, and for an issued edition.",
             "oneOf": [
               {
                 "$ref": "#/components/schemas/ReportCalculation"
@@ -67969,6 +68312,7 @@
         "type": "object",
         "description": "One figure of a comparison.",
         "required": [
+          "measure",
           "label",
           "unit",
           "figure",
@@ -67976,6 +68320,10 @@
           "price"
         ],
         "properties": {
+          "measure": {
+            "type": "string",
+            "description": "The measure of the definition it is a figure of."
+          },
           "label": {
             "type": "string"
           },
@@ -68261,6 +68609,7 @@
         "description": "One figure. Its value is null when there is none, and the text then says so.",
         "required": [
           "id",
+          "measure",
           "label",
           "of",
           "figure",
@@ -68285,6 +68634,10 @@
         "properties": {
           "id": {
             "type": "string"
+          },
+          "measure": {
+            "type": "string",
+            "description": "The measure of the definition it is a figure of."
           },
           "label": {
             "type": "string"
@@ -68563,6 +68916,20 @@
           },
           "message": {
             "type": "string"
+          },
+          "measures": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The measures it is about, for a note about some."
+          },
+          "devices": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The names of the devices it is about, for a note about some."
           }
         }
       },

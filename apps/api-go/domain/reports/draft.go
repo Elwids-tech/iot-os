@@ -16,6 +16,7 @@ import (
 	"app/domain/access"
 	"app/domain/audit"
 	"app/domain/authorization"
+	"app/domain/branding"
 	"app/domain/devices"
 	"app/support/api"
 	"app/support/input"
@@ -65,28 +66,17 @@ func (e editionRow) opened(ctx context.Context, in *access.Context, report *repo
 	}
 	open := &OpenEdition{Edition: e.shown(), Revision: report.Revision, Texts: texts, Blocks: []Remark{}, Warnings: []Remark{}}
 	if e.State != draft {
-		return open, nil
+		open.Content, err = e.issuedContent(ctx)
+
+		return open, err
 	}
 	if !in.Can(authorization.DeviceView) {
 		open.FiguresHidden = true
 
 		return open, nil
 	}
-	definition, err := report.definition()
+	c, row, err := e.composer(ctx, in, report, date.Now(ctx))
 	if err != nil {
-		return nil, err
-	}
-	var row *calculationRow
-	if e.CalculationID != nil {
-		if row, err = calculationOf(ctx, *e.CalculationID); err != nil {
-			return nil, err
-		}
-	}
-	c, err := composerFor(definition, texts, e.period(), e.Timezone, row, date.Now(ctx))
-	if err != nil {
-		return nil, err
-	}
-	if err := c.aboutOrganization(ctx, in.OrganizationID); err != nil {
 		return nil, err
 	}
 	open.Content = c.compose()
@@ -94,21 +84,46 @@ func (e editionRow) opened(ctx context.Context, in *access.Context, report *repo
 		done, of := c.progress()
 		open.Calculation = &ShownCalculation{UUID: row.ID, Status: row.Status, Done: done, Of: of, FinishedAt: api.TimeOrNull(row.FinishedAt)}
 	}
-	open.Blocks, open.Warnings = c.remarks(open.Content, row, date.Now(ctx))
+	open.Blocks, open.Warnings, err = c.remarks(open.Content, row, date.Now(ctx))
 
-	return open, nil
+	return open, err
+}
+
+// composer writes the draft from the report as it is now and the figures the draft has.
+func (e editionRow) composer(ctx context.Context, in *access.Context, report *reportRow, now time.Time) (*composer, *calculationRow, error) {
+	texts, err := e.texts()
+	if err != nil {
+		return nil, nil, err
+	}
+	definition, err := report.definition()
+	if err != nil {
+		return nil, nil, err
+	}
+	var row *calculationRow
+	if e.CalculationID != nil {
+		if row, err = calculationOf(ctx, *e.CalculationID); err != nil {
+			return nil, nil, err
+		}
+	}
+	c, err := composerFor(definition, texts, e.period(), e.Timezone, row, now)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return c, row, c.aboutOrganization(ctx, in.OrganizationID)
 }
 
 // aboutOrganization reads the names a document has beside its figures.
 func (c *composer) aboutOrganization(ctx context.Context, organization int64) error {
-	about, err := db.SelectOne[struct {
-		Name string
-		Logo bool
-	}](ctx, `select name, logo_asset_id is not null as logo from public.organizations where id = ?`, organization)
+	name, err := db.SelectOne[string](ctx, `select name from public.organizations where id = ?`, organization)
 	if err != nil {
 		return err
 	}
-	c.organization, c.logo = about.Name, about.Logo
+	logo, err := branding.LogoOf(ctx, organization)
+	if err != nil {
+		return err
+	}
+	c.organization, c.logo = name, logo != nil
 	named, err := db.Select[struct{ UUID, Name string }](ctx, `select uuid::text as uuid, name from public.devices where organization_id = ? and uuid = any(?::uuid[])`,
 		organization, c.definition.devices())
 	if err != nil {
@@ -127,7 +142,7 @@ var openQuestion = regexp.MustCompile(`\[\[[^\[\]]*\]\]`)
 
 // remarks are what keeps the draft from being issued, and what its author should read first
 // (data-model.md, "States of an edition").
-func (c *composer) remarks(content *Content, row *calculationRow, now time.Time) (blocks, warnings []Remark) {
+func (c *composer) remarks(content *Content, row *calculationRow, now time.Time) (blocks, warnings []Remark, err error) {
 	blocks, warnings = []Remark{}, []Remark{}
 	block := func(code string, page *string, message string) {
 		one := Remark{code, page, message}
@@ -174,6 +189,18 @@ func (c *composer) remarks(content *Content, row *calculationRow, now time.Time)
 		}
 	}
 
+	unprintable, err := content.unprintable()
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, found := range unprintable {
+		words := make([]string, min(len(found.words), 5))
+		for i := range words {
+			words[i] = "“" + found.words[i] + "”"
+		}
+		block("not_printable", found.page, "The PDF cannot print "+listedWords(words)+". It has Latin, Greek and Cyrillic letters.")
+	}
+
 	if c.at.open() {
 		// Midnight of the last day counts as its end, so the day itself is not over before it.
 		left := int(c.at.to.Sub(now).Hours()/24) + 1
@@ -199,7 +226,7 @@ func (c *composer) remarks(content *Content, row *calculationRow, now time.Time)
 		warn("target_for_other_period", nil, "The targets of "+measure.Name+" are for a "+target.For+". Set them for a "+c.definition.Period.Unit+".")
 	}
 
-	return blocks, warnings
+	return blocks, warnings, nil
 }
 
 // problems are why figures of the page are missing.

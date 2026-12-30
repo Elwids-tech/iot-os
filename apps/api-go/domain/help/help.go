@@ -31,6 +31,7 @@ func capabilities(ctx context.Context) map[string]bool {
 		"adapters.manage":  settings.From(ctx).Adapters && in.Can("Device.manage"),
 		// A dashboard is shared by who made it or manages them all.
 		"dashboards.share": in.Can("Dashboard.create") || in.Can("Dashboard.manage"),
+		"reports.create":   in.Can("Report.create") || in.Can("Report.manage"),
 	}
 }
 

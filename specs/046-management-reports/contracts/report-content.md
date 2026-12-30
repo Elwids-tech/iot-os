@@ -98,7 +98,8 @@ readable for as long as an edition has it.
       "message": { "text": "26 devices stand behind these pages", "by": "platform" }, "body": null,
       "coverage": [{ "name": "Cold storage", "devices": 5, "lowest_covered_percent": 97.8, "lowest_device": "Store 3" }],
       "devices": [{ "device": "Store 3", "reading": "Temperature", "group": "Cold storage", "covered_percent": 97.8, "compared_covered_percent": 98.7 }],
-      "notes": [{ "code": "low_coverage", "message": "Store 3's Temperature has readings for 83.3% of November." }]
+      "notes": [{ "code": "low_coverage", "message": "Store 3's Temperature has readings for 83.3% of November.",
+                  "measures": ["temperature"], "devices": ["Store 3"] }]
     }
   ]
 }

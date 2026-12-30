@@ -271,6 +271,12 @@ func newIsolationWalk(t *testing.T, elsewhere string, env map[string]string) *is
 	if err := storage.Use("local").Put(w.client.Context(), isolationFile, []byte("x")); err != nil {
 		t.Fatal(err)
 	}
+	// The logos the template's organizations show have no files, and a report shows its logo.
+	for _, file := range strings.Fields(value[string](t, w.client, `select coalesce(string_agg(variants::jsonb #>> '{logo,path}', ' '), '') from public.brand_assets where role = 'logo'`)) {
+		if err := storage.Use("local").Put(w.client.Context(), file, logoFile(t, 120)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	w.here, w.there = organizationUUID(t, w.client, "acme-manufacturing"), organizationUUID(t, w.client, elsewhere)
 	w.theirs = w.records(w.there, isolationTheirs)
 	w.fresh()

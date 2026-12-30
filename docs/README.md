@@ -23,6 +23,7 @@ on, in Spec Kit specs under `specs/` with the project constitution at
 - [Device adapters](features/adapters.md): vendor MQTT devices through per-tenant runtimes
 - [Embedded SDK](features/embedded-sdk.md): the C library gateway and device firmware use to speak Sparkplug B
 - [Dashboards](features/dashboards.md): panels, charts, access and sharing
+- [Reports](features/reports.md): management reports, their figures, issuing and the PDF
 - [Automation](features/automation.md): DAG automations, geofences, location
 - [Alerts and notifications](features/alerts.md): episodes, email, event log
 - [Integrations](features/integrations.md): applications, integration API, event feed, webhooks, SDK

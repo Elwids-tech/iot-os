@@ -91,38 +91,38 @@ everything but PR 5.
 
 ## Phase 4: US1, PDF and issuing (PR 3, API)
 
-- [ ] T031 [P] [US1] Tests for charts against the fixtures: places of points, bars, rows, slices and spans, a percentage printed for every slice, a gap stays open, limit and target lines, dashed and patterned forms, in apps/api-go/support/pdf/chart_test.go
-- [ ] T032 [P] [US1] Tests for the document: text by `tests.SamePDF`, one page for each page, rows that go on, page numbers, a two-line message, long names, logo and no logo, in apps/api-go/domain/reports/document_internal_test.go
-- [ ] T033 [P] [US1] Tests for issuing: each block and warning, old revision or calculation, two people at once, content unchanged after a rename, a late reading and deleted readings (SC-006), files removed when the transaction fails, the trigger, in apps/api-go/tests/feature/report_issuing_test.go
-- [ ] T034 [P] [US1] Tests for the PDF operation: draft and issued, a reader, another organization, the same SHA-256 every time, a missing file, in apps/api-go/tests/feature/report_pdf_test.go
-- [ ] T035 [US1] Line, bars over time, doughnut, pie and state charts in apps/api-go/support/pdf/chart.go
-- [ ] T112 [US1] The rows of a comparison with bars, compared period and target, going on to another page with the message repeated, in apps/api-go/support/pdf/ and domain/reports/document.go
-- [ ] T036 [US1] Images, wide pages, a footer with page numbers and `Missing` in apps/api-go/support/pdf/pdf.go; invoices unchanged by their tests
-- [ ] T037 [US1] The document's layout in apps/api-go/domain/reports/document.go
-- [ ] T038 [US1] The logo by the branding rule, with a copy for the edition, from apps/api-go/domain/branding/
-- [ ] T039 [US1] Issue, delete an edition, files and activity in apps/api-go/domain/reports/issuing.go and files.go; folders without a row in `reports:prune`
-- [ ] T040 [US1] Operations in contracts/openapi/openapi.json, apps/api-go/routes/api.go and packages/api-client/src/reports.ts
-- [ ] T041 [US1] Issue the three examples on the rebuilt stack, print one on A4 in black and white, and look at every page; run a backup and restore with an issued edition (docs/ops/release.md)
+- [X] T031 [P] [US1] Tests for charts against the fixtures: places of points, bars, rows, slices and spans, a percentage printed for every slice, a gap stays open, limit and target lines, dashed and patterned forms, in apps/api-go/support/pdf/chart_test.go
+- [X] T032 [P] [US1] Tests for the document: text by `tests.SamePDF`, one page for each page, rows that go on, page numbers, a two-line message, long names, logo and no logo, in apps/api-go/domain/reports/print_internal_test.go
+- [X] T033 [P] [US1] Tests for issuing: each block and warning, old revision or calculation, two people at once, content unchanged after a rename, a late reading and deleted readings (SC-006), files removed when the transaction fails, the trigger, in apps/api-go/tests/feature/report_issuing_test.go
+- [X] T034 [P] [US1] Tests for the PDF operation: draft and issued, a reader, another organization, the same SHA-256 every time, a missing file, in apps/api-go/tests/feature/report_pdf_test.go
+- [X] T035 [US1] Line, bars over time, doughnut, pie and state charts in apps/api-go/support/pdf/chart.go
+- [X] T112 [US1] The rows of a comparison with bars, compared period and target, going on to another page with the message repeated, in apps/api-go/support/pdf/ and domain/reports/print.go
+- [X] T036 [US1] Images, wide pages, a footer with page numbers and `Missing` in apps/api-go/support/pdf/wide.go; invoices unchanged by their tests
+- [X] T037 [US1] The document's layout in apps/api-go/domain/reports/print.go
+- [X] T038 [US1] The logo by the branding rule, with a copy for the edition, from apps/api-go/domain/branding/
+- [X] T039 [US1] Issue, delete an edition, files and activity in apps/api-go/domain/reports/issuing.go and files.go; folders without a row in `reports:prune`
+- [X] T040 [US1] Operations in contracts/openapi/openapi.json, apps/api-go/routes/api.go and packages/api-client/src/reports.ts
+- [ ] T041 [US1] Issue the three examples on the rebuilt stack, print one on A4 in black and white, and look at every page; run a backup and restore with an issued edition (docs/ops/release.md). Done 2026-12-30: `tooling/verify-reports.mjs` issues three reports and reads each PDF twice, and every page was looked at, in grey too; the release's backup archives `STATE_DIR/app` with `reports/`. Open: paper, and the restore drill of the first release that has it
 
 **Checkpoint**: PR 3 merges.
 
 ## Phase 5: US1, portal (PR 4)
 
-- [ ] T042 [US1] Try a fetched PDF inside a portal page in Chrome, Edge, Safari and Firefox on the rebuilt stack (research R7); record the outcome there
-- [ ] T043 [P] [US1] Vitest for the page against contracts/reports/v1/fixtures/ in apps/portal/src/reports/content.test.tsx
-- [ ] T044 [P] [US1] Playwright with a mocked API, with axe: make with groups and targets, edit, reorder, change bars to a doughnut, save by itself, conflict, preview, blocks and warnings, issue, download, read on a phone, by keyboard, in apps/portal/e2e/reports.spec.ts
-- [ ] T045 [US1] List and **New report** in apps/portal/src/reports/ReportsPage.tsx and NewReportDialog.tsx; route, navigation and command palette in apps/portal/src/App.tsx and apps/portal/src/components/PortalCommandPalette.tsx
-- [ ] T046 [US1] The pages of an edition, one component for editor, reader and full screen: message, the eight components, explanation, in apps/portal/src/reports/pages/; fixed values and a given axis in packages/charts
-- [ ] T116 [P] [US1] Playwright: full screen by keyboard and remote keys, a group opened, offline after it started, a draft marked, a phone, in apps/portal/e2e/reports-present.spec.ts (FR-048)
-- [ ] T117 [US1] **Present** in apps/portal/src/reports/PresentView.tsx
-- [ ] T118 [US1] Measures, groups, targets and prices in one place in apps/portal/src/reports/DevicesPanel.tsx, with the sentence about main meters
-- [ ] T047 [US1] Editor with the list of pages, **Add a component**, settings of a page, actions and decision, saving by itself and the conflict message in apps/portal/src/reports/ReportEditor.tsx
-- [ ] T048 [US1] What stands behind a figure (devices, reading, period, limit, target, coverage) in apps/portal/src/reports/FigureDetails.tsx
-- [ ] T049 [US1] Preview and the issue dialog in apps/portal/src/reports/IssueDialog.tsx and PdfPreview.tsx
-- [ ] T050 [P] [US1] Stories for each new kit component in apps/storybook/src/components/
-- [ ] T051 [P] [US1] Guide in apps/api-go/resources/help/reports.md with contexts.json; docs/features/reports.md; retention wording that issued reports stay
-- [ ] T052 [US1] A designer's pass over screenshots of the pages and the PDF in light, dark and phone width, before the owner sees it
-- [ ] T053 [US1] Quickstart 1 to 9, 32 to 34 and 36 on the rebuilt stack
+- [ ] T042 [US1] Try a fetched PDF inside a portal page in Chrome, Edge, Safari and Firefox on the rebuilt stack (research R7); record the outcome there. Chrome and Edge done, Safari and Firefox not yet
+- [x] T043 [P] [US1] Vitest for the page against contracts/reports/v1/fixtures/ in apps/portal/src/reports/content.test.tsx
+- [x] T044 [P] [US1] Playwright with a mocked API, with axe: make with groups and targets, edit, reorder, change bars to a doughnut, save by itself, conflict, preview, blocks and warnings, issue, download, read on a phone, by keyboard, in apps/portal/e2e/reports.spec.ts
+- [x] T045 [US1] List and **New report** in apps/portal/src/reports/ReportsPage.tsx and NewReportDialog.tsx; route, navigation and command palette in apps/portal/src/App.tsx and apps/portal/src/components/PortalCommandPalette.tsx
+- [x] T046 [US1] The pages of an edition, one component for editor, reader and full screen: message, the eight components, explanation, in apps/portal/src/reports/pages/; fixed values and a given axis in packages/charts
+- [x] T116 [P] [US1] Playwright: full screen by keyboard and remote keys, a group opened, offline after it started, a draft marked, a phone, in apps/portal/e2e/reports-present.spec.ts (FR-048)
+- [x] T117 [US1] **Present** in apps/portal/src/reports/PresentView.tsx
+- [x] T118 [US1] Measures, groups, targets and prices in one place in apps/portal/src/reports/DevicesPanel.tsx, with the sentence about main meters
+- [x] T047 [US1] Editor with the list of pages, **Add a component**, settings of a page, actions and decision, saving by itself and the conflict message in apps/portal/src/reports/ReportEditor.tsx
+- [x] T048 [US1] What stands behind a figure (devices, reading, period, limit, target, coverage) in apps/portal/src/reports/FigureDetails.tsx
+- [x] T049 [US1] Preview and the issue dialog in apps/portal/src/reports/IssueDialog.tsx and PdfPreview.tsx
+- [x] T050 [P] [US1] Stories for each new kit component in apps/storybook/src/components/ (PR 4 added none: everything is built from components the kit has)
+- [x] T051 [P] [US1] Guide in apps/api-go/resources/help/reports.md with contexts.json; docs/features/reports.md; retention wording that issued reports stay
+- [x] T052 [US1] A designer's pass over screenshots of the pages and the PDF in light, dark and phone width, before the owner sees it
+- [ ] T053 [US1] Quickstart 1 to 9, 32 to 34 and 36 on the rebuilt stack. Left: 7 on paper, the screen reader of 9, a real remote in 34
 - [ ] T054 [US1] SC-001 with five engineers and SC-008 with three managers; record the results in this file
 
 **Checkpoint**: step 1, the first release. Useful alone, without AI.

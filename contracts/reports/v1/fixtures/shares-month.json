@@ -35,6 +35,7 @@
    "comparison": {
     "columns": [
      {
+      "measure": "length",
       "label": "Fabric",
       "unit": "m",
       "figure": "total",
@@ -363,6 +364,7 @@
    "comparison": {
     "columns": [
      {
+      "measure": "length",
       "label": "Fabric",
       "unit": "m",
       "figure": "total",
@@ -778,11 +780,13 @@
    "notes": [
     {
      "code": "low_coverage",
-     "message": "Stenter 11's Length has no readings for November."
-    },
-    {
-     "code": "low_coverage",
-     "message": "Stenter 11's Length has no readings for October."
+     "message": "Stenter 11 has no readings of Length for November or October.",
+     "measures": [
+      "length"
+     ],
+     "devices": [
+      "Stenter 11"
+     ]
     }
    ]
   }
