@@ -15,16 +15,14 @@
 // SEED_PASSWORD when the stack was seeded with another password. AI apps are switched on for the
 // organization while this runs, and set back.
 //
-// The plant has three levels: two lines with cells, and a store. Its meters are of two makes
-// that name energy differently, one counts in another unit, one was silent for four days, one
-// moved between the lines, and a main meter stands above them all. Nothing here uses the
-// platform to say what is right.
+// lib/place-plant.mjs has the plant, and works out what is right about it.
 import assert from "node:assert/strict"
 import { execFile, execFileSync, spawn } from "node:child_process"
 import { createHash, randomBytes } from "node:crypto"
 import { once } from "node:events"
 import { homedir } from "node:os"
 import { promisify } from "node:util"
+import { BEFORE, CODE, DAY, MONTH, START, STEP, at, averageOf, devices, energyOf, makes, nameOf, named, places, pointsOf, readingsOf, sum, types, used, usedIn, uuid } from "./lib/place-plant.mjs"
 import { portalSession } from "./lib/portal-session.mjs"
 
 function arg(name, fallback) {
@@ -44,65 +42,7 @@ const organization = sql(`select uuid from public.organizations where slug = '${
 if (!organization) throw new Error(`There is no organization ${slug}.`)
 const owner = `(select id from public.organizations where uuid = '${organization}')`
 
-const CODE = "PLCCHK"
-const uuid = name => {
-  const hash = createHash("sha256").update(`${CODE} ${name}`).digest("hex")
-  return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-4${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`
-}
 const quoted = text => (text === null ? "null" : `'${text.replaceAll("'", "''")}'`)
-
-const HOUR = 3_600_000, DAY = 24 * HOUR, STEP = 600_000
-const now = new Date()
-const month = back => Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1)
-const MONTH = { from: month(1), to: month(0) }, BEFORE = { from: month(2), to: month(1) }
-const START = BEFORE.from - DAY
-const at = moment => new Date(moment).toISOString()
-const day = n => MONTH.from + n * DAY
-
-// The makes: what each calls its readings.
-const reading = (make, key, label, unit, more) => ({ uuid: uuid(`${make} ${key}`), key, label, unit, data_type: "number", ...more })
-const makes = {
-  one: { name: "Place check meter, make one", parameters: [reading("one", "energy", "Energy", "kWh", { kind: "counter" })] },
-  two: { name: "Place check meter, make two", parameters: [reading("two", "import", "Energy import", "kWh", { kind: "counter" }), reading("two", "export", "Energy export", "kWh", { kind: "counter" })] },
-  big: { name: "Place check meter, in MWh", parameters: [reading("big", "energy", "Energy", "MWh", { kind: "counter" })] },
-  air: { name: "Place check sensor", parameters: [reading("air", "temperature", "Air temperature", "°C")] },
-}
-const energyOf = make => makes[make].parameters[0].uuid
-
-const types = { line: "Place check line", cell: "Place check cell" }
-const places = [
-  ["plant", "Place check plant", "site", null], ["line1", "Line 1", "line", "plant"], ["line2", "Line 2", "line", "plant"], ["store", "Store", "line", "plant"],
-  ["cell1", "Cell 1", "cell", "line1"], ["cell2", "Cell 2", "cell", "line1"], ["cell3", "Cell 3", "cell", "line2"],
-].map(([key, name, type, parent]) => ({ key, name, type, parent }))
-const under = (key, top) => key === top || (key !== null && under(places.find(place => place.key === key).parent, top))
-
-const wave = (moment, hours) => Math.sin((moment / HOUR / hours) * 2 * Math.PI)
-/** A meter uses `rate` in ten minutes: more by day, and `grown` times as much in the last month. */
-const meter = (key, make, place, rate, grown = 1, more = {}) => ({ key, make, place, unit: makes[make].parameters[0].unit, reading: energyOf(make),
-  use: moment => rate * (moment >= MONTH.from ? grown : 1) * (1 + 0.5 * wave(moment, 24)), first: 1000 * rate, ...more })
-const sensor = (key, place, middle, more = {}) => ({ key, make: "air", place, unit: "°C", reading: energyOf("air"), value: moment => middle + 2 * wave(moment, 24), ...more })
-const devices = has("measure")
-  ? Array.from({ length: 100 }, (_, i) => ({ key: `load ${i + 1}`, make: "one", place: ["cell1", "cell2", "cell3", "store"][i % 4], reading: energyOf("one"), unit: "kWh" }))
-  : [
-      meter("oven 1", "one", "cell1", 3), meter("oven 2", "one", "cell1", 2, 1.1), meter("press", "two", "cell2", 4, 0.9),
-      meter("saw", "one", "line1", 1, 1, { silent: [day(9), day(13)] }),
-      meter("mixer", "two", "cell3", 5, 1.6), meter("compressor", "one", "cell3", 2.5, 1.1, { moved: { from: "line1", at: day(16) + 9 * HOUR } }),
-      meter("furnace", "big", "cell3", 0.006), meter("main meter", "one", "plant", 19, 1.15),
-      sensor("cold store north", "store", 4), sensor("cold store south", "store", 6), sensor("line air", "line1", 21),
-    ]
-const named = key => devices.find(device => device.key === key)
-const nameOf = ({ key }) => `Place check ${key}`
-
-function readingsOf(device) {
-  const points = []
-  let register = device.first
-  for (let moment = START; moment < MONTH.to; moment += STEP) {
-    if (device.use) register += device.use(moment)
-    if (device.silent && moment >= device.silent[0] && moment < device.silent[1]) continue
-    points.push([moment, Math.round((device.use ? register : device.value(moment)) * 1000) / 1000])
-  }
-  return points
-}
 
 function clean() {
   const mine = `(select id from public.devices where code like '${CODE}-%')`
@@ -229,20 +169,6 @@ function same(what, got, want, off = 0.011) {
   console.error(`FAIL ${what}: ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`)
 }
 
-// What is right, from the readings alone.
-const known = new Map()
-const pointsOf = device => known.get(device.key) ?? known.set(device.key, readingsOf(device)).get(device.key)
-const sum = list => list.reduce((a, b) => a + b, 0)
-const used = (device, { from, to }) => {
-  const last = moment => pointsOf(device).findLast(([at]) => at < moment)[1]
-  return last(to) - last(from)
-}
-const averageOf = (device, { from, to }) => {
-  const inside = pointsOf(device).filter(([moment]) => moment >= from && moment < to)
-  return sum(inside.map(([, value]) => value)) / inside.length
-}
-const inside = top => devices.filter(device => device.unit === "kWh" && device.key !== "main meter" && under(device.place, top))
-const usedIn = (top, period) => sum(inside(top).map(device => used(device, period)))
 const period = { from: at(MONTH.from), to: at(MONTH.to), compared_from: at(BEFORE.from), compared_to: at(BEFORE.to) }
 const plant = [{ entity_uuid: uuid("plant") }], energies = [energyOf("one"), energyOf("two"), energyOf("big")]
 

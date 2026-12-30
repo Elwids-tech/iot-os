@@ -277,7 +277,7 @@ export function reportSharesOption(theme: ChartTheme, input: ReportSharesInput):
     series: [
       {
         type: "pie",
-        radius: input.ring ? ["46%", "82%"] : ["0%", "82%"],
+        radius: input.ring ? ["43%", "84%"] : ["0%", "82%"],
         center: ["50%", "50%"],
         startAngle: 90,
         clockwise: true,

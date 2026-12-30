@@ -9,6 +9,19 @@ Under `/v1/organizations/{organization}`, for a signed-in member. Each enters
   current one.
 - Refusals are **422** with the field, as in the rest of the API.
 
+## Groups below an answer (step 8)
+
+`POST measurements/groups` asks what [`group_figures`](agent-tools.md#group_figures) asks, with the
+same names and the same answer, for the person who looks. The portal sends it for each view of the
+kind `groups` below an answer of the assistant. It needs `Device.view`, and `Entity.view` for places,
+and is limited to 30 a minute like a comparison.
+
+- `opened`, one of `entity_uuid`, `profile_uuid` or `tag`, asks for the devices of that group. They are
+  read with the same settings, so they add up to what the group had. What is not in the groups asked
+  for is **422**.
+- The answer also has `readings`, the names of what was read, and `timezone`, in which the days of the
+  period begin.
+
 ## Step 1
 
 | Operation | Does | Who |

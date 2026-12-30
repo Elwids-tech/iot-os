@@ -615,8 +615,9 @@ refused.
 
 `group_figures` ([`groupfigures.go`](../../apps/api-go/domain/devices/groupfigures.go) reads,
 [`grouped.go`](../../apps/api-go/domain/devices/grouped.go) calculates) is a tool of the
-[assistant](assistant.md#questions-about-places) and of [agents](agents.md), not an operation of
-the API. It answers one figure for each group of devices: by place, profile, tag or device. It
+[assistant](assistant.md#questions-about-places) and of [agents](agents.md). The portal asks the
+same with `POST measurements/groups`, to show the groups below an answer again, and with `opened`
+for the devices of one of them. It answers one figure for each group of devices: by place, profile, tag or device. It
 combines devices with the function that reports use, so a line has one total in an answer and in
 a [report](reports.md).
 
@@ -897,6 +898,7 @@ Organization routes are under `/api/v1/organizations/{organization}`
 | `devices/{d}/activate`, `deactivate`, `lifecycle`, `operations/{op}` | Acknowledged configuration and lifecycle operations |
 | `devices/{d}/measurements/latest`, `history`, `records`, `state-history`, `increase` | Latest values, aggregated and raw history, state timelines, counter consumption |
 | `measurements/comparison` | [Comparing readings](#comparing-readings) |
+| `measurements/groups` | [Figures for groups](#figures-for-groups) |
 | `measurements/states` | [States of many readings](#states-of-many-readings) |
 | `devices/{d}/commands`, `commands/send`, `commands/{c}/confirm`, `cancel` | Command log and sending |
 | `overrides` (`state=open\|ended`), `devices/{d}/overrides`, `devices/{d}/overrides/release`, `settings/override-duration` | [Overrides](#overrides): what is out of automatic, releasing, the duration offered first |

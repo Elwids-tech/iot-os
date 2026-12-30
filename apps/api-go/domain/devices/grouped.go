@@ -852,7 +852,7 @@ func (q *groupQuestion) warn(items []*placedReading, notes *groupNotes) {
 			notes.add(code, strings.ReplaceAll(message, "{}", namesTogether(devices)))
 		}
 	}
-	say("low_coverage", little, "Readings for less than 90% of a period: {}. Do not call the figure better or worse without saying so.")
+	say("low_coverage", little, "Readings for less than 90% of a period, so a figure may not cover all of it: {}.")
 	say("range_shortened", shortened, "Readings are no longer kept for all of a period: {}.")
 	say("after_a_gap", across, "Silent when a period began or ended, so a part of one period's use may be counted in the other: {}.")
 	say("averages_differ", uneven, "These do not report at an even pace, so the average of the readings differs from the average over time: {}.")

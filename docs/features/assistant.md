@@ -77,6 +77,18 @@ most, at most three levels down. It says how many devices an answer covers, and 
 not in it. While readings may not go to the AI provider, `list_places` and `find_readings` still
 work, because they answer names only, and `group_figures` does not.
 
+The call that carries the answer has a `title`, and its groups then stand below the text as bars,
+a doughnut or a table ([`GroupsCard.tsx`](../../apps/portal/src/assistant/views/GroupsCard.tsx)).
+They are kept as a view of the kind `groups`: what was asked, never a figure. The portal asks
+again as the person who looks, with
+[`POST measurements/groups`](devices.md#figures-for-groups), and once more with `opened` when they
+open a group. When a place in it was archived, or the person may not see places or devices, only
+the title is left. In the list that "@" opens, a place and a device show the path they are at, so
+that two with one name can be told apart.
+
+`tooling/verify-assistant-places.mjs` asks 20 questions about a plant whose figures are known
+([testing](../dev/testing.md)). Each is a paid reply.
+
 ### Charts and comparisons
 
 Asked to compare 2 to 4 devices or one device's periods, or for one reading's average, use or
@@ -87,7 +99,7 @@ several devices used together or which used the most, such as the energy of all 
 calls `total_usage`: the total of up to 30 counters and what each used, the largest first
 ([how](devices.md#what-many-counters-used)), with one stacked chart below the text.
 `show_panel` shows one chart without giving the model its figures: up to 8 readings, or what
-up to 30 counters used. All three store a **view** (`assistant_views`): a dashboard panel or
+up to 30 counters used. Like `group_figures`, all three store a **view** (`assistant_views`): a dashboard panel or
 a comparison, naming devices, readings and a period, never a reading. The portal reads again
 as the person who looks ([`views`](../../apps/portal/src/assistant/views)), so a device they
 may no longer open leaves only the title.

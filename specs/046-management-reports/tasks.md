@@ -145,12 +145,14 @@ everything but PR 5.
 
 ## Phase 6b: US8, in the conversation (PR 15, portal)
 
-- [ ] T127 [P] [US8] Playwright with a mocked API and axe: groups as bars, doughnut and table, a group opened, a person who may not see the devices, two places of one name in "@", in apps/portal/e2e/assistant-places.spec.ts
-- [ ] T128 [US8] The kind `groups` in `assistant_views`: migration, apps/api-go/domain/assistant/views.go, an operation that reads it again for the person, contract and client
-- [ ] T129 [US8] The groups below an answer in apps/portal/src/assistant/views/, with the drawing of a report's comparison where it exists
-- [ ] T130 [US8] Paths of places and places of devices in apps/portal/src/assistant/mentionable.ts and its list
+- [x] T127 [P] [US8] Playwright with a mocked API and axe: groups as bars, doughnut and table, a group opened, a person who may not see the devices, two places of one name in "@", in apps/portal/e2e/assistant-places.spec.ts
+- [x] T128 [US8] The kind `groups` in `assistant_views`: migration, apps/api-go/domain/assistant/views.go, an operation that reads it again for the person, contract and client
+- [x] T129 [US8] The groups below an answer in apps/portal/src/assistant/views/, with the drawing of a report's comparison where it exists
+- [x] T130 [US8] Paths of places and places of devices in apps/portal/src/assistant/mentionable.ts and its list
 - [ ] T131 [US8] tooling/verify-assistant-places.mjs with the 20 questions of SC-014; run it and record results and cost in this file
+  - The script is written; `--list` shows what each question needs. The run waits for a yes from whoever pays for the replies.
 - [ ] T132 [US8] Guide, and quickstart 37 to 41 on the rebuilt stack
+  - Done: the guide; on the rebuilt stack the groups below an answer drawn from kept views, their devices opened, and two places of one name in the "@" list. The steps that need a real reply go with the run of T131.
 
 **Checkpoint**: step 8 is released, if T131 passes.
 
