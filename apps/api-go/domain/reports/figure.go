@@ -148,8 +148,12 @@ func (c *composer) covered(measure *Measure, of *Of) []Reading {
 	return slices.DeleteFunc(slices.Clone(measure.Readings), func(one Reading) bool { return !slices.Contains(named, one.DeviceUUID) })
 }
 
-// daily is the bucket that a counter's figures are cut into.
-const daily = "1d"
+// daily is the bucket that a counter's figures are cut into. A trend may be cut into others.
+const (
+	daily  = "1d"
+	hourly = "1h"
+	weekly = "1w"
+)
 
 // compute works out a figure of some devices for both periods.
 func (c *composer) compute(measure *Measure, figure string, of *Of, readings []Reading) *computed {
@@ -300,15 +304,23 @@ func (c *composer) mark(one *computed) {
 	one.comparable = one.sure && !silent[1] && one.compared != nil && one.before.Covered >= devices.LowCoverage
 }
 
-// missed says when a counter was silent inside its period: the use of those days stands on the day
-// it reported again. "" when it was not.
+// missed says when a counter was silent inside its period: the use of those days, or weeks where
+// its use was read by the week, stands where it reported again. "" when it was not.
 func (c *composer) missed(part *devices.PeriodReading, compared bool) string {
 	if part.Kind != kindCounter || len(part.Buckets) < 2 {
 		return ""
 	}
+	each, long, on := daily, 0, "day"
+	if part.Bucket == weekly {
+		each, long, on = weekly, 6, "week"
+	}
 	has := map[time.Time]bool{}
 	for _, bucket := range part.Buckets {
-		has[bucket.At.UTC()] = true
+		at := bucket.At
+		if part.Bucket == hourly {
+			at = midnight(at.In(c.at.zone), c.at.zone)
+		}
+		has[at.UTC()] = true
 	}
 	first, last := part.Buckets[0].At, part.Buckets[len(part.Buckets)-1].At
 	var gaps []string
@@ -318,15 +330,15 @@ func (c *composer) missed(part *devices.PeriodReading, compared bool) string {
 			return
 		}
 		days++
-		from, to := dayText(began, c.at.zone), dayText(ended, c.at.zone)
+		from, to := dayText(began, c.at.zone), dayText(ended.In(c.at.zone).AddDate(0, 0, long), c.at.zone)
 		when := "on " + from
 		if from != to {
 			when = "from " + from + " to " + to
 		}
-		gaps = append(gaps, "nothing "+when+", and what it used then counts on "+dayText(again, c.at.zone))
+		gaps = append(gaps, "nothing "+when+", and what it used then counts "+map[string]string{"day": "on ", "week": "in the week from "}[on]+dayText(again, c.at.zone))
 		began = time.Time{}
 	}
-	for _, at := range devices.BucketStarts(daily, part.From, part.Until, c.at.zone) {
+	for _, at := range devices.BucketStarts(each, part.From, part.Until, c.at.zone) {
 		switch {
 		case at.Before(first) || at.After(last):
 		case has[at]:
@@ -339,7 +351,7 @@ func (c *composer) missed(part *devices.PeriodReading, compared bool) string {
 		}
 	}
 	if len(gaps) > 3 {
-		return part.Device + " was silent " + counted(days, "time") + " in " + c.at.name(compared) + ". What it used then counts on the day it reported again."
+		return part.Device + " was silent " + counted(days, "time") + " in " + c.at.name(compared) + ". What it used then counts " + map[string]string{"day": "on", "week": "in"}[on] + " the " + on + " it reported again."
 	}
 	if len(gaps) == 0 {
 		return ""

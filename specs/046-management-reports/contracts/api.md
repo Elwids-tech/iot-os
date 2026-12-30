@@ -94,8 +94,11 @@ The assistant's draft uses the proposal operations of
 
 | Operation | Does |
 | --- | --- |
-| `POST reports/{report}/editions` `{starts_on, ends_on}` | Prepares a period: by default the one after the latest. 409 when it exists. `for_reference` holds the texts of the edition before. Open actions are already in the draft |
-| `POST …/editions/{edition}/correction` | A draft of the next version of an issued edition, with its texts |
+| `POST reports/{report}/editions` `{starts_on, ends_on}` | Prepares a period: by default the one after the latest. 201. 409 when it exists. `for_reference` holds the message, explanation and decision of the edition before. Open actions are already in the draft. A report has at most 12 drafts |
+| `POST …/editions/{edition}/correction` | A draft of the next version of an issued edition, with its texts. 201. 409 when the edition was replaced or a correction is open |
+
+A report has `next_period`: `starts_on`, `ends_on` and whether it is `over`, or null
+while it has not begun.
 
 ## Step 5
 
@@ -125,6 +128,6 @@ draft is refused with 409. It counts with the PDFs, twenty a minute for a person
 ## Activity log
 
 `report.created`, `report.updated` (once for each kept version), `report.deleted`,
-`report.edition.issued`, `report.edition.deleted`, `report.shared`, `report.schedule.updated`,
+`report.edition.prepared`, `report.edition.issued`, `report.edition.deleted`, `report.shared`, `report.schedule.updated`,
 `report.sent`, `report.recipients.updated`, `organization.report_email.updated`. Each has the
 title, period and version, and `origin` for an agent, the assistant or `schedule`. None has a figure.

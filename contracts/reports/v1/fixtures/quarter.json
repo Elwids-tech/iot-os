@@ -280,9 +280,7 @@
       ]
      }
     ],
-    "marks": [
-     "use_after_gap"
-    ],
+    "marks": [],
     "described": "Energy a week: between 1,410 kWh on 28 September and 3,290 kWh on 6 July. Target, 3,500 kWh a week.",
     "problem": null
    }
@@ -319,48 +317,7 @@
      "compared_covered_percent": 100
     }
    ],
-   "notes": [
-    {
-     "code": "use_after_gap",
-     "message": "Line 1 was silent 13 times in this quarter. What it used then counts on the day it reported again.",
-     "measures": [
-      "energy"
-     ],
-     "devices": [
-      "Line 1"
-     ]
-    },
-    {
-     "code": "use_after_gap",
-     "message": "Line 1 was silent 13 times in the same quarter a year earlier. What it used then counts on the day it reported again.",
-     "measures": [
-      "energy"
-     ],
-     "devices": [
-      "Line 1"
-     ]
-    },
-    {
-     "code": "use_after_gap",
-     "message": "Line 2 was silent 13 times in this quarter. What it used then counts on the day it reported again.",
-     "measures": [
-      "energy"
-     ],
-     "devices": [
-      "Line 2"
-     ]
-    },
-    {
-     "code": "use_after_gap",
-     "message": "Line 2 was silent 13 times in the same quarter a year earlier. What it used then counts on the day it reported again.",
-     "measures": [
-      "energy"
-     ],
-     "devices": [
-      "Line 2"
-     ]
-    }
-   ]
+   "notes": []
   }
  ]
 }

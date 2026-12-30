@@ -222,7 +222,7 @@ func Test_agent_changes_a_draft(t *testing.T) {
 	// Read before that save, it is out of date and saves nothing.
 	agent.refuses("save_report", changing(saved, map[string]any{"texts": map[string]any{"total": map[string]any{"message": "Mine"}}}), "outdated", "")
 	agent.refuses("save_report", map[string]any{"report_uuid": report["uuid"], "texts": map[string]any{}}, "invalid_input", "revision")
-	agent.refuses("save_report", changing(saved, inNovemberOnly(map[string]any{})), "invalid_input", "period")
+	agent.refuses("save_report", changing(saved, inNovemberOnly(map[string]any{})), "outdated", "")
 	// Removing a page tells which of the person's words went with it.
 	read = agent.call("get_report", map[string]any{"report_uuid": report["uuid"]}).Data
 	definition := object(t, read["definition"])

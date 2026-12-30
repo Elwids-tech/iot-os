@@ -202,13 +202,13 @@ provider out.
 
 ## Phase 11: US4, the next period and corrections (PR 9)
 
-- [ ] T078 [P] [US4] Tests: next period with open actions and no other old text, also through `save_report` and the assistant, quarters, years, chosen dates, a year earlier, a removed or moved device named, a period that exists, two drafts open, in apps/api-go/tests/feature/report_periods_test.go
-- [ ] T079 [P] [US4] Tests for figures from an earlier edition: same reading, limit, period, zone and calculation; otherwise left out with the reason, in apps/api-go/domain/reports/earlier_internal_test.go
-- [ ] T080 [P] [US4] Tests for corrections: version 2 issued, version 1 unchanged and shown as replaced, in apps/api-go/tests/feature/report_corrections_test.go
-- [ ] T081 [US4] More periods in apps/api-go/domain/reports/period.go; earlier figures in earlier.go; prepare and correct in saving.go
-- [ ] T082 [US4] Operations and client for the next period and corrections
-- [ ] T083 [US4] Portal: **Prepare November**, open actions, the last texts beside the fields, versions of an edition, period choices, in apps/portal/src/reports/ with Playwright
-- [ ] T084 [US4] Guide, docs/features/reports.md and quickstart 17 to 20; time SC-002 and record it here
+- [X] T078 [P] [US4] Tests: next period with open actions and no other old text, also through `save_report` and the assistant, quarters, years, chosen dates, a year earlier, a removed or moved device named, a period that exists, two drafts open, in apps/api-go/tests/feature/report_periods_test.go
+- [X] T079 [P] [US4] Tests for figures from an earlier edition: same reading, limit, period, zone and calculation; otherwise left out with the reason, in apps/api-go/domain/reports/earlier_internal_test.go
+- [X] T080 [P] [US4] Tests for corrections: version 2 issued, version 1 unchanged and shown as replaced, in apps/api-go/tests/feature/report_corrections_test.go
+- [X] T081 [US4] More periods in apps/api-go/domain/reports/period.go; earlier figures in earlier.go; prepare and correct in preparing.go
+- [X] T082 [US4] Operations and client for the next period and corrections
+- [X] T083 [US4] Portal: **Prepare November**, open actions, the last texts beside the fields, versions of an edition, period choices, in apps/portal/src/reports/ with Playwright
+- [X] T084 [US4] Guide, docs/features/reports.md and quickstart 17 to 20; time SC-002 and record it here. On the local stack, 30 December 2026: a report of four meters went from an issued October to an issued November in 5.6 seconds of clicks by script, figures included, so the rest of the five minutes is for reading and writing; a person has not been timed. 17, 19 and 20 were done there. 18 is held by apps/api-go/tests/feature/report_periods_test.go and domain/reports/earlier_internal_test.go: the shared stack's readings were not deleted for it
 
 **Checkpoint**: step 4 is released.
 

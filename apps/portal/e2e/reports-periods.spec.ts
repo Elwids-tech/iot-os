@@ -32,7 +32,7 @@ test("prepares the next period with the open actions, and the last words beside 
   await expect(page.getByText("Draft of December 2026")).toBeVisible()
   const settings = page.getByRole("tabpanel", { name: "Page" })
   await expect(settings.getByLabel("Message")).toHaveValue("")
-  await expect(settings.getByText("For November 2026 you wrote")).toHaveCount(2)
+  await expect(settings.getByText("For November 2026 it said")).toHaveCount(2)
   await expect(settings.getByText("A warm November")).toBeVisible()
   await expect(settings.getByText("The curtain was torn.")).toBeVisible()
   expect(await violations(page)).toEqual([])

@@ -95,7 +95,7 @@ func says(t *testing.T, page string, wants ...string) {
 
 func TestEveryExampleIsDrawn(t *testing.T) {
 	// How many pages each has: a component goes on to another page only where it has to.
-	for name, most := range map[string]int{"management-month": 13, "cold-chain-month": 6, "maintenance-week": 8, "shares-month": 4, "day": 3, "no-readings": 10, "long": 37} {
+	for name, most := range map[string]int{"management-month": 13, "cold-chain-month": 6, "maintenance-week": 8, "shares-month": 4, "day": 3, "quarter": 5, "no-readings": 10, "long": 37} {
 		t.Run(name, func(t *testing.T) {
 			content := fixture(t, name)
 			about := printing{At: issuedOn, Version: 1, Draft: name == "day"}
@@ -332,5 +332,23 @@ func TestWhatThePDFCannotPrint(t *testing.T) {
 	found, err := content.unprintable()
 	if err != nil || len(found) != 2 || found[0].page != nil || *found[1].page != content.Pages[1].ID || !slices.Equal(found[1].words, []string{"圧縮空気"}) {
 		t.Errorf("found %+v: %v", found, err)
+	}
+}
+
+// The first week of a period stands beside the first of the period before, whatever days they
+// begin on.
+func TestWeeksStandSideBySide(t *testing.T) {
+	content := fixture(t, "quarter")
+	at := slices.IndexFunc(content.Pages, func(page ContentPage) bool { return page.Trend != nil })
+	zone, _ := time.LoadLocation(content.Timezone)
+	first, _ := dayOf(content.Period.StartsOn)
+	chart := (&printer{content: content, zone: zone, from: midnight(first, zone)}).useChart(content.Pages[at].Trend, pdf.Scale{}, nil, []int{0, 0})
+	if len(chart.Slots) != 14 {
+		t.Errorf("%d weeks", len(chart.Slots))
+	}
+	for i, slot := range chart.Slots {
+		if len(slot.Bars) != 2 {
+			t.Errorf("week %d has %d bars", i, len(slot.Bars))
+		}
 	}
 }

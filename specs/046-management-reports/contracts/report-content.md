@@ -162,6 +162,7 @@ Each is a content document with what the drawings must agree on.
 | `maintenance-week` | Alerts by group, states with an unknown span, a week with a clock change, a meter that was offline for two days |
 | `shares-month` | Production of eleven machines as a doughnut: a slice under 8%, two in "Others", one machine without readings |
 | `day` | One day of 23 hours, use per hour, beside the same weekday a week earlier |
+| `quarter` | A quarter beside the same quarter a year earlier, use per week with the target for a week, a part of a week at each end |
 | `no-readings` | Every figure without readings, no logo, no target |
 | `long` | 20 pages, long names, 30 rows that go on over pages |
 

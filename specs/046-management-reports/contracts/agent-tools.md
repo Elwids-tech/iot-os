@@ -30,7 +30,7 @@ what `save_report` takes, with `reasons` for the pages and `left_out`, and saves
 | --- | --- |
 | `report_uuid`, `revision` | Both for a change. Neither for a new report |
 | `edition_uuid` | Which draft. Not needed when there is one |
-| `period` | `{starts_on, ends_on}`. For a new report; with step 4 also to prepare the next period |
+| `period` | `{starts_on, ends_on}`. For a new report. For one that is there, dates without an edition prepare that period: `definition` and `texts` are saved with it. `get_report` names the next one as `next_period` |
 | `definition` | [As the portal saves it](../data-model.md#the-definition). For a change it may be left out |
 | `texts` | By page id: `message`, `body`, `actions`, `decision`, `marked_day`, `listed`. A page or a field not named keeps what it has, and null clears it |
 
@@ -58,6 +58,7 @@ what `save_report` takes, with `reasons` for the pages and `left_out`, and saves
 | A reading the device does not have, a figure that does not fit it, two units in a chart | `invalid`, with the field and what is possible |
 | The report changed since it was read | `outdated`: read it again |
 | An issued edition | `issued`: it does not change. The person can correct it in the portal |
+| A period that has an edition already | `period_exists`: change its draft, or ask the person to correct it |
 | More than one draft and none named | `choose_edition`, with the drafts |
 
 **Rules the server keeps**

@@ -96,7 +96,7 @@ function LastTime({ from, text }: { from: ReportReference | null; text: string |
   if (!from || !text) return null
   return (
     <div className="-mt-2 rounded-box bg-sunken px-3 py-2 text-body">
-      <p className="text-meta text-muted-foreground">For {periodLabel(from)} you wrote</p>
+      <p className="text-meta text-muted-foreground">For {periodLabel(from)} it said</p>
       <p className="whitespace-pre-line wrap-anywhere">{text}</p>
     </div>
   )

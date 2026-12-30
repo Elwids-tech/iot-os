@@ -112,7 +112,7 @@ func (w *world) counter(m machine, q devices.Question, zone *time.Location, abou
 			buckets = append(buckets, made{"at": at, "increase": roundTo(uses[i], 1), "partial": at.Before(q.From)})
 		}
 	}
-	about["numbers"], about["buckets"], about["covered"] = numbers, buckets, covered(count, q)
+	about["numbers"], about["bucket"], about["buckets"], about["covered"] = numbers, q.Bucket, buckets, covered(count, q)
 }
 
 func (w *world) number(m machine, q devices.Question, zone *time.Location, about made) {

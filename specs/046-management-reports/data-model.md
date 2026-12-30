@@ -46,13 +46,14 @@ Index on `(organization_id, updated_at)`.
 | `calculation_id` | uuid, null | The figures a draft shows. Null once issued. Arrives with `report_calculations` (PR 2) |
 | `content` | jsonb, null | Set when issued ([contract](contracts/report-content.md)) |
 | `pdf_path`, `pdf_sha256`, `pdf_bytes` | varchar, char(64), integer | Set when issued |
+| `answers` | jsonb object, null | Set when issued (PR 9): the answers its own period's figures were made from, with the calculation version. The next period compares with them when the readings are gone |
 | `issued_by`, `issued_at` | bigint, timestamptz(0) | For an automatic edition, the owner of the schedule |
 | `created_by`, `created_at`, `updated_at` | | |
 
 - Unique on `(report_id, starts_on, ends_on, version)`.
 - Check: `issued` has `content`, `pdf_path`, `issued_at` and no `calculation_id`; `draft` has
   none of the first three.
-- A trigger refuses an update of `content`, `texts`, `timezone`, the period or the PDF columns
+- A trigger refuses an update of `content`, `texts`, `answers`, `timezone`, the period or the PDF columns
   of an issued edition (FR-004). Deleting it is allowed.
 
 Files: `reports/<edition uuid>/report.pdf` and `logo.png` on the private disk. They are removed
@@ -131,13 +132,13 @@ assistant (FR-023). Devices are named in `measures` only; everything else points
 | --- | --- |
 | A measure | `id`, `name` (up to 80), `readings` (1 to 30: `device_uuid`, `parameter_uuid`, one for each device), `limit` (a value with `set_by`, or null), `price` (`amount`, `currency`, only for a counter, or null; with `set_by` while an AI's is not confirmed) |
 | A group | `id`, `name` (up to 80), `device_uuids` (1 to 30). A device is in one group at most |
-| A target | `measure`, `figure`, `group` (or null for all devices), `value` (or null), `better` (`lower`, `higher`), `for` (the period unit it was typed for), `set_by` while an AI's is not confirmed |
+| A target | `measure`, `figure`, `group` (or null for all devices), `value` (or null), `better` (`lower`, `higher`), `for` (the period unit it was typed for), `for_days` (how many days, with `for` `dates`), `set_by` while an AI's is not confirmed |
 
 - The readings of a measure have one kind (number, counter or state) and one unit. Their
   parameters and profiles may differ. The same device may have a reading in several measures.
 - A report has at most 30 devices and 60 readings.
 - A target without a value only says which way is better. One for a `total` or `cost` holds for
-  `for` alone: with another period unit it is kept, not used, and `target_for_other_period` asks for
+  `for` alone, and with `dates` for as many days: with another length it is kept, not used, and `target_for_other_period` asks for
   a new one. A daily trend shows it divided by the days of the period.
 - `set_by` of a limit is `person`, `agent` or `assistant`. Only a person's request makes it `person`,
   and the pages mark the others until then (US2 scenario 9). A target and a price are what the
@@ -215,7 +216,8 @@ A page may also have
 
 A page whose message nobody wrote shows the platform's, written again with each calculation.
 
-When the next period is prepared, open actions are copied with their ids. The other texts are shown
+When the next period is prepared, open actions are copied with their ids. What a person issued
+counts as read, so their `set_by` goes. The other texts are shown
 beside an empty field and never copied.
 
 ## States of an edition

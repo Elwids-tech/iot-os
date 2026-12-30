@@ -900,7 +900,7 @@ func (p *presenter) points(chart *pptx.Chart, shown *ShownTrend, names []string,
 	case days < 1.5:
 		chart.Every, chart.DayFormat = 0.125, "hh:mm"
 	case days > 200:
-		chart.Every, chart.DayFormat = 61, "mmm yyyy"
+		chart.Every, chart.DayFormat = 61, "mmm"
 	default:
 		chart.Every, chart.DayFormat = float64(everyth(int(math.Round(days)))), "d mmm"
 	}

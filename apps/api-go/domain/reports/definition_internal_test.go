@@ -264,6 +264,10 @@ func TestWhatADefinitionCannotSay(t *testing.T) {
 		{"a trend of a state", set("pages.3", "measure", "running"), "pages.3.measure", "a number or a counter"},
 		{"a number of several devices as one line", set("pages.3", "measure", "air"), "pages.3.series.0", "one line for each device"},
 		{"hours of a month", set("pages.3", "bucket", "1h"), "pages.3.bucket", "too many points"},
+		{"days of a year beside another", func(d map[string]any) {
+			in(d, "period")["unit"] = "year"
+			in(d, "pages.3")["compared"] = true
+		}, "pages.3.bucket", "Choose weeks"},
 		{"the period before beside two lines", set("pages.3", "series", []any{map[string]any{"group": "g1"}, map[string]any{"group": "g2"}}), "pages.3.compared", "beside one line"},
 		{"a line twice", func(d map[string]any) {
 			page := in(d, "pages.3")

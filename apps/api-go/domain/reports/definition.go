@@ -615,6 +615,9 @@ func (c *checker) trend(at string, shown *Trend, kinds map[string]string, named 
 	if points := pointsIn(c.definition.Period.Unit, shown.Bucket); points > maxChartPoints {
 		c.refuse(at+".bucket", "Hours of a whole "+periodWord(c.definition.Period.Unit)+" are too many points to read. Choose days.")
 	}
+	if shown.Compared && kind == kindCounter && shown.Bucket == daily && c.definition.Period.Unit == "year" {
+		c.refuse(at+".bucket", "Days of a whole year beside the year before are too many bars to read. Choose weeks.")
+	}
 	seen := []string{}
 	for i, of := range shown.Series {
 		field := at + ".series." + strconv.Itoa(i)

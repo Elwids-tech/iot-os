@@ -764,13 +764,16 @@ func (c *composer) about(shown *ContentPage) {
 			order = append(order, reading)
 		}
 		one, answer := found[reading], c.answers[q.Key()]
+		period := &one.before
+		if q.From.Equal(c.at.from) {
+			period = &one.current
+		}
 		switch {
 		case answer == nil:
 			one.waiting = true
-		case q.From.Equal(c.at.from):
-			one.current = answer
-		default:
-			one.before = answer
+		case *period == nil || q.Bucket == daily:
+			// Read by the day it says most exactly when it was silent.
+			*period = answer
 		}
 	}
 	type together struct {
