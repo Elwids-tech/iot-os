@@ -264,6 +264,18 @@ type such as `timeseries`, `status`, `gauge`, `consumption`, `controls` or
 **Share.** Grants a role or a user `view` or `edit` on a restricted dashboard.
 `dashboard_shares`
 
+
+## Reports
+
+**Report.** What management is shown each period, as pages of one component each: a table of
+groups or devices, a trend, alerts, actions. Its definition holds what lasts: measures, groups,
+targets and pages ([spec 046](../../specs/046-management-reports/spec.md)).
+
+**Edition.** One period of a report, with its texts. A draft follows its report; an issued
+edition keeps a copy of everything it shows and never changes. A correction is its next version.
+
+**Measure (report).** One kind of reading, with one unit, from one or more devices.
+
 ## Integrations
 
 **Application.** A machine client owned by an organization, with explicit

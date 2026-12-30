@@ -66,7 +66,7 @@ def main():
             return json.loads(execute([*command, 'config', '--format', 'json'], text=True, env={**os.environ, **env}).stdout)
         database = render('compose.database.yml')
         app = render('compose.yml', 'compose.external-db.yml')
-        for service in ('api', 'migrate', 'default-worker', 'alerts-worker', 'assistant-worker', 'webhooks-worker', 'automation-worker', 'scheduler'):
+        for service in ('api', 'migrate', 'default-worker', 'alerts-worker', 'assistant-worker', 'reports-worker', 'webhooks-worker', 'automation-worker', 'scheduler'):
             assert app['services'][service]['environment']['DB_HOST'] == address, service
         for service in ('runtime', 'runtime-migrate'):
             assert '@'+address+':5432/' in app['services'][service]['environment']['DEVICE_DATABASE_URL'], service

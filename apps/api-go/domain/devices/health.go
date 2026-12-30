@@ -259,3 +259,16 @@ func parseReadingTime(text string) (time.Time, bool) {
 
 	return time.Time{}, false
 }
+
+// ReportingTimezones are the zones the organization's devices report in, each once: for one
+// device, what reportingTimezone gives.
+func ReportingTimezones(ctx context.Context, organization int64, uuids []string) ([]string, error) {
+	return db.Select[string](ctx, `select distinct coalesce(case
+			when d.entity_id is not null then (select e.timezone from public.entity_closure c join public.entities e on e.id = c.ancestor_id
+				where c.descendant_id = d.entity_id and e.timezone is not null order by c.depth limit 1)
+			when d.site_id is not null then (select e.timezone from public.entities e where e.id = d.site_id and e.archived_at is null
+				and e.entity_type_id in (select t.id from public.entity_types t where t.key = 'site'))
+			end, o.timezone, 'UTC') as zone
+		  from public.devices d join public.organizations o on o.id = d.organization_id
+		 where d.organization_id = ? and d.uuid = any(?::uuid[]) order by zone`, organization, uuids)
+}

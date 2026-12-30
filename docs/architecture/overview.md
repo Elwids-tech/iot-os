@@ -78,7 +78,7 @@ flowchart TB
 
     subgraph control["Control plane (apps/api-go)"]
         api["API<br/>/api/v1, /api/integration/v1"]
-        workers["Workers<br/>automation, alerts, webhooks,<br/>assistant, device-adapters, scheduler"]
+        workers["Workers<br/>automation, alerts, webhooks,<br/>assistant, reports, device-adapters, scheduler"]
     end
 
     subgraph data["Data plane (services/runtime)"]
@@ -113,7 +113,7 @@ flowchart TB
 | Portal | [`apps/portal`](../../apps/portal) | Tenant app: devices, profiles, dashboards, automations, alerts, integrations, settings |
 | Admin | [`apps/admin`](../../apps/admin) | Platform administration: organizations, users, roles, permission ceilings, billing accounts, plans and invoices, portal addresses, the activity log, retention, the assistant and support tickets |
 | API | [`apps/api-go`](../../apps/api-go) | Go, on the Laravel framework for Go (`go.laravel.com`). Code is organized by domain under `domain`; routes are in `routes/api.go` |
-| Workers | The API's image, running its [commands](../../apps/api-go/commands) | `automation:work`, `integrations:webhooks-work`, `queue:work` for `alerts`, `assistant`, `device-adapters`, `default`; `schedule:work` in release ([`compose.app.yml`](../../deploy/compose/compose.app.yml), [`deploy/release/compose.yml`](../../deploy/release/compose.yml)) |
+| Workers | The API's image, running its [commands](../../apps/api-go/commands) | `automation:work`, `integrations:webhooks-work`, `queue:work` for `alerts`, `assistant`, `reports`, `device-adapters`, `default`; `schedule:work` in release ([`compose.app.yml`](../../deploy/compose/compose.app.yml), [`deploy/release/compose.yml`](../../deploy/release/compose.yml)) |
 | Runtime | [`services/runtime`](../../services/runtime) | One process (`cmd/runtime`); only one is active (Postgres advisory lock), and a second started as a standby waits for the lock |
 | broker-admin | [`services/runtime/cmd/broker-admin`](../../services/runtime/cmd/broker-admin) | Applies credentials and ACLs to Mosquitto Dynamic Security ([ADR-019](../adr/ADR-019-mosquitto-only-broker.md)) |
 | Adapters | [`services/adapters`](../../services/adapters) | adapter-manager plus per-tenant runtimes ([adapters](../features/adapters.md)) |

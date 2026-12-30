@@ -442,9 +442,9 @@ func Read(env *config.Env) Settings {
 		AgentActivityDays:      phpInt(env.String("IOT_AGENTS_ACTIVITY_DAYS", "90")),
 		MetricsToken:           env.String("IOT_METRICS_TOKEN", ""),
 		ExpectedWorkers: func() []string {
-			named := strings.Split(env.String("IOT_OPS_WORKERS", "default,alerts,assistant,webhooks,scheduler,automation"), ",")
+			named := strings.Split(env.String("IOT_OPS_WORKERS", "default,alerts,assistant,reports,webhooks,scheduler,automation"), ",")
 			var workers []string
-			for _, worker := range []string{"default", "alerts", "assistant", "webhooks", "scheduler", "automation"} {
+			for _, worker := range []string{"default", "alerts", "assistant", "reports", "webhooks", "scheduler", "automation"} {
 				if slices.Contains(named, worker) {
 					workers = append(workers, worker)
 				}

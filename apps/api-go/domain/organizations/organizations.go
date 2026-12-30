@@ -139,6 +139,11 @@ type Capabilities struct {
 		Create bool `json:"create"`
 		Manage bool `json:"manage"`
 	} `json:"dashboards"`
+	Reports struct {
+		View   bool `json:"view"`
+		Create bool `json:"create"`
+		Manage bool `json:"manage"`
+	} `json:"reports"`
 	Automation struct {
 		View     bool `json:"view"`
 		Manage   bool `json:"manage"`
@@ -265,6 +270,10 @@ func capabilities(organization Organization, member Member, adapters bool, on pl
 	c.Dashboards.View = can("Dashboard.view")
 	c.Dashboards.Create = can("Dashboard.create")
 	c.Dashboards.Manage = can("Dashboard.manage")
+
+	c.Reports.View = can(authorization.ReportView)
+	c.Reports.Create = can(authorization.ReportCreate)
+	c.Reports.Manage = can(authorization.ReportManage)
 
 	c.Automation.View = can("Workflow.view")
 	c.Automation.Manage = can("Workflow.manage")

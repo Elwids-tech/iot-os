@@ -196,6 +196,13 @@ services:
     environment: {<<: *api-env, IOT_WORKER_NAME: assistant}
     command: ["/app/api", "queue:work", "--queue=assistant", "--sleep=1", "--max-time=3600"]
     mem_limit: 256m
+  # Calculates, draws and issues reports (spec 046), away from alerts and commands.
+  reports-worker:
+    <<: *api
+    stop_signal: SIGTERM
+    environment: {<<: *api-env, IOT_WORKER_NAME: reports}
+    command: ["/app/api", "queue:work", "--queue=reports", "--sleep=1", "--max-time=3600"]
+    mem_limit: 256m
   webhooks-worker:
     <<: *api
     stop_signal: SIGTERM

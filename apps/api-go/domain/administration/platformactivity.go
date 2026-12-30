@@ -32,7 +32,7 @@ const (
 // namedByUUID is where a kind's current name is, by subject UUID.
 var namedByUUID = []struct{ kind, table, column string }{
 	{"device", "devices", "name"}, {"site", "entities", "name"}, {"entity", "entities", "name"},
-	{"entity_type", "entity_types", "name"}, {"dashboard", "dashboards", "name"},
+	{"entity_type", "entity_types", "name"}, {"dashboard", "dashboards", "name"}, {"report", "reports", "title"},
 	{"device_profile", "device_profiles", "name"}, {"device_adapter", "device_adapters", "name"},
 	{"application", "integration_applications", "name"}, {"workflow", "automation_workflows", "name"},
 	{"geofence", "geofences", "name"}, {"billing_account", "billing_accounts", "name"},

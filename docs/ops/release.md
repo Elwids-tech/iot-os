@@ -32,7 +32,7 @@ access ([pilot](pilot.md#deploying-a-release)).
 
 Services ([`deploy/release/compose.yml`](../../deploy/release/compose.yml)): Caddy
 (TLS on 80/443), `api` and `api-web`, `portal`, `admin`, workers (`default`,
-`alerts`, `assistant`, `webhooks`, `automation`), `scheduler`, `runtime`,
+`alerts`, `assistant`, `reports`, `webhooks`, `automation`), `scheduler`, `runtime`,
 TimescaleDB, NATS, the MQTT broker (Mosquitto, `mqtt`) and `broker-admin`, the
 monitoring stack, one-off `migrate` and `runtime-migrate` jobs, and demo simulators
 (`demo` profile). Overlays: `compose.external-db.yml` (database on another host),

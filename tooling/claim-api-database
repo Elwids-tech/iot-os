@@ -27,7 +27,7 @@ echo "This database belongs to the PHP application, which has been removed: hand
 
 running=$(docker compose "$@" ps --services --status running 2>/dev/null || true)
 to_stop=""
-for service in api automation-worker webhooks-worker default-worker alerts-worker assistant-worker scheduler adapter-worker; do
+for service in api automation-worker webhooks-worker default-worker alerts-worker assistant-worker reports-worker scheduler adapter-worker; do
   if printf '%s\n' "$running" | grep -Fxq "$service"; then
     to_stop="$to_stop $service"
   fi

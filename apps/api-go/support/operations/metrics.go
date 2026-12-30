@@ -183,7 +183,7 @@ func metrics(ctx context.Context) (string, error) {
 		g.add("http_duration_window_seconds", buckets[class].Duration, labels)
 	}
 	// This build's own queue, which its workers work.
-	for _, queue := range []string{"default", "alerts", "assistant"} {
+	for _, queue := range []string{"default", "alerts", "assistant", "reports"} {
 		labels := `{queue="` + queue + `"}`
 		g.add("queue_depth", one(`select count(*) from jobs where queue = ?`, queue), labels)
 		g.add("queue_oldest_seconds", age(unix, oldest(`select extract(epoch from min(created_at))::float8 from jobs where queue = ?`, queue)), labels)

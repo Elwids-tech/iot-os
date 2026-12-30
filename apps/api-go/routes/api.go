@@ -30,6 +30,7 @@ import (
 	"app/domain/placements"
 	"app/domain/platformsettings"
 	"app/domain/profiles"
+	"app/domain/reports"
 	"app/domain/signin"
 	"app/domain/signup"
 	"app/domain/thresholds"
@@ -138,6 +139,10 @@ var messageLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(20, "user", pers
 // person's one counter, opening a page of charts would use up their messages to the
 // assistant.
 var comparisonLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(30, "user", func(r *web.Request) string { return "comparison:" + personKey(r) })}}
+
+// reportLimit is saving reports, sixty a minute on a counter of its own: an editor that saves
+// while somebody types would use up what the person's other pages share.
+var reportLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(60, "user", func(r *web.Request) string { return "report-save:" + personKey(r) })}}
 
 // platformSettingsLimit is changing the platform's features, thirty a minute on a counter of
 // its own: other work must not keep someone from turning a feature off.
@@ -698,6 +703,14 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/dashboards/{dashboard}/entities", Handler: dashboards.Places, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/dashboard-places", Handler: dashboards.AllPlaces, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/dashboard-share-targets", Handler: dashboards.ShareTargets, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/reports", Handler: reports.Index, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/reports", Handler: reports.Create, SignedIn: true, Organization: true, Throttle: &reportLimit, LargeJSON: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/reports/suggestions", Handler: reports.Suggest, SignedIn: true, Organization: true, Throttle: &reportLimit, LargeJSON: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/reports/{report}", Handler: reports.Show, SignedIn: true, Organization: true},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/reports/{report}", Handler: reports.Save, SignedIn: true, Organization: true, Throttle: &reportLimit, LargeJSON: true},
+	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/reports/{report}", Handler: reports.Destroy, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/reports/{report}/editions/{edition}", Handler: reports.ShowEdition, SignedIn: true, Organization: true},
+	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/reports/{report}/editions/{edition}", Handler: reports.DestroyEdition, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/thresholds", Handler: thresholds.Index, SignedIn: true, Organization: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/thresholds", Handler: thresholds.Save, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/thresholds/effective", Handler: thresholds.EffectiveRead, SignedIn: true, Organization: true},
@@ -1013,7 +1026,7 @@ var uuids = map[string]bool{
 	"{ticket}": true, "{attachment}": true, "{geofence}": true, "{type}": true, "{entity}": true, "{taxRate}": true, "{billingPlan}": true, "{billingAccount}": true,
 	"{adapter}": true, "{adapterProposal}": true, "{credential}": true, "{proposal}": true, "{secret}": true, "{conversation}": true, "{source}": true,
 	"{profile}": true, "{group}": true, "{parameter}": true, "{address}": true, "{invoice}": true, "{creditNote}": true,
-	"{binding}": true, "{scenario}": true, "{migration}": true, "{set}": true, "{signInApplication}": true, "{approval}": true,
+	"{binding}": true, "{scenario}": true, "{migration}": true, "{set}": true, "{signInApplication}": true, "{approval}": true, "{report}": true, "{edition}": true,
 }
 
 // numbers are the path parameters the PHP routes constrained to numbers (`whereNumber`),
