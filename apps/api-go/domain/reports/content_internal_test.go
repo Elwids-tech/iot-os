@@ -197,7 +197,7 @@ func steadyMeters(t *testing.T) func(q devices.Question) *devices.PeriodReading 
 	}
 }
 
-func figures(items ...any) map[string]any {
+func figuresOn(items ...any) map[string]any {
 	return map[string]any{"id": "one", "component": "figures", "items": items}
 }
 
@@ -206,7 +206,7 @@ func energyOf(figure string, of any) map[string]any {
 }
 
 func TestATotalIsAddedOverItsDevicesAndGivenPerDayWhereTheMonthsDiffer(t *testing.T) {
-	d := newDesk(t, figures(energyOf("total", nil), energyOf("cost", nil), energyOf("per_day", nil), energyOf("total", map[string]any{"device": lineTwo})))
+	d := newDesk(t, figuresOn(energyOf("total", nil), energyOf("cost", nil), energyOf("per_day", nil), energyOf("total", map[string]any{"device": lineTwo})))
 	d.answer = steadyMeters(t)
 	shown := d.page("one").Figures
 
@@ -237,7 +237,7 @@ func TestATotalIsAddedOverItsDevicesAndGivenPerDayWhereTheMonthsDiffer(t *testin
 // A day's part of a total counts every day of the period, and a day without readings as well: the
 // use of it stands on the day the meter reports again.
 func TestAnOutageInsideThePeriodIsMarkedAndChangesNoTotal(t *testing.T) {
-	d := newDesk(t, figures(energyOf("total", map[string]any{"device": lineOne}), energyOf("per_day", map[string]any{"device": lineOne})),
+	d := newDesk(t, figuresOn(energyOf("total", map[string]any{"device": lineOne}), energyOf("per_day", map[string]any{"device": lineOne})),
 		map[string]any{"id": "days", "component": "trend", "measure": "energy", "series": []any{map[string]any{"device": lineOne}}})
 	steady := steadyMeters(t)
 	d.answer = func(q devices.Question) *devices.PeriodReading {
@@ -276,7 +276,7 @@ func TestAnOutageInsideThePeriodIsMarkedAndChangesNoTotal(t *testing.T) {
 // What was used while a meter was silent at the end of a month counts in the next: neither month
 // is called better.
 func TestAnOutageAcrossTheEndOfAPeriodTakesTheVerdictAway(t *testing.T) {
-	d := newDesk(t, figures(energyOf("total", map[string]any{"group": "g1"})))
+	d := newDesk(t, figuresOn(energyOf("total", map[string]any{"group": "g1"})))
 	d.definition.Targets = []Target{{Measure: "energy", Figure: "total", Group: new("g1"), Value: new(3100.0), Better: "lower", For: "month"}}
 	d.answer = steadyMeters(t)
 	shown := d.page("one").Figures[0]
@@ -307,7 +307,7 @@ func TestAnOutageAcrossTheEndOfAPeriodTakesTheVerdictAway(t *testing.T) {
 
 func TestFewReadingsAreMarkedAndNothingIsCalledBetter(t *testing.T) {
 	for _, thin := range []string{"this month", "the month before"} {
-		d := newDesk(t, figures(energyOf("total", map[string]any{"group": "g1"})))
+		d := newDesk(t, figuresOn(energyOf("total", map[string]any{"group": "g1"})))
 		d.definition.Targets = []Target{{Measure: "energy", Figure: "total", Group: new("g1"), Value: new(3100.0), Better: "lower", For: "month"}}
 		d.answer = func(q devices.Question) *devices.PeriodReading {
 			covered, days := 100.0, 31
@@ -332,7 +332,7 @@ func TestFewReadingsAreMarkedAndNothingIsCalledBetter(t *testing.T) {
 }
 
 func TestADeviceWithoutReadingsKeepsItsRowAndIsNotZero(t *testing.T) {
-	d := newDesk(t, figures(energyOf("total", nil), energyOf("total", map[string]any{"device": lineTwo})),
+	d := newDesk(t, figuresOn(energyOf("total", nil), energyOf("total", map[string]any{"device": lineTwo})),
 		map[string]any{"id": "two", "component": "comparison", "rows": "devices", "combined": true, "order_by": 0, "columns": []any{map[string]any{"measure": "energy", "figure": "total"}}})
 	steady := steadyMeters(t)
 	d.answer = func(q devices.Question) *devices.PeriodReading {
@@ -360,7 +360,7 @@ func TestADeviceWithoutReadingsKeepsItsRowAndIsNotZero(t *testing.T) {
 }
 
 func TestTheDifferenceToNothingHasNoPercentage(t *testing.T) {
-	d := newDesk(t, figures(energyOf("total", map[string]any{"device": lineOne})))
+	d := newDesk(t, figuresOn(energyOf("total", map[string]any{"device": lineOne})))
 	d.answer = func(q devices.Question) *devices.PeriodReading {
 		if isNovember(q) {
 			return use(t, q, "Line 1", 100, every(2, 30)...)
@@ -378,7 +378,7 @@ func TestTheDifferenceToNothingHasNoPercentage(t *testing.T) {
 
 // Devices whose own days start elsewhere share one note.
 func TestDevicesOfOneZoneShareANote(t *testing.T) {
-	d := newDesk(t, figures(energyOf("total", nil)))
+	d := newDesk(t, figuresOn(energyOf("total", nil)))
 	steady := steadyMeters(t)
 	d.answer = func(q devices.Question) *devices.PeriodReading {
 		answer := steady(q)
@@ -401,7 +401,7 @@ func TestDevicesOfOneZoneShareANote(t *testing.T) {
 }
 
 func TestAChangedUnitIsAProblemAndNotAFigure(t *testing.T) {
-	d := newDesk(t, figures(energyOf("total", nil)))
+	d := newDesk(t, figuresOn(energyOf("total", nil)))
 	steady := steadyMeters(t)
 	d.answer = func(q devices.Question) *devices.PeriodReading {
 		if isNovember(q) && q.Device == lineTwo {
@@ -426,7 +426,7 @@ func TestAChangedUnitIsAProblemAndNotAFigure(t *testing.T) {
 
 // Of a month that still lasts, what is added is not set against a whole one: only a day is.
 func TestAnUnfinishedPeriodIsComparedByTheDay(t *testing.T) {
-	d := newDesk(t, figures(energyOf("total", map[string]any{"group": "g1"})))
+	d := newDesk(t, figuresOn(energyOf("total", map[string]any{"group": "g1"})))
 	d.definition.Targets = []Target{{Measure: "energy", Figure: "total", Group: new("g1"), Value: new(3100.0), Better: "lower", For: "month"}}
 	zone, _ := time.LoadLocation(colombo)
 	d.now = time.Date(2026, 11, 11, 0, 0, 0, 0, zone)
@@ -473,7 +473,7 @@ func TestTemperaturesAreComparedInDegrees(t *testing.T) {
 	air := func(figure string, of any) map[string]any {
 		return map[string]any{"measure": "air", "figure": figure, "of": of}
 	}
-	d := newDesk(t, figures(air("average", nil), air("lowest", nil), air("highest", nil), air("time_above", nil)),
+	d := newDesk(t, figuresOn(air("average", nil), air("lowest", nil), air("highest", nil), air("time_above", nil)),
 		map[string]any{"id": "two", "component": "figures", "items": []any{air("share:time_above", nil), air("times_above", nil), air("average_above", map[string]any{"device": store})}})
 	d.answer = func(q devices.Question) *devices.PeriodReading {
 		about := made{"count": 100, "sum": 400, "min": 2.5, "max": 9.4, "held_ms": 100 * 3600000, "held_sum": 4 * 360000,
@@ -571,7 +571,7 @@ func states(t *testing.T, q devices.Question, name string, on, off, unknown time
 
 func TestTimesInAStateAreAddedAndDrawn(t *testing.T) {
 	d := newDesk(t, map[string]any{"id": "ran", "component": "times", "measure": "running", "figure": "time_in:true", "rows": "devices", "when": true},
-		figures(map[string]any{"measure": "running", "figure": "share:time_in:true"}, map[string]any{"measure": "running", "figure": "changes"}))
+		figuresOn(map[string]any{"measure": "running", "figure": "share:time_in:true"}, map[string]any{"measure": "running", "figure": "changes"}))
 	d.answer = func(q devices.Question) *devices.PeriodReading {
 		if q.Device == lineOne {
 			return states(t, q, "Line 1", 100*time.Hour, 300*time.Hour, 0)
@@ -593,7 +593,7 @@ func TestTimesInAStateAreAddedAndDrawn(t *testing.T) {
 }
 
 func TestADocumentIsReadAsItWasWritten(t *testing.T) {
-	d := newDesk(t, figures(energyOf("total", nil)), map[string]any{"id": "days", "component": "trend", "measure": "energy", "compared": true},
+	d := newDesk(t, figuresOn(energyOf("total", nil)), map[string]any{"id": "days", "component": "trend", "measure": "energy", "compared": true},
 		map[string]any{"id": "ran", "component": "times", "measure": "running", "figure": "time_in:true", "rows": "devices", "when": true})
 	meters := steadyMeters(t)
 	d.answer = func(q devices.Question) *devices.PeriodReading {

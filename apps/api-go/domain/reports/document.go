@@ -56,6 +56,7 @@ type Limit struct {
 type Price struct {
 	Amount   float64 `json:"amount"`
 	Currency string  `json:"currency"`
+	SetBy    setBy   `json:"set_by,omitempty"`
 }
 
 // Group is devices put together under a name.
@@ -73,8 +74,13 @@ type Target struct {
 	Value   *float64 `json:"value"`
 	Better  string   `json:"better"`
 	// For is the length of period the value was typed for.
-	For string `json:"for"`
+	For   string `json:"for"`
+	SetBy setBy  `json:"set_by,omitempty"`
 }
+
+// setBy is empty for a person, else `agent` or `assistant` until a person has confirmed what it
+// stands beside.
+type setBy string
 
 // Of says for which devices of a measure: nil for all of them, else a group or a device.
 type Of struct {

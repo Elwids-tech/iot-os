@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { useNavigate } from "react-router-dom"
+import { useNavigate, useSearchParams } from "react-router-dom"
 import { toast } from "sonner"
 import type { Report, ReportComponent, ReportOpenEdition, ReportPage, ReportPeriodUnit } from "@iot-os/api-client"
+import { Badge } from "@iot-os/ui/components/badge"
 import { Button } from "@iot-os/ui/components/button"
 import { DraftBar } from "@iot-os/ui/components/draft-bar"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@iot-os/ui/components/dropdown-menu"
@@ -14,7 +15,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@iot-os/ui/components/
 import { useIsMobile } from "@iot-os/ui/hooks/use-mobile"
 import { cn } from "@iot-os/ui/lib/utils"
 import { WorkspacePage } from "@iot-os/ui/templates/workspace-page"
-import { ArrowDownIcon, ArrowUpIcon, CpuIcon, EllipsisIcon, EyeIcon, Loader2Icon, PlayIcon, PlusIcon, RefreshCwIcon, Trash2Icon } from "lucide-react"
+import { ArrowDownIcon, ArrowUpIcon, CpuIcon, EllipsisIcon, EyeIcon, HistoryIcon, Loader2Icon, PlayIcon, PlusIcon, RefreshCwIcon, Trash2Icon } from "lucide-react"
 import { Confirm, RequestError, errorMessage } from "../components/forms"
 import { TimezoneField } from "../devices/TimezoneField"
 import { api } from "../lib/api"
@@ -25,16 +26,20 @@ import { PageSettings } from "./PageSettings"
 import { PdfPreview } from "./PdfPreview"
 import { PresentView } from "./PresentView"
 import { HiddenFigures, editionName } from "./ReportReader"
+import { VersionsDialog } from "./VersionsDialog"
 import { useFacts } from "./facts"
-import { COMPONENTS, LIMITS, fitted, moved, newPage, periodLabel, periodOf, periodsUntil, reportsPath, today } from "./model"
+import { COMPONENTS, LIMITS, fitted, moved, newPage, periodLabel, periodOf, periodsUntil, reportsPath, today, unconfirmed } from "./model"
 import { FittedPage, ReportPageView } from "./pages/ReportPageView"
 import { editionKey, isCalculating, reportKey, useEdition, useEditionLogo } from "./requests"
-import { refusals, useDraft } from "./useDraft"
+import { UNSAVED, refusals, useDraft } from "./useDraft"
 
 type Addable = Exclude<ReportComponent["component"], "about">
 const ADDABLE: Addable[] = ["figures", "comparison", "trend", "times", "alerts", "text", "actions"]
 
-/** Remounted with the report as it is now when someone else changed it. */
+/** What a page waits for, as its row says it. */
+const WAITS: Record<string, string> = { open_question: "Has a question", unconfirmed_number: "To confirm", actions_not_confirmed: "To confirm" }
+
+/** Remounted with the report as it is now when someone else changed it, or after going back to a version. */
 export function ReportEditor({ org, report, draft }: { org: string; report: Report; draft: ReportOpenEdition }) {
   const [opened, setOpened] = useState({ report, draft, count: 0 })
   const cache = useQueryClient()
@@ -44,6 +49,7 @@ export function ReportEditor({ org, report, draft }: { org: string; report: Repo
       org={org}
       report={opened.report}
       draft={opened.draft}
+      onRestored={(next, edition) => setOpened(({ count }) => ({ report: next, draft: edition, count: count + 1 }))}
       onReload={async () => {
         const [next, edition] = await Promise.all([api.report(org, report.uuid), api.reportEdition(org, report.uuid, draft.uuid)])
         cache.setQueryData(reportKey(org, report.uuid), next)
@@ -54,7 +60,7 @@ export function ReportEditor({ org, report, draft }: { org: string; report: Repo
   )
 }
 
-function Editor({ org, report, draft, onReload }: { org: string; report: Report; draft: ReportOpenEdition; onReload: () => Promise<void> }) {
+function Editor({ org, report, draft, onReload, onRestored }: { org: string; report: Report; draft: ReportOpenEdition; onReload: () => Promise<void>; onRestored: (report: Report, draft: ReportOpenEdition) => void }) {
   const navigate = useNavigate()
   const cache = useQueryClient()
   const phone = useIsMobile()
@@ -67,8 +73,10 @@ function Editor({ org, report, draft, onReload }: { org: string; report: Report;
   const calculating = isCalculating(edition)
   const facts = useFacts(org, definition)
   const logo = useEditionLogo(org, report.uuid, draft.uuid, content?.logo)
+  // An agent's link opens the PDF at once.
+  const [asked, setAsked] = useSearchParams()
   const [selected, setSelected] = useState(definition.pages[0]?.id)
-  const [open, setOpen] = useState<"devices" | "issue" | "present" | "preview" | "delete" | null>(null)
+  const [open, setOpen] = useState<"devices" | "issue" | "present" | "preview" | "versions" | "delete" | null>(() => (asked.has("pdf") ? "preview" : null))
   const [detail, setDetail] = useState<FigureDetail | null>(null)
   const [tab, setTab] = useState("page")
   const at = Math.max(0, definition.pages.findIndex((page) => page.id === selected))
@@ -84,17 +92,16 @@ function Editor({ org, report, draft, onReload }: { org: string; report: Report;
     onSuccess: (answer) => answer.draft && cache.setQueryData(editionKey(org, report.uuid, draft.uuid), answer.draft),
     onError: (reason) => toast.error(errorMessage(reason)),
   })
-  /** For what works on the saved draft: its PDF, full screen and issuing. */
-  const settled = async () => {
-    for (let i = 0; i < 5; i++) {
-      const saved = await editor.save()
-      if (saved !== "changed") return saved
-    }
-    return false
+  const openSaved = async (what: "present" | "preview" | "versions") => {
+    if (await editor.settle()) setOpen(what)
+    else toast.error(UNSAVED)
   }
-  const openSaved = async (what: "present" | "preview") => {
-    if (await settled()) setOpen(what)
-    else toast.error("Your last changes could not be saved. Look at the message on the page first.")
+  const waits = (id: string) => [...edition.blocks, ...edition.warnings].find((one) => one.page_id === id && one.code in WAITS)?.code
+  const toConfirm = unconfirmed(definition)
+
+  const closePreview = () => {
+    setOpen(null)
+    if (asked.has("pdf")) setAsked({}, { replace: true })
   }
 
   const add = (component: Addable) => {
@@ -187,6 +194,10 @@ function Editor({ org, report, draft, onReload }: { org: string; report: Report;
                   <RefreshCwIcon />
                   Read the figures again
                 </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => void openSaved("versions")}>
+                  <HistoryIcon />
+                  Versions…
+                </DropdownMenuItem>
                 {report.editions
                   .filter((one) => one.uuid !== draft.uuid)
                   .slice(0, 5)
@@ -209,6 +220,7 @@ function Editor({ org, report, draft, onReload }: { org: string; report: Report;
           <Button variant="outline" size="sm" onClick={() => setOpen("devices")}>
             <CpuIcon data-icon="inline-start" />
             Devices and targets
+            {toConfirm > 0 && <Badge variant="warning">{toConfirm} to confirm</Badge>}
           </Button>
         }
         draft={
@@ -267,7 +279,7 @@ function Editor({ org, report, draft, onReload }: { org: string; report: Report;
                       <span className="min-w-0">
                         <span className="block text-meta text-muted-foreground">{COMPONENTS[one.component].name}</span>
                         <span className="line-clamp-2 wrap-anywhere">{texts[one.id]?.message?.text ?? content?.pages.find((each) => each.id === one.id)?.message?.text ?? "No message yet"}</span>
-                        {pageError(one.id, i) && <span className="block text-meta text-destructive">Needs a change</span>}
+                        {pageError(one.id, i) ? <span className="block text-meta text-destructive">Needs a change</span> : waits(one.id) && <span className="block text-meta text-warning">{WAITS[waits(one.id)!]}</span>}
                       </span>
                     </button>
                   </li>
@@ -333,6 +345,8 @@ function Editor({ org, report, draft, onReload }: { org: string; report: Report;
                     definition={definition}
                     facts={facts}
                     texts={texts[page.id]}
+                    saved={edition.texts[page.id]}
+                    onNumber={(text) => editor.apply(() => api.confirmReportNumber(org, report.uuid, draft.uuid, { page_id: page.id, text }))}
                     content={content}
                     period={period}
                     onPage={setPage}
@@ -391,7 +405,7 @@ function Editor({ org, report, draft, onReload }: { org: string; report: Report;
           org={org}
           report={report.uuid}
           edition={draft.uuid}
-          prepare={settled}
+          prepare={editor.settle}
           onRefresh={() => refresh.mutateAsync()}
           onPage={(id) => {
             setSelected(id)
@@ -406,7 +420,21 @@ function Editor({ org, report, draft, onReload }: { org: string; report: Report;
         />
       )}
       {open === "present" && content && <PresentView content={content} start={Math.max(0, content.pages.findIndex((one) => one.id === page?.id))} draft version={edition.version} issuedOn={null} logo={logo} onClose={() => setOpen(null)} />}
-      {open === "preview" && <PdfPreview org={org} report={report.uuid} edition={draft.uuid} title={`${definition.title}, ${periodLabel(period)}, draft`} onClose={() => setOpen(null)} />}
+      {open === "preview" && <PdfPreview org={org} report={report.uuid} edition={draft.uuid} title={`${definition.title}, ${periodLabel(period)}, draft`} onClose={closePreview} />}
+      {open === "versions" && (
+        <VersionsDialog
+          org={org}
+          report={report.uuid}
+          revision={editor.revision()}
+          onRestore={async (version) => {
+            const answer = await editor.apply((revision) => api.restoreReport(org, report.uuid, version, revision))
+            toast.success("Went back to the version you chose")
+            if (answer.draft) onRestored(answer.report, answer.draft)
+            else await onReload()
+          }}
+          onClose={() => setOpen(null)}
+        />
+      )}
       {content && <FigureDetails content={content} detail={detail} onClose={() => setDetail(null)} />}
       <Confirm
         open={open === "delete"}

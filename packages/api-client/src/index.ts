@@ -1010,6 +1010,18 @@ export class ApiClient {
   writeReportMessages(org: string, report: string, edition: string, pages: string[]) {
     return this.data<import("./reports").ReportSaved>(`${this.reportsPath(org, report)}/editions/${encodeURIComponent(edition)}/messages`, "POST", { page_ids: pages })
   }
+  /** The person stands for a number of an agent's text that matches no figure. */
+  confirmReportNumber(org: string, report: string, edition: string, input: import("./reports").ReportNumberInput) {
+    return this.data<import("./reports").ReportSaved>(`${this.reportsPath(org, report)}/editions/${encodeURIComponent(edition)}/numbers`, "POST", input)
+  }
+  /** What each save left, the newest first. For those who may edit the report. */
+  reportVersions(org: string, report: string) {
+    return this.data<import("./reports").ReportVersion[]>(`${this.reportsPath(org, report)}/revisions`)
+  }
+  /** Saves an earlier version again as the newest. `revision` is the report's as it was read. */
+  restoreReport(org: string, report: string, version: number, revision: number) {
+    return this.data<import("./reports").ReportSaved>(`${this.reportsPath(org, report)}/revisions/${version}/restore`, "POST", { revision })
+  }
   /** Fixes the draft as the person looked at it. Refused with `ReportIssueRefusal` while something blocks it or a warning is not accepted. */
   issueReportEdition(org: string, report: string, edition: string, input: import("./reports").ReportIssueInput) {
     return this.data<import("./reports").ReportSaved>(`${this.reportsPath(org, report)}/editions/${encodeURIComponent(edition)}/issue`, "POST", input)

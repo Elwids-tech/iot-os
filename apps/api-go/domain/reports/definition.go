@@ -51,7 +51,7 @@ func parse(value php.Value, path string) (*Definition, *api.Invalid) {
 	})
 	fields.each("targets", 0, maxTargets, "target", func(r *reader) {
 		target := Target{Measure: r.id("measure"), Figure: r.text("figure", 200), Value: r.number("value"),
-			Better: r.one("better", false, "lower", "higher"), For: r.one("for", false, units...)}
+			Better: r.one("better", false, "lower", "higher"), For: r.one("for", false, units...), SetBy: r.setBy("set_by")}
 		if r.value("group") != nil {
 			group := r.id("group")
 			target.Group = &group
@@ -102,7 +102,7 @@ func measureFrom(r *reader) Measure {
 		if !currencyShape.MatchString(currency) {
 			price.refuse("currency", "Use the three letters of a currency, such as EUR.")
 		}
-		measure.Price = &Price{Amount: *amount, Currency: currency}
+		measure.Price = &Price{Amount: *amount, Currency: currency, SetBy: price.setBy("set_by")}
 		price.done()
 	}
 

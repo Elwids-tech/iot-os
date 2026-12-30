@@ -10,6 +10,9 @@ export type ReportPerson = { user_id: number; name: string }
 /** Devices of a measure: a group, or one device. `null` where it is used stands for all. */
 export type ReportOf = { group: string } | { device: string }
 
+/** Who set something. An AI's stays marked until a person confirms it: by saving it without the mark. */
+export type ReportSetBy = "agent" | "assistant"
+
 export type ReportMeasure = {
   id: string
   name: string
@@ -18,7 +21,7 @@ export type ReportMeasure = {
   /** Only for a number. */
   limit: { value: number; set_by: "person" | "agent" | "assistant" } | null
   /** Only for a counter: what one unit costs. */
-  price: { amount: number; currency: string } | null
+  price: { amount: number; currency: string; set_by?: ReportSetBy } | null
 }
 
 export type ReportGroup = { id: string; name: string; device_uuids: string[] }
@@ -35,6 +38,7 @@ export type ReportTarget = {
   better: "lower" | "higher"
   /** The length of period the value was typed for. */
   for: ReportPeriodUnit
+  set_by?: ReportSetBy
 }
 
 /** `label` is `null` for the platform's own words. */
@@ -90,6 +94,7 @@ export type ReportAction = {
   by_date: string | null
   state: "open" | "done"
   note: string | null
+  set_by?: ReportSetBy
 }
 
 export type ReportPageTexts = {
@@ -98,6 +103,7 @@ export type ReportPageTexts = {
   /** For a page of actions. */
   actions?: ReportAction[]
   decision?: string
+  decision_by?: ReportSetBy
   /** For a trend: the day from which its bars are drawn stronger. */
   marked_day?: string
   /** For a page of alerts: the alerts chosen for it. */
@@ -209,6 +215,23 @@ export type ReportSaveInput = {
 
 /** The report as it is now, with the draft that was saved with it. */
 export type ReportSaved = { report: Report; draft: ReportOpenEdition | null }
+
+/** What a save left: the last 50 are kept. A person's within ten minutes are one. */
+export type ReportVersion = {
+  revision: number
+  /** `null` for a person's own save. */
+  origin: ReportSetBy | null
+  title: string
+  pages: number
+  /** The edition whose words it has. */
+  edition: { uuid: string; starts_on: string; ends_on: string } | null
+  by: ReportPerson | null
+  at: string
+  current: boolean
+}
+
+/** The number as `unmatched` writes it. */
+export type ReportNumberInput = { page_id: string; text: string }
 
 export type ReportStarter = "management" | "maintenance" | "limits" | "empty"
 

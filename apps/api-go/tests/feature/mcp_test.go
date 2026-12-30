@@ -220,12 +220,31 @@ func withGoTools(t *testing.T) func(name string, body []byte) []byte {
 		}
 		all = append(all, tool)
 	}
+	// Its list_alerts also takes when they were raised (spec 046).
+	var alerts map[string]any
+	raw, err := os.ReadFile("../../../../contracts/agents/tools.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var listed struct {
+		Tools []map[string]any `json:"tools"`
+	}
+	if err := json.Unmarshal(raw, &listed); err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range listed.Tools {
+		if tool["name"] == "list_alerts" {
+			alerts = tool
+			delete(alerts, "access_level")
+			delete(alerts, "permission")
+		}
+	}
 	extra := map[string][]any{"mcp.tools": read, "mcp.tools.many": read, "mcp.tools.last": read, "mcp.tools.bad-cursor": read, "mcp.latest.tools": read, "mcp.tools.drafts": all}
 
 	return func(name string, body []byte) []byte {
 		body = withGoInstructions(body)
 		more, listed := extra[name]
-		if !listed {
+		if !listed && name != "mcp.tools.next" {
 			return body
 		}
 		var answer map[string]any
@@ -234,6 +253,11 @@ func withGoTools(t *testing.T) func(name string, body []byte) []byte {
 		}
 		result, _ := answer["result"].(map[string]any)
 		tools, _ := result["tools"].([]any)
+		for i, tool := range tools {
+			if recorded, _ := tool.(map[string]any); recorded["name"] == "list_alerts" {
+				tools[i] = alerts
+			}
+		}
 		tools = append(tools, more...)
 		// This one asks for three a page from the seventh, and the read tools now go on past it.
 		if name == "mcp.tools.last" && len(tools) > 3 {
@@ -264,8 +288,9 @@ func withGoInstructions(body []byte) []byte {
 	closing := "Never ask the person for passwords, keys or device credentials."
 	if strings.Contains(text, "with Read and drafts access") {
 		closing += " Dashboards you save are the person's and start private to them (a change keeps a dashboard's access): give them the `portal_url` so they can open it, ask for changes, and share it when they choose." +
+			" Reports you save are drafts in the person's name: the platform calculates every figure, and the person checks and issues them in the portal." +
 			" Changes you prepare with the `work_on_...` tools and `propose_thresholds` are proposals: nothing is saved until the person approves them in the portal, so give them the `portal_url` of the result."
 	}
 
-	return []byte(strings.ReplaceAll(text, phpClosing, closing))
+	return []byte(strings.NewReplacer(phpClosing, closing, "You cannot publish, activate", "You cannot publish, issue, activate").Replace(text))
 }

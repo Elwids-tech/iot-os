@@ -10,6 +10,7 @@ import { alertTitle } from "../alerts/model"
 import { RequestError } from "../components/forms"
 import { dayStart } from "../dashboards/calendar"
 import { api } from "../lib/api"
+import { FromAi, TextNotes } from "./Drafted"
 import type { Facts } from "./facts"
 import { COMPONENTS, LIMITS, addsUp, covered, devicesOf, figureName, figuresFor, isTime, newAction, ofFrom, ofKey, type Period } from "./model"
 
@@ -26,13 +27,18 @@ export function PageSettings({
   definition,
   facts,
   texts,
+  saved,
   content,
   period,
   onPage,
   onTexts,
+  onNumber,
   error,
 }: Shared<ReportPage> & {
   texts: ReportPageTexts | undefined
+  /** The page's texts as the platform has them, with the numbers it does not know. */
+  saved: ReportPageTexts | undefined
+  onNumber: (number: string) => Promise<unknown>
   content: ReportContent | null
   period: Period
   onTexts: (texts: ReportPageTexts) => void
@@ -56,6 +62,7 @@ export function PageSettings({
           // One sentence: a new line would not be shown.
           onChange={(event) => onTexts({ ...said, message: text(event.target.value.replace(/\n/g, " ")) })}
         />
+        <TextNotes text={said.message} saved={saved?.message} onConfirm={onNumber} />
         <TextareaField
           label={page.component === "text" ? "Text" : "Explanation"}
           optional={page.component !== "text"}
@@ -66,6 +73,7 @@ export function PageSettings({
           error={error("body")}
           onChange={(event) => onTexts({ ...said, body: text(event.target.value) })}
         />
+        <TextNotes text={said.body} saved={saved?.body} onConfirm={onNumber} />
       </FormSection>
       {page.component === "figures" && <FiguresSettings {...shared} page={page} />}
       {page.component === "comparison" && <ComparisonSettings {...shared} page={page} />}
@@ -441,7 +449,8 @@ function AlertsSettings({ org, page, definition, facts, onPage, error, period, c
 
 function ActionsSettings({ texts, onTexts, error }: { texts: ReportPageTexts; onTexts: (texts: ReportPageTexts) => void; error: Errors }) {
   const actions = texts.actions ?? []
-  const change = (i: number, next: Partial<ReportAction>) => onTexts({ ...texts, actions: actions.map((action, at) => (at === i ? { ...action, ...next } : action)) })
+  /** What a person changes or confirms is theirs. */
+  const change = (i: number, next: Partial<ReportAction>) => onTexts({ ...texts, actions: actions.map((action, at) => (at === i ? { ...action, ...next, set_by: undefined } : action)) })
   return (
     <>
       <FormSection title="Actions" level={3}>
@@ -452,6 +461,13 @@ function ActionsSettings({ texts, onTexts, error }: { texts: ReportPageTexts; on
             <TextField label="By" type="date" optional value={action.by_date ?? ""} error={error(`actions.${i}.by_date`)} onChange={(event) => change(i, { by_date: event.target.value || null })} />
             <TextField label="Note" optional maxLength={LIMITS.note} value={action.note ?? ""} error={error(`actions.${i}.note`)} onChange={(event) => change(i, { note: event.target.value || null })} />
             <SwitchField label="Done" checked={action.state === "done"} onCheckedChange={(done) => change(i, { state: done ? "done" : "open" })} align="end" />
+            {action.set_by && (
+              <p className="text-body text-muted-foreground">
+                <FromAi what={`action ${i + 1}`} onConfirm={() => change(i, {})}>
+                  An AI wrote this action.
+                </FromAi>
+              </p>
+            )}
           </Item>
         ))}
         {actions.length < LIMITS.actions && <AddButton onClick={() => onTexts({ ...texts, actions: [...actions, newAction(actions)] })}>Add an action</AddButton>}
@@ -464,7 +480,14 @@ function ActionsSettings({ texts, onTexts, error }: { texts: ReportPageTexts; on
         value={texts.decision ?? ""}
         placeholder="What you ask the reader to decide"
         error={error("decision")}
-        onChange={(event) => onTexts({ ...texts, decision: event.target.value || undefined })}
+        help={
+          texts.decision && texts.decision_by ? (
+            <FromAi what="the decision" onConfirm={() => onTexts({ ...texts, decision_by: undefined })}>
+              An AI wrote this decision.
+            </FromAi>
+          ) : undefined
+        }
+        onChange={(event) => onTexts({ ...texts, decision: event.target.value || undefined, decision_by: undefined })}
       />
     </>
   )

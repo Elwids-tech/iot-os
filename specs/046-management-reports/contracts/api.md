@@ -66,9 +66,9 @@ and is limited to 30 a minute like a comparison.
 
 | Operation | Does |
 | --- | --- |
-| `GET reports/{report}/revisions` | The versions: when, who, and `origin` |
-| `POST reports/{report}/revisions/{revision}/restore` `{revision}` | Makes an earlier version the current one, as a new save |
-| `POST …/editions/{edition}/numbers` `{page_id, text}` | Confirms a number of an agent's text |
+| `GET reports/{report}/revisions` | The versions, for those who may edit: when, who, `origin`, title, number of pages and the period of their words |
+| `POST reports/{report}/revisions/{number}/restore` `{revision}` | Makes an earlier version the current one, as a new save. `revision` is the one the report was read at; another is refused with 409 |
+| `POST …/editions/{edition}/numbers` `{page_id, text}` | Confirms a number of an agent's text, as `unmatched` writes it |
 
 ## Step 3
 

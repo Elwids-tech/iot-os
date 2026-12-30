@@ -21,6 +21,8 @@ type PageTexts struct {
 	// Actions and Decision are for a page of actions.
 	Actions  []Action `json:"actions,omitempty"`
 	Decision *string  `json:"decision,omitempty"`
+	// DecisionBy is who wrote it, while no person has confirmed it.
+	DecisionBy setBy `json:"decision_by,omitempty"`
 	// MarkedDay is, on a trend, the day from which its bars are drawn stronger.
 	MarkedDay *string `json:"marked_day,omitempty"`
 	// Listed are the alerts the author chose to list.
@@ -34,7 +36,8 @@ type Text struct {
 	By string `json:"by"`
 	// BasedOn are the figures it was written from, null for a person's.
 	BasedOn json.RawMessage `json:"based_on"`
-	// Unmatched are the numbers of an agent's text that match no figure.
+	// Unmatched are the numbers of an agent's text that match no figure. Only the confirmed ones
+	// are stored: the others follow the figures (matched).
 	Unmatched []Unmatched `json:"unmatched"`
 }
 
@@ -52,6 +55,7 @@ type Action struct {
 	ByDate *string `json:"by_date"`
 	State  string  `json:"state"`
 	Note   *string `json:"note"`
+	SetBy  setBy   `json:"set_by,omitempty"`
 }
 
 func (t PageTexts) empty() bool { return reflect.DeepEqual(t, PageTexts{}) }
@@ -84,7 +88,7 @@ func pageTextsFrom(r *reader, page *Page, period span, stored PageTexts) PageTex
 	if page.Component == actionsPage {
 		r.each("actions", 0, maxActions, "action", func(one *reader) {
 			action := Action{ID: one.id("id"), What: one.text("what", maxWhat), Who: one.textOrNull("who", maxWho), State: one.one("state", true, "open", "done"),
-				Note: one.textOrNull("note", maxNote)}
+				Note: one.textOrNull("note", maxNote), SetBy: one.setBy("set_by")}
 			if sent := one.value("by_date"); sent != nil {
 				text, _ := sent.(string)
 				if _, valid := dayOf(text); !valid {
@@ -98,6 +102,9 @@ func pageTextsFrom(r *reader, page *Page, period span, stored PageTexts) PageTex
 			texts.Actions = append(texts.Actions, action)
 		})
 		texts.Decision = r.paragraphsOrNull("decision", maxDecision)
+		if by := r.setBy("decision_by"); texts.Decision != nil {
+			texts.DecisionBy = by
+		}
 	}
 	if page.Component == trendPage && r.value("marked_day") != nil {
 		text, _ := r.value("marked_day").(string)
@@ -121,7 +128,7 @@ func pageTextsFrom(r *reader, page *Page, period span, stored PageTexts) PageTex
 		r.invalid.Add(r.path, "This page is written by the platform.")
 	}
 	// What a client was given for another component comes back as null.
-	for _, field := range []string{"actions", "decision", "marked_day", "listed"} {
+	for _, field := range []string{"actions", "decision", "decision_by", "marked_day", "listed"} {
 		if r.object.Values[field] == nil {
 			r.taken[field] = true
 		}
@@ -164,7 +171,7 @@ func (t Texts) fit(definition *Definition, period span) Texts {
 			continue
 		}
 		if page.Component != actionsPage {
-			texts.Actions, texts.Decision = nil, nil
+			texts.Actions, texts.Decision, texts.DecisionBy = nil, nil, ""
 		}
 		if page.Component != alertsPage {
 			texts.Listed = nil

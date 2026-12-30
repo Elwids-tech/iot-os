@@ -158,14 +158,14 @@ everything but PR 5.
 
 ## Phase 7: US3, tools for own agents (PR 6)
 
-- [ ] T057 [P] [US3] Tests for the tools: Read and Read and drafts, private, kept access, unknown field and value refused, wrong reading, outdated, issued edition, several drafts, a reader sees no draft, organization switch off, another organization, 60,000 characters, in apps/api-go/tests/feature/agent_reports_test.go
-- [ ] T058 [P] [US3] Test that no tool in the catalogue can issue, send, share, schedule or delete a report, in apps/api-go/domain/agents/tools_internal_test.go (SC-011)
-- [ ] T059 [P] [US3] Move the number matching with its tests from apps/api-go/domain/assistant/figures.go to apps/api-go/support/figures/; the assistant's answers unchanged
-- [ ] T060 [US3] `list_reports`, `get_report`, `save_report`, and the dates of `list_alerts` in contracts/agents/go-tools.json, apps/api-go/domain/agents/ and apps/api-go/domain/reports/tools.go
-- [ ] T061 [US3] Numbers, targets, actions and limits to confirm, `set_by` and `origin` in apps/api-go/domain/reports/texts.go
-- [ ] T062 [US3] Versions, restore and confirming a number: contract, routes, client, tests in apps/api-go/tests/feature/report_versions_test.go
-- [ ] T063 [US3] In the editor: who drafted a text, numbers and limits to confirm, open questions, versions with **Restore**, in apps/portal/src/reports/
-- [ ] T064 [P] [US3] docs/features/agents.md, docs/features/reports.md and the guide
+- [X] T057 [P] [US3] Tests for the tools: Read and Read and drafts, private, kept access, unknown field and value refused, wrong reading, outdated, issued edition, several drafts, a reader sees no draft, organization switch off, another organization, 60,000 characters, in apps/api-go/tests/feature/agent_reports_test.go
+- [X] T058 [P] [US3] Test that no tool in the catalogue can issue, send, share, schedule or delete a report, in apps/api-go/domain/agents/tools_internal_test.go (SC-011)
+- [X] T059 [P] [US3] Move the number matching with its tests from apps/api-go/domain/assistant/figures.go to apps/api-go/support/figures/; the assistant's answers unchanged
+- [X] T060 [US3] `list_reports`, `get_report`, `save_report`, and the dates of `list_alerts` in contracts/agents/go-tools.json, apps/api-go/domain/agents/ and apps/api-go/domain/reports/tools.go
+- [X] T061 [US3] Numbers, targets, actions and limits to confirm, `set_by` and `origin` in apps/api-go/domain/reports/texts.go
+- [X] T062 [US3] Versions, restore and confirming a number: contract, routes, client, tests in apps/api-go/tests/feature/report_versions_test.go
+- [X] T063 [US3] In the editor: who drafted a text, numbers and limits to confirm, open questions, versions with **Restore**, in apps/portal/src/reports/
+- [X] T064 [P] [US3] docs/features/agents.md, docs/features/reports.md and the guide
 - [ ] T065 [US3] Quickstart 10 to 13 with two AI apps (SC-010)
 
 **Checkpoint**: step 2 is released. Every organization has an AI way that leaves the platform's

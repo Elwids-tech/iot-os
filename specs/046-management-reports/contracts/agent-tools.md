@@ -8,14 +8,15 @@ recorded without values.
 
 | Tool | Level | Takes | Answers |
 | --- | --- | --- | --- |
-| `list_reports` | Read | `search?`, `cursor?`, `limit?` | Each report the person may open: title, author, `may_edit`, its editions with period, state and version, `portal_url` |
+| `list_reports` | Read | `search?`, `cursor?`, `limit?` | Each report the person may open: title, author, `may_edit`, its editions with period, state and version (the 12 newest, and `editions_total`), `portal_url` |
 | `get_report` | Read | `report_uuid`, `edition_uuid?`, `page_id?` | `revision`, the definition, and one edition's [content](report-content.md): the newest draft the person may edit, else the newest issued edition. `portal_url`, `pdf_url` |
-| `save_report` | Read and drafts | [Below](#save_report) | The same as `get_report`, with `to_do` |
+| `save_report` | Read and drafts | [Below](#save_report) | The content as `get_report` gives it, without the definition the agent just sent, with `to_do` and `replaced` |
 | `list_alerts`, extended | Read | `raised_from?`, `raised_to?` beside what it takes today | As today |
 
 - **Chart values.** Without `page_id`, a chart has at most 60 points for each series and says
   so. With it, that page comes with all its points. An answer that would still be too long
-  leaves out points before anything else.
+  leaves out points first, then when it was, the rows of devices, and last all but the words; the
+  page says so in `left_out`.
 - **Links** open the portal. Neither works without signing in.
 - **A reader** (shared to view) gets issued editions only.
 
@@ -27,7 +28,7 @@ recorded without values.
 | `edition_uuid` | Which draft. Not needed when there is one |
 | `period` | `{starts_on, ends_on}`. For a new report; with step 4 also to prepare the next period |
 | `definition` | [As the portal saves it](../data-model.md#the-definition). For a change it may be left out |
-| `texts` | By page id: `message`, `body`, `actions`, `decision`, `marked_day`. A page not named keeps what it has |
+| `texts` | By page id: `message`, `body`, `actions`, `decision`, `marked_day`, `listed`. A page or a field not named keeps what it has, and null clears it |
 
 **It answers** after saving, waiting up to 20 seconds for the figures:
 
@@ -66,8 +67,9 @@ recorded without values.
   confirms them, because the platform cannot see whether the person gave them.
 - `[[a question]]` in a text asks the person, and the edition cannot be issued while it is there.
   The tool's description tells agents to use it for a cause they were not told.
-- A person's own text is replaced only when the agent sends that text. The answer names each
-  one it replaced.
+- A person's own text is replaced only when the agent sends that text, or takes its page away. The
+  answer names each under `replaced`, with the words.
+- A title and a subtitle an agent sets have no figure: they stay for every period.
 - No tool issues, sends, shares, schedules or deletes.
 
 **What the tool's description says**, since it is all an agent reads: ask who the report is for if

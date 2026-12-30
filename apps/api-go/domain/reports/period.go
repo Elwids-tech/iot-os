@@ -35,6 +35,18 @@ func (s span) whole(unit string) bool {
 	return false
 }
 
+// around is the period of a unit that a day is in.
+func around(on time.Time, unit string) span {
+	if unit == "week" {
+		first := on.AddDate(0, 0, -(int(on.Weekday())+6)%7)
+
+		return span{first, first.AddDate(0, 0, 6)}
+	}
+	first := on.AddDate(0, 0, 1-on.Day())
+
+	return span{first, first.AddDate(0, 1, -1)}
+}
+
 // days is how many days the span has.
 func (s span) days() int { return int(math.Round(s.last.Sub(s.first).Hours()/24)) + 1 }
 

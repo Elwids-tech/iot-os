@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { useNavigate } from "react-router-dom"
+import { useNavigate, useSearchParams } from "react-router-dom"
 import { toast } from "sonner"
 import type { Report, ReportEdition } from "@iot-os/api-client"
 import { Button } from "@iot-os/ui/components/button"
@@ -46,7 +46,9 @@ export function ReportReader({ org, report, edition }: { org: string; report: Re
   const open = query.data
   const logo = useEditionLogo(org, report.uuid, edition.uuid, open?.content?.logo)
   const [presenting, setPresenting] = useState(false)
-  const [previewing, setPreviewing] = useState(false)
+  // An agent's link opens the PDF at once.
+  const [asked, setAsked] = useSearchParams()
+  const [previewing, setPreviewing] = useState(asked.has("pdf"))
   const [detail, setDetail] = useState<FigureDetail | null>(null)
   const [deleting, setDeleting] = useState(false)
   const download = usePdfDownload(org, report.uuid, report.title)
@@ -135,7 +137,18 @@ export function ReportReader({ org, report, edition }: { org: string; report: Re
       </WorkspacePage>
       {open?.content && <FigureDetails content={open.content} detail={detail} onClose={() => setDetail(null)} />}
       {presenting && open?.content && <PresentView content={open.content} draft={isDraft} version={edition.version} issuedOn={edition.issued_at} logo={logo} onClose={() => setPresenting(false)} />}
-      {previewing && <PdfPreview org={org} report={report.uuid} edition={edition.uuid} title={`${title}, ${editionName(edition)}`} onClose={() => setPreviewing(false)} />}
+      {previewing && (
+        <PdfPreview
+          org={org}
+          report={report.uuid}
+          edition={edition.uuid}
+          title={`${title}, ${editionName(edition)}`}
+          onClose={() => {
+            setPreviewing(false)
+            if (asked.has("pdf")) setAsked({}, { replace: true })
+          }}
+        />
+      )}
       <Confirm
         open={deleting}
         title={`Delete ${editionName(edition)}?`}

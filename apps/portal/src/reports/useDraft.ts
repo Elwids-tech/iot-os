@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
-import { ApiError, type Report, type ReportDefinition, type ReportOpenEdition, type ReportTexts } from "@iot-os/api-client"
+import { ApiError, type Report, type ReportDefinition, type ReportOpenEdition, type ReportSaved, type ReportTexts } from "@iot-os/api-client"
 import { api } from "../lib/api"
 import { useUnsaved } from "../lib/unsaved"
 import { textsToSend, type Period } from "./model"
@@ -11,6 +11,7 @@ export type DraftForm = Period & { definition: ReportDefinition; texts: ReportTe
 /** How long the person has to stop before a change is saved. */
 const PAUSE = 900
 const RETRY = 10_000
+export const UNSAVED = "Your last changes could not be saved. Look at the message on the page first."
 
 /** Nothing reached the server, or it could not answer: the same save can work a little later. */
 const passing = (error: unknown) => error instanceof ApiError && (error.status === 0 || error.status === 429 || error.status >= 500)
@@ -30,6 +31,19 @@ export function useDraft(org: string, report: Report, draft: ReportOpenEdition) 
   state.current.form = form
   const running = useRef<Promise<unknown> | null>(null)
 
+  /** The next save goes on from the answer, and the page shows it. */
+  const took = useCallback(
+    async (answer: ReportSaved) => {
+      state.current.revision = answer.report.revision
+      // An answer that was on its way is older than this one.
+      await cache.cancelQueries({ queryKey: editionKey(org, report.uuid, draft.uuid) })
+      if (answer.draft) cache.setQueryData(editionKey(org, report.uuid, draft.uuid), answer.draft)
+      cache.setQueryData(reportKey(org, report.uuid), answer.report)
+      void cache.invalidateQueries({ queryKey: ["reports", org] })
+    },
+    [org, report.uuid, draft.uuid, cache],
+  )
+
   const save = useCallback(async (): Promise<boolean | "changed"> => {
     while (running.current) await running.current
     const now = state.current
@@ -48,16 +62,11 @@ export function useDraft(org: string, report: Report, draft: ReportOpenEdition) 
           ends_on: sending.ends_on,
           texts: textsToSend(sending.texts, sending.definition),
         })
-        now.revision = answer.report.revision
         now.saved = sent
         now.refused = null
         setSaved(sent)
         setError(null)
-        // An answer that was on its way is older than this one.
-        await cache.cancelQueries({ queryKey: editionKey(org, report.uuid, draft.uuid) })
-        if (answer.draft) cache.setQueryData(editionKey(org, report.uuid, draft.uuid), answer.draft)
-        cache.setQueryData(reportKey(org, report.uuid), answer.report)
-        void cache.invalidateQueries({ queryKey: ["reports", org] })
+        await took(answer)
         return JSON.stringify(now.form) === sent ? true : ("changed" as const)
       } catch (reason) {
         if (reason instanceof ApiError && reason.status === 409) now.conflict = true
@@ -72,7 +81,37 @@ export function useDraft(org: string, report: Report, draft: ReportOpenEdition) 
     const result = await job
     running.current = null
     return result
-  }, [org, report.uuid, draft.uuid, cache])
+  }, [org, report.uuid, draft.uuid, took])
+
+  /** For what works on the saved draft: its PDF, full screen and issuing. */
+  const settle = async () => {
+    for (let i = 0; i < 5; i++) {
+      const done = await save()
+      if (done !== "changed") return done
+    }
+    return false
+  }
+
+  /** A change with a request of its own, such as going back to a version: what is typed is saved first. */
+  const apply = async (request: (revision: number) => Promise<ReportSaved>) => {
+    if (!(await settle())) throw new Error(UNSAVED)
+    const job = request(state.current.revision).then(async (answer) => {
+      await took(answer)
+      return answer
+    })
+    running.current = job.catch(() => null)
+    try {
+      return await job
+    } catch (reason) {
+      if (reason instanceof ApiError && reason.status === 409) {
+        state.current.conflict = true
+        setError(reason)
+      }
+      throw reason
+    } finally {
+      running.current = null
+    }
+  }
 
   const text = JSON.stringify(form)
   const dirty = text !== saved
@@ -100,7 +139,7 @@ export function useDraft(org: string, report: Report, draft: ReportOpenEdition) 
     state.current.saved = JSON.stringify(state.current.form)
   }
 
-  return { form, setForm, save, discard, dirty, busy, error, conflict: state.current.conflict, revision: () => state.current.revision }
+  return { form, setForm, save, settle, apply, discard, dirty, busy, error, conflict: state.current.conflict, revision: () => state.current.revision }
 }
 
 export type Draft = ReturnType<typeof useDraft>

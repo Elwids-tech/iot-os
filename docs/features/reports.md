@@ -45,6 +45,34 @@ show.
 A doughnut or a pie needs one figure that adds up and 2 to 12 parts. Each part has its
 percentage; small ones are drawn together as "Others" and keep their rows beside the chart.
 
+## Written by an AI agent
+
+A person's own agent, connected with **Read and drafts**, saves reports with `save_report`
+([agents](agents.md#reports), [`tools.go`](../../apps/api-go/domain/reports/tools.go)). It names
+readings and writes words; a value anywhere is refused, so every figure is the platform's. The
+editor marks what the platform cannot know until a person confirms or changes it
+([`origins.go`](../../apps/api-go/domain/reports/origins.go),
+[`Drafted.tsx`](../../apps/portal/src/reports/Drafted.tsx)):
+
+| What | Until then |
+| --- | --- |
+| A number of an agent's text that matches no figure of the pages | the draft cannot be issued |
+| `[[A question]]` an agent left in a text | the draft cannot be issued until the text is without it |
+| A limit, price, target, action or decision an agent set | issuing says so, and the author accepts it |
+
+A number matches when it is a figure of the pages as it is written, or rounded to the places it is
+written with ([`support/figures`](../../apps/api-go/support/figures), which the assistant uses
+too). It is looked at again whenever the figures or the words change. Only a confirmed number is
+stored.
+
+## Versions
+
+**Versions…** in the editor's menu lists what each save left, with an AI's marked, and goes back to
+one ([`versions.go`](../../apps/api-go/domain/reports/versions.go)). A person's saves within ten
+minutes are one version, an agent's save and going back are each their own, and the last 50 are
+kept. Going back saves the old version as the newest. Its words return where its draft still is
+one; an issued edition never changes.
+
 ## Figures
 
 The `reports-worker` asks the runtime for each reading and period, two at a time; the draft
@@ -82,5 +110,5 @@ edition shows its figures to everyone who may open it.
 
 ## Later
 
-Sharing a report with people, the next edition, schedules and email, drafts by the assistant
-and by agents: the [tasks](../../specs/046-management-reports/tasks.md) have the order.
+Sharing a report with people, the next edition, schedules and email, and drafts by the
+assistant: the [tasks](../../specs/046-management-reports/tasks.md) have the order.

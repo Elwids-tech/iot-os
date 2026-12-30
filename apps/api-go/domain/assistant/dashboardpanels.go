@@ -13,6 +13,7 @@ import (
 	"app/domain/authorization"
 	"app/domain/dashboards"
 	"app/domain/devices"
+	"app/support/figures"
 	"app/support/php"
 	"app/support/rules"
 )
@@ -705,17 +706,17 @@ func stateGiven(state php.Value) php.Value {
 // unsaid is why a text of the assistant may not stand on a dashboard: it gives a figure the
 // person did not write, which goes on saying so when the readings have changed.
 func (a *workspaceReply) unsaid(ctx context.Context, text string) (string, error) {
-	for _, figure := range figuresIn(text, commonUnits, false) {
+	for _, figure := range figures.In(text, figures.CommonUnits, false) {
 		written := false
-		for _, reading := range figure.readings {
-			assumed, err := a.assumed(ctx, php.Float(reading.value))
+		for _, reading := range figure.Readings {
+			assumed, err := a.assumed(ctx, php.Float(reading.Value))
 			if err != nil {
 				return "", err
 			}
 			written = written || !assumed
 		}
 		if !written {
-			return "Leave " + figure.text + " out: this text stays as it is when the readings change. Only a figure the person gave can stand here.", nil
+			return "Leave " + figure.Text + " out: this text stays as it is when the readings change. Only a figure the person gave can stand here.", nil
 		}
 	}
 

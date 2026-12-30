@@ -313,7 +313,7 @@ function Decision({ request }: { request: AgentAuthorization }) {
             <InfoIcon />
             <AlertTitle>Where the data goes</AlertTitle>
             <AlertDescription>
-              What the agent reads, such as readings, alerts and dashboards, goes to your own AI provider. This platform
+              What the agent reads, such as readings, alerts, dashboards and reports, goes to your own AI provider. This platform
               neither chose that provider nor controls what it does with the data.
             </AlertDescription>
           </Alert>

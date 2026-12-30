@@ -85,6 +85,8 @@ func (e editionRow) opened(ctx context.Context, in *access.Context, report *repo
 		open.Calculation = &ShownCalculation{UUID: row.ID, Status: row.Status, Done: done, Of: of, FinishedAt: api.TimeOrNull(row.FinishedAt)}
 	}
 	open.Blocks, open.Warnings, err = c.remarks(open.Content, row, date.Now(ctx))
+	// With the numbers that match no figure, which remarks looked for.
+	open.Texts = c.texts
 
 	return open, err
 }
@@ -154,6 +156,7 @@ func (c *composer) remarks(content *Content, row *calculationRow, now time.Time)
 		warnings = append(warnings, Remark{code, page, message})
 	}
 
+	c.texts = c.texts.matched(content, c.complete())
 	switch {
 	case row != nil && row.active():
 		block("calculating", nil, "The figures are still being read.")
@@ -181,8 +184,11 @@ func (c *composer) remarks(content *Content, row *calculationRow, now time.Time)
 		if texts.asks() {
 			block("open_question", &page.ID, "Answer or remove the question on page "+strconv.Itoa(i+1)+".")
 		}
-		if number := texts.unconfirmed(); number != "" {
+		for _, number := range texts.unconfirmed() {
 			block("unconfirmed_number", &page.ID, "Page "+strconv.Itoa(i+1)+" says “"+number+"”, which is no figure of this report. Confirm it or change the text.")
+		}
+		if chosen := texts.chosen(); chosen != "" {
+			warn("actions_not_confirmed", &page.ID, "An AI wrote "+chosen+" on page "+strconv.Itoa(i+1)+". Confirm it or change it.")
 		}
 		if page.empty() {
 			warn("empty_page", &page.ID, "Page "+strconv.Itoa(i+1)+" has nothing on it and is left out.")
@@ -216,7 +222,18 @@ func (c *composer) remarks(content *Content, row *calculationRow, now time.Time)
 	for _, measure := range c.doubted {
 		warn("limit_not_confirmed", nil, "The limit of "+measure.Name+" was chosen by an AI. Confirm it or change it.")
 	}
-	said := map[string]bool{}
+	for _, measure := range c.definition.Measures {
+		if measure.Price != nil && measure.Price.SetBy != "" {
+			warn("price_not_confirmed", nil, "The price of "+measure.Name+" was set by an AI. Confirm it or change it.")
+		}
+	}
+	doubted, said := map[string]bool{}, map[string]bool{}
+	for _, target := range c.definition.Targets {
+		if measure := c.definition.measure(target.Measure); target.SetBy != "" && measure != nil && !doubted[measure.ID] {
+			doubted[measure.ID] = true
+			warn("target_not_confirmed", nil, "A target of "+measure.Name+" was set by an AI. Confirm it or change it.")
+		}
+	}
 	for _, target := range c.definition.Targets {
 		measure := c.definition.measure(target.Measure)
 		if target.Value == nil || !forItsPeriod(target.Figure) || target.For == c.definition.Period.Unit || measure == nil || said[measure.ID] {
@@ -294,17 +311,38 @@ func (t PageTexts) asks() bool {
 	return slices.ContainsFunc(words, openQuestion.MatchString)
 }
 
-// unconfirmed is the first number of an agent's text that is no figure and that nobody confirmed.
-func (t PageTexts) unconfirmed() string {
+// unconfirmed are the numbers of an agent's text that are no figure and that nobody confirmed.
+func (t PageTexts) unconfirmed() []string {
+	var found []string
 	for _, text := range []*Text{t.Message, t.Body} {
 		if text == nil {
 			continue
 		}
 		for _, number := range text.Unmatched {
-			if number.ConfirmedBy == nil {
-				return number.Text
+			if number.ConfirmedBy == nil && !slices.Contains(found, number.Text) {
+				found = append(found, number.Text)
 			}
 		}
+	}
+
+	return found
+}
+
+// chosen says what an AI wrote of the actions and the decision that no person has confirmed.
+func (t PageTexts) chosen() string {
+	actions := 0
+	for _, action := range t.Actions {
+		if action.SetBy != "" {
+			actions++
+		}
+	}
+	switch {
+	case actions > 0 && t.DecisionBy != "":
+		return counted(actions, "action") + " and the decision"
+	case actions > 0:
+		return counted(actions, "action")
+	case t.DecisionBy != "":
+		return "the decision"
 	}
 
 	return ""
@@ -432,7 +470,7 @@ func writeMessages(ctx context.Context, in *access.Context, report *reportRow, d
 	if _, err := db.Exec(ctx, `update public.reports set revision = revision + 1, updated_by = ?, updated_at = ? where id = ?`, in.User.ID, at, report.ID); err != nil {
 		return err
 	}
-	isNew, err := keep(ctx, in, report.ID, &draftID, nil, at)
+	isNew, err := keep(ctx, in, report.ID, &draftID, nil, true, at)
 	if err != nil || !isNew {
 		return err
 	}

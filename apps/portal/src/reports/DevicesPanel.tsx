@@ -10,6 +10,7 @@ import { Confirm, RequestError } from "../components/forms"
 import { appliedParameters } from "../dashboards/model"
 import { useDevices } from "../dashboards/panelData"
 import { DevicePicker } from "./DevicePicker"
+import { FromAi } from "./Drafted"
 import { NumberField } from "./NumberField"
 import { readingOptions, readingsLike, type Facts } from "./facts"
 import { COMPONENTS, LIMITS, covered, devicesOf, figuresFor, fitted, freshId, pagesLost } from "./model"
@@ -56,7 +57,8 @@ export function DevicesPanel({
   }
   const measure = (i: number, next: Partial<ReportMeasure>) => change({ measures: measures.map((one, at) => (at === i ? { ...one, ...next } : one)) })
   const group = (i: number, next: Partial<ReportDefinition["groups"][number]>) => change({ groups: groups.map((one, at) => (at === i ? { ...one, ...next } : one)) })
-  const target = (i: number, next: Partial<ReportTarget>) => onChange({ ...definition, targets: targets.map((one, at) => (at === i ? { ...one, ...next } : one)) })
+  /** What a person changes or confirms is theirs. */
+  const target = (i: number, next: Partial<ReportTarget>) => onChange({ ...definition, targets: targets.map((one, at) => (at === i ? { ...one, ...next, set_by: undefined } : one)) })
   const devices = devicesOf(definition)
   const free = devices.filter((device) => !groups.some((one) => one.device_uuids.includes(device)))
   const lost = asking ? pagesLost(definition, asking) : []
@@ -149,12 +151,9 @@ export function DevicesPanel({
                       unit={about.unit ?? undefined}
                       help={
                         one.limit && one.limit.set_by !== "person" ? (
-                          <>
-                            An AI chose this limit.{" "}
-                            <Button variant="link" size="sm" className="h-auto p-0" onClick={() => measure(i, { limit: { value: one.limit!.value, set_by: "person" } })}>
-                              It is right
-                            </Button>
-                          </>
+                          <FromAi what="the limit" onConfirm={() => measure(i, { limit: { value: one.limit!.value, set_by: "person" } })}>
+                            An AI set this limit.
+                          </FromAi>
                         ) : (
                           "For the time above or below it, and the line in a trend."
                         )
@@ -169,7 +168,15 @@ export function DevicesPanel({
                         label={about.unit ? `Price of one ${about.unit}` : "Price of one unit"}
                         minimum={0}
                         value={one.price?.amount ?? null}
-                        help="For what it cost. Both periods use it."
+                        help={
+                          one.price?.set_by ? (
+                            <FromAi what="the price" onConfirm={() => measure(i, { price: { amount: one.price!.amount, currency: one.price!.currency } })}>
+                              An AI set this price.
+                            </FromAi>
+                          ) : (
+                            "For what it cost. Both periods use it."
+                          )
+                        }
                         error={error(`measures.${i}.price.amount`) ?? error(`measures.${i}.price`)}
                         onChange={(amount) => measure(i, { price: amount === null ? null : { amount, currency: one.price?.currency ?? "USD" } })}
                       />
@@ -180,7 +187,7 @@ export function DevicesPanel({
                           placeholder="USD"
                           value={one.price.currency}
                           error={error(`measures.${i}.price.currency`)}
-                          onChange={(event) => measure(i, { price: { ...one.price!, currency: event.target.value.toUpperCase() } })}
+                          onChange={(event) => measure(i, { price: { amount: one.price!.amount, currency: event.target.value.toUpperCase() } })}
                         />
                       )}
                     </div>
@@ -301,6 +308,13 @@ export function DevicesPanel({
                       onChange={(value) => target(i, { value: value === null ? null : value * targetScale(one.figure), for: definition.period.unit })}
                     />
                   </div>
+                  {one.set_by && (
+                    <p className="text-body text-muted-foreground">
+                      <FromAi what={`target ${i + 1}`} onConfirm={() => target(i, {})}>
+                        An AI set this target.
+                      </FromAi>
+                    </p>
+                  )}
                   <Button variant="ghost" size="sm" className="self-end" onClick={() => onChange({ ...definition, targets: targets.filter((_, at) => at !== i) })}>
                     Remove target
                   </Button>

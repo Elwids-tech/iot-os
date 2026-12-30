@@ -37,7 +37,7 @@ func TestATargetIsMetOrMissedByWhatIsWritten(t *testing.T) {
 }
 
 func TestATargetForAnotherLengthOfPeriodIsAskedForAgain(t *testing.T) {
-	d := newDesk(t, figures(energyOf("total", nil), energyOf("per_day", nil)))
+	d := newDesk(t, figuresOn(energyOf("total", nil), energyOf("per_day", nil)))
 	d.answer = steadyMeters(t)
 	d.definition.Targets = []Target{{Measure: "energy", Figure: "total", Value: new(1000.0), Better: "lower", For: "week"},
 		{Measure: "energy", Figure: "per_day", Value: new(140.0), Better: "lower", For: "week"}}
@@ -79,7 +79,7 @@ func TestADailyTrendShowsTheTargetForADay(t *testing.T) {
 }
 
 func TestBetterIsWhatTheAuthorSaid(t *testing.T) {
-	d := newDesk(t, figures(energyOf("total", nil))).definition
+	d := newDesk(t, figuresOn(energyOf("total", nil))).definition
 	if better := d.better("energy", "total", nil); better != "" {
 		t.Errorf("nobody said, and %s is better", better)
 	}
@@ -127,7 +127,7 @@ func TestValuesAreWrittenForPeople(t *testing.T) {
 		"3 h 20 min less than October": scaleOf("time_above", "").difference(7800, 19800, "October"),
 		"2.1 points more than October": scaleOf("share:time_above", "").difference(12.1, 10, "October"),
 		"+13.2%":                       scaleOf("total", "kWh", new(18900.0)).change(18900, 16700),
-		"At 0.2075 EUR for each kWh":   priceText(&Price{0.2075, "EUR"}, "kWh"),
+		"At 0.2075 EUR for each kWh":   priceText(&Price{0.2075, "EUR", ""}, "kWh"),
 		"energy":                       lowered("Energy"), "CO2 level": lowered("CO2 level"),
 	} {
 		same(t, "a value", got, want)
@@ -136,7 +136,7 @@ func TestValuesAreWrittenForPeople(t *testing.T) {
 
 // The platform's words say more or less, and better only with the author's word for it.
 func TestTheMessagesAndTheSummary(t *testing.T) {
-	d := newDesk(t, figures(energyOf("total", nil)),
+	d := newDesk(t, figuresOn(energyOf("total", nil)),
 		map[string]any{"id": "two", "component": "comparison", "rows": "groups", "columns": []any{map[string]any{"measure": "energy", "figure": "total"}}},
 		map[string]any{"id": "three", "component": "comparison", "draw": "doughnut", "rows": "devices", "columns": []any{map[string]any{"measure": "energy", "figure": "total"}}},
 		map[string]any{"id": "days", "component": "trend", "measure": "energy"},
@@ -191,9 +191,9 @@ func TestTheMessagesAndTheSummary(t *testing.T) {
 }
 
 func TestAQuestionKeepsADraftFromBeingIssued(t *testing.T) {
-	d := newDesk(t, figures(energyOf("total", nil)), map[string]any{"id": "words", "component": "text"})
+	d := newDesk(t, figuresOn(energyOf("total", nil)), map[string]any{"id": "words", "component": "text"})
 	d.answer = steadyMeters(t)
-	d.texts = Texts{"one": {Body: &Text{Text: "It rose. [[Why?]]", By: "agent", Unmatched: []Unmatched{{Text: "17%"}}}}}
+	d.texts = Texts{"one": {Body: &Text{Text: "It rose by 17.3%. [[Why?]]", By: "agent"}}}
 	c, content := d.write()
 	blocks, warnings, _ := c.remarks(content, &calculationRow{Status: calculationReady}, d.now)
 	var codes []string

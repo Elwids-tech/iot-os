@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strconv"
 	"strings"
+	"time"
 
 	"go.laravel.com/db"
 
@@ -167,6 +168,7 @@ func AgentListAlerts(ctx context.Context, in *access.Context, portalURL string, 
 	if invalid := rules.Validate(arguments, [][2]string{
 		{"condition", "nullable|in:" + strings.Join(alertConditionsAllowed, ",")}, {"kind", "nullable|in:" + strings.Join(alertKinds, ",")},
 		{"device_uuid", "nullable|uuid"}, {"site_uuid", "nullable|uuid"}, {"entity_uuid", "nullable|uuid"}, {"workflow_uuid", "nullable|uuid"},
+		{"raised_from", "nullable|date"}, {"raised_to", "nullable|date"},
 		{"cursor", "nullable|string|max:20|regex:/^[1-9][0-9]*$/"}, {"limit", "nullable|integer|min:1|max:50"},
 	}); invalid.Any() {
 		return nil, &AgentRefusal{Invalid: invalid}, nil
@@ -187,6 +189,19 @@ func AgentListAlerts(ctx context.Context, in *access.Context, portalURL string, 
 	}
 	if kind := text("kind"); kind != "" {
 		filter.kinds = []string{kind}
+	}
+	for field, at := range map[string]*time.Time{"raised_from": &filter.from, "raised_to": &filter.to} {
+		if asked := text(field); asked != "" {
+			read, valid := rules.ParseTime(asked)
+			if !valid {
+				return nil, refusedField(field, "Send a time as ISO 8601."), nil
+			}
+			*at = read
+			// Those raised in a period, whether they are over or not.
+			if text("condition") == "" {
+				filter.condition = ""
+			}
+		}
 	}
 	page, limit := paging(arguments)
 	where, args, err := alertConditions(ctx, in.OrganizationID, filter)
