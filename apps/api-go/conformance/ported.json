@@ -2572,6 +2572,46 @@
     "report.schedule.preview": {
       "contract": "sha256:b5f9d113e408da1e7168ef10e9938f585d08e82a9759db5e3598c3471625b6c8",
       "ported_in": "046"
+    },
+    "report.recipients.show": {
+      "contract": "sha256:ec71d3fc0a31390b5f0519212510f678c94c2c491e7d0a837bbdc6a682455543",
+      "ported_in": "046"
+    },
+    "report.recipients.update": {
+      "contract": "sha256:fdc2ed7dc08dde0e4541b96816f757252a0889c16f39f031110ed4438163d6bc",
+      "ported_in": "046"
+    },
+    "report.emails.stop": {
+      "contract": "sha256:dea0f4d9c61796008d03d95462ce3fb2b246e5739f741030891fa0ad676be7f1",
+      "ported_in": "046"
+    },
+    "report.emails.resume": {
+      "contract": "sha256:5e91d31650d0db5f3ef2130f513846fe53896e30edaf7dabeafbc0fb8152142e",
+      "ported_in": "046"
+    },
+    "report.edition.deliveries": {
+      "contract": "sha256:5efd9d983a423ed41869976cb42ad11375b0e160efdc082aed2bad45ce308655",
+      "ported_in": "046"
+    },
+    "report.edition.send": {
+      "contract": "sha256:84974293b7886ed807202a0a2329f379a959030f18e28c8eb83e9dc5a3bde6d6",
+      "ported_in": "046"
+    },
+    "report.email-setting.show": {
+      "contract": "sha256:626170955c301426f3774fe4fdfff6f80b33a1d2ea6571bd9796d1f760da5857",
+      "ported_in": "046"
+    },
+    "report.email-setting.update": {
+      "contract": "sha256:9eb4f1f3199ca5fe05a0bae84d08bc8fbf32876c63e8fba8e1d26195591ebf61",
+      "ported_in": "046"
+    },
+    "report.email-link.show": {
+      "contract": "sha256:267642360987f9385c17d9aebade37d1aecd5560cf0b5161fc1138935c1840c0",
+      "ported_in": "046"
+    },
+    "report.email-link.stop": {
+      "contract": "sha256:905375d79793165889528e77411770b32b01e917b908e8b42acc52b8fa349ede",
+      "ported_in": "046"
     }
   }
 }
