@@ -219,7 +219,7 @@ earlier editions' texts are left out. A recorded provider request proves it (SC-
 The Laravel AI SDK is not needed. The tool is described the way today's tools are, so a later
 move carries it along.
 
-## R13. Schedule and sending (FR-040, FR-041, SC-009)
+## R13. Schedule and sending (FR-040, FR-041, FR-043, SC-009)
 
 **Finding.** A scheduled task killed while it held its lock once stopped every run for a day
 ([gotchas](../../docs/dev/gotchas.md)), so locks end inside the task's own interval. The
@@ -233,6 +233,24 @@ prepared, oldest first, at most 12.
 A sending is a row for each person and version, unique, written before the email is queued. The
 `reports-worker` sends. An email that failed is tried again three times. One that may have been
 sent is not repeated, and is shown as uncertain.
+
+**Automatic sending** ([ADR-082](../../docs/adr/ADR-082-reports-may-send-themselves.md)) is decided
+when the calculation of a scheduled draft ends, in the `reports-worker`, not in the scheduler. It
+calls the same function that issues for a person, with no warning accepted, so a new block or
+warning stops it without more code. Three checks are its own: coverage of the period below 90%, a
+change by an agent or the assistant since a person last issued, and a draft that was already
+there. The answer is written to the draft, so a job that runs twice neither sends nor tells twice.
+
+**A daily report** covers one day in the report's zone, 23 or 25 hours long when the clock changes,
+and is prepared the next morning. Monday to Friday is a choice of the days reported on, so Friday's
+is ready on Saturday. A day is compared with the same weekday a week earlier unless the author
+chooses otherwise, because a Monday beside a Sunday mostly shows the weekend. `per_day` is left out,
+and use is drawn per hour. The reminder names all of a report's waiting drafts in one message.
+Many reports are likely to be due at the same minute. The worker takes them one after another, so
+the chosen time is when preparing starts; PR 12 measures 50 due together.
+
+*Considered:* trying again when late readings arrive. A report that appears at an unexpected hour,
+with figures that may still change, is worse than a notice; the author issues it with one click.
 
 "First working day" means Monday to Friday. The platform knows no public holidays, and the
 control says so.
@@ -255,8 +273,8 @@ cannot be made editable becomes a picture. The outcome is recorded here.
 | Devices | 4 in the first slice, then 20 | 20 with totals over named meters (PR 10) |
 | Points in a chart | 400 for each reading and period | The comparison's limit |
 | Reports in an organization | 200 | |
-| Issued editions of a report | 260 | Five years of weeks. Then a person deletes one |
-| Open drafts of a report | 12 | |
+| Issued editions of a report | 260; a daily report 800 | Five years of weeks, or two years of days. Then a person deletes one |
+| Open drafts of a report | 12 | The schedule pauses when it is reached, and the author is told |
 | Versions of a report | 50 | As dashboards |
 | Text in a section | 4,000 characters, a headline 160 | |
 | Recipients of a report | 50 | |

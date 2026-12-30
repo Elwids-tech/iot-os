@@ -83,3 +83,17 @@ calculation, not from the API's.
 27. **SC-001**: five engineers who have not used reports make one, timed.
 28. **SC-008**: three managers read an example PDF and say in a minute whether it was a better
     month.
+
+## Automatic sending (step 6)
+
+29. **By itself.** Set a report a person has issued to be sent automatically. At its time, three
+    people have the email and nobody opened the report. It says that it was issued automatically,
+    and has the platform's summary and no commentary.
+30. **It waits.** Stop one simulated device for a fifth of the period. Nothing is sent, the draft
+    names the device, and the author is told once. Do the same after an agent changed the report.
+
+## Daily (step 6)
+
+31. **Every day.** Set a daily report for Monday to Friday. Move the scheduler's clock over a
+    weekend: Friday's edition is there on Saturday, none for the weekend, and Monday's compares with
+    the Monday before.

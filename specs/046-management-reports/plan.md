@@ -2,18 +2,19 @@
 
 **Branch**: `spec/046-management-reports` | **Date**: 2026-12-24 | **Spec**: [spec.md](spec.md)
 
-**Input**: spec 046, with the owner's six decisions of 2026-12-24.
+**Input**: spec 046, with the owner's six decisions of 2026-12-24 and the three of 2026-12-29
+and 30.
 
 ## Summary
 
 A **report** says what to show, an **edition** holds one period of it. The API calculates every
 figure with the function that compares readings today, in a worker of its own, and writes one
 document with the figures, chart points and texts. The portal's page, the PDF, agents and later
-the slides all read that document. When a person issues an edition, the document and its PDF are
+the slides all read that document. When an edition is issued, the document and its PDF are
 fixed and kept until a person deletes them.
 
-By hand, an own agent and the portal's assistant are three ways to fill the same draft. Only a
-person issues.
+By hand, an own agent and the portal's assistant are three ways to fill the same draft. A
+person issues it, or a schedule that a person set to send automatically.
 
 Decision records: [ADR-070](../../docs/adr/ADR-070-agents-save-report-drafts.md) (agents and
 the assistant draft reports), [ADR-071](../../docs/adr/ADR-071-issued-reports-outlive-readings.md)
@@ -45,7 +46,8 @@ more, in 9 of 10 tries (SC-007)
 seconds; a calculation job stops after 120 seconds; the new worker has 256 MB; works offline
 and without AI; the limits of [R15](research.md#r15-limits-fr-042)
 
-**Scale/Scope**: 14 pull requests in 7 steps, each step released alone
+**Scale/Scope**: 14 pull requests in 7 steps, each step released alone, built in the order 1, 4,
+5, 6, 2, 3, 7
 
 ## Constitution Check
 
@@ -55,14 +57,14 @@ and without AI; the limits of [R15](research.md#r15-limits-fr-042)
 | II. Immutable versions | Pass. An issued edition cannot change, held by a database trigger. A correction is a new version. |
 | III. Tenant isolation | Pass. Each operation, file and agent call resolves the organization first. Tests cover another organization, a member without access, and a member who lost the right to see devices. |
 | IV. Contracts first | Pass. The content of an edition has a schema and fixtures in `contracts/reports/v1`, used by the API's and the portal's tests. Operations enter `openapi.json` with `packages/api-client` in their pull request. |
-| V. AI proposes, people approve | Pass with an amendment. The one exception named dashboards only. ADR-070 adds a **draft** of a report. Issuing, sending, sharing, scheduling and deleting stay with people. |
+| V. AI proposes, people approve | Pass with an amendment. The one exception named dashboards only. ADR-070 adds a **draft** of a report. Issuing, sending, sharing, scheduling and deleting stay with people. Automatic sending (ADR-082) is a person's choice, holds no AI text, and no AI tool can set it. |
 | VI. Show uncertainty | Pass. Coverage, gaps and use after an outage are part of the content and shown where the figure stands. No verdict below 90%. An email that may have gone out is "uncertain". |
-| VII. Messaging | Pass with an amendment. Jobs can run twice without harm. "Data copies follow the tenant's retention" gains one exception, ADR-071: figures a person issued. The table has a limit, so it does not grow forever. |
+| VII. Messaging | Pass with an amendment. Jobs can run twice without harm. "Data copies follow the tenant's retention" gains one exception, ADR-071: the figures of an issued edition. The table has a limit, so it does not grow forever. |
 | VIII. One design system | Pass. `CollectionPage` with `DataTable` for the list, `Panel` for sections, charts from `packages/charts`. New kit components get stories. |
 | IX. Verified where it runs | Pass. The quickstart on the rebuilt stack for each step. |
 
-The constitution moves to 2.2.0 in this pull request. Checked again after the design:
-unchanged.
+The constitution moves to 2.2.0 in this pull request, and to 2.3.0 with ADR-082. Checked again
+after the design: unchanged.
 
 ## Design
 
@@ -107,9 +109,10 @@ the files are removed.
 **The notice (PR 5)** on the page to connect an agent and at the organization's switch. It is true
 today, so it can go first.
 
-**Tools (PR 6)**, by [their contract](contracts/agent-tools.md), through the same functions as the
-portal. The draft shows which text came from the agent, the numbers to confirm, and the versions
-with **Restore**. `support/figures` takes the number matching out of the assistant's package.
+**Tools (PR 6)**, by [their contract](contracts/agent-tools.md), through the same functions as
+the portal, the next period and totals over named meters included. The draft shows which text
+came from the agent, the numbers to confirm, and the versions with **Restore**. `support/figures`
+takes the number matching out of the assistant's package.
 
 ### Step 3: the portal's assistant (story 2)
 
@@ -126,7 +129,7 @@ passes.
 
 **PR 9**: prepare the next period, the last commentary beside an empty field, versions of an
 edition, quarters, years and chosen dates, the same period a year earlier, and figures from an
-earlier edition when readings are no longer kept. Agents get the next period through `save_report`.
+earlier edition when readings are no longer kept.
 
 **PR 10**: totals over named meters, and up to 20 devices
 ([R16](research.md#r16-totals-over-named-meters-fr-008)).
@@ -139,9 +142,12 @@ they cannot open. The rules for members and roles move from `domain/dashboards/s
 
 ### Step 6: schedule and sending (story 6)
 
-**PR 12**: the schedule, the notice when a draft is ready, one reminder, and what happens when
-its owner has left. **PR 13**: recipients, email in the organization's brand, results, stopping,
-and the setting for people without an account.
+**PR 12**: the schedule, the notice when a draft is ready, one reminder, daily reports, and what
+happens when its owner has left. **PR 13**: recipients, email in the organization's brand,
+results, stopping, and the setting for people without an account. It also adds **Send
+automatically** ([ADR-082](../../docs/adr/ADR-082-reports-may-send-themselves.md)): when the
+figures of a scheduled draft are ready, `automatic.go` runs the checks of issuing and those of
+FR-043, then issues and sends, or leaves the draft and tells the author why.
 
 ### Step 7: presentations (story 7)
 
@@ -149,7 +155,10 @@ and the setting for people without an account.
 
 ## Delivery
 
-Each pull request starts from an updated `main`, never from another open one.
+Each pull request starts from an updated `main`, never from another open one. Their numbers are
+names. **They are built in this order: 1, 2, 3, 4, 9, 10, 11, 12, 13, then 5, 6, 7, 8 and 14.**
+With PR 13 the reports people make by hand are complete, sent on a schedule and without AI. PR 5
+depends on nothing and may go earlier.
 
 | PR | Contains | Needs |
 | --- | --- | --- |
@@ -159,24 +168,23 @@ Each pull request starts from an updated `main`, never from another open one.
 | **3** API: PDF and issuing | Charts, images, Letter, page numbers, issuing, files | 2 |
 | **4** Portal: reports | List, editor, preview, issue, reading, guide. **Releases step 1** | 3 |
 | **5** Portal: the agent notice | FR-028 | 0 |
-| **6** Agent tools | `list_reports`, `get_report`, `save_report`, dates in `list_alerts`, versions, numbers to confirm. **Releases step 2** | 4, 5 |
+| **6** Agent tools | `list_reports`, `get_report`, `save_report`, dates in `list_alerts`, versions, numbers to confirm, the next period. **Releases step 2** | 5, 9, 10 |
 | **7** API: the assistant drafts | `draft_report`, strict numbers, reading data off | 6 |
 | **8** Portal: draft in the conversation | Draft card, "@", question set. **Releases step 3** | 7 |
-| **9** Next period and corrections | Also other periods and a year earlier. **Releases step 4** | 6 |
+| **9** Next period and corrections | Also other periods and a year earlier. **Releases step 4** | 4 |
 | **10** Totals over named meters | FR-008, 20 devices | 9 |
 | **11** Sharing | **Releases step 5** | 4 |
-| **12** Schedule | FR-040 | 9 |
-| **13** Sending | FR-041. **Releases step 6** | 11, 12 |
+| **12** Schedule | FR-040, daily reports of FR-003 | 9 |
+| **13** Sending | FR-041, FR-043. **Releases step 6** | 11, 12 |
 | **14** Presentations | Trial, then the file. **Releases step 7** | 4 |
 
-PRs 1 to 3 show nothing in the portal but the three permissions under Roles. After step 2 the
-owner may change the order: 9, 11 and 14 do not need the assistant.
+PRs 1 to 3 show nothing in the portal but the three permissions under Roles.
 
 | Requirement | Pull request |
 | --- | --- |
 | FR-001 | 4; for readers 11 |
 | FR-002, FR-012, FR-035 | 1 |
-| FR-003 | 1 (week, month), 9 (the rest) |
+| FR-003 | 1 (week, month), 9 (the rest), 12 (day) |
 | FR-004, FR-029, FR-030, FR-031 | 3 |
 | FR-005 | 3 (kept), 9 (corrections) |
 | FR-006 | 3, 4 |
@@ -186,7 +194,7 @@ owner may change the order: 9, 11 and 14 do not need the assistant.
 | FR-017, FR-018, FR-019 | 7 |
 | FR-020 | 4, and tested again in 8 and 12 |
 | FR-021 | 1, 6, 7 |
-| FR-022 to FR-027 | 6; the next period 9 |
+| FR-022 to FR-027 | 6 |
 | FR-028 | 5 |
 | FR-032 | 4 |
 | FR-033, FR-034 | 14 |
@@ -195,20 +203,21 @@ owner may change the order: 9, 11 and 14 do not need the assistant.
 | FR-038 | in the pull request that adds the action |
 | FR-039 | 9 |
 | FR-040 | 12 |
-| FR-041 | 13 |
+| FR-041, FR-043 | 13 |
 | FR-042 | 1, 2 |
 
 ## Risks
 
 | Risk | What limits it |
 | --- | --- |
+| A wrong report goes out by itself | A person issued it once; it waits on thin data, blocks and AI changes; the edition shows each sending |
 | Heavy reports slow down live monitoring | One job at a time and two reads; measured in PR 2 beside running ingestion |
 | Readings every second for a month take too long | 25-second stop for each read, the rest of the report still shows, and the sentence says what to do. SC-007 is measured with one reading a minute and one a second, and the result is recorded |
 | The page and the PDF differ | One content document with texts and axes, shared fixtures, the PDF's own preview |
 | An old edition cannot be read by a later release | The content's version never changes meaning; a fixture of each version stays in the tests |
 | A person issues figures that are wrong | Coverage at the figure, no verdict on thin data, refusal for figures that cannot be calculated |
 | A device name or note steers an AI | As today: values are data. No AI tool can issue, send or share, whatever a text says |
-| PDFs fill the disk | 260 editions for a report, a trial page is 48 KB; the storage alert of releases exists |
+| PDFs fill the disk | 260 editions for a report, 800 for a daily one (about 40 MB at the trial's size), a trial page is 48 KB; the storage alert of releases exists |
 | The new worker on small servers | 256 MB limit, about 20 MB for drawing a page. Its real use is measured in PR 2 |
 | An outside reader forwards the PDF | The setting is off by default and says so. A PDF is a document |
 
@@ -226,7 +235,8 @@ contracts/agents/go-tools.json    # report tools (PR 6)
 apps/api-go/
 ├── database/platform/            # one migration in each PR that needs it
 ├── domain/reports/               # definition, saving, access, starters, calculation, content,
-│                                 # summary, document, issuing, tools, sharing, schedule, sending
+│                                 # summary, document, issuing, tools, sharing, schedule, sending,
+│                                 # automatic
 ├── domain/devices/               # CompareFor, AlertsRaised
 ├── domain/assistant/             # draft_report (PR 7)
 ├── support/pdf/                  # chart, image, Letter, page numbers (PR 3)

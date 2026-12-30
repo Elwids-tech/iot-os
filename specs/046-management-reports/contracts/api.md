@@ -80,7 +80,7 @@ report now.
 
 | Operation | Does | Who |
 | --- | --- | --- |
-| `GET`, `PUT`, `DELETE reports/{report}/schedule` | When the next period is prepared, with `next_run_at` in the report's zone | author, manage |
+| `GET`, `PUT`, `DELETE reports/{report}/schedule` | When the next period is prepared, with `next_run_at` in the report's zone, and `automatic`. Turning that on is 422 until a person has issued an edition | author, manage |
 | `GET`, `PUT reports/{report}/recipients` | Members and, where allowed, email addresses | author, manage |
 | `POST …/editions/{edition}/deliveries` | Sends an issued version to those who have not had it. 202 | who may issue |
 | `GET …/editions/{edition}/deliveries` | To whom, when and the result | who may edit |
@@ -99,4 +99,4 @@ these emails. It opens no report.
 `report.created`, `report.updated` (once for each kept version), `report.deleted`,
 `report.edition.issued`, `report.edition.deleted`, `report.shared`, `report.schedule.updated`,
 `report.sent`, `report.recipients.updated`, `organization.report_email.updated`. Each has the
-title, period and version, and `origin` for an agent or the assistant. None has a figure.
+title, period and version, and `origin` for an agent, the assistant or `schedule`. None has a figure.

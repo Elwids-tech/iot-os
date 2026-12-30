@@ -4,7 +4,8 @@
 
 **Created**: 2026-12-24
 
-**Status**: Draft; the owner settled its open questions on 2026-12-24
+**Status**: Draft; the owner settled its open questions on 2026-12-24, and automatic sending,
+the order of building and daily reports on 2026-12-29 and 30
 
 **Input**: Owner request, 2026-12-24: operational engineers want to produce meaningful,
 attractive reports for higher management. Today most people download the CSV or Excel
@@ -112,7 +113,7 @@ The owner accepted all six recommendations.
 
 - Q: In which order: by hand, own agent, assistant? → A: That order, each a step of its own.
   Own agents come right after the first slice, so that every organization has an AI way that
-  does not touch the platform's provider.
+  does not touch the platform's provider. *The order changed on 2026-12-29, below.*
 - Q: How long is an issued edition kept, when its readings have a retention period? → A: Until
   a person deletes it, within a stated number (FR-005). It holds calculated figures and chart
   values, not raw readings. Principle VII of the constitution says that copies of data follow
@@ -120,6 +121,7 @@ The owner accepted all six recommendations.
 - Q: May a scheduled report go out without a person looking at it? → A: Not at first: the
   schedule prepares it and a person issues it (FR-040). If customers ask, a later choice per
   report may send the platform's own summary without review, never text drafted by AI.
+  *Changed on 2026-12-29, below.*
 - Q: May reports be emailed to people without an account? → A: Yes, in the step for schedule
   and email, as an attached PDF, only where an administrator turned it on (FR-041). No public
   links.
@@ -130,6 +132,20 @@ The owner accepted all six recommendations.
 - Q: Should the platform make presentations? → A: Yes, last, as an editable second output of a
   report ([comparison](#slides-three-ways)). Before that, own agents can build slides from a
   report's structured content, which shows how much is needed.
+
+### Session 2026-12-29
+
+- Q: May a report be made and emailed to chosen people without anyone reviewing it? → A: Yes, as
+  a choice on each report. Review stays the default. What an automatic report may hold, and when
+  it waits for a person, is FR-043 and
+  [ADR-082](../../docs/adr/ADR-082-reports-may-send-themselves.md).
+- Q: Are the schedule and email built before the parts that use AI? → A: Yes. This replaces the
+  order of 2026-12-24 ([delivery](#delivery)).
+
+### Session 2026-12-30
+
+- Q: Are daily reports part of this feature? → A: Yes, built with the schedule. A daily report
+  keeps more editions than the others, because 260 is less than a year of days.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -313,7 +329,8 @@ and no draft; another member without access finds nothing.
 
 The author sets the report to be prepared on the first working day of each month. On that
 morning they get a notice that November is ready to review. They read it, add a sentence and
-issue it, and the people on its list get it by email.
+issue it, and the people on its list get it by email. For a report that needs no comment, they
+switch it to be sent automatically, and hear from it only when something is wrong.
 
 **Why this priority**: It makes the report arrive without anyone remembering it. It depends on
 every story before it.
@@ -325,8 +342,8 @@ at the chosen local time, the notice arrives once, and issuing sends one email p
 
 1. **Given** a schedule, **When** the period ends and the chosen time comes in the report's
    time zone, **Then** a draft is prepared and its author is told once.
-2. **Given** a draft that nobody has issued, **Then** nothing is sent, and the author is
-   reminded once.
+2. **Given** a report that is reviewed first, **When** nobody has issued its draft, **Then**
+   nothing is sent, and the author is reminded once.
 3. **Given** an issued edition with a list of people, **Then** each gets one email in the
    organization's brand, and the edition shows who was sent it, when, and any that failed.
 4. **Given** the platform was down at the chosen time, **Then** the draft is prepared
@@ -335,6 +352,22 @@ at the chosen local time, the notice arrives once, and issuing sends one email p
    nothing is prepared or sent in their name, and those who manage reports are told.
 6. **Given** AI is off or its allowance is used up, **Then** the draft is prepared anyway,
    with the platform's own summary.
+7. **Given** a report set to be sent automatically, **When** the chosen time comes and its data
+   is complete, **Then** the edition is issued and each person on its list gets one email, with
+   nobody opening it. Its pages say that it was issued automatically.
+8. **Given** the same report, **When** a reading covers less than 90% of the period, a figure
+   cannot be calculated or a device is gone, **Then** nothing is sent, the draft waits, and the
+   author is told once what is wrong.
+9. **Given** a report no person has issued yet, **Then** automatic sending cannot be switched on,
+   and the control says why.
+10. **Given** an agent or the assistant changed the report since a person last issued it, **Then**
+    the next edition waits for a person.
+11. **Given** the platform was down over several periods, **Then** only the latest is sent
+    automatically, and the earlier ones wait as drafts.
+12. **Given** a daily report for Monday to Friday, **When** a day in it ends, **Then** its edition
+    is prepared the next morning, and none for Saturday or Sunday.
+13. **Given** a daily report that nobody reviews, **When** as many drafts wait as may be open,
+    **Then** the schedule pauses and the author is told, and no draft is deleted.
 
 ---
 
@@ -373,6 +406,8 @@ can be edited.
   editions say so, and the platform's summary does not call either month better or worse.
 - **A reading's unit changed in the period.** The figure cannot be calculated across the
   change, as today. The draft says so and offers the period on either side of it.
+- **A quiet day.** A day without alerts, or a machine that did not run, is a result. The report is
+  prepared and says so.
 - **Few readings.** Below 90% of either period, the figure carries a mark that points to
   **About the data**, and the platform's summary does not call it better or worse.
 - **No readings at all.** The figure says "No readings", and the percentage is left out.
@@ -404,9 +439,11 @@ can be edited.
   alerts, text and about the data. Each section MUST be able to hold a headline that says its
   one message, its figures or chart, and its own commentary, so that a page, a slide and an
   agent can each use a section by itself. A heading and **About the data** MUST always be present.
-- **FR-003**: A period MUST be a calendar week, month, quarter or year, or two chosen dates.
-  The comparison MUST be with the period before, the same period a year earlier, or none.
-- **FR-004**: An edition MUST be a draft until a person issues it. An issued edition MUST keep
+- **FR-003**: A period MUST be a calendar day, week, month, quarter or year, or two chosen
+  dates. The comparison MUST be with the period before, the same period a year earlier, or none.
+  A day MUST also be comparable with the same weekday a week earlier, which is the default for it.
+- **FR-004**: An edition MUST be a draft until a person issues it, or its schedule does under
+  FR-043. An issued edition MUST keep
   its own figures, chart values, text, names and logo, and MUST NOT change afterwards.
 - **FR-005**: A correction MUST be a new version of the edition. The versions before it MUST
   stay readable and say that they were replaced. Issued editions MUST be kept until a person
@@ -452,7 +489,7 @@ can be edited.
 - **FR-020**: Making, issuing, scheduling and sending a report MUST work with the assistant
   switched off, unavailable or out of allowance.
 - **FR-021**: The edition's history MUST record which text the assistant or an agent drafted, and
-  who issued it.
+  who issued it, or that it was issued automatically and in whose name.
 
 **Own agents**
 
@@ -513,14 +550,23 @@ can be edited.
   figures and carry no commentary over. The last commentary MUST be shown for reference.
 - **FR-040**: A schedule MUST prepare a draft at a chosen local time after the period ends, once
   for each period, also after an interruption. It MUST act only within what its owner may see
-  at that moment. It MUST NOT issue or send
-  it.
+  at that moment. It MUST NOT issue or send the draft, unless the report is set to be sent
+  automatically (FR-043).
 - **FR-041**: Sending MUST reach each person once per version, record the result, and follow the
   organization's brand and links. A member MUST be able to stop getting them. Members MUST get a
   link. People without an account MUST only get the PDF by email where an administrator turned
   that on for the organization, with each address and sending recorded.
 - **FR-042**: Limits on sections, devices, editions kept and schedules MUST exist and be
   stated when reached, so that reports cannot slow down live monitoring.
+
+- **FR-043**: A person who may schedule a report MUST be able to choose, for that report, that its
+  editions are issued and sent without review. Review MUST be the default. The choice MUST need
+  an edition that a person issued, and MUST NOT be open to an agent or the assistant. An automatic
+  edition MUST hold only what the platform calculated and wrote, and MUST say that it was issued
+  automatically. It MUST wait as a draft, with the author told why, when a reading covers less than
+  90% of the period, when anything would stop a person from issuing it, when a limit is still an
+  AI's choice, when an agent or the assistant changed the report since a person last issued it, or
+  when a draft for the period already exists.
 
 ### Key Entities
 
@@ -529,7 +575,8 @@ can be edited.
   own figures, chart values and text, and its PDF.
 - **Section**: kind, order, title, and what it shows (devices, readings, limit, detail).
 - **Starter**: a report layout that comes with the platform, without devices.
-- **Schedule**: when the next edition is prepared, and for whom.
+- **Schedule**: when the next edition is prepared, for whom, and whether it is reviewed first or
+  sent automatically.
 - **Delivery**: one edition sent to one person, with its result.
 
 ## Success Criteria *(mandatory)*
@@ -553,16 +600,19 @@ can be edited.
   minute whether the month was better or worse, and why.
 - **SC-009**: No scheduled period is missed or sent twice in a test that restarts the platform at
   the chosen time.
-
 - **SC-010**: With the assistant switched off, two different AI apps each make the three example
   reports through MCP, and every figure equals that of the same report made by hand.
 - **SC-011**: No test finds a report issued, sent, shared or deleted through an agent connection.
+- **SC-012**: Over the example reports with each fault of FR-043 in turn, no automatic edition is
+  sent, and each author is told the right reason once.
 
 The times in SC-001, SC-002 and SC-007 are targets, not measurements. The plan checks them.
 
 ## Delivery
 
-Each step is one or more pull requests from `main`, not stacked, and is useful alone.
+Each step is one or more pull requests from `main`, not stacked, and is useful alone. The numbers
+are names used throughout this folder. **The order of building is 1, 4, 5, 6, then 2, 3 and 7**
+([2026-12-29](#session-2026-12-29)).
 
 1. **First slice: story 1, for up to 4 devices.** The three starters; calendar
    months and weeks, compared with the period before; the three chart kinds; the platform's
@@ -570,11 +620,11 @@ Each step is one or more pull requests from `main`, not stacked, and is useful a
    on as they do today. **Left out:** every use of AI, sharing, prepare next period, schedule
    and email, year-earlier comparison, corrections as versions (the author makes a new
    report), totals over devices, and presentations.
-2. Story 3: own agents read and save reports. They prepare the next period from step 4 on.
+2. Story 3: own agents read and save reports. They also prepare the next period.
 3. Story 2: the portal's assistant drafts reports.
 4. Story 4: next period and corrections.
 5. Story 5: sharing.
-6. Story 6: schedule and email.
+6. Story 6: schedule and email, automatic sending and daily reports.
 7. Story 7: presentations.
 
 Totals over meters the author names come after the first slice; the plan places them.

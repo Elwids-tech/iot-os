@@ -24,7 +24,7 @@ recorded without values.
 | --- | --- |
 | `report_uuid`, `revision` | Both for a change. Neither for a new report |
 | `edition_uuid` | Which draft. Not needed when there is one |
-| `period` | `{starts_on, ends_on}`. For a new report. From step 4 also to prepare the next period |
+| `period` | `{starts_on, ends_on}`. For a new report, and to prepare the next period |
 | `definition` | [As the portal saves it](../data-model.md#the-definition). For a change it may be left out |
 | `texts` | By section id: `headline`, `body`. A section not named keeps its text |
 
