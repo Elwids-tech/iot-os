@@ -182,12 +182,12 @@ provider out.
 
 ## Phase 9: US2, in the conversation (PR 8, portal)
 
-- [ ] T072 [P] [US2] Playwright: the draft beside the conversation, change, save, discard, reading data off, in apps/portal/e2e/assistant-reports.spec.ts
-- [ ] T073 [US2] The draft's pages and card in apps/portal/src/assistant/, "@" for reports, and the assistant on the report's page
-- [ ] T074 [US2] The controls it opens for issuing and sharing instead of doing it, in apps/portal/src/assistant/
-- [ ] T075 [US2] tooling/verify-assistant-reports.mjs with 20 requests; run it and record results and cost in this file (SC-004)
-- [ ] T076 [P] [US2] docs/features/assistant.md, docs/features/reports.md and the guide
-- [ ] T077 [US2] Quickstart 14 to 16, and step 1 again with the assistant off and out of allowance (FR-020)
+- [X] T072 [P] [US2] Playwright: the draft beside the conversation, change, save, discard, reading data off, in apps/portal/e2e/assistant-reports.spec.ts
+- [X] T073 [US2] The draft's pages and card in apps/portal/src/assistant/, "@" for reports, and the assistant on the report's page
+- [X] T074 [US2] The control it opens for issuing instead of doing it, in apps/portal/src/assistant/. The one for sharing comes with the dialog it opens (PR 11)
+- [ ] T075 [US2] tooling/verify-assistant-reports.mjs with 20 requests; run it and record results and cost in this file (SC-004). The script is written and its known figures were compared with the API's; the run costs money and waits for a yes
+- [X] T076 [P] [US2] docs/features/assistant.md, docs/features/reports.md and the guide
+- [ ] T077 [US2] Quickstart 14 to 16, and step 1 again with the assistant off and out of allowance (FR-020). Done with a draft put in place of a model's: seen with its figures, saved, opened, stopped at Issue by its question. By hand with the assistant off: apps/portal/e2e/assistant-reports.spec.ts. 14 and 15 with a real model go with T075
 
 **Checkpoint**: step 3, the second release, if T075 passes.
 

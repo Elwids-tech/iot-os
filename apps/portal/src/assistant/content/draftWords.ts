@@ -1,6 +1,5 @@
-import type { AssistantAudience, AssistantDashboardChange, AssistantDashboardProposal, AssistantDetail } from "@iot-os/api-client"
+import type { AssistantAudience, AssistantDashboardChange, AssistantDashboardProposal } from "@iot-os/api-client"
 import { PRESET_LABELS } from "../../dashboards/model"
-import { dashboardProposals } from "../work"
 
 /* What a draft of a dashboard does, in words (spec 045 US5, ADR-069). */
 
@@ -93,6 +92,3 @@ export const audienceInWords = ({ dashboard, audience }: DashboardDraft["changes
 /** Whether it waits, with the dashboard as it would be. */
 export const waits = (proposal: AssistantDashboardProposal): proposal is DashboardDraft =>
   proposal.section === "dashboard_change" && proposal.status === "pending" && !Array.isArray(proposal.changes)
-
-/** The drafts that wait, the latest last. */
-export const waitingDrafts = (detail: AssistantDetail | null) => dashboardProposals(detail).filter(waits)

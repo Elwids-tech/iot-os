@@ -54,6 +54,8 @@ export const draftProposals = (detail: AssistantDetail | null | undefined) =>
 
 export const dashboardProposals = (detail: AssistantDetail | null | undefined) => detail?.proposals.filter(forDashboard) ?? []
 
+export const reportProposals = (detail: AssistantDetail | null | undefined) => detail?.proposals.filter(forReport) ?? []
+
 export const thresholdProposals = (detail: AssistantDetail | null | undefined) => detail?.proposals.filter(forThresholds) ?? []
 
 export const kindLabels: Record<AssistantSubjectKind, string> = {

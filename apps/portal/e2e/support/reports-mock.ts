@@ -97,7 +97,8 @@ export async function mockReports(page: Page, { may = { view: true, create: true
   const created: unknown[] = []
   const errors: string[] = []
   const edition = (): ReportOpenEdition => ({
-    uuid: kept.issued ? issuedId : draftId,
+    // A draft that is issued keeps its id.
+    uuid: state === "issued" ? issuedId : draftId,
     state: kept.issued ? "issued" : "draft",
     version: 1,
     starts_on: kept.starts_on,
@@ -146,7 +147,7 @@ export async function mockReports(page: Page, { may = { view: true, create: true
     if (path === `/api/v1/organizations/${org}/context`) return json({ data: organization })
     const base = `/api/v1/organizations/${org}/reports`
     if (path === base && method === "GET")
-      return json({ data: kept.exists ? [{ uuid: reportId, title: kept.definition.title, author: asha, latest_issued: kept.issued ? { uuid: issuedId, starts_on: kept.starts_on, ends_on: kept.ends_on } : null, drafts: kept.issued ? [] : [{ uuid: draftId, starts_on: kept.starts_on, ends_on: kept.ends_on }], abilities: { edit, delete: edit }, updated_at: now }] : [], meta: { current_page: 1, last_page: 1, total: kept.exists ? 1 : 0 } })
+      return json({ data: kept.exists ? [{ uuid: reportId, title: kept.definition.title, author: asha, latest_issued: kept.issued ? { uuid: edition().uuid, starts_on: kept.starts_on, ends_on: kept.ends_on } : null, drafts: kept.issued ? [] : [{ uuid: draftId, starts_on: kept.starts_on, ends_on: kept.ends_on }], abilities: { edit, delete: edit }, updated_at: now }] : [], meta: { current_page: 1, last_page: 1, total: kept.exists ? 1 : 0 } })
     if (path === base && method === "POST") {
       const input = request.postDataJSON()
       created.push(input)

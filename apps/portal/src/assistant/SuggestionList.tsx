@@ -4,10 +4,13 @@ import {
   BookOpenIcon,
   BoxesIcon,
   CableIcon,
+  FileChartColumnIcon,
   MessageCircleQuestionIcon,
   WorkflowIcon,
 } from "lucide-react"
+import { useQuery } from "@tanstack/react-query"
 import { Button } from "@iot-os/ui/components/button"
+import { api } from "../lib/api"
 import { useAssistant } from "./session"
 import type { Suggestion, SuggestionIcon } from "./suggestions"
 
@@ -16,7 +19,15 @@ export const suggestionIcons: Record<SuggestionIcon, LucideIcon> = {
   automation: WorkflowIcon,
   alert: BellRingIcon,
   help: BookOpenIcon,
+  report: FileChartColumnIcon,
   onboarding: CableIcon,
+}
+
+/** Whether the person may make reports here. */
+export function useMayReport() {
+  const { org } = useAssistant()
+  const session = useQuery({ queryKey: ["session"], queryFn: () => api.me(), staleTime: 60000 })
+  return session.data?.organizations?.find((one) => one.uuid === org)?.capabilities?.reports?.create === true
 }
 
 /** Starts a suggestion's work, or goes on with it. */

@@ -31,13 +31,14 @@
     "action",
     "decision",
     "agent",
+    "assistant",
     "version",
     "restore"
   ],
   "required_capabilities": [
     "reports.create"
   ],
-  "revision": 2,
+  "revision": 3,
   "summary": "A report shows a week or a month of your devices as finished pages: figures against the period before and your targets, groups side by side, alerts, actions and the decision you need.",
   "questions": [
     "How do I make a monthly report?",
@@ -46,6 +47,7 @@
     "What does issuing a report do?",
     "Why is there a star behind a figure?",
     "How do I present a report in a meeting?",
+    "Can the assistant make a report for me?",
     "Can my own AI app make a report?",
     "How do I go back to an earlier version of a report?"
   ]
@@ -66,8 +68,9 @@ You need permission to create reports, and you choose from the devices you may s
 6. **Preview PDF** shows the pages as they are printed. Changes are saved as you make them.
 7. Choose **Issue…**. What is in the way comes with a link to its page. An issued edition is fixed: later readings and changes do not touch it.
 8. **Present** shows the pages full screen, by keyboard or a presenter's remote. It keeps working if the connection drops. **Download PDF** saves the file.
-9. Your own AI app can prepare a report when you connect it with **Read and drafts** in **Settings**, **AI apps**. Tell it who the report is for and what they should learn. It chooses the pages and writes the words, and the platform calculates every figure. You open its link, read the pages and issue them yourself.
-10. **Versions…** in the menu of the report lists earlier versions, yours and those of an AI. **Go back** makes one the current one, and nothing is lost.
+9. The **Assistant** can draft a report, or change the one that is open. Say what it is about and who reads it. You see the pages with their figures, and nothing is saved until you choose **Save report** or **Save changes**. A sentence you wrote stays as it is unless you ask for another. **Undo this change** takes its last change back.
+10. Your own AI app can prepare a report when you connect it with **Read and drafts** in **Settings**, **AI apps**. Tell it who the report is for and what they should learn. It chooses the pages and writes the words, and the platform calculates every figure. You open its link, read the pages and issue them yourself.
+11. **Versions…** in the menu of the report lists earlier versions, yours and those of an AI. **Go back** makes one the current one, and nothing is lost.
 
 ## Expected result
 The list shows the report with its latest issued period. Everyone who opens that edition sees the same figures, on screen and in the PDF, even after the readings behind them are deleted.

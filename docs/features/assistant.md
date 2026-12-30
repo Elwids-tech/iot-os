@@ -35,7 +35,7 @@ keeps `share_page` with it and then ignores the page, whatever is sent.
 ### Naming things with @
 
 Typing **@** in the message box, or its button, lists what the person can name: devices,
-automations, dashboards, places, device profiles, data sources and gateways, found by the
+automations, dashboards, reports, places, device profiles, data sources and gateways, found by the
 person's own directories ([`mentionable.ts`](../../apps/portal/src/assistant/mentionable.ts)).
 The name goes into the text, and the item itself goes with the message, so two of the same
 name are told apart. Up to 10 go with one message, also while the page is not shared.
@@ -155,6 +155,32 @@ as it will look, with its readings, and saves or discards it, or asks for more
   changed panel only what the assistant changed is taken.
 - What no panel can do is counted without the person's words, and can become a feature
   request the person edits and sends.
+
+### Reports from the conversation
+
+Asked for a [report](reports.md), the assistant asks who it is for when the person did not say, and
+drafts it with `draft_report`. It names readings and writes words; the platform calculates every
+figure ([ADR-083](../adr/ADR-083-reports-are-pages-of-components.md)). The rules are in
+[`reporttools.go`](../../apps/api-go/domain/assistant/reporttools.go) and
+[`reports_prompt.txt`](../../apps/api-go/domain/assistant/reports_prompt.txt):
+
+- The tools are offered only to a client that says `page_context.can_show: ["reports"]`, since a
+  person has to see a draft to save it.
+- The card names the pages, or what a change really changes, with what is **Not in the report** and
+  the sentences left out because nobody gave their number. The pages stand beside the conversation
+  like a dashboard's draft, each with why its readers need it and what issuing will ask for.
+- **Save report** makes the person's own draft, which only they and those who manage reports can
+  open. If the report was saved in between, nothing is saved. Once saved, the card has **Open**,
+  **Issue…** (the report's own dialog) and **Undo this change**. The assistant cannot issue, send,
+  schedule or delete.
+- A number in its text that is no figure of the pages and that the person did not write is refused
+  once, then its sentence is cut. A cause is the person's to give: it asks, or leaves `[[a question]]`
+  in the text, which stops issuing until it is answered.
+- With reading data off it drafts the layout from names and units. The portal shows the figures; the
+  model gets none.
+
+`tooling/verify-assistant-reports.mjs` asks for 20 reports about a plant whose figures are known
+([how to run it](../dev/testing.md)). Every request is a paid reply.
 
 The platform works fully without AI. Guides and search always work; AI features
 are off until configured.

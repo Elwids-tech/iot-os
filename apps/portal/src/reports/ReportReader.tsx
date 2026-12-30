@@ -14,6 +14,7 @@ import { useIsMobile } from "@iot-os/ui/hooks/use-mobile"
 import { WorkspacePage } from "@iot-os/ui/templates/workspace-page"
 import { DownloadIcon, EllipsisIcon, FileTextIcon, PlayIcon, Trash2Icon } from "lucide-react"
 import { Confirm, LoadError, errorMessage } from "../components/forms"
+import { usePageContext } from "../assistant/pageContext"
 import { api } from "../lib/api"
 import { downloadFile } from "../lib/download"
 import { FigureDetails, type FigureDetail } from "./FigureDetails"
@@ -55,6 +56,7 @@ export function ReportReader({ org, report, edition }: { org: string; report: Re
   const isDraft = edition.state === "draft"
   const title = open?.content?.title ?? report.title
   const others = report.editions
+  usePageContext({ item: { kind: "report", uuid: report.uuid, name: report.title } })
   // An organization keeps one edition: without it only the report itself can go.
   const mayDelete = report.abilities.delete && others.length > 1
   return (

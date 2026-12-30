@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react"
 import { Link, useParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
-import type { AdapterDirectory, OrganizationOverview } from "@iot-os/api-client"
+import type { AdapterDirectory, AssistantDetail, OrganizationOverview } from "@iot-os/api-client"
 import { Button } from "@iot-os/ui/components/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@iot-os/ui/components/card"
 import { PageHeader } from "@iot-os/ui/components/page-header"
@@ -15,24 +15,41 @@ import { useDeviceOrganization } from "../devices/shared"
 import { api } from "../lib/api"
 import { Composer } from "./Composer"
 import { BesideContext } from "./content/DashboardDraft"
-import { waitingDrafts } from "./content/draftWords"
+import { waits } from "./content/draftWords"
+import { reportWaits } from "./content/reportWords"
 import { SetupProgress } from "./content/SetupProgress"
 import { Conversation } from "./Conversation"
 import { DraftBeside } from "./DraftBeside"
 import { ConversationMenu, History } from "./History"
 import { useAssistant } from "./session"
-import { suggestionIcons, useSuggestion } from "./SuggestionList"
+import { suggestionIcons, useMayReport, useSuggestion } from "./SuggestionList"
 import { startTasks } from "./suggestions"
 import { Welcome } from "./Welcome"
 import { WorkingOn } from "./WorkingOn"
-import { dashboardProposals, latestSubject } from "./work"
+import { dashboardProposals, latestSubject, reportProposals } from "./work"
 
 // The dashboard panels come with it, which most conversations do not need.
 const DashboardBeside = lazy(() => import("./DashboardBeside"))
+const ReportDraftBeside = lazy(() => import("./ReportBeside").then((module) => ({ default: module.ReportDraftBeside })))
+const ReportBeside = lazy(() => import("./ReportBeside").then((module) => ({ default: module.ReportBeside })))
+
+/** The drafts that wait and what was saved, in the order they were made. */
+function shownWork(detail: AssistantDetail | null) {
+  const [boards, reports] = [dashboardProposals(detail), reportProposals(detail)]
+  const order = new Map(detail?.proposals.map((item, at) => [item.id, at]))
+  const inOrder = <T extends { id: string }>(items: T[]) => items.sort((a, b) => order.get(a.id)! - order.get(b.id)!)
+  return {
+    drafts: inOrder([...boards.filter(waits), ...reports.filter(reportWaits)]),
+    saves: inOrder([
+      ...boards.flatMap((item) => (item.section === "dashboard_change" && item.status === "applied" && item.result && !Array.isArray(item.changes) ? [{ id: item.id, shown: item.result.dashboard_uuid, revision: item.result.revision, board: item.result, report: null }] : [])),
+      ...reports.flatMap((item) => (item.status === "applied" && item.result && !Array.isArray(item.changes) ? [{ id: item.id, shown: item.result.report_uuid, revision: item.result.revision, board: null, report: item.result }] : [])),
+    ]),
+  }
+}
 
 /**
  * The assistant on a page of its own (spec 045): every conversation on the left, the open
- * one in the middle and, on the right, the dashboard it drafted or saved, or the steps of the
+ * one in the middle and, on the right, the dashboard or report it drafted or saved, or the steps of the
  * data source being set up. It is the same conversation that docks beside any other page.
  */
 export default function AssistantPage() {
@@ -48,19 +65,17 @@ export default function AssistantPage() {
   const latest = latestSubject(detail)
   const setup = latest?.kind === "onboarding" && latest.target && latest.allowed && !latest.removed ? latest : null
   const fresh = !selected && !sending && !queued
-  // The draft that waits stands beside the conversation, or else the dashboard saved last,
+  // The draft that waits stands beside the conversation, or else what was saved last,
   // until it is closed. The next draft or save shows itself again.
-  const drafts = waitingDrafts(detail)
-  const saves = dashboardProposals(detail).flatMap((item) =>
-    item.section === "dashboard_change" && item.status === "applied" && item.result && !Array.isArray(item.changes) ? [item.result] : [],
-  )
+  const { drafts, saves } = shownWork(detail)
   const saved = saves.at(-1)
   const latestDraft = drafts.at(-1)
-  const at = latestDraft?.id ?? (saved ? `${saved.dashboard_uuid} ${saved.revision}` : "")
+  const at = latestDraft?.id ?? (saved ? `${saved.shown} ${saved.revision}` : "")
   const [beside, setBeside] = useState<{ at: string; shown: string | null } | null>(null)
-  const shown = beside?.at === at ? beside.shown : (latestDraft?.id ?? saved?.dashboard_uuid ?? null)
+  const shown = beside?.at === at ? beside.shown : (latestDraft?.id ?? saved?.shown ?? null)
   const show = (what: string | null) => setBeside({ at, shown: what })
   const draftShown = drafts.find((item) => item.id === shown)
+  const reportShown = saves.findLast((save) => save.shown === shown)?.report
   return (
     <BesideContext.Provider value={{ shown, show }}>
       <PageHeader title="Assistant" />
@@ -99,13 +114,21 @@ export default function AssistantPage() {
           )}
         </div>
         {shown && (
-          <aside aria-label="Dashboard" className="hidden min-w-0 flex-1 flex-col border-l xl:flex">
-            {draftShown ? (
+          <aside aria-label={draftShown?.section === "report_change" || reportShown ? "Report" : "Dashboard"} className="hidden min-w-0 flex-1 flex-col border-l xl:flex">
+            {draftShown?.section === "report_change" ? (
+              <Suspense fallback={<Skeleton className="m-4 h-64" />}>
+                <ReportDraftBeside key={draftShown.subject_id ?? draftShown.id} draft={draftShown} onClose={() => show(null)} />
+              </Suspense>
+            ) : draftShown ? (
               // The next draft of the same dashboard takes its place without starting over.
               <DraftBeside key={draftShown.subject_id ?? draftShown.id} draft={draftShown} onClose={() => show(null)} />
+            ) : reportShown ? (
+              <Suspense fallback={<Skeleton className="m-4 h-64" />}>
+                <ReportBeside key={reportShown.edition_uuid} saved={reportShown} onClose={() => show(null)} />
+              </Suspense>
             ) : (
               <Suspense fallback={<Skeleton className="m-4 h-64" />}>
-                <DashboardBeside key={shown} dashboard={shown} saves={saves.filter((save) => save.dashboard_uuid === shown)} onClose={() => show(null)} />
+                <DashboardBeside key={shown} dashboard={shown} saves={saves.flatMap((save) => (save.board && save.shown === shown ? [save.board] : []))} onClose={() => show(null)} />
               </Suspense>
             )}
           </aside>
@@ -124,6 +147,7 @@ export default function AssistantPage() {
 function Start() {
   const { org, organizationName, availability, availabilityError } = useAssistant()
   const choose = useSuggestion()
+  const mayReport = useMayReport()
   // The same facts as Home, without asking the assistant.
   const overview = useQuery({ queryKey: ["overview", org], queryFn: () => api.overview(org), refetchInterval: 30000 })
   // Data sources, for those who find them in the menu.
@@ -177,7 +201,7 @@ function Start() {
           <section aria-label="Or start with" className="flex flex-col gap-1">
             <h3 className="skin-label text-meta font-medium text-muted-foreground">Or start with</h3>
             <div className="grid gap-x-4 sm:grid-cols-2">
-              {startTasks(availability.kinds).map((item) => {
+              {startTasks(availability.kinds, mayReport).map((item) => {
                 const ItemIcon = suggestionIcons[item.icon]
                 return (
                   <Button

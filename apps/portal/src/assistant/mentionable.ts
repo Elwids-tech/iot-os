@@ -23,6 +23,12 @@ const kinds: { kind: MentionableGroup["kind"]; label: string; find: (org: string
     find: async (org, search) => (await api.dashboards(org)).filter(({ name }) => has(name, search)).map(({ uuid, name, folder }) => ({ kind: "dashboard", uuid, name, detail: folder ?? undefined })),
   },
   {
+    kind: "report",
+    label: "Reports",
+    find: async (org, search, limit) =>
+      (await api.reports(org, { search, per_page: limit })).data.map(({ uuid, title, author }) => ({ kind: "report", uuid, name: title, detail: author?.name })),
+  },
+  {
     kind: "entity",
     label: "Places",
     find: async (org, search) =>
