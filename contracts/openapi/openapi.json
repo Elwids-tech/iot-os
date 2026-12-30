@@ -43597,6 +43597,11 @@
         "tags": [
           "Device"
         ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "parameters": [
           {
             "name": "organization",

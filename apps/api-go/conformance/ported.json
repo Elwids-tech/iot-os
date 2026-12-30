@@ -86,7 +86,7 @@
       "ported_in": "583"
     },
     "measurements.groups": {
-      "contract": "sha256:f1f1d90fef34b0fd25d8e68423861b2d65a0f9e6f73d3e83f432edabf42967e1",
+      "contract": "sha256:3093ede286d1a5c55569c780211abf8bb1ba01574c6b6a2a9f983209f8a7d3fd",
       "ported_in": "661"
     },
     "measurements.states": {
