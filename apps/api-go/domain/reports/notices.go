@@ -75,23 +75,30 @@ func (h *heldReport) tellDrafts(ctx context.Context, row *scheduleRow, again boo
 		EndsOn     time.Time
 		Status     *string
 		Calculated bool
-	}](ctx, `select e.id, e.uuid::text as uuid, e.starts_on, e.ends_on, c.status, coalesce(c.status in ('ready', 'failed'), true) as calculated
+		// HeldMessage is why it was not sent by itself.
+		HeldMessage *string
+		// Undecided is whether it may still be sent by itself, which SendItself decides and then tells.
+		Undecided bool
+	}](ctx, `select e.id, e.uuid::text as uuid, e.starts_on, e.ends_on, c.status, coalesce(c.status in ('ready', 'failed'), true) as calculated, e.held_message, ?::boolean and e.held_reason is null as undecided
 		  from public.report_editions e left join public.report_calculations c on c.id = e.calculation_id
-		 where e.report_id = ? and e.state = 'draft' and e.prepared_by_schedule and `+where+` order by e.starts_on`, h.ID)
+		 where e.report_id = ? and e.state = 'draft' and e.prepared_by_schedule and `+where+` order by e.starts_on`, row.Automatic && row.PausedReason == nil && !again, h.ID)
 	if err != nil || len(waiting) == 0 {
 		return err
 	}
-	var periods []string
+	var periods, why []string
 	var ids []int64
 	unread := false
 	for _, one := range waiting {
-		if !one.Calculated && !again {
+		if one.Undecided || !one.Calculated && !again {
 			// The last that is calculated tells of all.
 			return nil
 		}
 		ids = append(ids, one.ID)
 		unread = unread || one.Status != nil && *one.Status == calculationFailed
 		periods = append(periods, span{one.StartsOn, one.EndsOn}.label(h.definition.Period.Unit))
+		if one.HeldMessage != nil {
+			why = append(why, periods[len(periods)-1]+": "+*one.HeldMessage)
+		}
 	}
 	told := func() error {
 		if again {
@@ -132,6 +139,9 @@ func (h *heldReport) tellDrafts(ctx context.Context, row *scheduleRow, again boo
 			subject = h.Title + ": " + counted(len(periods), "draft") + " still wait for you"
 		}
 		text.WriteString("These drafts of “" + h.Title + "” are ready and not issued yet:\n\n- " + strings.Join(periods, "\n- ") + "\n")
+	}
+	if len(why) > 0 {
+		text.WriteString("\nIt was not sent by itself, and nobody but you was told.\n\n- " + strings.Join(why, "\n- ") + "\n")
 	}
 	if unread {
 		text.WriteString("\nNot all figures could be read. Open the draft and read the figures again.\n")

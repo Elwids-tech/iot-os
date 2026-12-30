@@ -104,9 +104,13 @@ func sharedBy(r *web.Request) (*access.Context, *reportRow, *web.Response) {
 	return in, report, refused
 }
 
-// ShowRecipients answers GET …/reports/{report}/recipients.
+// ShowRecipients answers GET …/reports/{report}/recipients, also for somebody who may issue the
+// report and so sends it to them.
 func ShowRecipients(r *web.Request) *web.Response {
-	_, report, refused := sharedBy(r)
+	_, report, can, refused := opened(r)
+	if refused == nil && !can.Edit {
+		refused = api.Message(http.StatusForbidden, "")
+	}
 	if refused != nil {
 		return refused
 	}
@@ -241,6 +245,21 @@ func acceptable(ctx context.Context, report *reportRow, users []int64, emails []
 	return nil, nil
 }
 
+// ShowOwnEmails answers GET …/reports/{report}/unsubscribe: whether the member gets the report by
+// email, and whether they stopped it.
+func ShowOwnEmails(r *web.Request) *web.Response {
+	in, report, _, refused := opened(r)
+	if refused != nil {
+		return refused
+	}
+	found, err := db.Select[bool](r.Context(), `select stopped_at is not null from public.report_recipients where report_id = ? and user_id = ?`, report.ID, in.User.ID)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return web.JSON(map[string]any{"data": map[string]any{"listed": len(found) > 0, "stopped": len(found) > 0 && found[0]}})
+}
+
 // StopEmails answers POST …/reports/{report}/unsubscribe, and ResumeEmails its DELETE: a member
 // stops getting the report by email, or gets it again.
 func StopEmails(r *web.Request) *web.Response { return ownEmails(r, true) }
@@ -261,7 +280,7 @@ func ownEmails(r *web.Request, stop bool) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.JSON(map[string]any{"data": map[string]any{"stopped": stop}})
+	return ShowOwnEmails(r)
 }
 
 // ShowStop answers GET /v1/report-emails/{token}: what the link in an email to somebody without an

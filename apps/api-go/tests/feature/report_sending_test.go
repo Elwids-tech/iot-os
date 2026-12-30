@@ -127,6 +127,9 @@ func Test_v1_report_sending_leaves_out_who_may_not_or_will_not_get_it(t *testing
 	// They stop this report only, and naming them again does not undo it.
 	m.send(m.vik, http.MethodPost, m.at(report)+"/unsubscribe", nil, http.StatusOK)
 	m.recipients(report, http.StatusOK)
+	if own := m.send(m.vik, http.MethodGet, m.at(report)+"/unsubscribe", nil, http.StatusOK)["data"].(map[string]any); own["listed"] != true || own["stopped"] != true {
+		t.Errorf("they are told %v", own)
+	}
 	shown := m.recipients(report, http.StatusOK, vik)["data"].(map[string]any)["recipients"].([]any)
 	if len(shown) != 1 || shown[0].(map[string]any)["stopped"] != true {
 		t.Errorf("after they stopped it the list is %v", shown)

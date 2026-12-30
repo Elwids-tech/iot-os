@@ -60,7 +60,7 @@ func Issue(r *web.Request) *web.Response {
 	}
 	wrote := false
 	err := db.Transaction(r.Context(), func(ctx context.Context) error {
-		return issue(ctx, in, report.ID, found.ID, int(rules.Whole(fields.Values["revision"])), calculation, accepted, &wrote)
+		return issue(ctx, in, report.ID, found.ID, int(rules.Whole(fields.Values["revision"])), calculation, accepted, nil, &wrote)
 	})
 	if err != nil && wrote {
 		removeFiles(context.WithoutCancel(r.Context()), found.UUID)
@@ -69,8 +69,9 @@ func Issue(r *web.Request) *web.Response {
 	return answered(r.Context(), in, report.ID, &found.ID, err, http.StatusOK)
 }
 
-// issue fixes the draft. It sets wrote once there are files that a failure has to remove.
-func issue(ctx context.Context, in *access.Context, reportID, draftID int64, revision int, calculation string, accepted []string, wrote *bool) error {
+// issue fixes the draft. It sets wrote once there are files that a failure has to remove. origin is
+// null for a person, else what issued it by itself, which the edition says.
+func issue(ctx context.Context, in *access.Context, reportID, draftID int64, revision int, calculation string, accepted []string, origin *string, wrote *bool) error {
 	// Two people at once: the second finds it issued.
 	if _, err := db.Exec(ctx, `select id from public.reports where id = ? for update`, reportID); err != nil {
 		return err
@@ -98,6 +99,9 @@ func issue(ctx context.Context, in *access.Context, reportID, draftID int64, rev
 	c, row, err := one.composer(ctx, in, report, now)
 	if err != nil {
 		return err
+	}
+	if origin != nil {
+		c.issuedFor = in.User.Name
 	}
 	content := c.compose()
 	blocks, warnings, err := c.remarks(content, row, now)
@@ -157,15 +161,15 @@ func issue(ctx context.Context, in *access.Context, reportID, draftID int64, rev
 	}
 	hash := sha256.Sum256(drawn)
 	if _, err := db.Exec(ctx, `update public.report_editions set state = 'issued', content = ?::jsonb, calculation_id = null, pdf_path = ?, pdf_sha256 = ?, pdf_bytes = ?, answers = ?::jsonb,
-			issued_by = ?, issued_at = ?, updated_at = ? where id = ?`,
-		string(written), at+"/"+pdfName, hex.EncodeToString(hash[:]), len(drawn), string(kept), in.User.ID, now, now, one.ID); err != nil {
+			issued_by = ?, issued_at = ?, updated_at = ?, issued_automatically = ?, held_reason = null, held_message = null where id = ?`,
+		string(written), at+"/"+pdfName, hex.EncodeToString(hash[:]), len(drawn), string(kept), in.User.ID, now, now, origin != nil, one.ID); err != nil {
 		return err
 	}
 	if _, err := db.Exec(ctx, `update public.reports set updated_at = ? where id = ?`, now, reportID); err != nil {
 		return err
 	}
 
-	return audit.Record(ctx, entry("report.edition.issued", in, report.ID, report.UUID, report.Title, detailsOf(one.period(), one.Version, nil)))
+	return audit.Record(ctx, entry("report.edition.issued", in, report.ID, report.UUID, report.Title, detailsOf(one.period(), one.Version, origin)))
 }
 
 // mostIssued is how many issued editions a report keeps: five years of weeks, or two of days.

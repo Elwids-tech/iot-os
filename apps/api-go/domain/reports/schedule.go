@@ -83,6 +83,8 @@ type timing struct {
 	meeting *Meeting
 	// at is a time of the day, `08:00`.
 	at string
+	// automatic is whether editions are issued and sent without review.
+	automatic bool
 }
 
 // covers is whether the schedule prepares the period: a report for Monday to Friday has no edition
@@ -171,6 +173,7 @@ type scheduleRow struct {
 	NextEndsOn   time.Time
 	NextRunAt    time.Time
 	PausedReason *string
+	Automatic    bool
 }
 
 func (s scheduleRow) timing() (timing, error) {
@@ -188,7 +191,7 @@ func (s scheduleRow) next() span { return span{s.NextStartsOn, s.NextEndsOn} }
 
 func schedulesOf(ctx context.Context, reports ...int64) (map[int64]*scheduleRow, error) {
 	found, err := db.Select[scheduleRow](ctx, `select s.report_id, s.day, s.meeting::text as meeting, s.at_time, s.timezone, s.owner_id, owner.name as owner_name, s.next_starts_on, s.next_ends_on,
-			s.next_run_at, s.paused_reason
+			s.next_run_at, s.paused_reason, s.automatic
 		  from public.report_schedules s left join public.users owner on owner.id = s.owner_id
 		 where s.report_id = any(?)`, reports)
 	if err != nil {
@@ -246,6 +249,8 @@ type Schedule struct {
 	Owner    *Person    `json:"owner"`
 	Upcoming []Upcoming `json:"upcoming"`
 	Paused   *Paused    `json:"paused"`
+	// Automatic is whether editions are issued and sent without review.
+	Automatic bool `json:"automatic"`
 }
 
 const (
@@ -283,7 +288,7 @@ func (r *reportRow) schedule(ctx context.Context) (*Schedule, error) {
 	if err != nil {
 		return nil, err
 	}
-	shown := &Schedule{Day: row.Day, Meeting: when.meeting, AtTime: row.AtTime, Timezone: row.Timezone, Owner: person(row.OwnerID, row.OwnerName), Upcoming: []Upcoming{}}
+	shown := &Schedule{Day: row.Day, Meeting: when.meeting, AtTime: row.AtTime, Timezone: row.Timezone, Owner: person(row.OwnerID, row.OwnerName), Upcoming: []Upcoming{}, Automatic: row.Automatic}
 	if row.PausedReason != nil {
 		shown.Paused = pausedFor(*row.PausedReason)
 
@@ -339,7 +344,7 @@ func ShowSchedule(r *web.Request) *web.Response {
 // timingFrom reads the day and the time that were sent, which the report's periods must fit.
 func timingFrom(r *web.Request, unit string) (timing, *web.Response) {
 	fields, days := input.JSON(r), runDays(unit)
-	written := [][2]string{{"day", "required|in:" + strings.Join(days, ",")}, {"at_time", "required|string|regex:/^([01][0-9]|2[0-3]):[0-5][0-9]$/"}}
+	written := [][2]string{{"day", "required|in:" + strings.Join(days, ",")}, {"at_time", "required|string|regex:/^([01][0-9]|2[0-3]):[0-5][0-9]$/"}, {"automatic", "sometimes|boolean"}}
 	meets := fields.Values["day"] == beforeMeeting
 	if meets {
 		written = append(written, [2]string{"meeting", "required|array"}, [2]string{"meeting.week", "required|in:" + strings.Join(weeks, ",")},
@@ -348,7 +353,7 @@ func timingFrom(r *web.Request, unit string) (timing, *web.Response) {
 	if invalid := rules.Validate(fields, written); invalid.Any() {
 		return timing{}, invalid.Response()
 	}
-	chosen := timing{day: rules.String(fields.Values["day"]), at: rules.String(fields.Values["at_time"])}
+	chosen := timing{day: rules.String(fields.Values["day"]), at: rules.String(fields.Values["at_time"]), automatic: rules.Truthy(fields.Values["automatic"])}
 	if meets {
 		meeting, _ := php.ObjectOf(fields.Values["meeting"])
 		chosen.meeting = &Meeting{rules.String(meeting.Values["week"]), rules.String(meeting.Values["weekday"]), int(rules.Whole(meeting.Values["working_days_before"]))}
@@ -438,15 +443,31 @@ func SaveSchedule(r *web.Request) *web.Response {
 		if err != nil {
 			return err
 		}
+		if when.automatic {
+			if seen, err := personIssued(ctx, held.ID); err != nil || !seen {
+				if err == nil {
+					err = input.Refuse(api.Refused("automatic", needsAnIssued))
+				}
+
+				return err
+			}
+		}
 		now := date.Now(ctx).UTC().Truncate(time.Second)
-		if _, err := db.Exec(ctx, `insert into public.report_schedules (report_id, day, meeting, at_time, timezone, owner_id, next_starts_on, next_ends_on, next_run_at, created_at, updated_at)
-			values (?, ?, ?::jsonb, ?, ?, ?, ?::date, ?::date, ?, ?, ?)
+		if _, err := db.Exec(ctx, `insert into public.report_schedules (report_id, day, meeting, at_time, timezone, owner_id, next_starts_on, next_ends_on, next_run_at, automatic, created_at, updated_at)
+			values (?, ?, ?::jsonb, ?, ?, ?, ?::date, ?::date, ?, ?, ?, ?)
 			on conflict (report_id) do update set day = excluded.day, meeting = excluded.meeting, at_time = excluded.at_time, timezone = excluded.timezone, owner_id = excluded.owner_id,
-				next_starts_on = excluded.next_starts_on, next_ends_on = excluded.next_ends_on, next_run_at = excluded.next_run_at, paused_reason = null, updated_at = excluded.updated_at`,
-			held.ID, when.day, meeting, when.at, zone, in.User.ID, runs[0].period.first.Format(day), runs[0].period.last.Format(day), runs[0].at, now, now); err != nil {
+				next_starts_on = excluded.next_starts_on, next_ends_on = excluded.next_ends_on, next_run_at = excluded.next_run_at, paused_reason = null, automatic = excluded.automatic, updated_at = excluded.updated_at`,
+			held.ID, when.day, meeting, when.at, zone, in.User.ID, runs[0].period.first.Format(day), runs[0].period.last.Format(day), runs[0].at, when.automatic, now, now); err != nil {
 			return err
 		}
-		details := map[string]any{"day": when.day, "at_time": when.at}
+		if when.automatic {
+			// A draft that was prepared to be reviewed is not sent because of a choice made later.
+			if _, err := db.Exec(ctx, `update public.report_editions set held_reason = ?, held_message = ?
+				where report_id = ? and state = 'draft' and prepared_by_schedule and held_reason is null and told_at is null`, heldDraft, draftWasThere, held.ID); err != nil {
+				return err
+			}
+		}
+		details := map[string]any{"day": when.day, "at_time": when.at, "automatic": when.automatic}
 		if when.meeting != nil {
 			details["meeting"] = map[string]any{"week": when.meeting.Week, "weekday": when.meeting.Weekday, "working_days_before": when.meeting.WorkingDaysBefore}
 		}

@@ -41,3 +41,10 @@ create index report_deliveries_user on public.report_deliveries (user_id);
 -- Whether people without an account may be sent a report's PDF.
 alter table public.organizations add column report_email_outside boolean not null default false;
 alter table public.organizations add column report_email_outside_changed_at timestamp(0) with time zone;
+
+-- Whether a schedule issues and sends without review (ADR-082).
+alter table public.report_schedules add column automatic boolean not null default false;
+alter table public.report_editions add column issued_automatically boolean not null default false;
+-- Why such an edition waits for a person: a code, and what they are told.
+alter table public.report_editions add column held_reason varchar(32);
+alter table public.report_editions add column held_message text;

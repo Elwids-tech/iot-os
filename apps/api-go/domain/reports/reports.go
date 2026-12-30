@@ -82,6 +82,10 @@ type editionRow struct {
 	UpdatedAt  time.Time
 	// CalculationID is the calculation whose figures a draft shows.
 	CalculationID *string
+	// IssuedAutomatically is whether a schedule issued it, and HeldMessage why it did not.
+	IssuedAutomatically bool
+	HeldReason          *string
+	HeldMessage         *string
 }
 
 const (
@@ -92,7 +96,7 @@ const (
 const selectEditions = `select e.id, e.uuid::text as uuid, e.report_id, e.starts_on, e.ends_on, e.timezone, e.version, e.state, e.texts::text as texts,
 		exists (select 1 from public.report_editions later where later.report_id = e.report_id and later.starts_on = e.starts_on
 			and later.ends_on = e.ends_on and later.version > e.version and later.state = 'issued') as replaced,
-		e.issued_at, e.issued_by, issuer.name as issuer_name, e.updated_at, e.calculation_id::text as calculation_id
+		e.issued_at, e.issued_by, issuer.name as issuer_name, e.updated_at, e.calculation_id::text as calculation_id, e.issued_automatically, e.held_reason, e.held_message
 	  from public.report_editions e
 	  left join public.users issuer on issuer.id = e.issued_by`
 
@@ -119,11 +123,26 @@ type Edition struct {
 	IssuedAt  *string `json:"issued_at"`
 	IssuedBy  *Person `json:"issued_by"`
 	UpdatedAt string  `json:"updated_at"`
+	// Automatic is whether a schedule issued it without review.
+	Automatic bool `json:"automatic"`
+	// Held is why a draft that should have been sent by itself waits.
+	Held *Held `json:"held"`
+}
+
+// Held is why.
+type Held struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
 }
 
 func (e editionRow) shown() Edition {
-	return Edition{UUID: e.UUID, State: e.State, Version: e.Version, StartsOn: e.StartsOn.Format(day), EndsOn: e.EndsOn.Format(day), Timezone: e.Timezone,
-		Replaced: e.Replaced, IssuedAt: api.TimeOrNull(e.IssuedAt), IssuedBy: person(e.IssuedBy, e.IssuerName), UpdatedAt: api.Time(e.UpdatedAt)}
+	shown := Edition{UUID: e.UUID, State: e.State, Version: e.Version, StartsOn: e.StartsOn.Format(day), EndsOn: e.EndsOn.Format(day), Timezone: e.Timezone,
+		Replaced: e.Replaced, IssuedAt: api.TimeOrNull(e.IssuedAt), IssuedBy: person(e.IssuedBy, e.IssuerName), UpdatedAt: api.Time(e.UpdatedAt), Automatic: e.IssuedAutomatically}
+	if e.HeldReason != nil && e.State == draft {
+		shown.Held = &Held{*e.HeldReason, *e.HeldMessage}
+	}
+
+	return shown
 }
 
 // NextPeriod is the period after the latest edition.
@@ -205,10 +224,12 @@ type ListedReport struct {
 	Author       *Person        `json:"author"`
 	LatestIssued *ListedPeriod  `json:"latest_issued"`
 	Drafts       []ListedPeriod `json:"drafts"`
-	Shared       bool           `json:"shared"`
-	Schedule     *NextRun       `json:"schedule"`
-	Abilities    Abilities      `json:"abilities"`
-	UpdatedAt    string         `json:"updated_at"`
+	// Held is why the latest draft that should have been sent by itself waits.
+	Held      *Held     `json:"held"`
+	Shared    bool      `json:"shared"`
+	Schedule  *NextRun  `json:"schedule"`
+	Abilities Abilities `json:"abilities"`
+	UpdatedAt string    `json:"updated_at"`
 }
 
 const newestFirst = `r.updated_at desc, r.id desc`
@@ -319,6 +340,9 @@ func listed(ctx context.Context, in *access.Context, found []reportRow) ([]Liste
 		case !readable(&edition, one.Abilities):
 		case edition.State == draft:
 			one.Drafts = append(one.Drafts, period)
+			if one.Held == nil {
+				one.Held = edition.shown().Held
+			}
 		case one.LatestIssued == nil:
 			one.LatestIssued = &period
 		}

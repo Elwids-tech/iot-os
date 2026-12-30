@@ -109,19 +109,31 @@ func (h *heldReport) prepareDue(ctx context.Context, row *scheduleRow) (bool, er
 		return false, h.moveTo(ctx, period, at, name)
 	}
 	made := false
+	next := when.next(period, h.definition.Period.Unit)
+	at, _ := when.runsAt(next, zone)
+	// After an interruption readers get the latest period only.
+	missed := row.Automatic && !at.After(date.Now(ctx))
 	switch one := editionOver(h.editions, period); {
 	case one == nil && h.drafts() >= maxDrafts:
 		return false, h.pause(ctx, pausedByDrafts)
 	case one == nil:
-		texts, err := editionBefore(h.editions, period).carried(h.definition)
-		if err != nil {
-			return false, err
+		texts := Texts{}
+		// What is sent by itself has no text of a person.
+		if !row.Automatic || missed {
+			if texts, err = editionBefore(h.editions, period).carried(h.definition); err != nil {
+				return false, err
+			}
 		}
 		id, err := h.begin(ctx, in, period, name, 1, texts, &bySchedule)
 		if err != nil {
 			return false, err
 		}
-		if err := markPrepared(ctx, id); err != nil {
+		if missed {
+			err = markPrepared(ctx, id, heldEarlier, laterIsSent)
+		} else {
+			err = markPrepared(ctx, id, "", "")
+		}
+		if err != nil {
 			return false, err
 		}
 		made = true
@@ -130,19 +142,23 @@ func (h *heldReport) prepareDue(ctx context.Context, row *scheduleRow) (bool, er
 		if err := calculate(ctx, in, h.definition, one.ID, true); err != nil {
 			return false, err
 		}
-		if err := markPrepared(ctx, one.ID); err != nil {
+		if row.Automatic {
+			err = markPrepared(ctx, one.ID, heldDraft, draftWasThere)
+		} else {
+			err = markPrepared(ctx, one.ID, "", "")
+		}
+		if err != nil {
 			return false, err
 		}
 		made = true
 	}
-	next := when.next(period, h.definition.Period.Unit)
-	at, _ := when.runsAt(next, zone)
 
 	return made, h.moveTo(ctx, next, at, name)
 }
 
-func markPrepared(ctx context.Context, edition int64) error {
-	_, err := db.Exec(ctx, `update public.report_editions set prepared_by_schedule = true where id = ?`, edition)
+// markPrepared notes that a schedule prepared the draft, and why it is not sent by itself, if so.
+func markPrepared(ctx context.Context, edition int64, reason, message string) error {
+	_, err := db.Exec(ctx, `update public.report_editions set prepared_by_schedule = true, held_reason = nullif(?, ''), held_message = nullif(?, '') where id = ?`, reason, message, edition)
 
 	return err
 }

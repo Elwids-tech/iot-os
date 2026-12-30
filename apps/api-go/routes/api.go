@@ -733,6 +733,7 @@ var Operations = []Operation{
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/reports/{report}/access", Handler: reports.UpdateAccess, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/reports/{report}/recipients", Handler: reports.ShowRecipients, SignedIn: true, Organization: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/reports/{report}/recipients", Handler: reports.SaveRecipients, SignedIn: true, Organization: true, Throttle: &reportLimit},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/reports/{report}/unsubscribe", Handler: reports.ShowOwnEmails, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/reports/{report}/unsubscribe", Handler: reports.StopEmails, SignedIn: true, Organization: true},
 	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/reports/{report}/unsubscribe", Handler: reports.ResumeEmails, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/reports/{report}/editions/{edition}/deliveries", Handler: reports.ShowDeliveries, SignedIn: true, Organization: true},

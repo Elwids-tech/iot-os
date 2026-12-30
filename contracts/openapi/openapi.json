@@ -47770,7 +47770,7 @@
       "get": {
         "operationId": "report.recipients.show",
         "summary": "Who gets a report by email",
-        "description": "For the author and people who manage reports.",
+        "description": "For somebody who may change the report. The author and people who manage reports decide who gets it.",
         "tags": [
           "Report"
         ],
@@ -48462,6 +48462,85 @@
       }
     },
     "/v1/organizations/{organization}/reports/{report}/unsubscribe": {
+      "get": {
+        "operationId": "report.emails.show",
+        "summary": "Whether the person gets the report by email",
+        "description": "For everybody who may open the report.",
+        "tags": [
+          "Report"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "report",
+            "in": "path",
+            "required": true,
+            "description": "The report's UUID. One the person may not open returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "listed",
+                        "stopped"
+                      ],
+                      "properties": {
+                        "listed": {
+                          "type": "boolean",
+                          "description": "Whether they are on the report's list."
+                        },
+                        "stopped": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true
+      },
       "post": {
         "operationId": "report.emails.stop",
         "summary": "Stops the emails of a report for the person",
@@ -48505,9 +48584,14 @@
                     "data": {
                       "type": "object",
                       "required": [
+                        "listed",
                         "stopped"
                       ],
                       "properties": {
+                        "listed": {
+                          "type": "boolean",
+                          "description": "Whether they are on the report's list."
+                        },
                         "stopped": {
                           "type": "boolean"
                         }
@@ -48582,9 +48666,14 @@
                     "data": {
                       "type": "object",
                       "required": [
+                        "listed",
                         "stopped"
                       ],
                       "properties": {
+                        "listed": {
+                          "type": "boolean",
+                          "description": "Whether they are on the report's list."
+                        },
                         "stopped": {
                           "type": "boolean"
                         }
@@ -70494,7 +70583,9 @@
           "replaced",
           "issued_at",
           "issued_by",
-          "updated_at"
+          "updated_at",
+          "automatic",
+          "held"
         ],
         "properties": {
           "uuid": {
@@ -70548,6 +70639,21 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "automatic": {
+            "type": "boolean",
+            "description": "Whether a schedule issued it without review."
+          },
+          "held": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportHeld"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why a draft that should have been sent by itself waits for a person."
           }
         }
       },
@@ -70676,6 +70782,22 @@
           }
         }
       },
+      "ReportHeld": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "`low_coverage`, `changed_by_ai`, `draft_existed`, `earlier_period`, `not_issued`, or the code of what stops or warns a person who issues."
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
       "ReportIssueRefusal": {
         "type": "object",
         "description": "Why a draft was not issued: `blocks` to put right, or `warnings` to accept.",
@@ -70711,7 +70833,8 @@
           "drafts",
           "schedule",
           "abilities",
-          "updated_at"
+          "updated_at",
+          "held"
         ],
         "properties": {
           "uuid": {
@@ -70825,6 +70948,17 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "held": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportHeld"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why a draft that should have been sent by itself waits for a person."
           }
         }
       },
@@ -71007,7 +71141,9 @@
           "blocks",
           "warnings",
           "for_reference",
-          "figures_hidden"
+          "figures_hidden",
+          "automatic",
+          "held"
         ],
         "properties": {
           "uuid": {
@@ -71119,6 +71255,21 @@
           "figures_hidden": {
             "type": "boolean",
             "description": "Whether the person may not see devices, and so no figures."
+          },
+          "automatic": {
+            "type": "boolean",
+            "description": "Whether a schedule issued it without review."
+          },
+          "held": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportHeld"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why a draft that should have been sent by itself waits for a person."
           }
         }
       },
@@ -71520,7 +71671,8 @@
           "timezone",
           "owner",
           "upcoming",
-          "paused"
+          "paused",
+          "automatic"
         ],
         "properties": {
           "day": {
@@ -71592,6 +71744,10 @@
                 "type": "string"
               }
             }
+          },
+          "automatic": {
+            "type": "boolean",
+            "description": "Whether editions are issued and sent without review."
           }
         }
       },
@@ -71620,6 +71776,10 @@
           },
           "meeting": {
             "$ref": "#/components/schemas/ReportScheduleMeeting"
+          },
+          "automatic": {
+            "type": "boolean",
+            "description": "Issues and sends without review when nothing speaks against it. Refused with 422 until a person issued an edition. Left out, drafts wait for review."
           }
         }
       },
