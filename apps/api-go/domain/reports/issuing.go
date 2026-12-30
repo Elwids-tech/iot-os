@@ -191,11 +191,11 @@ func (e editionRow) issuedContent(ctx context.Context) (*Content, error) {
 // ShowPDF answers GET …/reports/{report}/editions/{edition}/pdf: the file an edition was issued
 // with, or a draft as it would be issued now.
 func ShowPDF(r *web.Request) *web.Response {
-	in, report, _, refused := opened(r)
+	in, report, can, refused := opened(r)
 	if refused != nil {
 		return refused
 	}
-	found, err := editionOf(r, report)
+	found, err := editionOf(r, report, can)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -237,11 +237,11 @@ const presentationType = "application/vnd.openxmlformats-officedocument.presenta
 // issued edition as slides a person can edit. It is written from the kept content each time: the
 // PDF is the record, and this is a copy to work with.
 func ShowPresentation(r *web.Request) *web.Response {
-	_, report, _, refused := opened(r)
+	_, report, can, refused := opened(r)
 	if refused != nil {
 		return refused
 	}
-	found, err := editionOf(r, report)
+	found, err := editionOf(r, report, can)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -275,11 +275,11 @@ func ShowPresentation(r *web.Request) *web.Response {
 // ShowLogo answers GET …/reports/{report}/editions/{edition}/logo: the logo an edition was issued
 // with, or the one a draft would be issued with now. Without one it is 404.
 func ShowLogo(r *web.Request) *web.Response {
-	in, report, _, refused := opened(r)
+	in, report, can, refused := opened(r)
 	if refused != nil {
 		return refused
 	}
-	found, err := editionOf(r, report)
+	found, err := editionOf(r, report, can)
 	if err != nil {
 		return web.Fail(err)
 	}

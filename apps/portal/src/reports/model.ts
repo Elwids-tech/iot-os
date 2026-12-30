@@ -12,6 +12,8 @@ import type {
   ReportTarget,
   ReportTexts,
   ReportTextsInput,
+  EditableReport,
+  Report,
 } from "@iot-os/api-client"
 
 /** What a report may hold; the API holds the same limits (domain/reports/limits.go). */
@@ -377,3 +379,6 @@ export const notesOn = (notes: ReportNote[], marks: string[], measures: string[]
       (!note.measures || note.measures.some((one) => measures.includes(one))) &&
       (!note.devices || devices.length === 0 || note.devices.some((one) => devices.includes(one))),
   )
+
+/** Somebody who may change a report is given what it shows. */
+export const mayEdit = (report: Report): report is EditableReport => report.abilities.edit && report.definition !== null

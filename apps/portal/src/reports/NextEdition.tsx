@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "react-router-dom"
-import type { Report, ReportEdition, ReportSaved } from "@iot-os/api-client"
+import type { EditableReport, Report, ReportEdition, ReportSaved } from "@iot-os/api-client"
 import { Button } from "@iot-os/ui/components/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@iot-os/ui/components/dialog"
 import { Loader2Icon } from "lucide-react"
@@ -28,7 +28,7 @@ export function useNewDraft<V>(org: string, report: string, make: (value: V) => 
 }
 
 /** Another period than the next one: an earlier one that was left out, or chosen dates. */
-export function PrepareDialog({ org, report, onClose }: { org: string; report: Report; onClose: () => void }) {
+export function PrepareDialog({ org, report, onClose }: { org: string; report: EditableReport; onClose: () => void }) {
   const { unit } = report.definition.period
   const zone = report.editions[0]?.timezone
   const taken = (period: Period) => report.editions.some((one) => one.starts_on === period.starts_on && one.ends_on === period.ends_on)

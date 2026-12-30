@@ -1007,6 +1007,18 @@ export class ApiClient {
   async deleteReport(org: string, report: string): Promise<void> {
     await this.request(this.reportsPath(org, report), { method: "DELETE" })
   }
+  /** Who can open the report; needs the share ability. */
+  reportAccess(org: string, report: string) {
+    return this.data<import("./reports").ReportAccess>(`${this.reportsPath(org, report)}/access`)
+  }
+  /** Replaces the report's access and every share in one step. */
+  updateReportAccess(org: string, report: string, values: import("./reports").ReportAccessInput) {
+    return this.data<import("./reports").ReportAccess>(`${this.reportsPath(org, report)}/access`, "PUT", values)
+  }
+  /** Roles and members matching a search, for sharing reports. */
+  reportShareTargets(org: string, search = "") {
+    return this.data<import("./reports").ReportShareTargets>(`/api/v1/organizations/${encodeURIComponent(org)}/report-share-targets?${new URLSearchParams({ search })}`)
+  }
   reportEdition(org: string, report: string, edition: string) {
     return this.data<import("./reports").ReportOpenEdition>(`${this.reportsPath(org, report)}/editions/${encodeURIComponent(edition)}`)
   }

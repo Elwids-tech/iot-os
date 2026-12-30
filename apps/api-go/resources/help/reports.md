@@ -31,6 +31,8 @@
     "pie",
     "percentage",
     "share",
+    "reader",
+    "access",
     "target",
     "budget",
     "group",
@@ -43,9 +45,9 @@
     "restore"
   ],
   "required_capabilities": [
-    "reports.create"
+    "reports.view"
   ],
-  "revision": 5,
+  "revision": 6,
   "summary": "A report shows a week, a month, a quarter or a year of your devices as finished pages: figures against the period before and your targets, groups side by side, alerts, actions and the decision you need.",
   "questions": [
     "How do I make a monthly report?",
@@ -55,6 +57,8 @@
     "How do I make next month's report?",
     "How do I correct a report I have issued?",
     "Why is there a star behind a figure?",
+    "How do I share a report?",
+    "Why can't I see a report?",
     "How do I present a report in a meeting?",
     "How do I get a report into PowerPoint?",
     "Can the assistant make a report for me?",
@@ -67,7 +71,7 @@
 A report covers a week, a month, a quarter, a year or the dates you choose, for up to 30 devices. Its pages are finished when you open them: the platform reads the figures, compares them with the period before or the same period a year earlier, and writes a message for each page. You change what you want, issue it, and present it or send the PDF.
 
 ## Before you start
-You need permission to create reports, and you choose from the devices you may see. Figures come from readings that are still kept, so a period older than your organization's retention has none.
+You need permission to create reports, and you choose from the devices you may see. To read a report, open **Reports**: the ones that people share with you are there, with their issued editions. Figures come from readings that are still kept, so a period older than your organization's retention has none.
 
 ## Steps
 1. Open **Reports** under Monitor and choose **New report**. Say what it is for, the period, and the devices. Take a main meter or the meters behind it, never both, or their use counts twice.
@@ -83,6 +87,7 @@ You need permission to create reports, and you choose from the devices you may s
 11. **Versions…** in the menu of the report lists earlier versions, yours and those of an AI. **Go back** makes one the current one, and nothing is lost.
 12. When the next period is over, open the report and choose **Prepare**, with the name of that period. The pages, groups and targets are there already, and actions that are not done come along. The words are new: what you wrote last time stands beside each empty field, for you to compare. For any other period, choose **Prepare another period…** in the menu.
 13. To put an issued edition right, open its menu and choose **Correct this edition…**. You get a draft of version 2 with the same words. When you issue it, version 1 stays as it was and says that it was replaced.
+14. A new report is private to you and to people who manage reports. Choose **Share…** in its menu to let in everyone who can see reports, or only the members and roles you add. **Can view** shows them issued editions, never a draft. **Can edit** lets them change drafts and issue them too, under their own name. Readers see every figure in the report, including those of devices they cannot open themselves.
 
 ## Expected result
 The list shows the report with its latest issued period. Everyone who opens that edition sees the same figures, on screen and in the PDF, even after the readings behind them are deleted.
@@ -90,6 +95,8 @@ The list shows the report with its latest issued period. Everyone who opens that
 The PowerPoint file has the same pages as slides. Text, tables and charts can be edited, and they take the look of your company's template. The devices of a group are in the notes of its slide. What you change there does not change the report: the issued edition stays the record.
 
 ## Troubleshooting
+If a colleague cannot find a report, look at **Share…** in its menu, and check that an edition is issued: until then a reader is told that nothing is issued yet. They also need permission to see reports.
+
 A page that says **To confirm** has something an AI wrote that the platform cannot check: a number that is no figure of the report, an action or a decision. Confirm what is right, or change it. **Has a question** means that the AI asks you something in the text: write the answer in its place. Limits, prices and targets to confirm are under **Devices and targets**.
 
 A star behind a figure means that the last page has a note on it, for example that a device was silent for a while. **No readings** means that none are kept for the period. A figure marked **set a limit first** or **set a price first** needs that under **Devices and targets**. A target you typed for a month is not used for a quarter: enter it again for the new length. If someone else changed the report while you had it open, copy your last words and load the report as it is now.

@@ -888,8 +888,7 @@ const navigationGroups: { label?: string; items: NavigationItem[] }[] = [
     items: [
       { path: "home", label: "Home", icon: HouseIcon, visible: devicesCan("view") },
       { path: "dashboards", label: "Dashboards", icon: LayoutGridIcon, visible: (organization) => organization.capabilities?.dashboards?.view !== false },
-      // Who can neither make nor manage reports has none to open until they can be shared (spec 046).
-      { path: "reports", label: "Reports", icon: FileChartColumnIcon, visible: (organization) => Boolean(organization.capabilities?.reports?.create || organization.capabilities?.reports?.manage) },
+      { path: "reports", label: "Reports", icon: FileChartColumnIcon, visible: (organization) => Object.values(organization.capabilities?.reports ?? {}).some(Boolean) },
       { path: "alerts", label: "Alerts", icon: BellIcon, visible: devicesCan("view") },
     ],
   },

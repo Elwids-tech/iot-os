@@ -33,7 +33,7 @@ Code: API [`domain/reports`](../../apps/api-go/domain/reports) (definition:
 
 **Monitor → Reports → New report** asks for a purpose, a period and devices, and opens a draft
 whose pages are filled in. Devices of one place start as one group. The menu item is shown to
-people who may create or manage reports.
+everyone who may see reports.
 
 The editor saves by itself, 0.9 seconds after the last change
 ([`useDraft.ts`](../../apps/portal/src/reports/useDraft.ts)). A save names the revision it
@@ -150,14 +150,28 @@ slide under the same title.
 
 ## Access
 
-| Permission | Allows |
-| --- | --- |
-| `Report.create` | make reports, and edit, issue and delete one's own |
-| `Report.manage` | the same for every report of the organization |
+| Permission | Allows | Default roles |
+| --- | --- | --- |
+| `Report.view` | open reports open to the organization or shared with one | Admin, Moderator, Member |
+| `Report.create` | make reports, and edit, issue, share and delete one's own | Admin, Moderator |
+| `Report.manage` | the same for every report of the organization | Admin |
+
+A new report is private to its author and to people who manage reports. **Share…** opens it to the
+organization, or to members and roles, each to view or to edit
+([`sharing.go`](../../apps/api-go/domain/reports/sharing.go)). The rules for members and roles are
+those of dashboards ([`domain/sharing`](../../apps/api-go/domain/sharing)); what a share lets a
+person do is each feature's own:
+
+- **View** shows issued editions, their PDF and their slides. A draft is 404, and the report comes
+  without its definition and next period, which may be ahead of what was issued.
+- **Edit** adds drafts, versions, corrections and issuing. Each edition names who issued it.
+  Sharing and deleting stay with the author and people who manage reports.
 
 Figures come from devices, so a person who may not see devices reads no draft. An issued
-edition shows its figures to everyone who may open it.
+edition shows its figures to everyone who may open it, also those of devices they cannot open: the
+dialog says so before anything is shared. The assistant and agents never share. For a person who
+may only read reports, the assistant finds and reads them and drafts none.
 
 ## Later
 
-Sharing a report with people, schedules and email: the [tasks](../../specs/046-management-reports/tasks.md) have the order.
+Schedules and email: the [tasks](../../specs/046-management-reports/tasks.md) have the order.

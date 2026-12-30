@@ -12,7 +12,7 @@ import { Skeleton } from "@iot-os/ui/components/skeleton"
 import { StatusMark } from "@iot-os/ui/components/status-mark"
 import { useIsMobile } from "@iot-os/ui/hooks/use-mobile"
 import { WorkspacePage } from "@iot-os/ui/templates/workspace-page"
-import { CalendarPlusIcon, DownloadIcon, EllipsisIcon, FilePenLineIcon, FileTextIcon, PlayIcon, PresentationIcon, Trash2Icon } from "lucide-react"
+import { CalendarPlusIcon, DownloadIcon, EllipsisIcon, FilePenLineIcon, FileTextIcon, PlayIcon, PresentationIcon, Trash2Icon, UsersRoundIcon } from "lucide-react"
 import { Confirm, LoadError, errorMessage } from "../components/forms"
 import { usePageContext } from "../assistant/pageContext"
 import { api } from "../lib/api"
@@ -21,7 +21,8 @@ import { FigureDetails, type FigureDetail } from "./FigureDetails"
 import { PrepareDialog, mayCorrect, useNewDraft } from "./NextEdition"
 import { PresentView } from "./PresentView"
 import { PdfPreview } from "./PdfPreview"
-import { longDay, periodLabel, reportsPath, today } from "./model"
+import { ShareReport } from "./ShareReport"
+import { longDay, mayEdit, periodLabel, reportsPath, today } from "./model"
 import { FittedPage, ReportPageView } from "./pages/ReportPageView"
 import { useEdition, useEditionLogo } from "./requests"
 
@@ -63,6 +64,7 @@ export function ReportReader({ org, report, edition }: { org: string; report: Re
   const isDraft = edition.state === "draft"
   const [choosing, setChoosing] = useState(false)
   const [correcting, setCorrecting] = useState(false)
+  const [sharing, setSharing] = useState(false)
   // The next period stands out once it is over and the one before is issued.
   const next = report.abilities.edit && report.next_period?.over && report.editions[0]?.state === "issued" ? report.next_period : null
   const prepare = useNewDraft(org, report.uuid, () => api.prepareReportEdition(org, report.uuid))
@@ -101,6 +103,12 @@ export function ReportReader({ org, report, edition }: { org: string; report: Re
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-60">
+                {report.abilities.share && (
+                  <DropdownMenuItem onSelect={() => setSharing(true)}>
+                    <UsersRoundIcon />
+                    Share…
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem onSelect={() => setPreviewing(true)}>
                   <FileTextIcon />
                   Show the PDF
@@ -188,7 +196,8 @@ export function ReportReader({ org, report, edition }: { org: string; report: Re
           }}
         />
       )}
-      {choosing && <PrepareDialog org={org} report={report} onClose={() => setChoosing(false)} />}
+      {sharing && <ShareReport org={org} report={report} onClose={() => setSharing(false)} />}
+      {choosing && mayEdit(report) && <PrepareDialog org={org} report={report} onClose={() => setChoosing(false)} />}
       <Confirm
         open={correcting}
         title={`Correct ${periodLabel(edition)}?`}

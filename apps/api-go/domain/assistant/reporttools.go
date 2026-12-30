@@ -55,11 +55,28 @@ It answers with what changed, the calculated figures in content and what is left
 	reportLeftText   = "Each part of what the person asked for that no page shows, and cost or figures left out for readers outside the organization, in their language. Required for a new one: an empty list when nothing is left out. For a change give it only when it differs, as the whole list."
 )
 
-// showsReports is whether the portal the message came from can show the draft of a report.
-func (a *workspaceReply) showsReports(in *access.Context) bool {
-	return slices.Contains(values(lookup(decoded(a.run.PageContext), "can_show")), php.Value("reports")) && in.Can(authorization.DeviceView) &&
-		(in.Can(authorization.ReportCreate) || in.Can(authorization.ReportManage))
+// withReports adds what the assistant can do with reports: all of it for somebody who may change
+// one, and reading them for somebody who may only open reports. Both only when the portal the message
+// came from shows reports.
+func (a *workspaceReply) withReports(ctx context.Context, in *access.Context, agent *workspaceAgent) error {
+	may, err := reports.MayChange(ctx, in)
+	if err != nil {
+		return err
+	}
+	switch shown := slices.Contains(values(lookup(decoded(a.run.PageContext), "can_show")), php.Value("reports")); {
+	case !shown || !may && !in.Can(authorization.ReportView):
+	case may && in.Can(authorization.DeviceView):
+		agent.Tools = append(agent.Tools, reportToolsOf(a)...)
+		agent.Instructions = andAlso(agent.Instructions, reportsPrompt)
+	default:
+		agent.Tools = append(agent.Tools, reportToolsOf(a)[:2]...)
+		agent.Instructions = andAlso(agent.Instructions, readReportsPrompt)
+	}
+
+	return nil
 }
+
+const readReportsPrompt = "Management reports. A report is what a manager presents to the people above them, issued as a fixed edition for one period. This person may read the reports shared with them and change none: find one with list_reports, read it with get_report, and take its figures as they are written. When they want a report made or changed, say that its author can do it, or somebody who manages roles can let them."
 
 // reportFields are the parts of an agent's save_report that a draft takes too, each its own copy.
 func reportFields() *php.Object {

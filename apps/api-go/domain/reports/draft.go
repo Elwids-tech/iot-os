@@ -393,7 +393,7 @@ func draftToChange(r *web.Request) (*access.Context, *reportRow, *editionRow, *w
 	if refused != nil {
 		return nil, nil, nil, refused
 	}
-	found, err := editionOf(r, report)
+	found, err := editionOf(r, report, can)
 	switch {
 	case err != nil:
 		return nil, nil, nil, web.Fail(err)

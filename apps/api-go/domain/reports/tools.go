@@ -102,9 +102,10 @@ func AgentList(ctx context.Context, in *access.Context, portal string, arguments
 	if err != nil {
 		return nil, nil, err
 	}
-	ids := make([]int64, len(found))
-	for i, report := range found {
-		ids[i] = report.ID
+	ids := idsOf(found)
+	levels, err := shares.Levels(ctx, in, ids...)
+	if err != nil {
+		return nil, nil, err
 	}
 	editions, err := db.Select[editionRow](ctx, selectEditions+` where e.report_id = any(?)`+latestFirst, ids)
 	if err != nil {
@@ -112,7 +113,7 @@ func AgentList(ctx context.Context, in *access.Context, portal string, arguments
 	}
 	listed, targets := php.List{}, []string{}
 	for _, report := range found {
-		can := abilitiesOf(in, report.CreatedBy)
+		can := abilitiesWith(in, &report, levels[report.ID])
 		shown, count := php.List{}, 0
 		for _, one := range editions {
 			if one.ReportID != report.ID || !readable(&one, can) {
@@ -156,9 +157,9 @@ func reportFor(ctx context.Context, in *access.Context, uuid string) (*reportRow
 	if err != nil || len(found) == 0 {
 		return nil, Abilities{}, err
 	}
-	can := abilitiesOf(in, found[0].CreatedBy)
-	if !can.view {
-		return nil, can, nil
+	can, err := abilitiesOf(ctx, in, &found[0])
+	if err != nil || !can.view {
+		return nil, can, err
 	}
 
 	return &found[0], can, nil
@@ -223,9 +224,11 @@ func AgentGet(ctx context.Context, in *access.Context, portal string, arguments 
 			listed = append(listed, editionFor(&editions[i]))
 		}
 	}
-	data := ordered("report", ordered("uuid", report.UUID, "title", report.Title, "revision", php.Int(report.Revision), "private", true, "may_edit", can.Edit),
-		"definition", written, "editions", listed)
+	data := ordered("report", ordered("uuid", report.UUID, "title", report.Title, "revision", php.Int(report.Revision), "private", !report.Shared, "may_edit", can.Edit),
+		"editions", listed)
 	if can.Edit {
+		// It may be ahead of what was issued.
+		data.Set("definition", written)
 		next, err := nextOf(ctx, editions, definition.Period.Unit)
 		if err != nil {
 			return nil, nil, err
@@ -479,7 +482,7 @@ func AgentSave(ctx context.Context, in *access.Context, portal string, arguments
 	if one == nil {
 		return nil, &devices.AgentRefusal{NotFound: true}, nil
 	}
-	data := ordered("report", ordered("uuid", row.UUID, "title", row.Title, "revision", php.Int(row.Revision), "private", true), "created", asked == nil)
+	data := ordered("report", ordered("uuid", row.UUID, "title", row.Title, "revision", php.Int(row.Revision), "private", !row.Shared), "created", asked == nil)
 	if asked != nil && len(asked.replaced) > 0 {
 		replaced, err := decoded(asked.replaced)
 		if err != nil {
@@ -488,7 +491,12 @@ func AgentSave(ctx context.Context, in *access.Context, portal string, arguments
 		data.Set("replaced", replaced)
 	}
 
-	return shownFor(ctx, in, portal, &row, one, abilitiesOf(in, row.CreatedBy), "", data)
+	can, err := abilitiesOf(ctx, in, &row)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return shownFor(ctx, in, portal, &row, one, can, "", data)
 }
 
 func unknownArguments(arguments *php.Object, known ...string) *devices.AgentRefusal {
