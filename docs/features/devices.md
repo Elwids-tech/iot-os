@@ -618,7 +618,7 @@ refused.
 [assistant](assistant.md#questions-about-places) and of [agents](agents.md), not an operation of
 the API. It answers one figure for each group of devices: by place, profile, tag or device. It
 combines devices with the function that reports use, so a line has one total in an answer and in
-a report.
+a [report](reports.md).
 
 - **Figures**: those of a report for one reading, the latest average, lowest and highest, how many
   devices are online, and alerts.
