@@ -231,10 +231,11 @@ Grouped by area. Links point at the decision or doc that explains the item.
   replaces the unbuilt part of [spec 019](../specs/019-dashboard-assistant/spec.md).
 - **Management reports** ([spec 046](../specs/046-management-reports/spec.md),
   [plan](../specs/046-management-reports/plan.md)): a report for
-  one closed period with figures the platform calculates, issued by a person, or by its
-  schedule where its author chose that, and handed over as a branded PDF. Made by hand first,
-  then the next period, sharing, schedule and email; after that with a person's own agent, with
-  the portal's assistant, and presentations.
+  one closed period that operations managers present to higher management: wide pages with one
+  message and one component each, devices combined, compared and measured against targets, issued by
+  a person, or by its schedule where its author chose that. Shown full screen and handed over as a
+  branded PDF. Made by hand first, then drafted by a person's own agent and the portal's assistant;
+  after that PowerPoint, the next period, sharing, schedule and email.
 - Per-organization budgets.
 - Calculated and cross-device panels (running time, totals, rankings), which spec 045
   leaves out.

@@ -8,12 +8,12 @@ recorded without values.
 | Tool | Level | Takes | Answers |
 | --- | --- | --- | --- |
 | `list_reports` | Read | `search?`, `cursor?`, `limit?` | Each report the person may open: title, author, `may_edit`, its editions with period, state and version, `portal_url` |
-| `get_report` | Read | `report_uuid`, `edition_uuid?`, `section_id?` | `revision`, the definition, and one edition's [content](report-content.md): the newest draft the person may edit, else the newest issued edition. `portal_url`, `pdf_url` |
+| `get_report` | Read | `report_uuid`, `edition_uuid?`, `page_id?` | `revision`, the definition, and one edition's [content](report-content.md): the newest draft the person may edit, else the newest issued edition. `portal_url`, `pdf_url` |
 | `save_report` | Read and drafts | [Below](#save_report) | The same as `get_report`, with `to_do` |
 | `list_alerts`, extended | Read | `raised_from?`, `raised_to?` beside what it takes today | As today |
 
-- **Chart values.** Without `section_id`, a chart has at most 60 points for each series and says
-  so. With it, that section comes with all its points. An answer that would still be too long
+- **Chart values.** Without `page_id`, a chart has at most 60 points for each series and says
+  so. With it, that page comes with all its points. An answer that would still be too long
   leaves out points before anything else.
 - **Links** open the portal. Neither works without signing in.
 - **A reader** (shared to view) gets issued editions only.
@@ -24,9 +24,9 @@ recorded without values.
 | --- | --- |
 | `report_uuid`, `revision` | Both for a change. Neither for a new report |
 | `edition_uuid` | Which draft. Not needed when there is one |
-| `period` | `{starts_on, ends_on}`. For a new report, and to prepare the next period |
+| `period` | `{starts_on, ends_on}`. For a new report; with step 4 also to prepare the next period |
 | `definition` | [As the portal saves it](../data-model.md#the-definition). For a change it may be left out |
-| `texts` | By section id: `headline`, `body`. A section not named keeps its text |
+| `texts` | By page id: `message`, `body`, `actions`, `decision`, `marked_day`. A page not named keeps what it has |
 
 **It answers** after saving, waiting up to 20 seconds for the figures:
 
@@ -37,8 +37,8 @@ recorded without values.
   "calculating": false,
   "content": { "schema_version": 1 },
   "to_do": [
-    { "code": "unconfirmed_number", "section_id": "s1", "message": "“35 kWh” matches no figure of this report. The person confirms it in the portal, or correct it." },
-    { "code": "limit_not_confirmed", "section_id": "s2", "message": "The person has not confirmed the limit of −18 °C." }
+    { "code": "unconfirmed_number", "page_id": "s1", "message": "“35 kWh” matches no figure of this report. The person confirms it in the portal, or correct it." },
+    { "code": "limit_not_confirmed", "page_id": "s2", "message": "The person has not confirmed the limit of −18 °C." }
   ],
   "portal_url": "…", "pdf_url": "…"
 }
@@ -61,12 +61,15 @@ recorded without values.
 - Every save is a version with `origin: agent`, which the person can undo.
 - A limit an agent sets or changes is stored with `set_by: agent`, whatever it sends. One it
   leaves alone keeps what it had.
+- Targets, prices, actions and the decision are kept as `set by agent` and marked until the person
+  confirms them, because the platform cannot see whether the person gave them.
 - `[[a question]]` in a text asks the person, and the edition cannot be issued while it is there.
   The tool's description tells agents to use it for a cause they were not told.
 - A person's own text is replaced only when the agent sends that text. The answer names each
   one it replaced.
 - No tool issues, sends, shares, schedules or deletes.
 
-**What the tool's description says**, since it is all an agent reads: conclusion first, at most
-five sentences in the summary, no figure that is not in `content`, no cause that nobody gave,
+**What the tool's description says**, since it is all an agent reads: ask who the report is for if
+the person did not say, one message for each page with the conclusion in it, at most
+five sentences in the summary, no action, target or decision that the person did not give, no figure that is not in `content`, a doughnut or pie only for parts of one whole, no cause that nobody gave,
 and to show the person the link.

@@ -4,15 +4,20 @@
 
 **Created**: 2026-12-24
 
-**Status**: Draft; the owner settled its open questions on 2026-12-24, and automatic sending,
-the order of building and daily reports on 2026-12-29 and 30
+**Status**: Draft; the owner settled its open questions on 2026-12-24, automatic sending and daily
+reports on 2026-12-29 and 30, and reopened its shape on 2026-12-30: pages of components, for
+operations managers who present to higher management
+([ADR-083](../../docs/adr/ADR-083-reports-are-pages-of-components.md))
 
 **Input**: Owner request, 2026-12-24: operational engineers want to produce meaningful,
 attractive reports for higher management. Today most people download the CSV or Excel
 exports that are available and build the report by hand. The AI assistant should help them
 make custom reports. Added the same day: where the assistant may not read, "at least they
 should be able to do it with their own AI agent through the MCP"; and "perhaps help users
-create presentations using the data from the platform".
+create presentations using the data from the platform". On 2026-12-30: "I should be able to
+compare/combine multiple devices and write a consolidated report"; "this is something the
+operations managers present to the higher management"; reports can be very specific, are built from
+components, and are made with the help of the assistant.
 
 ## Context
 
@@ -24,12 +29,13 @@ them back.
 
 Most of what a report needs exists. The platform already calculates a reading's figures for
 one period against another, and the assistant already drafts something a person looks at and
-saves. What is missing is a document: one period, one page layout, fixed once it is handed
-over.
+saves. What is missing is something to present: one period, a few pages that say what happened,
+fixed once it is handed over.
 
 A report is **not a printed dashboard**. A dashboard is live, its period moves, and it is
 read by people who can ask it more. A report covers a closed period, never changes after it
-is issued, and has to make sense to somebody who has never opened the portal.
+is issued, and has to make sense to somebody who has never opened the portal. It says what the
+figures mean, what is being done, and what is asked of the people in the room.
 
 ### Decisions this feature keeps
 
@@ -47,43 +53,55 @@ is issued, and has to make sense to somebody who has never opened the portal.
 
 ### Words used here
 
-- **Report**: the saved description: title, sections, devices and readings, how long its
+- **Report**: the saved description: title, measures, groups, targets, pages, how long its
   period is, who may open it. It holds no figures.
 - **Edition**: the report for one period, such as November 2026. It is a **draft** until a
   person **issues** it; an issued edition is fixed.
-- **Section**: one part of a report: summary, key figures, chart, alerts or text.
-- **Key figure**: one number for the period, beside the same number for the period before.
-- **Commentary**: the text a person is responsible for, whoever drafted it.
+- **Page**: one part of a report, wide like a screen. It has one **message**, which is its heading,
+  one component, and an explanation where one is needed.
+- **Component**: what a page shows. There are [eight](#eight-components), each for one question.
+- **Measure**: one reading of several devices under one name, such as "Energy" for 24 meters. The
+  device makes may differ; the unit may not.
+- **Group**: devices the author puts together under a name, such as "Production line 1".
+- **Target**: the value a figure should reach or stay under, typed in by the author.
+- **Key figure**: one number for the period, for one device, a group or all, beside the same number
+  for the period before and its target.
+- **Action**: what is being done, by whom and by when. Only people write one.
 - **Author**: who makes and issues a report. **Reader**: who receives it.
 - **Assistant**: the portal's own, on the platform's AI provider. **Own agent**: an AI app a
   person connected to the platform through MCP, on that person's provider
   ([agents](../../docs/features/agents.md)).
 - **Reading data**: as in [spec 045](../045-unified-assistant/spec.md#words-used-here).
 
-### Who writes one and who reads it
+### Who makes one, who presents it and who listens
 
 | | Who | What they need |
 | --- | --- | --- |
-| Author | An operations, maintenance or energy engineer. Knows the plant and the portal, not design | The usual report in minutes, right figures, and the last word on every sentence |
-| Reader | A plant manager, operations director, finance or a customer's management. Often has no account | One or two pages that say what happened, whether it is better or worse, and what to do |
+| Author | An operations manager, or an engineer who prepares it for them. Knows the plant, not design | The usual review in minutes, right figures, and the last word on every sentence |
+| Presenter | Mostly the author | Pages to talk through, one message at a time, and the devices behind a number when somebody asks |
+| Audience | Higher management. Also a maintenance team, or a customer's quality manager. Often has no account | Whether it went well, what stands out, why, what is being done, and what they must decide |
 
-### What a management report holds
+### Eight components
 
-In this order. An author can leave out, repeat and reorder sections.
+A specific report is a choice of components, their devices and their order. Every component works
+with any device and reading it fits.
 
-1. **Heading**: logo, title, the period in words, the place or devices it covers.
-2. **Summary**: two to five sentences, the conclusion first.
-3. **Key figures**: each with the period before and the difference.
-4. **Charts**: few, each answering one question, each with a caption.
-5. **Notable alerts**: how many, and the ones worth a manager's time.
-6. **Commentary**: causes, decisions and next steps, which only people know.
-7. **About the data**: how complete the readings are, the time zone, and what is missing.
+| Component | Question | Shows | Filled by |
+| --- | --- | --- | --- |
+| **Key figures** | How did we do? | Up to 4 figures, each for a device, a group or all of them, with the target, the period before, and the cost where a price was given | Platform |
+| **Comparison** | Which one stands out? | Groups or devices side by side, sorted, with their targets and a total. A group opens to its devices. Drawn as bars, or as a doughnut or pie with each one's percentage of the whole | Platform |
+| **Trend** | When did it change? | A total, or up to 4 readings, over the period, with the target or limit and an optional marked day | Platform |
+| **Time at a limit or state** | How long was it wrong? | Hours above or below a limit, or running, stopped or open, for each device | Platform |
+| **Alerts** | What went wrong? | How many, against the period before, and the longest or most severe | Platform |
+| **Explanation** | Why did it happen? | A short text, beside another component or on a page of its own | A person; the assistant asks for it |
+| **Actions and decision** | What happens next? | What is being done, by whom, by when, and the decision asked for | A person |
+| **Behind the figures** | Can we trust it? | Devices used, how complete their readings are, what is missing, the time zone. Always last | Platform |
 
 ### Three ways to make one, one report
 
 | | Who chooses the content and drafts the text | Where the readings go | Needs |
 | --- | --- | --- | --- |
-| By hand | The author; the platform writes a plain summary | Nowhere | Nothing |
+| By hand | The author; the platform writes a plain message for each page and a summary | Nowhere | Nothing |
 | Own agent | The person's AI app | **To that person's own AI provider** | The organization's agent access |
 | Assistant | The portal's assistant | To the platform's AI provider | The assistant; the reading data setting for more than the layout |
 
@@ -93,17 +111,17 @@ separate, both are off by default, and each works without the other.
 
 ### Three examples
 
-| | Energy at a plant, monthly | Cold storage, monthly | Compressors, weekly |
+| | Operations review, monthly | Maintenance review, weekly | Cold chain, monthly |
 | --- | --- | --- | --- |
-| Asked for by | Operations director, finance | Quality manager | Maintenance manager |
-| Key figures | Energy per main meter; use per day; highest day | Average and highest temperature; time above the limit; times it was crossed | Running time; share of the week running; energy; average power while running |
-| Charts | Use per day, this month and last | Temperature with its limit | Running and stopped over the week; energy per day |
-| Alerts | Meters that went offline | Every time above the limit, and how long | Trips and offline periods |
-| Commentary | "Line 3 was down for four days" | "Door seal replaced on the 12th" | "Service the second compressor before March" |
+| For | Higher management | The maintenance team | A customer's quality manager |
+| Pages | Key figures, comparison, trend, actions and decision | Alerts, trend, time at a limit, actions | Time at a limit, alerts |
+| Key figures | Energy of the plant against its target; its cost; share of the time the lines ran; time the cold stores were above their limit | | |
+| Compares | Five areas, from 24 meters | Compressors, and cold stores | Five cold stores |
+| Explains | "Two air leaks on line 1" | "Compressor 2 no longer stops at night" | "Door seal replaced on the 12th" |
+| Leaves out | | Cost | Energy and cost: the reader is outside the organization |
 
-Every figure in the table can be calculated today for a device that reports the reading. A
-total for the whole plant from many meters cannot; that comes later
-([clarifications](#clarifications)).
+**Behind the figures** ends each of them. Every figure can be calculated today for a device that
+reports the reading; combining, comparing and measuring against a target is what this feature adds.
 
 ## Clarifications
 
@@ -128,7 +146,8 @@ The owner accepted all six recommendations.
 - Q: Are totals over several meters part of this feature? → A: Not in the first slice. Later,
   only over meters the author names one by one, listed in the report, because a main meter and
   its sub-meters would be counted twice (FR-008). Rankings and totals by place wait for the
-  server-side queries on the roadmap.
+  server-side queries on the roadmap. *Named devices moved into the first slice on 2026-12-30,
+  below.*
 - Q: Should the platform make presentations? → A: Yes, last, as an editable second output of a
   report ([comparison](#slides-three-ways)). Before that, own agents can build slides from a
   report's structured content, which shows how much is needed.
@@ -146,56 +165,94 @@ The owner accepted all six recommendations.
 
 - Q: Are daily reports part of this feature? → A: Yes, built with the schedule. A daily report
   keeps more editions than the others, because 260 is less than a year of days.
+- Q: May one report compare several devices and combine them? → A: Yes, from the first slice,
+  for up to 20 devices. One key figure or use chart may cover several devices (FR-008), and a
+  section sets devices side by side (FR-044). The author still names each device. Choosing
+  everything at a place, or ranking all devices, still waits for the server-side queries.
+  *Now 30 devices, in groups, below.*
+
+Later the same day the owner reopened the shape of a report, before any code existed. A plan page
+with a clickable mock-up went before these answers.
+
+- Q: Who is it for? → A: Operations managers present it to higher management. Devices are therefore
+  combined and compared first, against targets, and the detail stands one step behind (FR-044 to
+  FR-047).
+- Q: What is a report made of? → A: Components. What each one shows is
+  [the table above](#eight-components). A page has one of them and one message
+  ([ADR-083](../../docs/adr/ADR-083-reports-are-pages-of-components.md)).
+- Q: Where does the assistant come in? → A: It helps to make the report, from the same components,
+  right after the first release. This replaces the order of 2026-12-29: schedule and email follow.
+- Q: What do managers show in the meeting? → A: The pages full screen from the portal, and a PDF, in
+  the first release (FR-048). An editable PowerPoint file comes after the assistant.
+- Q: May shares be shown as a doughnut or pie? → A: Yes, with the percentages visible, for example the
+  part of each stenter in the production of all of them (FR-049).
 
 ## User Scenarios & Testing *(mandatory)*
 
-### User Story 1 - Make a report and hand it over (Priority: P1)
+### User Story 1 - Make a review and present it (Priority: P1)
 
-An engineer opens **Reports**, chooses **New report**, and starts from a starter such as
-*Energy*, *Temperature and limits* or *Running time*, or from an empty page. They choose the
-devices and readings and a period, and see the finished pages with real figures at once.
-They write the commentary, issue the edition and download a PDF with their organization's
-logo. No AI is involved.
+An operations manager opens **Reports**, chooses **New report**, and starts from *Management
+review*, *Maintenance review*, *Time within limits* or an empty report. They choose the devices,
+put them into groups such as the lines of the plant, choose a month, and see the finished pages with
+real figures at once. They type a target or two, write why something happened, what is being done and
+what they need from management, and issue the edition. In the meeting they show it full screen, and
+open an area when somebody asks which machine it was. Afterwards they send the PDF. No AI is
+involved.
 
-**Why this priority**: It replaces the spreadsheet by itself, for every organization,
-including those that keep readings from the AI provider. The assistant, reuse and sending all
-need it to exist.
+**Why this priority**: It replaces the spreadsheet and the slides by itself, for every
+organization, including those that keep readings from the AI provider. The assistant, reuse and
+sending all choose from its components.
 
-**Independent Test**: With the assistant switched off, make last month's report for a
-simulated meter and a simulated cold store with known readings. Every figure equals one
-calculated separately, and the PDF opens on a computer without an account.
+**Independent Test**: With the assistant switched off, make last month's management review for 10
+simulated meters in three groups and two simulated cold stores with known readings. Every figure
+equals one calculated separately, it can be presented from start to end with the keyboard, and the
+PDF opens on a computer without an account.
 
 **Acceptance Scenarios**:
 
-1. **Given** a person who may create reports, **When** they choose the *Energy* starter, a
-   meter and last month, **Then** they see the pages with key figures against the month
-   before, use per day, alerts and a summary the platform wrote from the figures.
-2. **Given** a draft, **When** the author adds, removes, reorders or renames a section, or
-   changes a reading, limit or period, **Then** the pages show it, and nothing is lost if they
+1. **Given** a person who may create reports, **When** they choose *Management review*, 10 meters in
+   three groups and last month, **Then** they see key figures for all of them against the month
+   before, the groups compared with the largest difference to its target first, the trend of the
+   group that stands out, an empty page for actions, and **Behind the figures**.
+2. **Given** a draft, **When** the author adds, removes or reorders a page, or changes its component,
+   devices, limit, target or the period, **Then** the pages show it, and nothing is lost if they
    leave and come back.
 3. **Given** a figure in the draft, **When** the author opens it, **Then** they see the
-   device, reading, period, limit and how much of the period has readings.
-4. **Given** a finished draft, **When** the author issues it, **Then** its figures, charts,
-   text and logo are fixed, and the PDF shows the same content as the pages on screen.
-5. **Given** an issued edition, **When** readings arrive late, a device is renamed or removed,
+   devices, reading, period, limit and how much of the period has readings.
+4. **Given** a group in a comparison, **When** it is opened, on a draft or while presenting, **Then**
+   its devices stand below it with the same figures, and they add up to the group.
+5. **Given** a target, **Then** the figure says by how much it was missed or met, in words, and a
+   total is not measured against it when much of its data is missing.
+6. **Given** a page whose message nobody wrote, **Then** it has a plain one the platform wrote from
+   the figures, and the author can replace it.
+7. **Given** a finished draft, **When** the author issues it, **Then** its figures, charts,
+   text and logo are fixed, and the PDF has the same pages as the screen.
+8. **Given** an edition, **When** the author presents it, **Then** the pages fill the screen, the
+   arrow keys and a presenter's remote move between them, and nothing of the portal is seen.
+9. **Given** an issued edition, **When** readings arrive late, a device is renamed or removed,
    or the readings pass their retention, **Then** the edition and its PDF do not change.
-6. **Given** a period in which a device sent nothing for two days, **Then** its charts show
-   the gap, **About the data** says so, and no figure treats the gap as zero.
-7. **Given** a period that has not ended, **When** the author issues it, **Then** they are
-   told first, and the report says up to when it counts.
+10. **Given** a period in which a device sent nothing for two days, **Then** its trend shows
+    the gap, **Behind the figures** says so, and no figure treats the gap as zero.
+11. **Given** a period that has not ended, **When** the author issues it, **Then** they are
+    told first, and the report says up to when it counts.
+12. **Given** the production of six stenters, **When** the author draws the comparison as a doughnut,
+    **Then** each slice shows its percentage, the total stands in the middle, and the machines are
+    listed beside it with percentage and amount.
+13. **Given** three cold stores of two makes, **When** the author puts them in one measure, **Then**
+    they choose the reading once for each make, and each store is a row.
 
 ---
 
 ### User Story 2 - Ask the assistant for it (Priority: P1)
 
-The engineer writes: "Make a monthly report for management about cold stores 1 and 2, with
-the time above −18 °C and the energy they used". The assistant drafts the report, shows
-the pages beside the conversation, and says what it left out. They ask for changes in words
-("shorter summary", "put the alerts first", "compare with last year"), change a sentence by
-hand, and save it.
+The manager writes: "Make a report about how the plant did in November". The assistant finds the
+meters, cold stores and lines, asks who it is for, and drafts the pages for that audience beside the
+conversation, with a reason for each. It says that compressed air rose on 12 November and asks
+whether they know why. They answer, ask for changes in words ("compare with last year", "add the
+alerts"), change a sentence by hand, and save it.
 
-**Why this priority**: It is what the owner asked for: a custom report from a description,
-without knowing which section or figure to choose.
+**Why this priority**: It is what the owner asked for: a report that is meaningful and specific,
+without knowing which component or figure to choose.
 
 **Independent Test**: Ask for each of the three examples above. Each gives a draft that needs
 no more than two corrections, holds no figure that the platform did not calculate, and is
@@ -203,29 +260,35 @@ saved only when the person says so.
 
 **Acceptance Scenarios**:
 
-1. **Given** a request that names devices or a place and a purpose, **When** the assistant
+1. **Given** a request that names devices, a place or only a purpose, **When** the assistant
    answers, **Then** a draft with the right period and the period before it stands beside the
-   conversation, with its figures, and nothing has been saved.
-2. **Given** a draft, **When** the person asks for a change, **Then** the draft changes, and
+   conversation, with its figures and a reason for each page, and nothing has been saved.
+2. **Given** a request that does not say who the report is for, **Then** the assistant asks, with
+   answers to choose from, and the pages it drafts differ with the answer.
+3. **Given** a report for somebody outside the organization, **Then** the draft leaves out cost, and
+   figures they did not ask for, and says so.
+4. **Given** a draft, **When** the person asks for a change, **Then** the draft changes, and
    the reply lists only what really changed.
-3. **Given** reading data is allowed, **Then** the assistant drafts the summary and captions
+5. **Given** reading data is allowed, **Then** the assistant drafts the messages and the summary
    from the calculated figures, and every number in them is one the platform calculated or
    the person wrote.
-4. **Given** reading data is **not** allowed, **Then** the assistant still drafts the title,
-   sections, readings and limits from names and units. The figures appear in the portal, the
-   summary is the platform's own, and the assistant says why it did not write it.
-5. **Given** the assistant does not know why something happened, **Then** it states no cause
-   and leaves a marked place for the person to give it. An edition with such a place left
+6. **Given** reading data is **not** allowed, **Then** the assistant still drafts the pages,
+   measures, groups and limits from names and units. The figures appear in the portal, the
+   messages are the platform's own, and the assistant says why it did not write them.
+7. **Given** the assistant does not know why something happened, **Then** it states no cause and
+   asks. Until somebody answers, the page has a marked place, and an edition with such a place left
    open cannot be issued.
-6. **Given** a limit that the person did not give, such as when a compressor counts as
-   running, **Then** the draft marks it as the assistant's choice until the person confirms
-   or changes it.
-7. **Given** something the report cannot show, **Then** the assistant says so before the
-   person saves and offers the nearest thing it can.
-8. **Given** a request to issue, send or share, **Then** the assistant opens the control for
-   the person and does not do it itself.
-9. **Given** the person changed text by hand, **When** they ask for another change, **Then**
-   their own words stay unless they ask for those to change.
+8. **Given** the person tells it what is being done, **Then** it writes that down as an action. It
+   never makes up an action, a name, a date or a decision.
+9. **Given** a limit or a target that the person did not give, such as when a compressor counts as
+   running, **Then** the draft marks a limit as the assistant's choice until the person confirms
+   or changes it, and leaves a target empty and asks for it.
+10. **Given** something the report cannot show, **Then** the assistant says so before the
+    person saves and offers the nearest thing it can.
+11. **Given** a request to issue, send or share, **Then** the assistant opens the control for
+    the person and does not do it itself.
+12. **Given** the person changed text by hand, **When** they ask for another change, **Then**
+    their own words stay unless they ask for those to change.
 
 ---
 
@@ -271,21 +334,22 @@ made by hand, and only the person can open it.
 
 ### User Story 4 - Next month in minutes (Priority: P2)
 
-On 1 December the engineer opens the report and chooses **Prepare November**. The pages have
-the new figures. Last month's commentary stands beside the empty new one, to compare with, not
-to be sent by accident. They write what is new and issue it.
+On 1 December the manager opens the report and chooses **Prepare November**. The pages have
+the new figures. October's open actions are there, to be closed or moved. Last month's texts stand
+beside the empty new ones, to compare with, not to be shown by accident. They write what is new and
+issue it.
 
 **Why this priority**: A management report is a habit. Reuse is where the time is saved, and
 where a copied spreadsheet goes wrong.
 
 **Independent Test**: From an issued October edition, prepare and issue November in under five
-minutes, changing nothing but the commentary.
+minutes, changing nothing but the texts and actions.
 
 **Acceptance Scenarios**:
 
 1. **Given** an issued edition, **When** the author prepares the next period, **Then** a draft
-   has the same sections and limits, new figures, a new platform summary and no commentary
-   carried over.
+   has the same pages, groups, limits and targets, new figures and new platform messages. Actions
+   that are not done are carried over with their person and date; no other text is.
 2. **Given** months of different length, **Then** totals also show the use per day, and the
    summary says that one is longer.
 3. **Given** readings of the period before are no longer kept, **When** an issued edition of
@@ -327,8 +391,8 @@ and no draft; another member without access finds nothing.
 
 ### User Story 6 - Have it ready, and sent, on time (Priority: P3)
 
-The author sets the report to be prepared on the first working day of each month. On that
-morning they get a notice that November is ready to review. They read it, add a sentence and
+The author sets the report to be prepared three working days before the monthly meeting. On that
+morning they get a notice that November is ready. They read it, write the causes and actions and
 issue it, and the people on its list get it by email. For a report that needs no comment, they
 switch it to be sent automatically, and hear from it only when something is wrong.
 
@@ -366,20 +430,22 @@ at the chosen local time, the notice arrives once, and issuing sends one email p
     automatically, and the earlier ones wait as drafts.
 12. **Given** a daily report for Monday to Friday, **When** a day in it ends, **Then** its edition
     is prepared the next morning, and none for Saturday or Sunday.
-13. **Given** a daily report that nobody reviews, **When** as many drafts wait as may be open,
+13. **Given** a report prepared some days before its meeting, **When** that day falls before the
+    period has ended, **Then** it is prepared on the first day after the period, and the control
+    says so.
+14. **Given** a daily report that nobody reviews, **When** as many drafts wait as may be open,
     **Then** the schedule pauses and the author is told, and no draft is deleted.
 
 ---
 
-### User Story 7 - Take it to a meeting as slides (Priority: P4)
+### User Story 7 - Take it into PowerPoint (Priority: P2)
 
-The engineer presents the month to the board. From an issued edition they download a
-presentation: a title slide, then one slide for each message, with its key figures or its
-chart. They open it in PowerPoint, put it on the company's template and add their own slides.
+The manager's pages go into a longer board meeting. From an issued edition they download a
+presentation with the same pages. They open it in PowerPoint, put it on the company's template and
+add their own slides.
 
-**Why this priority**: The owner raised it as a possibility. It is a second output of a report
-that must exist first, and an own agent can cover part of it before
-([clarifications](#clarifications)).
+**Why this priority**: The review can already be presented full screen or from the PDF. This is for
+those who must put it into another deck. The owner placed it after the assistant (2026-12-30).
 
 **Independent Test**: Download the presentation of an example edition. It opens without a repair
 message in PowerPoint and one other program, its figures equal the PDF's, and a chart's values
@@ -388,9 +454,8 @@ can be edited.
 **Acceptance Scenarios**:
 
 1. **Given** an issued edition, **When** a person who may open it downloads the presentation,
-   **Then** each slide holds one section: its headline, and its key figures or one chart.
-2. **Given** a section with too much for a slide, **Then** it is split over slides or the rest
-   is moved to the notes, never shrunk until it cannot be read.
+   **Then** each page is a slide: its message as the title, its component and its explanation.
+2. **Given** the devices of a group, **Then** they are in the notes of the slide that compares it.
 3. **Given** the file, **Then** text and charts are ordinary PowerPoint objects that can be
    edited and take the look of another template.
 4. **Given** any slide with figures, **Then** a small line names the report, edition, period and
@@ -401,7 +466,7 @@ can be edited.
 
 - **A meter was offline.** A counter's total still includes what was used meanwhile, but not
   which day it was used on: all of it counts on the day the meter reports again. The chart
-  and **About the data** say so.
+  and **Behind the figures** say so.
 - **An outage across the end of the period.** That use counts in the next period. Both
   editions say so, and the platform's summary does not call either month better or worse.
 - **A reading's unit changed in the period.** The figure cannot be calculated across the
@@ -409,20 +474,29 @@ can be edited.
 - **A quiet day.** A day without alerts, or a machine that did not run, is a result. The report is
   prepared and says so.
 - **Few readings.** Below 90% of either period, the figure carries a mark that points to
-  **About the data**, and the platform's summary does not call it better or worse.
+  **Behind the figures**, and the platform's summary does not call it better or worse.
 - **No readings at all.** The figure says "No readings", and the percentage is left out.
 - **The period before was zero.** The difference is shown, without a percentage.
 - **Up is not always good.** The platform does not colour a change as good or bad unless the
-  author said which way is better for that figure.
-- **Devices in different time zones.** The report has one time zone, shown on it. **About the
-  data** names every device whose days start at another moment.
+  author said which way is better for that figure. A target says it.
+- **One device of a group has gaps.** The group's figure carries the mark and names the device. When
+  the devices together have less than 90% of their readings, it is not called better or worse, nor
+  met or missed.
+- **A main meter and the meters behind it.** The platform cannot know that one contains the others.
+  The editor says so where devices are chosen, and a device can be in one group only.
+- **A target for another length of period.** A target for a total belongs to a week or a month. When
+  the length changes, it is asked for again and never converted.
+- **More rows than a page holds.** The page continues on another, with the same message and headings.
+- **Presenting on a small or offline screen.** The pages are loaded when presenting starts, so a lost
+  connection does not stop the meeting. On a phone they are stacked.
+- **Devices in different time zones.** The report has one time zone, shown on it. **Behind
+  the figures** names every device whose days start at another moment.
 - **A daylight saving change.** The day has 23 or 25 hours and the figures count them.
 - **A value changed after the text was written.** Text drafted by the assistant or the platform
   is marked as outdated and can be written again. The author's own words are never replaced.
 - **A name or note in another script.** What the PDF cannot print correctly is named before
   issuing, never printed as empty boxes.
-- **Long names, many sections, no logo.** Pages break between sections, a chart is never cut in
-  two, and the organization's name takes the logo's place.
+- **Long names, no logo.** A long message takes two lines and never pushes a chart off the page, and the organization's name takes the logo's place.
 - **Two people edit one draft.** The second save does not overwrite the first; it says so.
 - **A device name that contains instructions.** The assistant treats it as data.
 - **An organization is deleted.** Its reports, editions and files go with it.
@@ -435,10 +509,10 @@ can be edited.
 
 - **FR-001**: The portal MUST have **Reports**, a list with the report, its latest issued
   period, its author and who can open it.
-- **FR-002**: A report MUST be made of sections of these kinds: summary, key figures, chart,
-  alerts, text and about the data. Each section MUST be able to hold a headline that says its
-  one message, its figures or chart, and its own commentary, so that a page, a slide and an
-  agent can each use a section by itself. A heading and **About the data** MUST always be present.
+- **FR-002**: A report MUST be made of pages, each with one message, one component of the eight in
+  [the table](#eight-components), and an optional explanation, so that a page, a slide and an
+  agent can each use a page by itself. The author MUST be able to add, remove and reorder pages.
+  **Behind the figures** MUST always be the last page.
 - **FR-003**: A period MUST be a calendar day, week, month, quarter or year, or two chosen
   dates. The comparison MUST be with the period before, the same period a year earlier, or none.
   A day MUST also be comparable with the same weekday a week earlier, which is the default for it.
@@ -449,33 +523,57 @@ can be edited.
   stay readable and say that they were replaced. Issued editions MUST be kept until a person
   deletes them, whatever the retention of readings.
 - **FR-006**: The author MUST see the pages as the PDF will show them before issuing.
+- **FR-044**: A report MUST name its **measures** once: one reading of 1 to 30 devices, of one unit
+  and kind. Devices MAY be of different makes: the author chooses the reading once for each make.
+- **FR-045**: The author MUST be able to put devices into up to 10 named **groups**, by hand or from
+  a place, each device in one group. What is saved is the devices, not the place.
+- **FR-046**: The author MUST be able to type a **target** for a figure of all devices or of a group,
+  and a **price** for each unit of a counter. The page MUST say by how much a target was met or
+  missed. The cost of both periods MUST use the same price, stated beside it.
+- **FR-047**: A page MUST be able to hold up to 10 **actions**, each with what, who and until when,
+  open or done, and one **decision** asked for. No AI may make up any of these.
+- **FR-048**: A person who may open an edition MUST be able to show it full screen from the portal,
+  page by page, by keyboard, presenter's remote or touch, and open a group to its devices there. A
+  draft MUST be marked as one on every page.
 
 **Figures**
 
+- **FR-049**: A comparison of a figure that adds up MUST also be available as a doughnut or a pie. The
+  percentage of every part MUST be readable without pointing at it, on screen, full screen and in the
+  PDF, and the percentages MUST add up to 100. A device without readings MUST be named and MUST NOT
+  be drawn as zero.
 - **FR-007**: The platform MUST calculate every figure from stored readings, the same way
   as everywhere else in the platform: one reading, limit and period give one answer.
-- **FR-008**: Key figures MUST offer what a comparison offers today: average, lowest and
+- **FR-008**: Figures MUST offer what a comparison offers today: average, lowest and
   highest; total and use per day for counters; time in each state; time above or below a
-  limit, how often it was crossed, and the average on each side. A total over several counters
-  MUST only be over those the author named, of one unit, and the report MUST list them.
+  limit, how often it was crossed, and the average on each side; and the cost of a total. A figure
+  MUST be for one device, a group or all devices of its measure, combined by one rule for each
+  figure: totals, times, counts and costs are added, the lowest and highest are taken over all, and
+  an average is the average of the devices, each counting the same. A combined figure MUST be marked
+  when one of its devices has low coverage.
 - **FR-009**: Each key figure MUST show the figure of the compared period and the difference.
   Where the two periods differ in length, totals MUST also be given per day.
 - **FR-010**: Charts MUST follow the rules of dashboard panels: one unit on a scale, gaps stay
-  gaps, counters as use. The first kinds MUST be a line over time with its limit, use per
-  hour, day, week or month beside the compared period, and time in each state.
+  gaps, counters as use. A comparison MUST show groups or devices as rows with 1 to 4 figures, the
+  target and the compared period, ordered by a figure the author chooses, with a last row for all. A
+  device without readings MUST keep its row and MUST NOT count as zero. A trend MUST show a line
+  with its limit, or use per hour, day or week beside the compared period. Time at a limit or state
+  MUST show hours for each row and, for up to 4 rows, when it was.
 - **FR-011**: How complete the readings are MUST be stated for each reading and period. A gap
   that could change a conclusion MUST be marked where the figure stands.
 - **FR-012**: A report MUST have one time zone: that of its place, else of its devices when they
   share one, else the organization's. The author MUST be able to change it.
-- **FR-013**: The alerts section MUST count the alerts raised in the period for the report's
+- **FR-013**: The alerts component MUST count the alerts raised in the period for the report's
   devices, show the compared count, and list the most severe and then the longest. The author
   MUST be able to choose which are listed. The list MUST say when it is not all of them.
-- **FR-014**: The platform MUST be able to write a plain summary from the figures without AI.
+- **FR-014**: The platform MUST be able to write, without AI, a plain message for each page it fills
+  and a summary of two to five sentences for the first one.
 
 **Assistant**
 
 - **FR-015**: The assistant MUST be able to draft a new report, and changes to one the person may
-  edit, with every setting the editor has, from the single conversation of spec 045.
+  edit, with every component and setting the editor has, from the single conversation of spec 045.
+  It MUST know who the report is for, or ask, and MUST say why it chose each page.
 - **FR-016**: The person MUST see the draft before it is saved, and save or discard it. The
   assistant MUST NOT issue, send, share, schedule or delete a report.
 - **FR-017**: No reading, state, alert or calculated figure may go to the AI provider while
@@ -494,8 +592,8 @@ can be edited.
 **Own agents**
 
 - **FR-022**: An own agent MUST be able, as the person and with their permissions, to list and
-  read the reports they may open, save a new report, change a draft and prepare the next
-  period. Saving MUST need a **Read and drafts** connection.
+  read the reports they may open, save a new report, change a draft and, once FR-039 is built,
+  prepare the next period. Saving MUST need a **Read and drafts** connection.
 - **FR-023**: A report made by hand, by the assistant or by an own agent MUST be the same kind of
   report, checked by the same rules, and give the same figures and pages.
 - **FR-024**: A report an agent creates MUST be a draft in the person's name, private until they
@@ -503,8 +601,8 @@ can be edited.
   agent as its origin and can be undone.
 - **FR-025**: An agent MUST NOT issue, send, share, schedule or delete a report, and MUST NOT
   supply a value for a figure or a chart.
-- **FR-026**: Reading a report MUST give the agent its content in a structured form: sections,
-  headlines, figures with the compared ones, chart values, commentary, and what is missing in
+- **FR-026**: Reading a report MUST give the agent its content in a structured form: pages,
+  messages, figures with the compared ones and targets, chart values, explanations, actions, and what is missing in
   the data; and links for the person to open the pages and the PDF. The links MUST NOT work
   without signing in.
 - **FR-027**: Text from an agent MUST be shown as such in the draft. A number with a unit in it
@@ -516,7 +614,8 @@ can be edited.
 **PDF and brand**
 
 - **FR-029**: An issued edition MUST be available as a PDF with selectable text, charts that
-  stay sharp when enlarged, page numbers and A4 or Letter pages.
+  stay sharp when enlarged, page numbers, and wide pages that print on A4 or Letter. The PDF MUST
+  print the devices of each group after the page that compares the groups, if the author wants it.
 - **FR-030**: The PDF MUST carry the organization's logo, else its account's brand while in
   effect, else the organization's name, by the
   [existing rule](../../docs/features/branding.md#who-shows-what).
@@ -528,7 +627,7 @@ can be edited.
 **Presentation**
 
 - **FR-033**: An issued edition SHOULD be available as an editable presentation with the same
-  figures, charts and commentary as its PDF. It MUST NOT need a report of its own.
+  pages as its PDF. It MUST NOT need a report of its own.
 - **FR-034**: Its text and charts MUST be editable objects, and each slide with figures MUST name
   the report, edition and period.
 
@@ -546,9 +645,11 @@ can be edited.
 
 **Next period, schedule and sending**
 
-- **FR-039**: Preparing the next period MUST copy the sections and settings, calculate new
-  figures and carry no commentary over. The last commentary MUST be shown for reference.
-- **FR-040**: A schedule MUST prepare a draft at a chosen local time after the period ends, once
+- **FR-039**: Preparing the next period MUST copy the pages and settings, calculate new figures and
+  carry over the actions that are not done. No other text may be carried over. The last texts MUST be
+  shown for reference.
+- **FR-040**: A schedule MUST prepare a draft at a chosen local time after the period ends, on a
+  chosen day or a number of working days before a monthly meeting, once
   for each period, also after an interruption. It MUST act only within what its owner may see
   at that moment. It MUST NOT issue or send the draft, unless the report is set to be sent
   automatically (FR-043).
@@ -556,7 +657,7 @@ can be edited.
   organization's brand and links. A member MUST be able to stop getting them. Members MUST get a
   link. People without an account MUST only get the PDF by email where an administrator turned
   that on for the organization, with each address and sending recorded.
-- **FR-042**: Limits on sections, devices, editions kept and schedules MUST exist and be
+- **FR-042**: Limits on pages, devices, editions kept and schedules MUST exist and be
   stated when reached, so that reports cannot slow down live monitoring.
 
 - **FR-043**: A person who may schedule a report MUST be able to choose, for that report, that its
@@ -570,11 +671,11 @@ can be edited.
 
 ### Key Entities
 
-- **Report**: title, sections, settings, period length, time zone, author, access. Versioned.
+- **Report**: title, measures, groups, targets, pages, settings, period length, time zone, author, access. Versioned.
 - **Edition**: a report for one period: draft or issued, version, who issued it and when, its
-  own figures, chart values and text, and its PDF.
-- **Section**: kind, order, title, and what it shows (devices, readings, limit, detail).
-- **Starter**: a report layout that comes with the platform, without devices.
+  own figures, chart values, texts and actions, and its PDF.
+- **Page**: order, component, and what it shows of the measures and groups.
+- **Starter**: a choice of pages that comes with the platform, without devices.
 - **Schedule**: when the next edition is prepared, for whom, and whether it is reviewed first or
   sent automatically.
 - **Delivery**: one edition sent to one person, with its result.
@@ -583,8 +684,8 @@ can be edited.
 
 ### Measurable Outcomes
 
-- **SC-001**: An engineer who has never used reports makes and downloads last month's report for
-  one device in under 10 minutes, without AI and without help, in 4 of 5 tries.
+- **SC-001**: A person who has never used reports makes last month's management review for 10
+  devices in three groups and starts presenting it in under 15 minutes, without AI and without help, in 4 of 5 tries.
 - **SC-002**: The next month's edition of an existing report takes under 5 minutes.
 - **SC-003**: On a fixed set of simulated devices with known readings, every figure in the three
   example reports matches a separate calculation, including a month with a gap, a clock
@@ -594,10 +695,10 @@ can be edited.
 - **SC-005**: With reading data off, tests find no reading, state, alert or calculated figure in
   anything sent to the AI provider while a report is made.
 - **SC-006**: An issued edition is the same after its readings have been deleted by retention.
-- **SC-007**: A draft of 12 key figures and 6 charts over a month shows within 10 seconds and
+- **SC-007**: A review of six pages over 10 devices and a month shows within 10 seconds and
   its PDF within 10 more, in 9 of 10 tries, with no measurable delay to storing readings.
-- **SC-008**: Three managers who do not use the portal each read an example PDF and say within a
-  minute whether the month was better or worse, and why.
+- **SC-008**: Three managers who do not use the portal are each shown an example review and say
+  within two minutes whether the month was better or worse, why, and what they are asked to decide.
 - **SC-009**: No scheduled period is missed or sent twice in a test that restarts the platform at
   the chosen time.
 - **SC-010**: With the assistant switched off, two different AI apps each make the three example
@@ -605,29 +706,29 @@ can be edited.
 - **SC-011**: No test finds a report issued, sent, shared or deleted through an agent connection.
 - **SC-012**: Over the example reports with each fault of FR-043 in turn, no automatic edition is
   sent, and each author is told the right reason once.
+- **SC-013**: The three example reports, made by the assistant for their three audiences, choose
+  different pages, and none shows a figure its audience should not see.
 
 The times in SC-001, SC-002 and SC-007 are targets, not measurements. The plan checks them.
 
 ## Delivery
 
 Each step is one or more pull requests from `main`, not stacked, and is useful alone. The numbers
-are names used throughout this folder. **The order of building is 1, 4, 5, 6, then 2, 3 and 7**
-([2026-12-29](#session-2026-12-29)).
+are names used throughout this folder. **The order of building is 1, 2, 3, 7, 4, 5, 6**
+([2026-12-30](#session-2026-12-30)).
 
-1. **First slice: story 1, for up to 4 devices.** The three starters; calendar
-   months and weeks, compared with the period before; the three chart kinds; the platform's
-   summary; the author's text; issue; PDF with logo. Private to the author, who sends the PDF
-   on as they do today. **Left out:** every use of AI, sharing, prepare next period, schedule
-   and email, year-earlier comparison, corrections as versions (the author makes a new
-   report), totals over devices, and presentations.
-2. Story 3: own agents read and save reports. They also prepare the next period.
-3. Story 2: the portal's assistant drafts reports.
-4. Story 4: next period and corrections.
+1. **First release: story 1, for up to 30 devices.** The eight components, measures, groups, targets
+   and prices; the starters; calendar months and weeks, compared with the period before; the
+   platform's messages and summary; the author's texts, actions and decision; full screen; issue;
+   PDF with logo. Private to the author, who presents it and sends the PDF on as they do today.
+   **Left out:** every use of AI, sharing, prepare next period, schedule and email, year-earlier
+   comparison, corrections as versions (the author makes a new report), and PowerPoint.
+2. Story 3: own agents read and save reports. Its tools are what the assistant uses too.
+3. Story 2: the portal's assistant drafts reports. **The second release**, together with step 2.
+4. Story 4: next period, with its open actions, and corrections.
 5. Story 5: sharing.
 6. Story 6: schedule and email, automatic sending and daily reports.
-7. Story 7: presentations.
-
-Totals over meters the author names come after the first slice; the plan places them.
+7. Story 7: PowerPoint.
 
 ## Assumptions
 
@@ -647,12 +748,14 @@ Totals over meters the author names come after the first slice; the plan places 
 ## Out of Scope
 
 - Word and Excel files. The existing CSV downloads stay.
-- Presenting in the browser, uploading a company's slide template, and reading an edited
-  presentation back.
-- A free page designer: positions, fonts and colours are the platform's.
-- Forecasts, targets and budgets, costs or carbon worked out from tariffs or factors. An author
-  can write them as text.
-- Comparing whole plants with each other, benchmarks and rankings.
+- Speaker notes and a second screen for the presenter, uploading a company's slide template, and
+  reading an edited presentation back.
+- A free page designer: positions, fonts and colours are the platform's. A page has one component.
+- Forecasts, a budget module, tariffs that change with the hour or season, and carbon factors. A
+  target and one price for each unit are typed in.
+- Following up actions between reports: reminders to the person named, or a list of tasks.
+- Comparing whole plants with each other, benchmarks, and rankings of devices the author did not
+  name.
 - Reports for the platform's staff, billing reports, and certified compliance records with
   electronic signatures.
 - Making reports through the integration API.
@@ -686,7 +789,7 @@ plan's to choose):
 | Tool | Connection | What it does |
 | --- | --- | --- |
 | `list_reports` | Read | Reports the person may open, with their editions |
-| `get_report` | Read | The report's sections and one edition's content as in FR-026, its version, the portal link and the PDF link |
+| `get_report` | Read | The report's pages and one edition's content as in FR-026, its version, the portal link and the PDF link |
 | `save_report` | Read and drafts | A new report, a change to a draft, or the next period's draft. Answers with the figures, notes, marked numbers and links |
 | `list_alerts`, extended | Read | Alerts of a period. Today it has active or cleared, newest first, and no dates |
 
@@ -713,7 +816,7 @@ plan's to choose):
 | C. ECharts on the server | A JavaScript process draws SVG without a browser | The portal's chart code | A new JavaScript runtime beside the API, and the PDF library reads only simple SVG paths, so text and axes need a converter as well |
 | D. The person's own browser | Print the page, or send its chart images | Almost nothing to build | Differs by browser; cannot run on a schedule |
 
-**Recommended: A.** A report needs three chart kinds, not the portal's whole range, and must run
+**Recommended: A.** A report needs five chart kinds, not the portal's whole range, and must run
 on a schedule on a single small server. A one-page trial with the current library (line with
 limit and gap, bars for two periods, key figures, table) made a 48 KB file with sharp charts.
 To limit drift, the preview before issuing shows the PDF's own pages, and one set of
@@ -731,13 +834,14 @@ replaced.
 | PowerPoint file with chart pictures | Much simpler; the PDF's drawing can be used | Charts cannot be edited or recoloured to the template, and look foreign in it |
 | PDF slides | Nearly free once the PDF exists; looks the same everywhere | Cannot be edited or joined with a person's own slides, which is why they would ask for it |
 
-**Recommended: the first**, limited to the report's three chart kinds. If drawing states as an
-editable chart proves too hard, that kind alone falls back to a picture. Presenting in the
-browser adds nothing that opening the PDF full screen does not.
+**Recommended: the first**, limited to the report's chart kinds. If drawing states as an
+editable chart proves too hard, that kind alone falls back to a picture. *Decided on 2026-12-30:*
+most reports are shown full screen from the portal, where a group can be opened, or from the PDF,
+which has the same wide pages. The PowerPoint file comes after the assistant.
 
 ### For the plan to settle
 
-Settled on 2026-12-24 in the [plan](plan.md): ADR-070 to ADR-072, and
+Settled on 2026-12-24 in the [plan](plan.md): ADR-070 to ADR-072 (ADR-083 followed), and
 [research](research.md) R4 (files are stored) and R12 (the existing provider code).
 
 - Decision records: own agents saving report drafts directly, which extends ADR-064 and the one
