@@ -989,6 +989,14 @@ export class ApiClient {
   suggestReport(org: string, input: import("./reports").ReportSuggestionInput) {
     return this.data<import("./reports").ReportSuggestion>(`${this.reportsPath(org)}/suggestions`, "POST", input)
   }
+  /** Asks for the figures of a report that is not saved. */
+  previewReport(org: string, input: import("./reports").ReportPreviewInput) {
+    return this.data<import("./reports").ReportPreview>(this.reportsPath(org).replace(/reports$/, "report-previews"), "POST", input)
+  }
+  /** Those figures as far as they are read; only for the person who asked. */
+  reportPreview(org: string, calculation: string, signal?: AbortSignal) {
+    return this.data<import("./reports").ReportPreview>(`${this.reportsPath(org).replace(/reports$/, "report-previews")}/${encodeURIComponent(calculation)}`, "GET", undefined, signal)
+  }
   createReport(org: string, input: import("./reports").ReportCreateInput) {
     return this.data<import("./reports").ReportSaved>(this.reportsPath(org), "POST", input)
   }
@@ -3517,7 +3525,7 @@ export class ApiClient {
     for (const [name, value] of Object.entries(filters)) if (value) query.set(name, value)
     return this.request<import("./assistant").AssistantConversationPage>(this.assistantPath(org, undefined, `/conversations?${query}`), { signal })
   }
-  startAssistantConversation(org: string, starts_with: { kind: Exclude<import("./assistant").AssistantSubjectKind, "dashboard">; uuid?: string }, title?: string) {
+  startAssistantConversation(org: string, starts_with: { kind: import("./assistant").AssistantWorkKind; uuid?: string }, title?: string) {
     return this.data<import("./assistant").AssistantConversationRow>(this.assistantPath(org, undefined, "/conversations"), "POST", { starts_with, title })
   }
   renameConversation(org: string, id: string, title: string) {

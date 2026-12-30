@@ -85,12 +85,18 @@ for every ten minutes.
 | `status` | varchar(8) | `queued`, `running`, `ready`, `failed` |
 | `blocks` | jsonb object | Finished parts by their key: a hash of the device, reading, limit, detail, period and zone |
 | `alerts` | jsonb null | The alerts of both periods |
+| `texts` | jsonb null | The words of a report that is not saved (step 3). Null for a draft's own calculation, which has its edition's |
 | `error` | varchar(255) null | For a person to read |
 | `created_at`, `finished_at` | timestamptz(0) | |
 
 Rows that no draft points to are deleted after a day. This is working data: it follows
 retention because it is short-lived. An answer is used again by the next calculation of the same draft,
 also where a period turns from the compared one into the report's own.
+
+### `assistant_subjects` (step 3)
+
+A new kind, `report`, and `report_id`, set once its draft is saved and null after the report is
+deleted. The draft itself is in `assistant_proposals`, section `report_change`.
 
 ### `automation_alerts`
 

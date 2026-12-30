@@ -189,14 +189,14 @@ func replacedIn(before, after Texts) []Replaced {
 	return found
 }
 
-// matched are the texts with the numbers of an agent's words that match no figure of the
+// matched are the texts with the numbers of an AI's words that match no figure of the
 // content. It is asked anew each time, since the figures change with the readings. Without all
 // figures nobody can say, and only the confirmed ones are named.
 func (t Texts) matched(content *Content, complete bool) Texts {
 	var known *figures.Known
 	marked := Texts{}
 	look := func(text *Text) *Text {
-		if text == nil || text.By != "agent" || !complete {
+		if text == nil || text.By != AgentOrigin && text.By != AssistantOrigin || !complete {
 			return text
 		}
 		if known == nil {

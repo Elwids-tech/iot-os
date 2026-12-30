@@ -275,6 +275,9 @@ type change struct {
 	origin *string
 	// restores is a version of the report that is saved again.
 	restores *version
+	// ready are the texts of the draft as they were proposed, with their marks, and the document
+	// has its own. The person approved both.
+	ready *Texts
 	// replaced are a person's own words that this save took away from the draft.
 	replaced []Replaced
 }
@@ -376,7 +379,7 @@ func save(ctx context.Context, in *access.Context, id int64, asked *change) (*in
 	if refused != nil {
 		return nil, input.Refuse(refused)
 	}
-	if asked.origin != nil {
+	if asked.origin != nil && asked.ready == nil {
 		definition.setBy(setBy(*asked.origin), before)
 	}
 	zone, err := zoneOf(ctx, in.OrganizationID, definition)
@@ -526,6 +529,9 @@ func drafted(ctx context.Context, in *access.Context, definition *Definition, on
 	}
 	if asked.restores != nil && asked.restores.texts != nil {
 		return period, asked.restores.texts.fit(definition, period), nil, nil
+	}
+	if asked.ready != nil {
+		return period, asked.ready.fit(definition, period), nil, nil
 	}
 	sent := fields.Values["texts"]
 	if sent == nil {

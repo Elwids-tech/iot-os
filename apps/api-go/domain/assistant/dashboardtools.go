@@ -1040,6 +1040,11 @@ type keptProposal struct {
 }
 
 func (c *conversation) keepDashboardProposal(ctx context.Context, run *string, kept keptProposal) (string, error) {
+	return c.keepProposal(ctx, run, rules.String(lookup(kept.changes, "dashboard", "name")), kept)
+}
+
+// keepProposal keeps a draft under the name of what it drafts.
+func (c *conversation) keepProposal(ctx context.Context, run *string, name string, kept keptProposal) (string, error) {
 	id, err := uuid.NewV7()
 	if err != nil {
 		return "", err
@@ -1052,7 +1057,7 @@ func (c *conversation) keepDashboardProposal(ctx context.Context, run *string, k
 	at := date.Now(ctx).UTC().Truncate(time.Second)
 	_, err = db.Exec(ctx, `insert into public.assistant_proposals (id, conversation_id, run_id, section, summary, status, draft_revision, before, changes, evidence, diagnostics,
 			result, content_hash, subject_id, created_at, updated_at) values (?::uuid, ?::uuid, ?::uuid, ?, ?, ?, ?, '{}', ?::json, '[]', '[]', ?::json, ?, ?::uuid, ?, ?)`,
-		id.String(), c.ID, run, kept.section, rules.String(lookup(kept.changes, "dashboard", "name")), kept.status, kept.revision,
+		id.String(), c.ID, run, kept.section, name, kept.status, kept.revision,
 		php.EncodeStored(kept.changes, false), result, hex.EncodeToString(sum[:]), c.SubjectID, at, at)
 
 	return id.String(), err
@@ -1061,7 +1066,7 @@ func (c *conversation) keepDashboardProposal(ctx context.Context, run *string, k
 /* ------------------------------------------------------------ the decision */
 
 // errMoved ends a decision on a change that no longer fits: the proposal is superseded.
-var errMoved = errors.New("the dashboard moved on")
+var errMoved = errors.New("what the draft changes moved on")
 
 // movedOn is what the person is told when their draft no longer fits.
 const movedOn = "This dashboard changed after the draft was made, so the draft was not saved. Ask for the change again."
@@ -1135,47 +1140,51 @@ func setStatus(ctx context.Context, proposal, status string, result *php.Object)
 	return err
 }
 
-// decideDraft saves or discards a draft because the person said so in the chat. They have
-// seen it: it is from an earlier answer. One that others see too takes the button, which
-// says who they are.
-func (a *workspaceReply) decideDraft(ctx context.Context, in *access.Context, arguments *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
-	if invalid := rules.Validate(arguments, [][2]string{{"dashboard_uuid", "required|uuid"}, {"decision", "required|in:save,discard"}}); invalid.Any() {
-		return nil, &devices.AgentRefusal{Invalid: invalid}, nil
-	}
-	conflict := func(message string) *devices.AgentRefusal {
-		return &devices.AgentRefusal{Status: http.StatusConflict, Message: message}
-	}
-	found, refusal, err := a.basisOf(ctx, in, rules.String(arguments.Values["dashboard_uuid"]))
-	if err != nil || refusal != nil {
-		return nil, refusal, err
-	}
-	save := rules.String(arguments.Values["decision"]) == "save"
-	if found.board != nil && a.isEditing(found.board.UUID) {
-		return nil, conflict("The person has this dashboard open with changes that are not saved. They put the panels in with the button below the draft, and save in the editor."), nil
-	}
-	var answer *php.Object
-	err = db.Transaction(ctx, func(ctx context.Context) error {
+// settlement is what differs between the drafts that are saved or discarded in the chat.
+type settlement struct {
+	section string
+	// none, gone and moved are what is said when no draft waits, when this one does not wait any
+	// more, and when what it changes was changed since.
+	none, gone, moved string
+	// check may keep the draft from being saved here, and apply saves it.
+	check func(ctx context.Context) (*devices.AgentRefusal, error)
+	apply func(ctx context.Context, in *access.Context, c *conversation, proposal *proposalRow, run *string) (*php.Object, error)
+	saved func(done *php.Object) *php.Object
+}
+
+func conflict(message string) *devices.AgentRefusal {
+	return &devices.AgentRefusal{Status: http.StatusConflict, Message: message}
+}
+
+// settle saves or discards a draft because the person said so in the chat. They have seen it:
+// it is from an earlier answer.
+func (a *workspaceReply) settle(ctx context.Context, in *access.Context, draft *conversation, save bool, how settlement) (*devices.AgentResult, *devices.AgentRefusal, error) {
+	var (
+		answer  *php.Object
+		refusal *devices.AgentRefusal
+	)
+	err := db.Transaction(ctx, func(ctx context.Context) error {
 		if err := lockConversation(ctx, a.conversation.ID); err != nil {
 			return err
 		}
 		if err := a.running(ctx); err != nil {
 			return err
 		}
-		if found.about == nil {
-			refusal = conflict("No draft of this dashboard waits. What is saved stays as it is.")
+		if draft == nil {
+			refusal = conflict(how.none)
 
 			return nil
 		}
-		about, err := found.about.again(ctx)
+		about, err := draft.again(ctx)
 		if err != nil || about == nil {
 			return cmpErr(err)
 		}
-		kept, err := about.latestDraft(ctx, changeSection)
+		kept, err := about.latestDraft(ctx, how.section)
 		if err != nil {
 			return err
 		}
 		if kept == nil || kept.Status != "pending" {
-			refusal = conflict("This draft does not wait any more. Read it with get_dashboard; draft it again if the person still wants it.")
+			refusal = conflict(how.gone)
 
 			return nil
 		}
@@ -1192,24 +1201,18 @@ func (a *workspaceReply) decideDraft(ctx context.Context, in *access.Context, ar
 
 			return emit(ctx, a.conversation.ID, &a.run.ID, "proposal", object("proposal_id", kept.ID))
 		}
-		if found.board != nil {
-			audience, err := dashboards.AudienceOf(ctx, in, found.board)
-			if err != nil {
+		if how.check != nil {
+			if refusal, err = how.check(ctx); err != nil || refusal != nil {
 				return err
-			}
-			if !audience.Alone() {
-				refusal = conflict("Others can open this dashboard, so the person saves it with the button below the draft, which says who they are. Tell them so.")
-
-				return nil
 			}
 		}
 		proposal, err := proposalByID(ctx, kept.ID, true)
 		if err != nil || proposal == nil {
 			return cmpErr(err)
 		}
-		done, err := applyDashboard(ctx, in, about, proposal, &a.run.ID)
+		done, err := how.apply(ctx, in, about, proposal, &a.run.ID)
 		if errors.Is(err, errMoved) {
-			refusal = conflict(movedOn)
+			refusal = conflict(how.moved)
 
 			return setStatus(ctx, kept.ID, "superseded", nil)
 		}
@@ -1219,7 +1222,7 @@ func (a *workspaceReply) decideDraft(ctx context.Context, in *access.Context, ar
 		if err := setStatus(ctx, kept.ID, "applied", done); err != nil {
 			return err
 		}
-		answer = object("saved", true, "dashboard", object("uuid", done.Values["dashboard_uuid"], "name", done.Values["name"], "revision", done.Values["revision"]))
+		answer = how.saved(done)
 
 		return emit(ctx, a.conversation.ID, &a.run.ID, "proposal", object("proposal_id", kept.ID))
 	})
@@ -1236,4 +1239,41 @@ func (a *workspaceReply) decideDraft(ctx context.Context, in *access.Context, ar
 	}
 
 	return &devices.AgentResult{Data: answer}, nil, nil
+}
+
+// decideDraft saves or discards a dashboard's draft. One that others see too takes the button,
+// which says who they are.
+func (a *workspaceReply) decideDraft(ctx context.Context, in *access.Context, arguments *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
+	if invalid := rules.Validate(arguments, [][2]string{{"dashboard_uuid", "required|uuid"}, {"decision", "required|in:save,discard"}}); invalid.Any() {
+		return nil, &devices.AgentRefusal{Invalid: invalid}, nil
+	}
+	found, refusal, err := a.basisOf(ctx, in, rules.String(arguments.Values["dashboard_uuid"]))
+	if err != nil || refusal != nil {
+		return nil, refusal, err
+	}
+	if found.board != nil && a.isEditing(found.board.UUID) {
+		return nil, conflict("The person has this dashboard open with changes that are not saved. They put the panels in with the button below the draft, and save in the editor."), nil
+	}
+
+	return a.settle(ctx, in, found.about, rules.String(arguments.Values["decision"]) == "save", settlement{
+		section: changeSection,
+		none:    "No draft of this dashboard waits. What is saved stays as it is.",
+		gone:    "This draft does not wait any more. Read it with get_dashboard; draft it again if the person still wants it.",
+		moved:   movedOn,
+		check: func(ctx context.Context) (*devices.AgentRefusal, error) {
+			if found.board == nil {
+				return nil, nil
+			}
+			audience, err := dashboards.AudienceOf(ctx, in, found.board)
+			if err != nil || audience.Alone() {
+				return nil, err
+			}
+
+			return conflict("Others can open this dashboard, so the person saves it with the button below the draft, which says who they are. Tell them so."), nil
+		},
+		apply: applyDashboard,
+		saved: func(done *php.Object) *php.Object {
+			return object("saved", true, "dashboard", object("uuid", done.Values["dashboard_uuid"], "name", done.Values["name"], "revision", done.Values["revision"]))
+		},
+	})
 }

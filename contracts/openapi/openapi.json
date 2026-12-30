@@ -23110,7 +23110,8 @@
                 "profile",
                 "onboarding",
                 "automation",
-                "dashboard"
+                "dashboard",
+                "report"
               ]
             }
           },
@@ -23400,7 +23401,7 @@
         "x-audience": "organization",
         "x-organization-scoped": true,
         "x-schema-status": "pending",
-        "description": "A conversation with its messages, files, proposals and `subjects`. It opens for the person it belongs to; a subject they may no longer use has `allowed: false`, no target and no state, and its proposals come without their content. Each proposal names its subject in `subject_id`. `views` are the charts and tables of its replies, in order (`id`, `run_id`, `kind`, `title`, `definition`, `period`, `created_at`). A `panel` holds one dashboard panel, a `comparison` what `POST measurements/comparison` is asked, and `groups` what `POST measurements/groups` is; none holds a reading, and the definition is null when the person may not open a device or place it uses. A message's `unconfirmed` lists the figures of its answer that match nothing the platform calculated. Its `feature_request` (`category`, `title`, `body`) is a request the person may edit and send, or null. A proposal with the section `dashboard_change` is a draft of a dashboard or of a change to one, which the person saves or discards; `changes.audience` (`everyone`, and `people` and `roles` by name) says who else can open it. One with `dashboard_panels` holds panels for the dashboard they have open in its editor: the new and changed `widgets`, the changed ones as they were `before`, and the ids `removed`. Both give the `dashboard` (its `uuid` is null until a new one is saved), its `panels` with what happens to each (`what` names the parts of a changed one that differ), what `other` differs and what was `left_out`, and while they wait the `document` as it would be."
+        "description": "A conversation with its messages, files, proposals and `subjects`. It opens for the person it belongs to; a subject they may no longer use has `allowed: false`, no target and no state, and its proposals come without their content. Each proposal names its subject in `subject_id`. `views` are the charts and tables of its replies, in order (`id`, `run_id`, `kind`, `title`, `definition`, `period`, `created_at`). A `panel` holds one dashboard panel, a `comparison` what `POST measurements/comparison` is asked, and `groups` what `POST measurements/groups` is; none holds a reading, and the definition is null when the person may not open a device or place it uses. A message's `unconfirmed` lists the figures of its answer that match nothing the platform calculated. Its `feature_request` (`category`, `title`, `body`) is a request the person may edit and send, or null. A proposal with the section `dashboard_change` is a draft of a dashboard or of a change to one, which the person saves or discards; `changes.audience` (`everyone`, and `people` and `roles` by name) says who else can open it. One with `dashboard_panels` holds panels for the dashboard they have open in its editor: the new and changed `widgets`, the changed ones as they were `before`, and the ids `removed`. Both give the `dashboard` (its `uuid` is null until a new one is saved), its `panels` with what happens to each (`what` names the parts of a changed one that differ), what `other` differs and what was `left_out`, and while they wait the `document` as it would be. One with `report_change` is a draft of a management report or of a change to one: the `report` (its `uuid` is null until a new one is saved), its period, its `changes` (`change`, `what`, `name` and the `fields` that differ), what was `left_out`, the `sentences_left_out` because nobody gave their number, and while it waits the `document` with the definition, the texts, the `reasons` of its pages and `calculation_uuid`, whose figures `GET report-previews/{calculation}` has."
       },
       "delete": {
         "operationId": "assistant.destroy",
@@ -23985,7 +23986,8 @@
                                   "automation",
                                   "alert",
                                   "dashboard",
-                                  "entity"
+                                  "entity",
+                                  "report"
                                 ]
                               },
                               "uuid": {
@@ -24018,7 +24020,8 @@
                                     "automation",
                                     "alert",
                                     "dashboard",
-                                    "entity"
+                                    "entity",
+                                    "report"
                                   ]
                                 },
                                 "uuid": {
@@ -24102,7 +24105,8 @@
                                     "automation",
                                     "alert",
                                     "dashboard",
-                                    "entity"
+                                    "entity",
+                                    "report"
                                   ]
                                 },
                                 "uuid": {
@@ -24122,6 +24126,20 @@
                               "null"
                             ],
                             "description": "Whether the open dashboard has changes that are not saved."
+                          },
+                          "can_show": {
+                            "type": [
+                              "array",
+                              "null"
+                            ],
+                            "maxItems": 10,
+                            "description": "What this portal can show beside the conversation. The assistant drafts a report only when `reports` is in it.",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "reports"
+                              ]
+                            }
                           }
                         },
                         "required": [
@@ -24424,7 +24442,7 @@
     "/v1/organizations/{organization}/assistant/conversations/{conversation}/proposals/{proposal}/decision": {
       "post": {
         "operationId": "assistant.decide",
-        "description": "Applies or dismisses a proposal. Approving a `dashboard_change` saves the dashboard after checking the person, the document, its revision and who can open it again: `result` is `dashboard_uuid`, `name`, `revision` and `created`. 409 when any of these is no longer what the person was shown, and the proposal is then `superseded`. Approving `dashboard_panels` saves nothing: `result` is `dashboard_uuid`, the `panels` for the editor, those they change as they were `before`, and the ids `removed`. No reply follows a decision on either, so `run` is null.",
+        "description": "Applies or dismisses a proposal. Approving a `dashboard_change` saves the dashboard after checking the person, the document, its revision and who can open it again: `result` is `dashboard_uuid`, `name`, `revision` and `created`. 409 when any of these is no longer what the person was shown, and the proposal is then `superseded`. Approving `dashboard_panels` saves nothing: `result` is `dashboard_uuid`, the `panels` for the editor, those they change as they were `before`, and the ids `removed`. Approving a `report_change` saves the report as a draft, private to the person when it is new: `result` is `report_uuid`, `edition_uuid`, `name`, `revision` and `created`, and 409 when the report changed since. No reply follows a decision on any of them, so `run` is null.",
         "tags": [
           "Assistant"
         ],
@@ -45425,6 +45443,190 @@
         "description": "Includes the organization in product analytics, or leaves it out (spec 055). It is in\neffect from the next activity on, and a change is recorded in the organization's\nactivity. A person who left stays left."
       }
     },
+    "/v1/organizations/{organization}/report-previews": {
+      "post": {
+        "operationId": "report.preview",
+        "summary": "Asks for the figures of a report that is not saved",
+        "description": "Checks a report as a save does and reads its figures in the background, for a draft the assistant prepared (spec 046, story 2). Saves no report. The same report asked for again within an hour is the same calculation, and a changed one reads only what is new. Only the person who asked can open it, for a day. Needs `Report.create` or `Report.manage`, and `Device.view`.",
+        "tags": [
+          "Report"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The figures are being read, or are there already.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ReportPreview"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "x-rate-limits": [
+          {
+            "limit": 10,
+            "per": "minute",
+            "key": "user"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "definition",
+                  "starts_on",
+                  "ends_on"
+                ],
+                "properties": {
+                  "definition": {
+                    "$ref": "#/components/schemas/ReportDefinition"
+                  },
+                  "texts": {
+                    "description": "The words of its pages, as the draft has them. A text keeps who wrote it.",
+                    "oneOf": [
+                      {
+                        "$ref": "#/components/schemas/ReportTexts"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "starts_on": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "ends_on": {
+                    "type": "string",
+                    "format": "date"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/organizations/{organization}/report-previews/{calculation}": {
+      "get": {
+        "operationId": "report.preview.show",
+        "summary": "Shows the figures of a report that is not saved",
+        "description": "The figures as far as they are read. Open it again until its `calculation` is `ready` or `failed`. One that somebody else asked for, or that is older than a day, returns 404. Needs `Device.view`.",
+        "tags": [
+          "Report"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "calculation",
+            "in": "path",
+            "required": true,
+            "description": "The UUID of the calculation, from the assistant's draft or the answer to asking for it.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The report with its figures.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ReportPreview"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true
+      }
+    },
     "/v1/organizations/{organization}/reports": {
       "get": {
         "operationId": "report.index",
@@ -58392,7 +58594,8 @@
               "automation",
               "help",
               "onboarding",
-              "dashboard"
+              "dashboard",
+              "report"
             ]
           },
           "workflow_uuid": {
@@ -69068,6 +69271,38 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "ReportPreview": {
+        "type": "object",
+        "description": "A report that is not saved, with its figures as far as they are read.",
+        "required": [
+          "calculation",
+          "content",
+          "blocks",
+          "warnings"
+        ],
+        "properties": {
+          "calculation": {
+            "$ref": "#/components/schemas/ReportCalculation"
+          },
+          "content": {
+            "$ref": "#/components/schemas/ReportContent"
+          },
+          "blocks": {
+            "type": "array",
+            "description": "What keeps the draft from being issued.",
+            "items": {
+              "$ref": "#/components/schemas/ReportRemark"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "description": "What to read before issuing it.",
+            "items": {
+              "$ref": "#/components/schemas/ReportRemark"
+            }
           }
         }
       },

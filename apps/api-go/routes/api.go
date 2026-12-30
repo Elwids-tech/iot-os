@@ -723,6 +723,8 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/reports", Handler: reports.Index, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/reports", Handler: reports.Create, SignedIn: true, Organization: true, Throttle: &reportLimit, LargeJSON: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/reports/suggestions", Handler: reports.Suggest, SignedIn: true, Organization: true, Throttle: &reportLimit, LargeJSON: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/report-previews", Handler: reports.Preview, SignedIn: true, Organization: true, Throttle: &calculationLimit, LargeJSON: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/report-previews/{calculation}", Handler: reports.ShowPreview, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/reports/{report}", Handler: reports.Show, SignedIn: true, Organization: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/reports/{report}", Handler: reports.Save, SignedIn: true, Organization: true, Throttle: &reportLimit, LargeJSON: true},
 	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/reports/{report}", Handler: reports.Destroy, SignedIn: true, Organization: true},
@@ -1051,7 +1053,7 @@ var uuids = map[string]bool{
 	"{ticket}": true, "{attachment}": true, "{geofence}": true, "{type}": true, "{entity}": true, "{taxRate}": true, "{billingPlan}": true, "{billingAccount}": true,
 	"{adapter}": true, "{adapterProposal}": true, "{credential}": true, "{proposal}": true, "{secret}": true, "{conversation}": true, "{source}": true,
 	"{profile}": true, "{group}": true, "{parameter}": true, "{address}": true, "{invoice}": true, "{creditNote}": true,
-	"{binding}": true, "{scenario}": true, "{migration}": true, "{set}": true, "{signInApplication}": true, "{approval}": true, "{report}": true, "{edition}": true,
+	"{binding}": true, "{scenario}": true, "{migration}": true, "{set}": true, "{signInApplication}": true, "{approval}": true, "{report}": true, "{edition}": true, "{calculation}": true,
 }
 
 // numbers are the path parameters the PHP routes constrained to numbers (`whereNumber`),

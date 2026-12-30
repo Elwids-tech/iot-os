@@ -31,6 +31,7 @@ const kinds: Record<AssistantNamedThing["kind"], { one: string; many: string }> 
   alert: { one: "Alert", many: "alerts" },
   dashboard: { one: "Dashboard", many: "dashboards" },
   entity: { one: "Place", many: "places" },
+  report: { one: "Report", many: "reports" },
 }
 export const kindName = (thing: Pick<AssistantNamedThing, "kind">) => kinds[thing.kind].one
 

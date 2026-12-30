@@ -82,7 +82,7 @@ var (
 // week from the latest values instead of going on to read the week (research R13).
 var generalOptions = profileOptions
 
-func (a *workspaceReply) agent() (*workspaceAgent, error) {
+func (a *workspaceReply) agent(in *access.Context) (*workspaceAgent, error) {
 	var agent *workspaceAgent
 	remembered := func(limit int, read func(context.Context, string, int) ([]chatMessage, error)) func(context.Context, string) ([]chatMessage, error) {
 		return func(ctx context.Context, conversation string) ([]chatMessage, error) {
@@ -114,6 +114,10 @@ func (a *workspaceReply) agent() (*workspaceAgent, error) {
 	agent.Tools = toolsFor(a, a.conversation.Scope, a.unified())
 	if a.unified() && a.conversation.Scope != "automation" {
 		agent.Instructions = andAlso(agent.Instructions, thresholdsPrompt)
+	}
+	if a.conversation.Scope == "help" && a.showsReports(in) {
+		agent.Tools = append(agent.Tools, reportToolsOf(a)...)
+		agent.Instructions = andAlso(agent.Instructions, reportsPrompt)
 	}
 	for i := range agent.Tools {
 		agent.Tools[i] = a.recorded(agent.Tools[i])
@@ -204,7 +208,7 @@ const noteLength = 300
 // never its answer: that comes after.
 var lookups = []string{guidesToolName, "get_overview", findDevicesTool, "get_device_health", "get_measurements", "get_ingestion_diagnostics", "list_alerts",
 	listSitesTool, listPlacesTool, findReadingsTool, compareTool, totalUsageTool, groupFiguresTool, listDashboardsTool, getDashboardTool, draftDashboardTool, decideDraftTool, findItemsTool,
-	readThresholdsTool, proposeThresholdsTool}
+	readThresholdsTool, proposeThresholdsTool, listReportsTool, getReportTool, draftReportTool, decideReportTool}
 
 // wholeAnswer goes with what a tool that is often the last one answers. Claude's API keeps
 // what the model writes between two tool calls to itself, so it is not in the answer.
@@ -319,7 +323,7 @@ func (a *workspaceReply) converse(ctx context.Context, out *streamed, decided *d
 	if c.Scope == "help" && x.Evidence == nil && !platformsettings.Effective(ctx).AssistantHelp {
 		return nil, errors.New("Ask Help unavailable.")
 	}
-	agent, err := a.agent()
+	agent, err := a.agent(in)
 	if err != nil {
 		return nil, err
 	}
