@@ -20,6 +20,10 @@ recorded without values.
 - **Links** open the portal. Neither works without signing in.
 - **A reader** (shared to view) gets issued editions only.
 
+The portal's assistant reads with the first two as well and drafts with `draft_report`, which takes
+what `save_report` takes, with `reasons` for the pages and `left_out`, and saves nothing
+([step 3](api.md#step-3)). An agent does not have it.
+
 ## `save_report`
 
 | Argument | Notes |

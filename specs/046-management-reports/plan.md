@@ -132,8 +132,8 @@ takes the number matching out of the assistant's package.
 editor, asks who the report is for when nobody said, gives a reason for each page, and asks for
 causes, targets and actions instead of making them up. With it come the instructions, the strict
 check of numbers ([R8](research.md#r8-text-and-numbers-in-text-fr-014-fr-018-fr-019-fr-027)) and
-what is held back while reading data is off. Nothing is shown to people yet: the tool is offered
-from PR 8.
+what is held back while reading data is off. Nothing is shown to people yet: the tools are offered
+to a portal that says it can show a report, which it does from PR 8.
 
 **In the conversation (PR 8).** The draft's pages beside the conversation with **Save** and
 **Discard**, "@" for reports, and the question set. This step is released only when the set

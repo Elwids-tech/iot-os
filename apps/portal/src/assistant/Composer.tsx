@@ -59,7 +59,7 @@ export function Composer({ roomy = false }: { roomy?: boolean }) {
   const box = useRef<MessageBoxHandle>(null)
   const latest = latestSubject(detail)
   const kind: WorkKind =
-    about?.kind ?? (attached || evidence?.value.kind === "execution" ? "automation" : latest && latest.kind !== "dashboard" ? latest.kind : "general")
+    about?.kind ?? (attached || evidence?.value.kind === "execution" ? "automation" : latest && latest.kind !== "dashboard" && latest.kind !== "report" ? latest.kind : "general")
   const enabled = availability?.enabled ?? false
   // With usage help switched off here, a message needs work that is not a question.
   const unavailable = enabled && kind === "general" && !evidence && !availability?.kinds.general

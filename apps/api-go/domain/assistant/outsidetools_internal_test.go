@@ -46,9 +46,11 @@ func notReachable(tools []tool, offered map[string][]string) []string {
 }
 
 func assistantsTools() []tool {
-	tools, _ := everyTool(&workspaceReply{automationReply{run: &run{}, conversation: &conversation{}}})
+	a := &workspaceReply{automationReply{run: &run{}, conversation: &conversation{}}}
+	tools, _ := everyTool(a)
 
-	return tools
+	// Agents have the reports' own tools, not these.
+	return append(tools, reportToolsOf(a)...)
 }
 
 // offeredOutside are the tools agents have, with the actions of those that take one.

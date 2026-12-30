@@ -71,6 +71,7 @@ var isolationRecords = map[string]string{
 	"bulk-onboardings/{run}":                                                     "onboarding",
 	"commands/{uuid}":                                                            "command",
 	"dashboards/{dashboard}":                                                     "dashboard",
+	"report-previews/{calculation}":                                              "calculation",
 	"reports/{report}":                                                           "report",
 	"reports/{report}/editions/{edition}":                                        "edition",
 	"entities/{entity}/dashboards/{dashboard}":                                   "dashboard",

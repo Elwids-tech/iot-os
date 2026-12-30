@@ -173,12 +173,12 @@ provider out.
 
 ## Phase 8: US2, the assistant drafts (PR 7, API)
 
-- [ ] T066 [P] [US2] Tests with recorded answers: a new draft, asking who it is for, three audiences that give different pages, cost left out for an outsider, a doughnut asked for in words, groups taken from places, a change that keeps the person's words, only real changes listed, a limit marked, what cannot be shown, refusal to issue or share, in apps/api-go/tests/feature/assistant_reports_test.go
-- [ ] T067 [P] [US2] Test that with reading data off no reading, state, alert, figure or earlier edition's text is in any recorded provider request (SC-005), in the same file
-- [ ] T068 [P] [US2] Tests for the strict check: rewritten once, then the sentence is cut and named; a number from the person is allowed, in apps/api-go/domain/assistant/reportdraft_internal_test.go
-- [ ] T069 [US2] `draft_report` and the reads it needs in apps/api-go/domain/assistant/reporttools.go, saving and discarding in proposals.go
-- [ ] T070 [US2] Instructions: audience, one message for each page, a reason for each, no cause, target, action or decision nobody gave, `[[question]]`, what is left out, in apps/api-go/domain/assistant/general.go
-- [ ] T071 [US2] `reports/preview` operations: contract, routes, client and tests, only for the person who asked
+- [X] T066 [P] [US2] Tests with recorded answers: a new draft, asking who it is for, three audiences that give different pages, cost left out for an outsider, a doughnut asked for in words, groups taken from places, a change that keeps the person's words, only real changes listed, a limit marked, what cannot be shown, refusal to issue or share, in apps/api-go/tests/feature/assistant_reports_test.go. The tests hold the platform to its part; whether a model chooses the pages for its readers is measured by T075
+- [X] T067 [P] [US2] Test that with reading data off no reading, state, alert, figure or earlier edition's text is in any recorded provider request (SC-005), in the same file
+- [X] T068 [P] [US2] Tests for the strict check: rewritten once, then the sentence is cut and named; a number from the person is allowed, in apps/api-go/tests/feature/assistant_reports_test.go
+- [X] T069 [US2] `draft_report` and the reads it needs in apps/api-go/domain/assistant/reporttools.go, saving and discarding in proposals.go
+- [X] T070 [US2] Instructions: audience, one message for each page, a reason for each, no cause, target, action or decision nobody gave, `[[question]]`, what is left out, in apps/api-go/domain/assistant/reports_prompt.txt
+- [X] T071 [US2] `report-previews` operations: contract, routes, client and tests, only for the person who asked
 
 ## Phase 9: US2, in the conversation (PR 8, portal)
 

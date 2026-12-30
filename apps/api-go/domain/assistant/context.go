@@ -13,6 +13,7 @@ import (
 	"app/domain/authorization"
 	"app/domain/dashboards"
 	"app/domain/devices"
+	"app/domain/reports"
 	"app/support/php"
 	"app/support/rules"
 )
@@ -21,7 +22,7 @@ import (
 // things by UUID only. Each is looked up with what the person may see, given its name here
 // and left out when they may not open it, so the page can never widen what a reply reads.
 
-const pageItemKinds = "device,gateway,profile,adapter,automation,alert,dashboard,entity"
+const pageItemKinds = "device,gateway,profile,adapter,automation,alert,dashboard,entity,report"
 
 // pageContextRules are the fields besides `page`.
 var pageContextRules = [][2]string{
@@ -34,6 +35,7 @@ var pageContextRules = [][2]string{
 	{"page_context.range.preset", "nullable|string|max:40"},
 	{"page_context.filters", "nullable|array|max:10"}, {"page_context.filters.*", "string|max:120"},
 	{"page_context.editing", "nullable|boolean"},
+	{"page_context.can_show", "nullable|array|max:10"}, {"page_context.can_show.*", "in:reports"},
 }
 
 // filtersNamed is whether each filter's name is short enough to be one of the portal's.
@@ -60,6 +62,9 @@ func addPage(ctx context.Context, in *access.Context, kept *php.Object, given ph
 	}
 	if len(mentions) > 0 {
 		kept.Set("mentions", mentions)
+	}
+	if shows := values(lookup(given, "can_show")); len(shows) > 0 {
+		kept.Set("can_show", shows)
 	}
 	if !shared {
 		return nil
@@ -130,6 +135,19 @@ func pageItems(ctx context.Context, in *access.Context, given php.List) (php.Lis
 				}
 				if board != nil && board.CanView {
 					names[kind+uuid] = board.Name
+				}
+			}
+
+			continue
+		}
+		if kind == "report" {
+			for _, uuid := range uuids {
+				report, err := reports.Openable(ctx, in, uuid)
+				if err != nil {
+					return nil, err
+				}
+				if report != nil {
+					names[kind+uuid] = report.Title
 				}
 			}
 
@@ -219,7 +237,7 @@ func pageFor(kept php.Value, readings bool) *php.Object {
 	for _, name := range stored.Keys {
 		value := stored.Values[name]
 		switch {
-		case name == "page":
+		case name == "page" || name == "can_show":
 			continue
 		case readings:
 		case name == "filters", name == "item" && isAlert(value):

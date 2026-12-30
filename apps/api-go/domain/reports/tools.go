@@ -659,27 +659,9 @@ func changeFor(ctx context.Context, in *access.Context, arguments *php.Object) (
 	if err != nil {
 		return 0, 0, nil, nil, err
 	}
-	drafts := slices.DeleteFunc(slices.Clone(editions), func(one editionRow) bool { return one.State != draft })
-	named, isNamed := uuid(arguments.Values["edition_uuid"])
-	switch {
-	case isNamed:
-		at := slices.IndexFunc(editions, func(one editionRow) bool { return one.UUID == named })
-		if at < 0 {
-			return 0, 0, nil, invalidAt("edition_uuid", "This report has no such edition."), nil
-		}
-	case len(drafts) == 0:
-		return 0, 0, nil, refusal(http.StatusConflict, "issued", "Every edition of this report is issued, and an issued edition does not change. The person can correct one in the portal."), nil
-	case len(drafts) > 1:
-		listed := php.List{}
-		for i := range drafts {
-			listed = append(listed, editionFor(&drafts[i]))
-		}
-		which := refusal(http.StatusConflict, "choose_edition", "This report has "+strconv.Itoa(len(drafts))+" drafts. Name one with edition_uuid.")
-		which.Details = ordered("drafts", listed)
-
-		return 0, 0, nil, which, nil
-	default:
-		named = drafts[0].UUID
+	named, refused := draftFor(editions, arguments)
+	if refused != nil {
+		return 0, 0, nil, refused, nil
 	}
 	origin, fields := AgentOrigin, php.NewObject()
 	fields.Set("texts", arguments.Values["texts"])
@@ -711,12 +693,43 @@ func changeFor(ctx context.Context, in *access.Context, arguments *php.Object) (
 	return report.ID, *saved, asked, nil, nil
 }
 
+// draftFor is the draft an AI changes: the one it names, or the only one there is.
+func draftFor(editions []editionRow, arguments *php.Object) (string, *devices.AgentRefusal) {
+	drafts := slices.DeleteFunc(slices.Clone(editions), func(one editionRow) bool { return one.State != draft })
+	named, isNamed := uuid(arguments.Values["edition_uuid"])
+	switch {
+	case isNamed:
+		if !slices.ContainsFunc(editions, func(one editionRow) bool { return one.UUID == named }) {
+			return "", invalidAt("edition_uuid", "This report has no such edition.")
+		}
+	case len(drafts) == 0:
+		return "", refusal(http.StatusConflict, "issued", "Every edition of this report is issued, and an issued edition does not change. The person can correct one in the portal.")
+	case len(drafts) > 1:
+		listed := php.List{}
+		for i := range drafts {
+			listed = append(listed, editionFor(&drafts[i]))
+		}
+		which := refusal(http.StatusConflict, "choose_edition", "This report has "+strconv.Itoa(len(drafts))+" drafts. Name one with edition_uuid.")
+		which.Details = ordered("drafts", listed)
+
+		return "", which
+	default:
+		named = drafts[0].UUID
+	}
+
+	return named, nil
+}
+
 // waited waits a while for the figures of a draft that was just saved.
 func waited(ctx context.Context, draftID int64) error {
+	return whileReading(ctx, `exists (select 1 from public.report_editions e where e.calculation_id = c.id and e.id = ?)`, draftID)
+}
+
+// whileReading waits a while for a calculation.
+func whileReading(ctx context.Context, which string, of any) error {
 	began := time.Now()
 	for {
-		reading, err := db.SelectOne[bool](ctx, `select exists (select 1 from public.report_editions e join public.report_calculations c on c.id = e.calculation_id
-			where e.id = ? and c.status in ('queued', 'running'))`, draftID)
+		reading, err := db.SelectOne[bool](ctx, `select exists (select 1 from public.report_calculations c where `+which+` and c.status in ('queued', 'running'))`, of)
 		if err != nil || !reading || time.Since(began) > WaitForFigures {
 			return err
 		}

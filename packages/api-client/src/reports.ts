@@ -235,6 +235,11 @@ export type ReportNumberInput = { page_id: string; text: string }
 
 export type ReportStarter = "management" | "maintenance" | "limits" | "empty"
 
+export type ReportPreviewInput = ReportCreateInput & { texts?: ReportTexts | null }
+
+/** A report that is not saved, with its figures as far as they are read. */
+export type ReportPreview = { calculation: ReportCalculation; content: ReportContent; blocks: ReportRemark[]; warnings: ReportRemark[] }
+
 export type ReportSuggestionInput = { starter: ReportStarter; device_uuids: string[]; groups?: { name: string; device_uuids: string[] }[] }
 
 export type ReportSuggestion = {

@@ -73,10 +73,22 @@ and is limited to 30 a minute like a comparison.
 ## Step 3
 
 The assistant's draft uses the proposal operations of
-[spec 045](../../045-unified-assistant/contracts/api.md). New:
-`POST reports/preview` `{definition, texts, starts_on, ends_on}` answers with a calculation for a
-report that is not saved, and `GET reports/preview/{calculation}` with its content. Only the
-person who asked can read it.
+[spec 045](../../045-unified-assistant/contracts/api.md), with the section `report_change`:
+
+- `changes`: the `report` (`uuid` null until a new one is saved, `title`), its period, `changes`
+  (`change`, `what`, `name`, the `fields` that differ: only what really differs from what is
+  saved), `left_out`, `sentences_left_out` (cut because nobody gave their number), and while it
+  waits the `document`: `definition`, `texts`, `reasons` by page and `calculation_uuid`.
+- Approving saves it: `result` is `report_uuid`, `edition_uuid`, `name`, `revision`, `created`. 409
+  when the report changed since the draft was made, which is then superseded.
+- An event `report` (`uuid`, `revision`, `created`) follows a save, and a subject may be a `report`.
+- The assistant has its report tools only when the message's `page_context.can_show` holds
+  `reports` and the person may make reports.
+
+| Operation | Does |
+| --- | --- |
+| `POST report-previews` `{definition, texts?, starts_on, ends_on}` | Reads the figures of a report that is not saved: `calculation`, `content`, `blocks`, `warnings`. 202. The same report asked for again within an hour is the same calculation, and a changed one reads only what is new. Counts as a calculation in the limits |
+| `GET report-previews/{calculation}` | The same as far as it is read. 404 for anyone but the person who asked, and after a day |
 
 ## Step 4
 

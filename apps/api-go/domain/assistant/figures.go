@@ -85,7 +85,7 @@ func unconfirmedIn(answer string, messages []chatMessage, earlier int, doubted [
 
 // looksUp is whether a tool answers with what the organization stored.
 func looksUp(name string) bool {
-	return name == compareTool || name == totalUsageTool || slices.ContainsFunc(readingTools, func(each struct {
+	return name == compareTool || name == totalUsageTool || name == getReportTool || name == draftReportTool || slices.ContainsFunc(readingTools, func(each struct {
 		name string
 		run  reads
 	}) bool {

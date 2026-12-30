@@ -37,16 +37,18 @@ import (
 var sameElsewhere = map[string]string{
 	compareTool:        "compare_measurements",
 	draftDashboardTool: "save_dashboard",
+	draftReportTool:    "save_report",
 }
 
 // notOutside are the tools and actions agents do not get, and why.
 var notOutside = map[string]string{
-	applyToolName:   "The person approves a section on its card in the portal. No call of an agent saves one.",
-	decideDraftTool: "Agents save dashboards directly (ADR-064), so there is no draft to decide.",
-	switchToolName:  "An agent names what a call works on in the call itself.",
-	showPanelTool:   "It draws a chart under a reply in the portal. An agent has the figures and shows them itself.",
-	unmetToolName:   "It offers a feature request under a reply in the portal.",
-	tourToolName:    "It starts a tour of the portal's own pages under a reply.",
+	applyToolName:    "The person approves a section on its card in the portal. No call of an agent saves one.",
+	decideDraftTool:  "Agents save dashboards directly (ADR-064), so there is no draft to decide.",
+	decideReportTool: "Agents save a report's draft directly (ADR-070), so there is no other draft to decide.",
+	switchToolName:   "An agent names what a call works on in the call itself.",
+	showPanelTool:    "It draws a chart under a reply in the portal. An agent has the figures and shows them itself.",
+	unmetToolName:    "It offers a feature request under a reply in the portal.",
+	tourToolName:     "It starts a tour of the portal's own pages under a reply.",
 
 	profileToolName + ".ask_questions":    "The answers go to the portal's assistant. An agent asks the person itself.",
 	profileToolName + ".source":           "It reads a file attached in the portal. An agent reads the person's files itself.",

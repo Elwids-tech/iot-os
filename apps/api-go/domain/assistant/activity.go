@@ -43,6 +43,10 @@ var toolLabels = map[string]string{
 	findItemsTool:               "Looking for it by name",
 	readThresholdsTool:          "Reading the thresholds",
 	proposeThresholdsTool:       "Preparing thresholds",
+	listReportsTool:             "Looking for reports",
+	getReportTool:               "Reading the report",
+	draftReportTool:             "Drafting the report",
+	decideReportTool:            "Settling the draft",
 	unmetToolName:               "Noting what is missing",
 	tourToolName:                "Finding what to show",
 

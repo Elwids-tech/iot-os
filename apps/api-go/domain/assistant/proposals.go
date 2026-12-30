@@ -345,7 +345,7 @@ func Decide(r *web.Request) *web.Response {
 	if proposal.Section == thresholdsSection && proposal.ConversationID == c.ID {
 		return decideThresholds(r, in, c, proposal)
 	}
-	if c.Scope != "profile" && c.Scope != "onboarding" && c.Scope != "dashboard" {
+	if c.Scope != "profile" && c.Scope != "onboarding" && c.Scope != "dashboard" && c.Scope != "report" {
 		return api.Message(http.StatusUnprocessableEntity, "Use the proposal in the automation editor, then save and review activation separately.")
 	}
 	if proposal.ConversationID != c.ID {
@@ -393,8 +393,8 @@ func Decide(r *web.Request) *web.Response {
 
 			return err
 		}
-		if c.Scope == "dashboard" {
-			done, err := applyDashboard(ctx, in, c, fresh, nil)
+		if apply := draftSavers[c.Scope]; apply != nil {
+			done, err := apply(ctx, in, c, fresh, nil)
 			if moved = errors.Is(err, errMoved); moved {
 				_, err := db.Exec(ctx, `update public.assistant_proposals set status = 'superseded', updated_at = ? where id = ?::uuid`, at, fresh.ID)
 
@@ -419,9 +419,9 @@ func Decide(r *web.Request) *web.Response {
 		return answered(r, err)
 	}
 	if moved {
-		return api.Message(http.StatusConflict, movedOn)
+		return api.Message(http.StatusConflict, map[string]string{"dashboard": movedOn, "report": reportMovedOn}[c.Scope])
 	}
-	if c.Scope == "dashboard" {
+	if draftSavers[c.Scope] != nil {
 		// Nothing goes on by itself: what the person decided is told with their next message.
 		return respondData(object("result", result, "run", nil, "notice", nil), http.StatusOK)
 	}
@@ -553,3 +553,8 @@ func applyProposal(ctx context.Context, in *access.Context, id, hash string) (ph
 }
 
 var _ = strconv.Itoa
+
+// draftSavers save the drafts that the person decides on, by what they draft.
+var draftSavers = map[string]func(ctx context.Context, in *access.Context, c *conversation, proposal *proposalRow, run *string) (*php.Object, error){
+	"dashboard": applyDashboard, "report": applyReport,
+}

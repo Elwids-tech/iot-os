@@ -20,6 +20,7 @@ import (
 	"app/domain/administration"
 	"app/domain/dashboards"
 	"app/domain/help"
+	"app/domain/reports"
 	"app/support/api"
 	"app/support/input"
 	"app/support/php"
@@ -43,7 +44,7 @@ func init() {
 const (
 	profileClass  = `App\Domain\DeviceProfiles\Models\DeviceProfile`
 	scopeRule     = "sometimes|in:profile,automation,help,adapter,onboarding"
-	kindRule      = "in:general,profile,onboarding,automation,dashboard"
+	kindRule      = "in:general,profile,onboarding,automation,dashboard,report"
 	automationOff = "Automations are turned off in this organization."
 	// workerStopped is what AssistantRecovery writes on a reply a stopped worker left.
 	workerStopped = "The response did not finish. Saved sections are kept; you can send another message."
@@ -184,6 +185,19 @@ func allowed(r context.Context, in *access.Context, c *conversation) (*web.Respo
 			return nil, err
 		}
 		if board == nil || !board.CanView {
+			return api.Message(http.StatusForbidden, ""), nil
+		}
+
+		return nil, nil
+	case "report":
+		if c.ReportUUID == nil {
+			return nil, nil
+		}
+		report, err := reports.Openable(r, in, *c.ReportUUID)
+		if err != nil {
+			return nil, err
+		}
+		if report == nil {
 			return api.Message(http.StatusForbidden, ""), nil
 		}
 
@@ -905,8 +919,8 @@ func Show(r *web.Request) *web.Response {
 			p.Changes, p.Before, p.Evidence, p.Diagnostics, p.Result = &empty, nil, &empty, &empty, nil
 		}
 		changes := decoded(p.Changes)
-		if document, isObject := php.ObjectOf(changes); isObject && p.Status != "pending" && (p.Section == changeSection || p.Section == panelsSection) {
-			// Only a draft that waits is shown as the dashboard it would be.
+		if document, isObject := php.ObjectOf(changes); isObject && p.Status != "pending" && (p.Section == changeSection || p.Section == panelsSection || p.Section == reportSection) {
+			// Only a draft that waits is shown as the dashboard or report it would be.
 			document.Delete("document")
 			changes = document
 		}

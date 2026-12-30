@@ -1,6 +1,7 @@
 package reports
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"slices"
@@ -64,12 +65,14 @@ type calculationRow struct {
 	Blocks         string
 	Alerts         *string
 	Error          *string
-	CreatedAt      time.Time
-	FinishedAt     *time.Time
+	// Texts are the words of a report that is not saved, null for a draft's calculation.
+	Texts      *string
+	CreatedAt  time.Time
+	FinishedAt *time.Time
 }
 
 const selectCalculations = `select c.id::text as id, c.organization_id, c.user_id, c.definition::text as definition, c.starts_on, c.ends_on, c.timezone, c.counted_until,
-		c.status, c.blocks::text as blocks, c.alerts::text as alerts, c.error, c.created_at, c.finished_at
+		c.status, c.blocks::text as blocks, c.alerts::text as alerts, c.error, c.texts::text as texts, c.created_at, c.finished_at
 	  from public.report_calculations c`
 
 func (r calculationRow) active() bool {
@@ -193,8 +196,15 @@ func calculate(ctx context.Context, in *access.Context, definition *Definition, 
 			return err
 		}
 	}
+	// What was read before it was saved need not be read again.
+	var looked *calculationRow
+	if edition.CalculationID == nil && !again {
+		if looked, err = previewed(ctx, in, edition.period(), edition.Timezone, now); err != nil {
+			return err
+		}
+	}
 	// Another period or zone is counted from now.
-	counted := before
+	counted := cmp.Or(before, looked)
 	if before != nil && (span{before.StartsOn, before.EndsOn} != edition.period() || before.Timezone != edition.Timezone) {
 		row := *before
 		row.CountedUntil, row.Status = now, calculationReady
@@ -221,6 +231,22 @@ func calculate(ctx context.Context, in *access.Context, definition *Definition, 
 			}
 		}
 	}
+	made, err := c.begin(ctx, in, edition.period(), edition.Timezone, counted, nil, now)
+	if err != nil {
+		return err
+	}
+	_, err = db.Exec(ctx, `update public.report_editions set calculation_id = ?::uuid where id = ?`, made, draft)
+
+	return err
+}
+
+// begin starts a calculation with the answers the composer has, after compose, and is its id.
+// texts are the words of a report that is not saved.
+func (c *composer) begin(ctx context.Context, in *access.Context, period span, zone string, counted *calculationRow, texts *Texts, now time.Time) (string, error) {
+	written, err := json.Marshal(c.definition)
+	if err != nil {
+		return "", err
+	}
 	kept := map[string]block{}
 	for _, q := range c.asked {
 		if answer := c.answers[q.Key()]; answer != nil && !answer.Problem.Passes() {
@@ -229,31 +255,35 @@ func calculate(ctx context.Context, in *access.Context, definition *Definition, 
 	}
 	blocks, err := json.Marshal(kept)
 	if err != nil {
-		return err
+		return "", err
 	}
-	var alerts *string
+	var alerts, words *string
 	if c.alerts != nil {
 		encoded, err := json.Marshal(c.alerts)
 		if err != nil {
-			return err
+			return "", err
 		}
 		alerts = new(string(encoded))
+	}
+	if texts != nil {
+		encoded, err := json.Marshal(*texts)
+		if err != nil {
+			return "", err
+		}
+		words = new(string(encoded))
 	}
 	until := now
 	if counted != nil {
 		until = counted.CountedUntil
 	}
-	made, err := db.SelectOne[string](ctx, `insert into public.report_calculations (organization_id, user_id, definition, starts_on, ends_on, timezone, counted_until, blocks, alerts, created_at)
-		values (?, ?, ?::jsonb, ?::date, ?::date, ?, ?, ?::jsonb, ?::jsonb, ?) returning id::text`, in.OrganizationID, in.User.ID, string(written),
-		edition.StartsOn.Format(day), edition.EndsOn.Format(day), edition.Timezone, until, string(blocks), alerts, now)
+	made, err := db.SelectOne[string](ctx, `insert into public.report_calculations (organization_id, user_id, definition, starts_on, ends_on, timezone, counted_until, blocks, alerts, texts, created_at)
+		values (?, ?, ?::jsonb, ?::date, ?::date, ?, ?, ?::jsonb, ?::jsonb, ?::jsonb, ?) returning id::text`, in.OrganizationID, in.User.ID, string(written),
+		period.first.Format(day), period.last.Format(day), zone, until, string(blocks), alerts, words, now)
 	if err != nil {
-		return err
-	}
-	if _, err := db.Exec(ctx, `update public.report_editions set calculation_id = ?::uuid where id = ?`, made, draft); err != nil {
-		return err
+		return "", err
 	}
 
-	return outbox.Dispatch(ctx, Calculate{Calculation: made})
+	return made, outbox.Dispatch(ctx, Calculate{Calculation: made})
 }
 
 // Calculate is the job that reads the figures of a draft, on the queue `reports`.
@@ -335,9 +365,14 @@ func (j Calculate) wanted(ctx context.Context) (*calculationRow, Texts, error) {
 	if err != nil || row == nil || !row.active() {
 		return nil, nil, err
 	}
-	written, err := db.Select[string](ctx, `select texts::text from public.report_editions where calculation_id = ?::uuid`, j.Calculation)
-	if err != nil || len(written) == 0 {
+	written := []string{}
+	if row.Texts != nil {
+		written = append(written, *row.Texts)
+	} else if written, err = db.Select[string](ctx, `select texts::text from public.report_editions where calculation_id = ?::uuid`, j.Calculation); err != nil {
 		return nil, nil, err
+	}
+	if len(written) == 0 {
+		return nil, nil, nil
 	}
 	if row.Status == calculationQueued {
 		if _, err := db.Exec(ctx, `update public.report_calculations set status = 'running' where id = ?::uuid and status = 'queued'`, j.Calculation); err != nil {

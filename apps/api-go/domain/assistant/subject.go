@@ -74,21 +74,25 @@ type conversation struct {
 	DashboardID          *int64
 	DashboardUUID        *string
 	DashboardName        *string
+	ReportID             *int64
+	ReportUUID           *string
+	ReportName           *string
 }
 
 const conversationColumns = `c.id::text as id, c.organization_id, c.user_id, c.title, c.titled_by_person, c.share_page, c.updated_at,
 	s.id::text as subject_id, ` + scopeColumn + ` as scope, s.had_target, s.last_used_at, s.state::text as onboarding_state,
-	s.sdk_conversation_id::text as sdk_conversation_id, s.device_profile_id, s.automation_workflow_id, s.device_adapter_id, s.dashboard_id,
+	s.sdk_conversation_id::text as sdk_conversation_id, s.device_profile_id, s.automation_workflow_id, s.device_adapter_id, s.dashboard_id, s.report_id,
 	p.uuid::text as profile_uuid, p.name as profile_name, p.organization_id as profile_organization,
 	w.uuid::text as workflow_uuid, w.name as workflow_name, w.organization_id as workflow_organization,
 	d.uuid::text as adapter_uuid, d.name as adapter_name, d.organization_id as adapter_organization,
-	b.uuid::text as dashboard_uuid, b.name as dashboard_name
+	b.uuid::text as dashboard_uuid, b.name as dashboard_name, m.uuid::text as report_uuid, m.title as report_name
 	from public.assistant_conversations c
 	join public.assistant_subjects s on s.conversation_id = c.id
 	left join public.device_profiles p on p.id = s.device_profile_id and p.deleted_at is null
 	left join public.automation_workflows w on w.id = s.automation_workflow_id
 	left join public.device_adapters d on d.id = s.device_adapter_id
-	left join public.dashboards b on b.id = s.dashboard_id and b.organization_id = c.organization_id`
+	left join public.dashboards b on b.id = s.dashboard_id and b.organization_id = c.organization_id
+	left join public.reports m on m.id = s.report_id and m.organization_id = c.organization_id`
 
 func conversations(ctx context.Context, where string, args ...any) ([]conversation, error) {
 	return db.Select[conversation](ctx, `select `+conversationColumns+` `+where, args...)
@@ -206,11 +210,11 @@ func begin(ctx context.Context, c *conversation, first bool) error {
 		c.SubjectID = id.String()
 	}
 	now := date.Now(ctx).UTC()
-	c.HadTarget = c.DeviceProfileID != nil || c.DeviceAdapterID != nil || c.AutomationWorkflowID != nil || c.DashboardID != nil
-	_, err := db.Exec(ctx, `insert into public.assistant_subjects (id, conversation_id, kind, device_profile_id, device_adapter_id, automation_workflow_id, dashboard_id,
+	c.HadTarget = c.DeviceProfileID != nil || c.DeviceAdapterID != nil || c.AutomationWorkflowID != nil || c.DashboardID != nil || c.ReportID != nil
+	_, err := db.Exec(ctx, `insert into public.assistant_subjects (id, conversation_id, kind, device_profile_id, device_adapter_id, automation_workflow_id, dashboard_id, report_id,
 			had_target, state, sdk_conversation_id, last_used_at, created_at, updated_at)
-		values (?::uuid, ?::uuid, ?, ?, ?, ?, ?, ?, ?::json, ?::uuid, ?, ?, ?)`, c.SubjectID, c.ID, kindOf(c.Scope), c.DeviceProfileID, c.DeviceAdapterID,
-		c.AutomationWorkflowID, c.DashboardID, c.HadTarget, c.OnboardingState, c.SDKConversationID, now, now.Truncate(time.Second), now.Truncate(time.Second))
+		values (?::uuid, ?::uuid, ?, ?, ?, ?, ?, ?, ?, ?::json, ?::uuid, ?, ?, ?)`, c.SubjectID, c.ID, kindOf(c.Scope), c.DeviceProfileID, c.DeviceAdapterID,
+		c.AutomationWorkflowID, c.DashboardID, c.ReportID, c.HadTarget, c.OnboardingState, c.SDKConversationID, now, now.Truncate(time.Second), now.Truncate(time.Second))
 	if err != nil {
 		return err
 	}
@@ -273,12 +277,12 @@ func (c *conversation) bindAdapter(ctx context.Context, adapter int64) error {
 
 // removed is whether the subject's target was deleted.
 func (c *conversation) removed() bool {
-	return c.HadTarget && c.ProfileUUID == nil && c.AdapterUUID == nil && c.WorkflowUUID == nil && c.DashboardUUID == nil
+	return c.HadTarget && c.ProfileUUID == nil && c.AdapterUUID == nil && c.WorkflowUUID == nil && c.DashboardUUID == nil && c.ReportUUID == nil
 }
 
 // target is what the subject is about as the API shows it, or null.
 func (c *conversation) target() php.Value {
-	for _, one := range [][2]*string{{c.AdapterUUID, c.AdapterName}, {c.WorkflowUUID, c.WorkflowName}, {c.DashboardUUID, c.DashboardName}, {c.ProfileUUID, c.ProfileName}} {
+	for _, one := range [][2]*string{{c.AdapterUUID, c.AdapterName}, {c.WorkflowUUID, c.WorkflowName}, {c.DashboardUUID, c.DashboardName}, {c.ReportUUID, c.ReportName}, {c.ProfileUUID, c.ProfileName}} {
 		if one[0] != nil {
 			return object("uuid", one[0], "name", one[1])
 		}

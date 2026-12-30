@@ -5,7 +5,7 @@ import { ShowMe, useTour, type TourItems } from "../../help/tour"
 import { useAssistant } from "../session"
 import { subjectsInOrder } from "../work"
 
-const sections = { dashboard: "dashboards", profile: "device-profiles", automation: "automation", onboarding: null, general: null } as const
+const sections = { dashboard: "dashboards", report: null, profile: "device-profiles", automation: "automation", onboarding: null, general: null } as const
 
 /** The dashboard, device or profile this conversation is about, for a tour of its page. */
 function useItems(run: AssistantRun): TourItems {
