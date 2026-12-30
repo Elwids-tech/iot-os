@@ -8,7 +8,7 @@ import { ChevronDownIcon, ChevronRightIcon } from "lucide-react"
 import type { FigureDetail } from "../FigureDetails"
 import { dayStart } from "../../dashboards/calendar"
 import { longDay, today } from "../model"
-import { SharesChart, TrendChart, TrendKeys, sharesOf } from "./charts"
+import { Bar, SharesChart, TrendChart, TrendKeys, part, sharesOf } from "./charts"
 
 /** A page of the PDF, 13⅓ by 7½ inches, in CSS pixels. */
 export const PAGE_WIDTH = 960
@@ -223,23 +223,6 @@ function Figures({ figures, stacked, onOpen }: { figures: ReportShownFigure[]; s
         )
       })}
     </ul>
-  )
-}
-
-/** A value's place on the scale, in percent. */
-const part = (value: number, lowest: number, highest: number) => (highest === lowest ? 0 : Math.min(100, Math.max(0, ((value - lowest) / (highest - lowest)) * 100)))
-
-function Bar({ value, compared, target, lowest, highest }: { value: number | null; compared: number | null; target?: number | null; lowest: number; highest: number }) {
-  const span = (to: number) => {
-    const [zero, end] = [part(0, lowest, highest), part(to, lowest, highest)]
-    return { left: `${Math.min(zero, end)}%`, width: `${Math.abs(end - zero)}%` }
-  }
-  return (
-    <span aria-hidden className="relative block h-5 min-w-24">
-      {value !== null && <span className="absolute top-0.5 h-2.5 min-w-px rounded-xs bg-series-1" style={span(value)} />}
-      {compared !== null && <span className="absolute bottom-0.5 h-1.5 min-w-px rounded-xs border border-muted-foreground bg-muted" style={span(compared)} />}
-      {target !== null && target !== undefined && <span className="absolute inset-y-0 w-0.5 bg-foreground" style={{ left: `${part(target, lowest, highest)}%` }} />}
-    </span>
   )
 }
 

@@ -152,8 +152,10 @@ each counting the same; a `share` is the added time divided by the added time th
 `average_above` and `average_below` are for one device only. `average` is over the readings, as in
 a comparison. The same function answers questions about
 places ([`group_figures`](contracts/agent-tools.md#group_figures)). An answer by place is kept in
-`assistant_views` with the new kind `groups`: places, devices, readings, figure and periods, and never a
-value, as the other kinds.
+`assistant_views` with the new kind `groups`: `within`, `by`, `level`, `readings`, `figure`, the limit and
+who chose it, the devices to count together, the periods and how it is drawn (`bars`, `doughnut`,
+`table`), and never a value, as the other kinds. It is left out for a person who may not see its places
+or devices, and once a place it names is gone.
 
 ### Pages
 

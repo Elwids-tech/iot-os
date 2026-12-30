@@ -6,6 +6,7 @@ import { cardsOf } from "./model"
 
 // The dashboard panels come with it, which a conversation without a chart does not need.
 const ViewCard = lazy(() => import("./ViewCard"))
+const GroupsCard = lazy(() => import("./GroupsCard"))
 
 /** The charts and tables of one reply (spec 045 US4). They read again, as the person who looks. */
 export function Views({ views }: { views?: AssistantView[] }) {
@@ -15,7 +16,7 @@ export function Views({ views }: { views?: AssistantView[] }) {
       {cardsOf(views).map((card) => (
         <ErrorBoundary key={card.id}>
           <Suspense fallback={<Skeleton className="h-72 w-full" />}>
-            <ViewCard card={card} />
+            {card.groups ? <GroupsCard view={card.groups} /> : <ViewCard card={card} />}
           </Suspense>
         </ErrorBoundary>
       ))}

@@ -15,9 +15,10 @@ import { periodLabel } from "../pageContext"
 
 type PanelView = Extract<AssistantView, { kind: "panel" }>
 type ComparisonView = Extract<AssistantView, { kind: "comparison" }>
+export type GroupsView = Extract<AssistantView, { kind: "groups" }>
 
-/** What one card shows: a chart, a table, or a comparison's chart above its table. */
-export type Card = { id: string; title: string; period: AssistantViewPeriod; panel?: PanelView; comparison?: ComparisonView }
+/** What one card shows: a chart, a table, a comparison's chart above its table, or groups. */
+export type Card = { id: string; title: string; period: AssistantViewPeriod; panel?: PanelView; comparison?: ComparisonView; groups?: GroupsView }
 
 const samePeriod = (a: AssistantViewPeriod, b: AssistantViewPeriod) => JSON.stringify(a) === JSON.stringify(b)
 
@@ -105,7 +106,7 @@ function named(figure: ComparisonFigure, comparison: MeasurementComparison) {
 }
 
 export const withUnit = (value: number, unit: string | null) => `${formatNumber(value)}${unit ? ` ${unit}` : ""}`
-const signed = (value: number, text: string) => (value > 0 ? `+${text}` : text)
+export const signed = (value: number, text: string) => (value > 0 ? `+${text}` : text)
 
 /** The figures as the platform calculated them, in words. */
 export function rowsOf(comparison: MeasurementComparison): ComparisonRow[] {

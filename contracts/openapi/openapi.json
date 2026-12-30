@@ -23400,7 +23400,7 @@
         "x-audience": "organization",
         "x-organization-scoped": true,
         "x-schema-status": "pending",
-        "description": "A conversation with its messages, files, proposals and `subjects`. It opens for the person it belongs to; a subject they may no longer use has `allowed: false`, no target and no state, and its proposals come without their content. Each proposal names its subject in `subject_id`. `views` are the charts and tables of its replies, in order (`id`, `run_id`, `kind`, `title`, `definition`, `period`, `created_at`). A `panel` holds one dashboard panel, a `comparison` what `POST measurements/comparison` is asked; neither holds a reading, and the definition is null when the person may not open a device it uses. A message's `unconfirmed` lists the figures of its answer that match nothing the platform calculated. Its `feature_request` (`category`, `title`, `body`) is a request the person may edit and send, or null. A proposal with the section `dashboard_change` is a draft of a dashboard or of a change to one, which the person saves or discards; `changes.audience` (`everyone`, and `people` and `roles` by name) says who else can open it. One with `dashboard_panels` holds panels for the dashboard they have open in its editor: the new and changed `widgets`, the changed ones as they were `before`, and the ids `removed`. Both give the `dashboard` (its `uuid` is null until a new one is saved), its `panels` with what happens to each (`what` names the parts of a changed one that differ), what `other` differs and what was `left_out`, and while they wait the `document` as it would be."
+        "description": "A conversation with its messages, files, proposals and `subjects`. It opens for the person it belongs to; a subject they may no longer use has `allowed: false`, no target and no state, and its proposals come without their content. Each proposal names its subject in `subject_id`. `views` are the charts and tables of its replies, in order (`id`, `run_id`, `kind`, `title`, `definition`, `period`, `created_at`). A `panel` holds one dashboard panel, a `comparison` what `POST measurements/comparison` is asked, and `groups` what `POST measurements/groups` is; none holds a reading, and the definition is null when the person may not open a device or place it uses. A message's `unconfirmed` lists the figures of its answer that match nothing the platform calculated. Its `feature_request` (`category`, `title`, `body`) is a request the person may edit and send, or null. A proposal with the section `dashboard_change` is a draft of a dashboard or of a change to one, which the person saves or discards; `changes.audience` (`everyone`, and `people` and `roles` by name) says who else can open it. One with `dashboard_panels` holds panels for the dashboard they have open in its editor: the new and changed `widgets`, the changed ones as they were `before`, and the ids `removed`. Both give the `dashboard` (its `uuid` is null until a new one is saved), its `panels` with what happens to each (`what` names the parts of a changed one that differ), what `other` differs and what was `left_out`, and while they wait the `document` as it would be."
       },
       "delete": {
         "operationId": "assistant.destroy",
@@ -43587,6 +43587,884 @@
           }
         ],
         "description": "One to four readings over one period, or one reading over two to four periods, all of one unit and one kind. It changes nothing: it is a POST because what it is asked is a document. A value holds until the next one, or for three times the usual spacing when the next is later than that, so the average over time and the times above and below a limit leave out pauses. A counter's buckets are cut in each device's own time zone. The readings a moved device had before its moves are included where they are shared (spec 031 US6). Times are by observed time. Thirty a minute for each person, counted apart from every other limit."
+      }
+    },
+    "/v1/organizations/{organization}/measurements/groups": {
+      "post": {
+        "operationId": "measurements.groups",
+        "summary": "One figure for each group of devices: by place, profile, tag or device, the largest first",
+        "description": "The figures of the agent tool `group_figures`, for the person who asks. By place needs `Entity.view`. It changes nothing.",
+        "tags": [
+          "Device"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "within": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "entity_uuid": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "device_uuid": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      }
+                    },
+                    "maxItems": 10,
+                    "description": "Places, with everything below them, and devices. Every device of the organization when left out."
+                  },
+                  "by": {
+                    "type": "string",
+                    "enum": [
+                      "places",
+                      "profiles",
+                      "tags",
+                      "devices",
+                      "named"
+                    ]
+                  },
+                  "level": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid",
+                    "description": "For places: an entity type. The places directly below when left out."
+                  },
+                  "readings": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "maxItems": 10,
+                    "description": "One parameter for each profile. Left out for `devices_now` and `alerts`."
+                  },
+                  "figure": {
+                    "type": "string"
+                  },
+                  "from": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time"
+                  },
+                  "to": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time",
+                    "description": "The end itself is not included."
+                  },
+                  "compared_from": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time"
+                  },
+                  "compared_to": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time"
+                  },
+                  "limit": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "For times above or below one."
+                  },
+                  "count_together": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "maxItems": 50,
+                    "description": "Devices that belong in the sum, although they stand above others."
+                  },
+                  "opened": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "entity_uuid": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "profile_uuid": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "tag": {
+                        "type": "string"
+                      }
+                    },
+                    "description": "One group of the question, by exactly one of these: the answer is its devices, and `by` says what the groups were."
+                  }
+                },
+                "required": [
+                  "by",
+                  "figure"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "figure": {
+                          "type": "string"
+                        },
+                        "readings": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "What the devices call the readings."
+                        },
+                        "unit": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Left out for figures of now, which are counts."
+                        },
+                        "from": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "to": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "compared_from": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "compared_to": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "groups": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "place": {
+                                "type": "object",
+                                "properties": {
+                                  "uuid": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "path": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "uuid",
+                                  "name",
+                                  "path"
+                                ]
+                              },
+                              "profile": {
+                                "type": "object",
+                                "properties": {
+                                  "uuid": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "uuid",
+                                  "name"
+                                ]
+                              },
+                              "device": {
+                                "type": "object",
+                                "properties": {
+                                  "uuid": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "uuid",
+                                  "name"
+                                ]
+                              },
+                              "tag": {
+                                "type": "string"
+                              },
+                              "others": {
+                                "type": "integer",
+                                "description": "The last row holds this many groups together."
+                              },
+                              "devices": {
+                                "type": "integer",
+                                "description": "The devices with readings."
+                              },
+                              "names": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "description": "Up to 20 of the devices, of what is directly at the place or without a tag."
+                              },
+                              "value": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ],
+                                "description": "In `unit`; a time in seconds. Null without readings."
+                              },
+                              "value_text": {
+                                "type": "string",
+                                "description": "A time in words."
+                              },
+                              "share_percent": {
+                                "type": "number",
+                                "description": "Of the whole, for a figure that adds up."
+                              },
+                              "compared": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "compared_text": {
+                                "type": "string"
+                              },
+                              "difference": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "difference_text": {
+                                "type": "string"
+                              },
+                              "difference_percent": {
+                                "type": "number"
+                              },
+                              "difference_in_words": {
+                                "type": "string"
+                              },
+                              "part_of_change_percent": {
+                                "type": "number",
+                                "description": "Its part of how much the whole changed."
+                              },
+                              "covered_percent": {
+                                "type": "number",
+                                "description": "How much of the period the readings speak for."
+                              },
+                              "online": {
+                                "type": "integer"
+                              },
+                              "offline": {
+                                "type": "integer"
+                              },
+                              "unknown": {
+                                "type": "integer"
+                              },
+                              "never_seen": {
+                                "type": "integer"
+                              },
+                              "offline_names": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "still_open": {
+                                "type": "integer"
+                              },
+                              "critical": {
+                                "type": "integer"
+                              },
+                              "muted": {
+                                "type": "integer"
+                              }
+                            },
+                            "description": "One of `place`, `profile`, `device`, `tag` or `others` says which group it is."
+                          },
+                          "description": "The largest first."
+                        },
+                        "together": {
+                          "type": "object",
+                          "properties": {
+                            "devices": {
+                              "type": "integer",
+                              "description": "The devices with readings."
+                            },
+                            "names": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "description": "Up to 20 of the devices, of what is directly at the place or without a tag."
+                            },
+                            "value": {
+                              "type": [
+                                "number",
+                                "null"
+                              ],
+                              "description": "In `unit`; a time in seconds. Null without readings."
+                            },
+                            "value_text": {
+                              "type": "string",
+                              "description": "A time in words."
+                            },
+                            "share_percent": {
+                              "type": "number",
+                              "description": "Of the whole, for a figure that adds up."
+                            },
+                            "compared": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "compared_text": {
+                              "type": "string"
+                            },
+                            "difference": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "difference_text": {
+                              "type": "string"
+                            },
+                            "difference_percent": {
+                              "type": "number"
+                            },
+                            "difference_in_words": {
+                              "type": "string"
+                            },
+                            "part_of_change_percent": {
+                              "type": "number",
+                              "description": "Its part of how much the whole changed."
+                            },
+                            "covered_percent": {
+                              "type": "number",
+                              "description": "How much of the period the readings speak for."
+                            },
+                            "online": {
+                              "type": "integer"
+                            },
+                            "offline": {
+                              "type": "integer"
+                            },
+                            "unknown": {
+                              "type": "integer"
+                            },
+                            "never_seen": {
+                              "type": "integer"
+                            },
+                            "offline_names": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "still_open": {
+                              "type": "integer"
+                            },
+                            "critical": {
+                              "type": "integer"
+                            },
+                            "muted": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "devices"
+                          ]
+                        },
+                        "directly_here": {
+                          "type": "object",
+                          "properties": {
+                            "devices": {
+                              "type": "integer",
+                              "description": "The devices with readings."
+                            },
+                            "names": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "description": "Up to 20 of the devices, of what is directly at the place or without a tag."
+                            },
+                            "value": {
+                              "type": [
+                                "number",
+                                "null"
+                              ],
+                              "description": "In `unit`; a time in seconds. Null without readings."
+                            },
+                            "value_text": {
+                              "type": "string",
+                              "description": "A time in words."
+                            },
+                            "share_percent": {
+                              "type": "number",
+                              "description": "Of the whole, for a figure that adds up."
+                            },
+                            "compared": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "compared_text": {
+                              "type": "string"
+                            },
+                            "difference": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "difference_text": {
+                              "type": "string"
+                            },
+                            "difference_percent": {
+                              "type": "number"
+                            },
+                            "difference_in_words": {
+                              "type": "string"
+                            },
+                            "part_of_change_percent": {
+                              "type": "number",
+                              "description": "Its part of how much the whole changed."
+                            },
+                            "covered_percent": {
+                              "type": "number",
+                              "description": "How much of the period the readings speak for."
+                            },
+                            "online": {
+                              "type": "integer"
+                            },
+                            "offline": {
+                              "type": "integer"
+                            },
+                            "unknown": {
+                              "type": "integer"
+                            },
+                            "never_seen": {
+                              "type": "integer"
+                            },
+                            "offline_names": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "still_open": {
+                              "type": "integer"
+                            },
+                            "critical": {
+                              "type": "integer"
+                            },
+                            "muted": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "devices"
+                          ]
+                        },
+                        "without_a_tag": {
+                          "type": "object",
+                          "properties": {
+                            "devices": {
+                              "type": "integer",
+                              "description": "The devices with readings."
+                            },
+                            "names": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "description": "Up to 20 of the devices, of what is directly at the place or without a tag."
+                            },
+                            "value": {
+                              "type": [
+                                "number",
+                                "null"
+                              ],
+                              "description": "In `unit`; a time in seconds. Null without readings."
+                            },
+                            "value_text": {
+                              "type": "string",
+                              "description": "A time in words."
+                            },
+                            "share_percent": {
+                              "type": "number",
+                              "description": "Of the whole, for a figure that adds up."
+                            },
+                            "compared": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "compared_text": {
+                              "type": "string"
+                            },
+                            "difference": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "difference_text": {
+                              "type": "string"
+                            },
+                            "difference_percent": {
+                              "type": "number"
+                            },
+                            "difference_in_words": {
+                              "type": "string"
+                            },
+                            "part_of_change_percent": {
+                              "type": "number",
+                              "description": "Its part of how much the whole changed."
+                            },
+                            "covered_percent": {
+                              "type": "number",
+                              "description": "How much of the period the readings speak for."
+                            },
+                            "online": {
+                              "type": "integer"
+                            },
+                            "offline": {
+                              "type": "integer"
+                            },
+                            "unknown": {
+                              "type": "integer"
+                            },
+                            "never_seen": {
+                              "type": "integer"
+                            },
+                            "offline_names": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "still_open": {
+                              "type": "integer"
+                            },
+                            "critical": {
+                              "type": "integer"
+                            },
+                            "muted": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "devices"
+                          ]
+                        },
+                        "above_others": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "devices": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "uuid": {
+                                      "type": "string",
+                                      "format": "uuid"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "uuid",
+                                    "name"
+                                  ]
+                                }
+                              },
+                              "place": {
+                                "type": "string"
+                              },
+                              "value": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "measured_below": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "meters_below": {
+                                "type": "integer"
+                              },
+                              "difference": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "compared": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "devices",
+                              "place",
+                              "value",
+                              "measured_below",
+                              "meters_below"
+                            ]
+                          },
+                          "description": "Counters that measured at least what others below them did. They are in no sum."
+                        },
+                        "in_two_groups": {
+                          "type": "object",
+                          "properties": {
+                            "devices": {
+                              "type": "integer"
+                            },
+                            "names": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "devices",
+                            "names"
+                          ]
+                        },
+                        "groups_without_a_figure": {
+                          "type": "object",
+                          "properties": {
+                            "groups": {
+                              "type": "integer"
+                            },
+                            "names": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "groups",
+                            "names"
+                          ]
+                        },
+                        "not_in_it": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "why": {
+                                "type": "string"
+                              },
+                              "devices": {
+                                "type": "integer"
+                              },
+                              "names": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "first": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "why",
+                              "devices",
+                              "names"
+                            ]
+                          }
+                        },
+                        "moved": {
+                          "type": "array",
+                          "description": "Devices, or readings with a place of their own, that came to their present place during the period.",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "device": {
+                                "type": "object",
+                                "properties": {
+                                  "uuid": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "uuid",
+                                  "name"
+                                ]
+                              },
+                              "from": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "to": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "device",
+                              "at"
+                            ]
+                          }
+                        },
+                        "notes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": "string"
+                              },
+                              "message": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "code",
+                              "message"
+                            ]
+                          }
+                        },
+                        "timezone": {
+                          "type": "string",
+                          "description": "The time zone that days are counted in."
+                        }
+                      },
+                      "required": [
+                        "figure",
+                        "groups",
+                        "notes"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/RuntimeUnavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/RangeTimeout"
+          }
+        },
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "x-rate-limits": [
+          {
+            "limit": 30,
+            "per": "minute",
+            "key": "user"
+          }
+        ]
       }
     },
     "/v1/organizations/{organization}/measurements/states": {

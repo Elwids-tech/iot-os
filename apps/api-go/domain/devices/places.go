@@ -304,13 +304,15 @@ type within struct {
 	places  []*place
 	devices []*plantDevice
 	covered map[int64]bool
+	// opened narrows the question to one of its groups.
+	opened func(device *plantDevice, at *place) bool
 }
 
 func (w *within) all() bool { return len(w.places) == 0 && len(w.devices) == 0 }
 
 // has is whether a device's reading at a place is asked about.
 func (w *within) has(device *plantDevice, at *place) bool {
-	return w.all() || slices.Contains(w.devices, device) || at != nil && w.covered[at.ID]
+	return (w.opened == nil || w.opened(device, at)) && (w.all() || slices.Contains(w.devices, device) || at != nil && w.covered[at.ID])
 }
 
 var withinRules = [][2]string{

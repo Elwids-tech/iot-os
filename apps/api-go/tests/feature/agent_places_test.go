@@ -260,6 +260,37 @@ func Test_agent_places_need_their_permissions(t *testing.T) {
 	}
 }
 
+// The portal reads the groups below an answer again, as the person who looks.
+func Test_v1_measurements_groups(t *testing.T) {
+	m, _ := plantAgent(t, "admin@example.test")
+	path := strings.TrimSuffix(m.path, "/reports") + "/measurements/groups"
+	data := object(t, m.send(m.asha, http.MethodPost, path, inNovember(map[string]any{"compared_from": "2026-10-01T00:00:00Z", "compared_to": "2026-11-01T00:00:00Z"}), http.StatusOK)["data"])
+	if groups := list(t, data["groups"]); len(groups) != 2 || object(t, groups[0])["value"] != 3000.0 || object(t, data["together"])["value"] != 4500.0 || len(list(t, data["readings"])) != 1 {
+		t.Errorf("the groups are %+v", data)
+	}
+	// A group opens to its devices, which add up to it.
+	first := object(t, list(t, data["groups"])[0])
+	opened := object(t, m.send(m.asha, http.MethodPost, path, inNovember(map[string]any{"opened": map[string]any{"entity_uuid": object(t, first["place"])["uuid"]}}), http.StatusOK)["data"])
+	sum := 0.0
+	for _, one := range list(t, opened["groups"]) {
+		if object(t, one)["device"] == nil {
+			t.Errorf("an opened group has %+v", one)
+		}
+		sum += object(t, one)["value"].(float64)
+	}
+	if len(list(t, opened["groups"])) == 0 || sum != 3000 || object(t, opened["together"])["value"] != 3000.0 {
+		t.Errorf("opened, it is %+v", opened)
+	}
+	m.send(m.asha, http.MethodPost, path, inNovember(map[string]any{"opened": map[string]any{}}), http.StatusUnprocessableEntity)
+	m.send(m.asha, http.MethodPost, path, inNovember(map[string]any{"opened": map[string]any{"entity_uuid": hallType}}), http.StatusNotFound)
+	m.send(m.asha, http.MethodPost, path, inNovember(map[string]any{"figure": "average"}), http.StatusUnprocessableEntity)
+	m.send(m.asha, http.MethodPost, path, inNovember(map[string]any{"within": []any{map[string]any{"entity_uuid": hallType}}}), http.StatusNotFound)
+	m.send(m.asha, http.MethodPost, strings.TrimSuffix(m.harbourPath, "/reports")+"/measurements/groups", inNovember(nil), http.StatusNotFound)
+	exec(t, m.client, `delete from public.role_has_permissions where permission_id in (select id from public.permissions where name = 'Device.view');
+		delete from public.model_has_permissions where permission_id in (select id from public.permissions where name = 'Device.view')`)
+	m.send(m.asha, http.MethodPost, path, inNovember(nil), http.StatusForbidden)
+}
+
 // The assistant is told what a tagged place is, answers by place, and says what is where while
 // readings may not go to the provider.
 func Test_assistant_answers_about_a_tagged_place(t *testing.T) {
@@ -280,7 +311,7 @@ func Test_assistant_answers_about_a_tagged_place(t *testing.T) {
 	}
 	place := []any{map[string]any{"entity_uuid": plantPlace}}
 	calls := []called{{"find_readings", map[string]any{"within": place, "search": "energy"}},
-		{"group_figures", map[string]any{"within": place, "by": "devices", "figure": "total", "readings": []any{energyUsed}, "from": "2025-12-22T00:00:00Z", "to": "2025-12-29T00:00:00Z"}}}
+		{"group_figures", map[string]any{"title": "Energy of Riverside", "draw": "doughnut", "within": place, "by": "devices", "figure": "total", "readings": []any{energyUsed}, "from": "2025-12-22T00:00:00Z", "to": "2025-12-29T00:00:00Z"}}}
 	tagged := pageWith(map[string]any{"mentions": []any{named("entity", plantPlace)}})
 	reply := ask(t, admin, talk, "What did @Riverside use last week?", tagged)
 	left := provider.writes(reply, said{calls: calls, in: 10, out: 5}, said{text: "It used 410 kWh over 4 meters. Meter 4 used the most, 104 kWh. [guide:none]", in: 10, out: 5})
@@ -295,6 +326,21 @@ func Test_assistant_answers_about_a_tagged_place(t *testing.T) {
 	if _, unconfirmed := viewsIn(t, admin, talk); len(unconfirmed) != 0 {
 		t.Errorf("unconfirmed are %q", unconfirmed)
 	}
+	// The groups are below the answer: what they are of, and no figure.
+	views, _ := viewsIn(t, admin, talk)
+	if len(views) != 1 || views[0].Kind != "groups" || views[0].Title != "Energy of Riverside" || views[0].Period["to"] != "2025-12-29T00:00:00Z" ||
+		views[0].Definition["draw"] != "doughnut" || views[0].Definition["compared"] != nil || !strings.Contains(given[1], `"shown_below_your_answer":[{"kind":"groups"`) {
+		t.Errorf("below the answer is %+v", views)
+	}
+	if kept := value[string](t, client, `select definition::text from public.assistant_views`); strings.Contains(kept, "410") || strings.Contains(kept, "104") {
+		t.Errorf("a figure is kept: %s", kept)
+	}
+	exec(t, client, `update public.entities set archived_at = now() where id = 990100`)
+	if views, _ = viewsIn(t, admin, talk); len(views) != 1 || views[0].Definition != nil || views[0].Title == "" {
+		t.Errorf("of a place that is gone it shows %+v", views)
+	}
+	exec(t, client, `update public.entities set archived_at = null where id = 990100`)
+
 	if used := value[string](t, client, `select concat_ws(' ', jsonb_array_length(used), used->0->>'tool', used->0->>'devices_total', used->0->>'from') from public.assistant_runs where id = ?::uuid`, reply.id); used != "1 group_figures 4 2025-12-22T00:00:00.000000Z" {
 		t.Errorf("it says it used %q", used)
 	}

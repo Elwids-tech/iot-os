@@ -99,7 +99,7 @@ export function MentionMenu({
                 >
                   {option.icon}
                   <span className="min-w-0 truncate" title={option.name}>{option.name}</span>
-                  {option.detail && <span className="ml-auto max-w-[45%] shrink-0 truncate pl-2 text-meta text-muted-foreground">{option.detail}</span>}
+                  {option.detail && <span title={option.detail} className="ml-auto max-w-[45%] shrink-0 truncate pl-2 text-meta text-muted-foreground">{option.detail}</span>}
                 </div>
               ))}
             </div>

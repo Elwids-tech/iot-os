@@ -85,6 +85,10 @@
       "contract": "sha256:ee8d131d91ec4ffff7f2cee9d12f268a6b8e3f92e5fcc2b5e41d1d9727466e0b",
       "ported_in": "583"
     },
+    "measurements.groups": {
+      "contract": "sha256:3093ede286d1a5c55569c780211abf8bb1ba01574c6b6a2a9f983209f8a7d3fd",
+      "ported_in": "661"
+    },
     "measurements.states": {
       "contract": "sha256:9290abcfc26393dd8115119f1541bfac976525c9c7110d6420d686a75c402dce",
       "ported_in": "614"
@@ -1326,7 +1330,7 @@
       "ported_in": "458"
     },
     "assistant.show": {
-      "contract": "sha256:ddbc6f4a1da95c29dc19d1e3e0bc298415afdd1357b9390854412c732617959a",
+      "contract": "sha256:4b3cdef5b19352e3aafdadea1e95ee23f7343094fd3e573283fdba7191bf6739",
       "ported_in": "587"
     },
     "assistant.update": {

@@ -104,6 +104,7 @@ places that are members of it.
 | `compared_from`, `compared_to` | Another period to measure against |
 | `limit` | For times above or below one |
 | `count_together` | Devices the person said belong in the sum, although they stand above others |
+| `title`, `draw` | In the portal's assistant only: the one call that carries the answer has a title, and its groups then stand below the text as `bars`, `doughnut` or `table`. The answer to it has `shown_below_your_answer` |
 
 ```json
 {
@@ -163,7 +164,9 @@ they work while reading data is off.
 - For "why" or "what changed", compare with the period before, go into the group with the largest
   `part_of_change_percent`, and stop after three levels or when one device stands out. Say what the
   readings show. Offer a cause only as something to check.
-- Say how many devices the answer covers. Name what is in `not_in_it`, `above_others` and `moved` when
+- Give the one call that carries the answer a title. The steps before it have none.
+- Say how many devices the answer covers. When a note says `low_coverage`, say so before calling a
+  figure better or worse. Name what is in `not_in_it`, `above_others` and `moved` when
   it matters for the answer.
 - When something was asked that these tools cannot answer, say what is missing, such as a meter on a
   line or devices without a place.

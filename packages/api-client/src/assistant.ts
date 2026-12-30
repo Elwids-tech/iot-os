@@ -261,6 +261,15 @@ export type AssistantComparisonDefinition = {
   limit_assumed: boolean
   bucket: Exclude<import("./devices").CounterBucket, "15m"> | null
 }
+/** What the groups below a reply are of (spec 046 US8): places, devices, readings, figure and periods. */
+export type AssistantGroupsDefinition = Required<Pick<import("./devices").GroupFiguresQuery, "within" | "by" | "level" | "figure" | "readings" | "limit" | "count_together">> & {
+  /** The assistant chose the limit: the person never named it. */
+  limit_assumed: boolean
+  compared: { from: string; to: string } | null
+  /** False for a figure of now, whose period is the moment it was asked for. */
+  timed: boolean
+  draw: "bars" | "doughnut" | "table"
+}
 /**
  * A chart or table a reply shows (spec 045): what it is of, never a reading. The definition
  * is null once the person may not open a device it uses, or the device is gone.
@@ -274,6 +283,7 @@ export type AssistantView = {
 } & (
   | { kind: "panel"; definition: import("./dashboards").DashboardWidget | null }
   | { kind: "comparison"; definition: AssistantComparisonDefinition | null }
+  | { kind: "groups"; definition: AssistantGroupsDefinition | null }
 )
 export type AssistantEvent = {
   id: number
