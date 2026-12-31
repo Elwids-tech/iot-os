@@ -779,6 +779,40 @@ test("a picker opened right after another closes stays open on a busy page", asy
   expect(errors).toEqual([])
 })
 
+test("a picker keeps its options while the same list is read again", async ({ page }) => {
+  const { dashboards, errors } = await setup(page)
+  Object.assign(dashboards[0], { access: "organization", abilities: { edit: true, share: true, delete: true } })
+  await page.clock.install()
+  let reads = 0
+  let answer = () => {}
+  await page.route("**/dashboard-share-targets**", async (route) => {
+    if (++reads > 1) await new Promise<void>((resolve) => (answer = resolve))
+    return route.fulfill({ json: { data: { roles: [{ type: "role", id: 7, name: "Shift supervisors", detail: "6 members" }], users: [] } } })
+  })
+  await page.route("**/dashboards/first/access", (route) =>
+    route.fulfill({ json: { data: { owner: { id: 1, name: "Dashboard operator" }, access: "organization", shares: [] } } }),
+  )
+  await page.goto(basePath + "/first")
+  await page.getByRole("button", { name: "Share", exact: true }).click()
+  const dialog = page.getByRole("dialog", { name: "Share Plant overview" })
+  await dialog.getByRole("combobox", { name: "Add people or roles", exact: true }).click()
+  const option = page.getByRole("option", { name: "Shift supervisors · 6 members", exact: true })
+  await expect(option).toBeVisible()
+  // The connection drops and comes back once the list is old enough to read again.
+  await page.clock.fastForward(40_000)
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("offline"))
+    window.dispatchEvent(new Event("online"))
+  })
+  await expect.poll(() => reads).toBe(2)
+  await expect(page.locator("[cmdk-list]")).toHaveAttribute("aria-busy", "true")
+  await expect(option).toBeVisible()
+  await option.click()
+  await expect(dialog.getByRole("list", { name: "People and roles with access" })).toContainText("Shift supervisors")
+  answer()
+  expect(errors).toEqual([])
+})
+
 test("state and colour history panels select only compatible parameters", async ({
   page,
 }) => {
@@ -2389,7 +2423,7 @@ test("version history previews a revision and restores after a conflict reload",
   await open()
   await restore()
   await expect(sheet).toHaveCount(0)
-  expect(bodies).toEqual([{ revision: 3 }, { revision: 4 }])
+  await expect.poll(() => bodies).toEqual([{ revision: 3 }, { revision: 4 }])
   expect(errors).toEqual([])
 })
 
@@ -2693,7 +2727,10 @@ test("a copied dashboard link opens on the billing account's main address", asyn
   await page.route("**/organizations/*/context", (route) =>
     route.fulfill({ json: { data: { uuid: org, name: "Acme Manufacturing", slug: "acme", portal_url: "https://portal.example.org", capabilities: { devices: { manage: true, view: true } } } } }),
   )
+  // Until the organization's context has loaded, a copied link carries the page's own address.
+  const loaded = page.waitForResponse("**/organizations/*/context")
   await page.goto(basePath + "/first")
+  await (await loaded).finished()
   await page.getByRole("button", { name: "Copy link", exact: true }).click()
   await expect(page.getByText("Dashboard link copied")).toBeVisible()
   const copied = new URL(await page.evaluate(() => navigator.clipboard.readText()))

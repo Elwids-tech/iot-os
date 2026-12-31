@@ -38,6 +38,8 @@ async function setup(
     )
       errors.push(message.text())
   })
+  // Asked for when signing out; a development API on this machine would refuse this origin.
+  await page.route("**/sanctum/csrf-cookie", (route) => route.fulfill({ status: 204 }))
   await page.route("**/api/**", async (route) => {
     const url = new URL(route.request().url())
     const path = url.pathname

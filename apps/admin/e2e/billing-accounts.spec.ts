@@ -524,12 +524,18 @@ test("usage left open retries a provisional month after a failure and moves on w
   const month = usage.getByRole("combobox", { name: "Month" })
   const alertsMeter = usage.locator('[data-slot="allowance-meter"]').filter({ hasText: "Alerts" })
   await expect(month).toHaveText("This month (November 2026)")
+  // These load above the picker and push it down, and an open list out of view.
+  await expect(page.getByLabel("Support link")).toBeVisible()
+  await expect(page.getByText("No addresses", { exact: true })).toBeVisible()
   await choose(page, "Month", /^October 2026$/)
   await expect(alertsMeter).toContainText("101")
 
   // The minute's reload fails: the figures stay, and the next minute's succeeds.
   failNext = true
+  const failed = page.waitForResponse((response) => response.status() === 500)
   await page.clock.fastForward("01:00")
+  // A minute that passes while a read is under way does not start another.
+  await (await failed).finished()
   await expect(alertsMeter).toContainText("101")
   alerts["2026-10"] = 157
   await page.clock.fastForward("01:00")

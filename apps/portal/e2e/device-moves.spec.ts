@@ -263,6 +263,48 @@ test("a mover selects two devices, picks the target, accepts what comes along an
   expect(state.errors).toEqual([])
 })
 
+test("the organization picker stays open when the menu that opened the dialog hands focus back late", async ({ page }) => {
+  const state = await setup(page)
+  // A busy page runs the closed menu's focus return late, after the picker has opened.
+  // Holding zero-delay timers back makes that certain, and without animations the menu is
+  // gone before the dialog opens.
+  await page.addInitScript(() => {
+    const later = window.setTimeout
+    window.setTimeout = ((handler: TimerHandler, delay?: number, ...rest: unknown[]) =>
+      later(handler, delay || 500, ...rest)) as typeof window.setTimeout
+  })
+  await page.goto(`${base}/devices`)
+  await page.addStyleTag({ content: "* { animation: none !important; }" })
+  await page.getByRole("checkbox", { name: "Select Tracker 41" }).check()
+  await page.getByRole("button", { name: "Bulk actions" }).click()
+  await page.getByRole("menuitem", { name: "Move to organization" }).click()
+  const dialog = page.getByRole("dialog", { name: "Move Tracker 41" })
+  await dialog.getByRole("combobox", { name: "Organization" }).click()
+  await page.waitForTimeout(1000)
+  await expect(page.getByRole("combobox", { name: "Search organization" })).toBeFocused()
+  await page.getByRole("option", { name: "Harbour Shop" }).click()
+  await expect(dialog.getByRole("combobox", { name: "Organization" })).toHaveText("Harbour Shop")
+  expect(state.errors).toEqual([])
+})
+
+test("a closed picker is off the page at once and does not take the click meant for the button under it", async ({ page }) => {
+  const state = await setup(page)
+  await page.goto(`${base}/devices`)
+  // Should it have an exit animation again, the closed list lies over Next until the test ends.
+  await page.addStyleTag({ content: "[data-slot=popover-content][data-state=closed] { animation-play-state: paused !important; }" })
+  await page.getByRole("checkbox", { name: "Select Tracker 41" }).check()
+  await page.getByRole("button", { name: "Bulk actions" }).click()
+  await page.getByRole("menuitem", { name: "Move to organization" }).click()
+  const dialog = page.getByRole("dialog", { name: "Move Tracker 41" })
+  await dialog.getByRole("combobox", { name: "Organization" }).click()
+  await page.getByRole("option", { name: "Harbour Shop" }).click()
+  await expect(dialog.getByRole("combobox", { name: "Organization" })).toContainText("Harbour Shop")
+  await expect(page.locator("[data-slot=popover-content]")).toHaveCount(0)
+  await dialog.getByRole("button", { name: "Next" }).click({ timeout: 5000 })
+  await expect(dialog.getByRole("listitem", { name: "Tracker 41" })).toBeVisible()
+  expect(state.errors).toEqual([])
+})
+
 test("dashboards and automations come along with their preselected choices, and an archive is confirmed on its own", async ({ page }) => {
   const state = await setup(page)
   await page.goto(`${base}/devices`)

@@ -114,11 +114,11 @@ test("manager grants places, saves past the scope confirmation and sees an empti
   await expect(granted.getByRole("listitem").first()).toContainText("Riverside/PackagingHall");
   await expect(page.getByText("2 of 50 places", { exact: false })).toBeVisible();
   await page.getByRole("button", { name: "Save application", exact: true }).click();
+  await expect(page.getByRole("cell", { name: "2 places" })).toBeVisible();
   expect(state.app.entity_uuids).toEqual([hall, yard]);
   expect(state.app.site_uuids).toBeUndefined();
   expect(state.app.device_uuids).toEqual([]);
   expect(state.app.abilities).toEqual(["devices:read", "entities:read"]);
-  await expect(page.getByRole("cell", { name: "2 places" })).toBeVisible();
   await page.getByRole("link", { name: "Twin", exact: true }).click();
   await expect(page.getByText("2 places: Packaging hall, Yard")).toBeVisible();
   await expect(page.getByText("2 of 10", { exact: true })).toBeVisible();

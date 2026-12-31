@@ -256,7 +256,7 @@ class TrackerState:
         self.clock, self.sleep, self.slow_seconds = clock, sleep, slow_seconds
         self.lock = threading.Lock()
         self.fault, self.fault_count, self.retry_after = 'none', 0, 5.0
-        self.served: list[str] = []
+        self.served: list[list[str]] = []  # one list of ids for each answer
 
     def now_ms(self) -> int:
         return int(self.clock() * 1000)
@@ -272,9 +272,15 @@ class TrackerState:
             self.fault_count -= 1
             return self.fault, self.retry_after
 
-    def record_served(self, ids: list[str]) -> None:
+    def record_served(self, ids: list[str]) -> list[str]:
+        answer = list(ids)
         with self.lock:
-            self.served.extend(ids)
+            self.served.append(answer)
+        return answer
+
+    def forget_served(self, answer: list[str]) -> None:
+        with self.lock:
+            self.served = [other for other in self.served if other is not answer]
 
 
 @dataclass
@@ -346,7 +352,7 @@ def route(state: TrackerState, method: str, path: str, query: str, key: str, bod
         if method != 'GET':
             return Reply(405, {'error': 'method_not_allowed'})
         with state.lock:
-            return Reply(200, {'ids': list(state.served)})
+            return Reply(200, {'ids': [record_id for answer in state.served for record_id in answer]})
     if path == '/_served/reset':
         if method != 'POST':
             return Reply(405, {'error': 'method_not_allowed'})
@@ -396,12 +402,14 @@ class TrackerHandler(BaseHTTPRequestHandler):
         for name, value in (reply.headers or {}).items():
             self.send_header(name, value)
         self.end_headers()
+        # Recorded first: a client that has its answer may ask for /_served at once.
+        answer = state.record_served(reply.served) if reply.served else None
         try:
             self.wfile.write(payload)
             self.wfile.flush()
-            if reply.served:
-                state.record_served(reply.served)
         except OSError:
+            if answer is not None:
+                state.forget_served(answer)
             reply.note += ' client_gone'
         count = '-' if reply.count is None else reply.count
         stamp = format_time(state.now_ms())[:-5] + 'Z'

@@ -981,18 +981,64 @@ Things that have cost time before. Add to this list when something surprises you
   the click as done while `click` fires on a parent. Wait for
   `document.getAnimations().length === 0` before clicking.
 - **A click just after choosing in a searchable select logs a flushSync error.**
-  While the list's popover plays its exit animation, a click that re-renders the
+  Popovers have no exit animation any more (two entries down), so this is left for menus
+  and selects. While the list plays its exit animation, a click that re-renders the
   form (a radio that hides a field, say) makes React warn "flushSync was called from
   inside a lifecycle method", which fails specs that collect console errors. People
   cannot click that fast. Wait for the list to close first, as
   `apps/admin/e2e/billing-trials.spec.ts`'s `choose` does
   (`expect(page.getByRole("listbox")).toHaveCount(0)`).
-- **A picker could close the next picker on a busy page.** Radix returns focus
-  to a closed popover's trigger in a `setTimeout`, and the browser runs input
+- **A picker or menu could close the next picker on a busy page.** Radix returns focus
+  to a closed layer's trigger in a `setTimeout`, and the browser runs input
   before timers. When the next picker opened first, the late focus closed it
-  (CI: "element was detached" on an option until the test timed out). The kit's
-  `PopoverContent` now leaves focus where it is if it has moved on; the
-  dashboards spec reproduces the race by delaying zero-delay timers.
+  (CI: "element is not stable", then "element was detached" on an option until the
+  test timed out). The menu that opens a dialog does the same to the first picker in
+  that dialog. The kit's `PopoverContent` and `DropdownMenuContent` now leave focus
+  where it is if it has moved on (`keepMovedFocus`); a new kit layer that returns
+  focus should do the same. The dashboards and device moves specs reproduce the race by
+  delaying zero-delay timers.
+- **A closing picker took the click meant for the button under it.** During its 100 ms
+  exit the list still covered the button below, uncovered it as it shrank, then snapped
+  back to full size just before it was removed. The browser then pressed on the button and
+  released on the list, so no click reached the button and the page stayed on its step
+  with no error. The kit's `PopoverContent` therefore has no exit animation: Radix takes a
+  closed layer off the page only when its exit ends. Making it ignore the pointer instead is
+  not enough. It still listens for outside clicks, and a Radix checkbox pressed meanwhile
+  sends its own click from an effect, which React reports as "flushSync was called from
+  inside a lifecycle method" in development builds, as the admin suite runs. A page's own
+  Escape handler must check `event.defaultPrevented`, as kiosk does: the popover that took
+  the key is no longer there to be found. If a click
+  is reported as done but nothing happened, log the target of `mousedown`, `mouseup` and
+  `click`: a split click lands on a common parent such as `body`.
+- **MapLibre's `load` waits for every tile, and may never come.** It fires from a drawn
+  frame once all tiles have loaded or failed, and a tile that fails draws no frame. With
+  tiles that hang, or that fail after the last frame, it never fires. `LocationMap` waited
+  for it, so the fence and the devices stayed off the map. Wait for `style.load` to add
+  sources, layers and markers.
+- **The address changes before the page does.** React Router pushes the address, then
+  draws the new page in a transition, which takes noticeable time on a slow machine.
+  `toHaveURL` passes in between, and a Back then returns to the old page with its state
+  intact. In a spec, wait for something only the new page shows.
+  `navigate(to, { flushSync: true })` does not help: inside the app's nested `<Routes>`
+  React Router drops the option.
+- **Slow the CPU only around the race a spec is after.** The admin users test ran almost
+  whole at a 6x CPU throttle. On a slow CI runner that is 20 to 25 of its 30 seconds, and
+  closing a picker alone passed the 5 s limit, so all three attempts failed together. Set
+  the throttle just before the step that races and remove it right after.
+- **Reproduce a CI-only failure by making its order certain.** CPU throttling alone
+  rarely reorders timers. Hold zero-delay timers back (`setTimeout(handler, delay || 150)`
+  in an init script) for late focus, pause an exit animation for overlapping layers, or
+  delay a mocked answer, and use a production build under `vite preview`.
+- **A mock notes a request after the click returns.** `expect(sent...)` straight after a
+  `click()` reads the list before the `page.route` handler has run, and fails now and then
+  on a busy runner. Use `expect.poll(() => sent...)`, or first wait for something only the
+  answer brings. "The row is gone" is not that while a dialog is open, as the dialog hides the
+  page behind it, and neither is text that was there before the click. CPU throttling does not
+  show this race; making every handler wait 400 ms does. Wrap `route` on the prototypes of
+  `page` and `context` in an automatic fixture and run the whole suite: it found nine such
+  tests and four other races at once. A simulator has the same duty the other way round:
+  `vendor_tracker_api.py` must record what it serves before it answers, or a client can ask
+  for the list too early.
 - **An icon toolbar button opens its tooltip when focus comes back.** Closing a
   table's Filters, Group, Columns or Sort menu returns focus to its icon button,
   whose tooltip then opens, and axe's `region` rule flags the tooltip because it

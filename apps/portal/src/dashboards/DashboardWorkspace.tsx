@@ -399,6 +399,8 @@ export function DashboardWorkspace({
     const exit = (event: KeyboardEvent) => {
       if (
         event.key === "Escape" &&
+        // An open popover, menu or dialog has taken this Escape, and may be gone already.
+        !event.defaultPrevented &&
         !document.querySelector("[role=dialog],[role=alertdialog],[role=menu]")
       )
         setParam("kiosk", null)

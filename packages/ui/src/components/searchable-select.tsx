@@ -76,6 +76,7 @@ export function SearchableSelect({
   onChange: (value: string) => void
   search: string
   onSearchChange: (search: string) => void
+  /** The list is being read; set it in the same render as the search or page that asks. */
   loading?: boolean
   disabled?: boolean
   help?: string
@@ -108,6 +109,14 @@ export function SearchableSelect({
   }, [selected?.value, selected?.label])
   const displayLabel =
     selectedLabel ?? selected?.label ?? remembered[value] ?? placeholder
+  // The same list read again, after a reconnect say, keeps its options on screen: only
+  // another search or page replaces them with the loading line.
+  const asked = `${page}:${search}`
+  const [answered, setAnswered] = useState<string>()
+  useEffect(() => {
+    if (!loading) setAnswered(asked)
+  }, [loading, asked])
+  const waiting = loading && (answered !== asked || options.length === 0)
   const visibleOptions = options.filter(
     (option) => option.value !== "" || !search,
   )
@@ -171,7 +180,7 @@ export function SearchableSelect({
               onValueChange={onSearchChange}
             />
             <CommandList aria-label={label} aria-busy={loading}>
-              {loading ? (
+              {waiting ? (
                 <p role="status" className="p-3 text-sm text-muted-foreground">
                   Loading options…
                 </p>

@@ -246,7 +246,7 @@ test("marks trials in the list and filters those ending within 7 days", async ({
   await page.getByRole("option", { name: "Ending within 7 days" }).click()
   await expect(page).toHaveURL(/trial=ending/)
   await expect(page.getByRole("row", { name: /Lakeside Group/ })).toHaveCount(0)
-  expect(lists.at(-1)).toContain("trial=ending")
+  await expect.poll(() => lists.at(-1)).toContain("trial=ending")
 })
 
 test("creates an organization whose new billing account starts on an open-ended trial", async ({ page }) => {

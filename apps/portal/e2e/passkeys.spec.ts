@@ -143,9 +143,10 @@ test("the email field suggests the browser's passkeys, and picking one signs in"
   await page.getByRole("button", { name: me.name }).click()
   await page.getByRole("menuitem", { name: "Sign out" }).click()
   // The sign-in page asks for suggestions as it opens; the virtual authenticator picks one.
+  // The account button is also there before the sign-out, so wait for the passkey's own sign-in.
+  await expect.poll(() => account.passkeys[0].last_used_at).not.toBeNull()
   await expect(page.getByRole("button", { name: me.name })).toBeVisible()
   expect(account.logins).toEqual([])
-  expect(account.passkeys[0].last_used_at).not.toBeNull()
   expect(errors).toEqual([])
 })
 

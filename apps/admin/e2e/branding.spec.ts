@@ -406,7 +406,7 @@ test("changes the name, shows and checks the domain's record, removes the domain
   const add = page.getByRole("dialog", { name: "Add a custom domain" })
   await add.getByRole("textbox", { name: "Domain" }).fill("view.example.org")
   await add.getByRole("button", { name: "Add domain" }).click()
-  expect(sent.at(-1)).toEqual({ method: "PUT", path: `/api/v1/admin/billing-accounts/${acme}/addresses/domain`, body: { host: "view.example.org" } })
+  await expect.poll(() => sent.at(-1)).toEqual({ method: "PUT", path: `/api/v1/admin/billing-accounts/${acme}/addresses/domain`, body: { host: "view.example.org" } })
   const added = page.getByRole("dialog", { name: "DNS record for view.example.org" })
   await expect(added).toContainText("The customer adds this record where they manage DNS for the domain.")
   await expect(added).toContainText(/the request lapses on \S*\s?27\S* .*2026 if it is not/)

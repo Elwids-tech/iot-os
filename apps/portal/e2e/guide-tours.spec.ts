@@ -219,7 +219,7 @@ test("what is new on a page waits in the panel until it is opened or dismissed",
   await fresh.getByRole("button", { name: "Show me" }).click()
   await expect(marker(page, 1)).toBeVisible()
   await expect(fresh).toHaveCount(0)
-  expect(writes).toEqual(["POST /help/news/n-2/seen", "POST /help/news/n-1/seen"])
+  await expect.poll(() => writes).toEqual(["POST /help/news/n-2/seen", "POST /help/news/n-1/seen"])
   expect(errors).toEqual([])
 })
 
