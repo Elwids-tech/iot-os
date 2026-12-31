@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"net"
 	"net/smtp"
+	"net/textproto"
 	"net/url"
 	"os"
 	"slices"
@@ -85,6 +86,10 @@ func (m MessageID) rewrite(message []byte) []byte {
 
 	return slices.Concat(message[:start+len(name)], []byte("<"+m.ID+">"), message[start+end:])
 }
+
+// ErrUnconfirmed is in the error of an email whose server got the whole message and did not say
+// what became of it. It may have gone out. Every other error is of one that did not.
+var ErrUnconfirmed = errors.New("the server did not confirm the message")
 
 // Transport sends each email in one SMTP conversation. Settings is read for each
 // email; nil reads the environment.
@@ -187,8 +192,15 @@ func (t *Transport) Send(ctx context.Context, email *mail.Email) error {
 		return fmt.Errorf("smtp: %w", err)
 	}
 	if err := writer.Close(); err != nil {
+		var refused *textproto.Error
+		if !errors.As(err, &refused) {
+			return fmt.Errorf("smtp: %w: %w", ErrUnconfirmed, err)
+		}
+
 		return fmt.Errorf("smtp: %w", err)
 	}
+	// The server has the message: how the conversation ends does not change that.
+	_ = client.Quit()
 
-	return client.Quit()
+	return nil
 }

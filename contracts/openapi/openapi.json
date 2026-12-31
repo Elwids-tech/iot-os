@@ -46931,6 +46931,179 @@
         ]
       }
     },
+    "/v1/organizations/{organization}/reports/{report}/editions/{edition}/deliveries": {
+      "get": {
+        "operationId": "report.edition.deliveries",
+        "summary": "To whom an issued edition was sent",
+        "description": "For somebody who may change the report. A draft returns 409.",
+        "tags": [
+          "Report"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "report",
+            "in": "path",
+            "required": true,
+            "description": "The report's UUID. One the person may not open returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "edition",
+            "in": "path",
+            "required": true,
+            "description": "The edition's UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ReportDeliveries"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true
+      },
+      "post": {
+        "operationId": "report.edition.send",
+        "summary": "Sends an issued edition",
+        "description": "Sends it to whoever gets the report and has not had this version. Each person gets a version once; an email that failed is tried again. A draft, a version that was replaced and a report that nobody gets return 409.",
+        "tags": [
+          "Report"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "report",
+            "in": "path",
+            "required": true,
+            "description": "The report's UUID. One the person may not open returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "edition",
+            "in": "path",
+            "required": true,
+            "description": "The edition's UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The emails are queued.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ReportDeliveries"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-rate-limits": [
+          {
+            "limit": 10,
+            "per": "minute",
+            "key": "user"
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true
+      }
+    },
     "/v1/organizations/{organization}/reports/{report}/editions/{edition}/issue": {
       "post": {
         "operationId": "report.edition.issue",
@@ -47593,6 +47766,166 @@
         ]
       }
     },
+    "/v1/organizations/{organization}/reports/{report}/recipients": {
+      "get": {
+        "operationId": "report.recipients.show",
+        "summary": "Who gets a report by email",
+        "description": "For somebody who may change the report. The author and people who manage reports decide who gets it.",
+        "tags": [
+          "Report"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "report",
+            "in": "path",
+            "required": true,
+            "description": "The report's UUID. One the person may not open returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ReportRecipients"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true
+      },
+      "put": {
+        "operationId": "report.recipients.update",
+        "summary": "Replaces who gets a report by email",
+        "description": "Members get a link, so they must be able to open the report. Addresses of people without an account are accepted only while the organization allows them. Whoever stopped the emails stays stopped when they are named again.",
+        "tags": [
+          "Report"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "report",
+            "in": "path",
+            "required": true,
+            "description": "The report's UUID. One the person may not open returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportRecipientsInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Who gets it now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ReportRecipients"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-rate-limits": [
+          {
+            "limit": 60,
+            "per": "minute",
+            "key": "user"
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true
+      }
+    },
     "/v1/organizations/{organization}/reports/{report}/revisions": {
       "get": {
         "operationId": "report.revisions",
@@ -48126,6 +48459,251 @@
             "key": "user"
           }
         ]
+      }
+    },
+    "/v1/organizations/{organization}/reports/{report}/unsubscribe": {
+      "get": {
+        "operationId": "report.emails.show",
+        "summary": "Whether the person gets the report by email",
+        "description": "For everybody who may open the report.",
+        "tags": [
+          "Report"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "report",
+            "in": "path",
+            "required": true,
+            "description": "The report's UUID. One the person may not open returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "listed",
+                        "stopped"
+                      ],
+                      "properties": {
+                        "listed": {
+                          "type": "boolean",
+                          "description": "Whether they are on the report's list."
+                        },
+                        "stopped": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true
+      },
+      "post": {
+        "operationId": "report.emails.stop",
+        "summary": "Stops the emails of a report for the person",
+        "description": "For a member on the report's list. It changes nothing for others.",
+        "tags": [
+          "Report"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "report",
+            "in": "path",
+            "required": true,
+            "description": "The report's UUID. One the person may not open returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "listed",
+                        "stopped"
+                      ],
+                      "properties": {
+                        "listed": {
+                          "type": "boolean",
+                          "description": "Whether they are on the report's list."
+                        },
+                        "stopped": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true
+      },
+      "delete": {
+        "operationId": "report.emails.resume",
+        "summary": "Sends the person the report by email again",
+        "description": "For a member who stopped it.",
+        "tags": [
+          "Report"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "report",
+            "in": "path",
+            "required": true,
+            "description": "The report's UUID. One the person may not open returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "listed",
+                        "stopped"
+                      ],
+                      "properties": {
+                        "listed": {
+                          "type": "boolean",
+                          "description": "Whether they are on the report's list."
+                        },
+                        "stopped": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true
       }
     },
     "/v1/organizations/{organization}/role-permissions": {
@@ -48731,6 +49309,136 @@
         "x-audience": "organization",
         "x-organization-scoped": true,
         "description": "One hour, four hours, until the next morning or until released (spec 040 FR-019). Needs `Device.manage`. Logged."
+      }
+    },
+    "/v1/organizations/{organization}/settings/report-email": {
+      "get": {
+        "operationId": "report.email-setting.show",
+        "summary": "Whether reports may be emailed outside the organization",
+        "description": "For every member.",
+        "tags": [
+          "Report"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ReportEmailSetting"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true
+      },
+      "put": {
+        "operationId": "report.email-setting.update",
+        "summary": "Lets reports be emailed outside the organization, or not",
+        "description": "For somebody who may change the organization. Off, addresses stay on the reports and nothing is sent to them.",
+        "tags": [
+          "Report"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportEmailSetting"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ReportEmailSetting"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true
       }
     },
     "/v1/organizations/{organization}/settings/timezone": {
@@ -55619,6 +56327,119 @@
         "security": [],
         "x-audience": "account",
         "description": "What the portal reads before it starts on a host that is not the platform's own\n(specs/036-white-label-custom-domains/contracts/portal-bootstrap.md): one\nJavaScript statement that sets `window.__IOT_CONFIG__`, with the host's brand and\naddress. A host that is not in use gets `address.state` `not_in_use` and no brand.\nPublic and never cached."
+      }
+    },
+    "/v1/report-emails/{token}": {
+      "get": {
+        "operationId": "report.email-link.show",
+        "summary": "What the link in an email stops",
+        "description": "Names the report and shows nothing of it. Opening the link stops nothing.",
+        "tags": [
+          "Report"
+        ],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "description": "From the link in the email.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ReportEmailLink"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [],
+        "x-rate-limits": [
+          {
+            "limit": 30,
+            "per": "minute",
+            "key": "ip"
+          }
+        ],
+        "x-audience": "account"
+      },
+      "post": {
+        "operationId": "report.email-link.stop",
+        "summary": "Stops the emails of a report to an address",
+        "description": "For somebody without an account.",
+        "tags": [
+          "Report"
+        ],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "description": "From the link in the email.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ReportEmailLink"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [],
+        "x-rate-limits": [
+          {
+            "limit": 30,
+            "per": "minute",
+            "key": "ip"
+          }
+        ],
+        "x-audience": "account"
       }
     },
     "/v1/sign-in-authorizations/approve": {
@@ -69655,6 +70476,102 @@
           }
         }
       },
+      "ReportDeliveries": {
+        "type": "object",
+        "description": "To whom an edition was sent.",
+        "required": [
+          "deliveries",
+          "unsent"
+        ],
+        "properties": {
+          "deliveries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportDelivery"
+            }
+          },
+          "unsent": {
+            "type": "integer",
+            "description": "How many people get the report and have not had this version."
+          }
+        }
+      },
+      "ReportDelivery": {
+        "type": "object",
+        "description": "What became of one person's email.",
+        "required": [
+          "user",
+          "email",
+          "status",
+          "error",
+          "sent_at",
+          "sent_by"
+        ],
+        "properties": {
+          "user": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportPerson"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "email"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "sent",
+              "failed",
+              "uncertain"
+            ],
+            "description": "`uncertain` may have gone out, so it is not repeated."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "cannot_open",
+              "emails_off",
+              "not_confirmed",
+              "members_only",
+              "stopped",
+              "refused",
+              "removed",
+              "replaced",
+              null
+            ],
+            "description": "Why it failed."
+          },
+          "sent_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "sent_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportPerson"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "ReportEdition": {
         "type": "object",
         "description": "One period of a report.",
@@ -69668,7 +70585,9 @@
           "replaced",
           "issued_at",
           "issued_by",
-          "updated_at"
+          "updated_at",
+          "automatic",
+          "held"
         ],
         "properties": {
           "uuid": {
@@ -69722,6 +70641,53 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "automatic": {
+            "type": "boolean",
+            "description": "Whether a schedule issued it without review."
+          },
+          "held": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportHeld"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why a draft that should have been sent by itself waits for a person."
+          }
+        }
+      },
+      "ReportEmailLink": {
+        "type": "object",
+        "description": "What the link in an email to somebody without an account stops.",
+        "required": [
+          "title",
+          "organization",
+          "stopped"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "stopped": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ReportEmailSetting": {
+        "type": "object",
+        "description": "Whether people without an account may be sent the PDF of a report.",
+        "required": [
+          "outside"
+        ],
+        "properties": {
+          "outside": {
+            "type": "boolean"
           }
         }
       },
@@ -69818,6 +70784,22 @@
           }
         }
       },
+      "ReportHeld": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "`low_coverage`, `changed_by_ai`, `draft_existed`, `earlier_period`, `no_person_issued`, `not_issued`, or the code of what stops or warns a person who issues."
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
       "ReportIssueRefusal": {
         "type": "object",
         "description": "Why a draft was not issued: `blocks` to put right, or `warnings` to accept.",
@@ -69853,7 +70835,8 @@
           "drafts",
           "schedule",
           "abilities",
-          "updated_at"
+          "updated_at",
+          "held"
         ],
         "properties": {
           "uuid": {
@@ -69967,6 +70950,17 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "held": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportHeld"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why a draft that should have been sent by itself waits for a person."
           }
         }
       },
@@ -70149,7 +71143,9 @@
           "blocks",
           "warnings",
           "for_reference",
-          "figures_hidden"
+          "figures_hidden",
+          "automatic",
+          "held"
         ],
         "properties": {
           "uuid": {
@@ -70261,6 +71257,21 @@
           "figures_hidden": {
             "type": "boolean",
             "description": "Whether the person may not see devices, and so no figures."
+          },
+          "automatic": {
+            "type": "boolean",
+            "description": "Whether a schedule issued it without review."
+          },
+          "held": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportHeld"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why a draft that should have been sent by itself waits for a person."
           }
         }
       },
@@ -70461,6 +71472,95 @@
           }
         }
       },
+      "ReportRecipient": {
+        "type": "object",
+        "description": "Somebody who gets a report by email: a member, or an address.",
+        "required": [
+          "user",
+          "email",
+          "stopped",
+          "reached"
+        ],
+        "properties": {
+          "user": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportPerson"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "email"
+          },
+          "stopped": {
+            "type": "boolean",
+            "description": "They stopped these emails themselves."
+          },
+          "reached": {
+            "type": "boolean",
+            "description": "False for a member who may not open the report, and for an address while the organization sends reports to members only."
+          }
+        }
+      },
+      "ReportRecipients": {
+        "type": "object",
+        "description": "Who gets a report by email.",
+        "required": [
+          "recipients",
+          "outside"
+        ],
+        "properties": {
+          "recipients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportRecipient"
+            }
+          },
+          "outside": {
+            "type": "boolean",
+            "description": "Whether the organization lets people without an account be sent a PDF."
+          }
+        }
+      },
+      "ReportRecipientsInput": {
+        "type": "object",
+        "required": [
+          "recipients"
+        ],
+        "properties": {
+          "recipients": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "object",
+              "description": "A member or an address, one of the two.",
+              "properties": {
+                "user_id": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "email": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "email",
+                  "maxLength": 255
+                }
+              }
+            }
+          }
+        }
+      },
       "ReportReference": {
         "type": "object",
         "description": "The texts of an earlier edition.",
@@ -70573,7 +71673,8 @@
           "timezone",
           "owner",
           "upcoming",
-          "paused"
+          "paused",
+          "automatic"
         ],
         "properties": {
           "day": {
@@ -70645,6 +71746,10 @@
                 "type": "string"
               }
             }
+          },
+          "automatic": {
+            "type": "boolean",
+            "description": "Whether editions are issued and sent without review."
           }
         }
       },
@@ -70673,6 +71778,10 @@
           },
           "meeting": {
             "$ref": "#/components/schemas/ReportScheduleMeeting"
+          },
+          "automatic": {
+            "type": "boolean",
+            "description": "Issues and sends without review when nothing speaks against it. Refused with 422 until a person issued an edition. Left out, drafts wait for review."
           }
         }
       },

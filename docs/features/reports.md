@@ -60,8 +60,8 @@ period too, by saving the report with its dates.
 
 ## A schedule
 
-**Schedule…** has the draft of each period prepared by itself. Nobody is sent it: a person reviews
-and issues it ([`schedule.go`](../../apps/api-go/domain/reports/schedule.go),
+**Schedule…** has the draft of each period prepared by itself. A person reviews and issues it, or has
+it [sent without review](#sent-without-review) ([`schedule.go`](../../apps/api-go/domain/reports/schedule.go),
 [`ScheduleDialog.tsx`](../../apps/portal/src/reports/ScheduleDialog.tsx)).
 
 - **The day** is the first day or the first working day after the period, or up to ten working days
@@ -83,6 +83,48 @@ and issues it ([`schedule.go`](../../apps/api-go/domain/reports/schedule.go),
   has a figure in it. **Settings → My notifications** switches them off.
 
 The assistant and agents see when the next draft comes and cannot change it.
+
+## Sent by email
+
+**Who gets it by email…** holds up to 50 people of a report, chosen by its author and people who manage
+reports ([`recipients.go`](../../apps/api-go/domain/reports/recipients.go),
+[`RecipientsDialog.tsx`](../../apps/portal/src/reports/RecipientsDialog.tsx)). **Issue** offers to send
+the edition, and **Send by email…** on an issued one sends it and shows each result
+([`sending.go`](../../apps/api-go/domain/reports/sending.go),
+[`SendDialog.tsx`](../../apps/portal/src/reports/SendDialog.tsx)).
+
+- A **member** gets a link, and nothing of what the report says. They must be able to open the report
+  at that moment; report emails follow **Settings → My notifications**, and **Stop emails** in the
+  report's menu stops one report.
+- **Somebody without an account** gets the PDF, and only while the organization allows it under
+  **Settings → General** (off by default, for people who may update the organization). A link in the
+  email opens a page that stops the emails after a click: mail programs open links by themselves.
+- **Once for each person and version.** A row for each is written before its email is queued. The job
+  notes that it begins before it sends. When a worker stops in between, or the mail server does not
+  answer in time, the result is "May have been sent" and the email is not repeated. An email that was
+  refused is tried three times, and again when somebody sends the edition again. One that waits while a
+  correction is issued, or its reader is taken off the list, does not go out.
+
+## Sent without review
+
+**Send it without review** in the schedule issues and sends an edition when its figures are read
+([`automatic.go`](../../apps/api-go/domain/reports/automatic.go),
+[ADR-082](../adr/ADR-082-reports-may-send-themselves.md)). It can be chosen once a person has issued an
+edition. The edition has the platform's figures and sentences, no explanations, no actions, and pages
+without content are left out. It is issued in the name of the schedule's owner, and its last page,
+its line in the portal and the activity log say that nobody reviewed it.
+
+It goes through the same function as a person's, which accepts no warning here. It waits as a draft,
+with the reason on it and in the list and one email to the owner, when:
+
+- anything would stop or warn a person who issues it;
+- a reading covers less than 90% of the period;
+- an AI changed the report after a person last issued it;
+- somebody had begun the draft, or written in it;
+- no edition is left that a person issued;
+- it is about an earlier period than the latest after an interruption.
+
+No agent and no assistant can choose who gets a report, send it or turn this on.
 
 ## What it is compared with
 
@@ -199,8 +241,3 @@ Figures come from devices, so a person who may not see devices reads no draft. A
 edition shows its figures to everyone who may open it, also those of devices they cannot open: the
 dialog says so before anything is shared. The assistant and agents never share. For a person who
 may only read reports, the assistant finds and reads them and drafts none.
-
-## Later
-
-Sending reports by email, also automatically: the [tasks](../../specs/046-management-reports/tasks.md)
-have the order.

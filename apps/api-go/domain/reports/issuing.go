@@ -60,7 +60,7 @@ func Issue(r *web.Request) *web.Response {
 	}
 	wrote := false
 	err := db.Transaction(r.Context(), func(ctx context.Context) error {
-		return issue(ctx, in, report.ID, found.ID, int(rules.Whole(fields.Values["revision"])), calculation, accepted, &wrote)
+		return issue(ctx, in, report.ID, found.ID, int(rules.Whole(fields.Values["revision"])), calculation, accepted, nil, &wrote)
 	})
 	if err != nil && wrote {
 		removeFiles(context.WithoutCancel(r.Context()), found.UUID)
@@ -69,8 +69,9 @@ func Issue(r *web.Request) *web.Response {
 	return answered(r.Context(), in, report.ID, &found.ID, err, http.StatusOK)
 }
 
-// issue fixes the draft. It sets wrote once there are files that a failure has to remove.
-func issue(ctx context.Context, in *access.Context, reportID, draftID int64, revision int, calculation string, accepted []string, wrote *bool) error {
+// issue fixes the draft. It sets wrote once there are files that a failure has to remove. origin is
+// null for a person, else what issued it by itself, which the edition says.
+func issue(ctx context.Context, in *access.Context, reportID, draftID int64, revision int, calculation string, accepted []string, origin *string, wrote *bool) error {
 	// Two people at once: the second finds it issued.
 	if _, err := db.Exec(ctx, `select id from public.reports where id = ? for update`, reportID); err != nil {
 		return err
@@ -99,17 +100,18 @@ func issue(ctx context.Context, in *access.Context, reportID, draftID int64, rev
 	if err != nil {
 		return err
 	}
+	if origin != nil {
+		c.issuedFor = in.User.Name
+	}
 	content := c.compose()
 	blocks, warnings, err := c.remarks(content, row, now)
 	if err != nil {
 		return err
 	}
-	held, err := db.SelectOne[int](ctx, `select count(*) from public.report_editions where report_id = ? and state = 'issued'`, reportID)
-	if err != nil {
+	if full, err := fullReport(ctx, reportID, c.at.unit); err != nil {
 		return err
-	}
-	if most := mostIssued(c.at.unit); held >= most {
-		blocks = append(blocks, Remark{Code: "too_many_editions", Message: "This report has " + strconv.Itoa(held) + " issued editions, the most it can keep. Delete one first."})
+	} else if full != nil {
+		blocks = append(blocks, *full)
 	}
 	if len(blocks) > 0 {
 		return input.Refuse(web.JSON(map[string]any{"message": notYet, "blocks": blocks}).WithStatus(http.StatusUnprocessableEntity))
@@ -157,15 +159,25 @@ func issue(ctx context.Context, in *access.Context, reportID, draftID int64, rev
 	}
 	hash := sha256.Sum256(drawn)
 	if _, err := db.Exec(ctx, `update public.report_editions set state = 'issued', content = ?::jsonb, calculation_id = null, pdf_path = ?, pdf_sha256 = ?, pdf_bytes = ?, answers = ?::jsonb,
-			issued_by = ?, issued_at = ?, updated_at = ? where id = ?`,
-		string(written), at+"/"+pdfName, hex.EncodeToString(hash[:]), len(drawn), string(kept), in.User.ID, now, now, one.ID); err != nil {
+			issued_by = ?, issued_at = ?, updated_at = ?, issued_automatically = ?, held_reason = null, held_message = null where id = ?`,
+		string(written), at+"/"+pdfName, hex.EncodeToString(hash[:]), len(drawn), string(kept), in.User.ID, now, now, origin != nil, one.ID); err != nil {
 		return err
 	}
 	if _, err := db.Exec(ctx, `update public.reports set updated_at = ? where id = ?`, now, reportID); err != nil {
 		return err
 	}
 
-	return audit.Record(ctx, entry("report.edition.issued", in, report.ID, report.UUID, report.Title, detailsOf(one.period(), one.Version, nil)))
+	return audit.Record(ctx, entry("report.edition.issued", in, report.ID, report.UUID, report.Title, detailsOf(one.period(), one.Version, origin)))
+}
+
+// fullReport is why a report takes no more issued editions, null while it does.
+func fullReport(ctx context.Context, report int64, unit string) (*Remark, error) {
+	held, err := db.SelectOne[int](ctx, `select count(*) from public.report_editions where report_id = ? and state = 'issued'`, report)
+	if err != nil || held < mostIssued(unit) {
+		return nil, err
+	}
+
+	return &Remark{Code: "too_many_editions", Message: "This report has " + strconv.Itoa(held) + " issued editions, the most it can keep. Delete one first."}, nil
 }
 
 // mostIssued is how many issued editions a report keeps: five years of weeks, or two of days.
@@ -345,7 +357,10 @@ func (e editionRow) issuedFile(ctx context.Context) ([]byte, string, error) {
 	return drawn, name, err
 }
 
-// fileName is what a person's download is called.
+// notInNames are the signs that a file's name cannot have on every computer.
+var notInNames = strings.NewReplacer(": ", " - ", "/", "-", "\\", "-", ":", "-", "*", "-", "?", "", `"`, "'", "<", "-", ">", "-", "|", "-")
+
+// fileName is what a person's download, or the file in an email, is called.
 func (c *Content) fileName(version int, draft bool) string {
 	name := c.Title + ", " + c.Period.Label
 	if version > 1 {
@@ -355,5 +370,5 @@ func (c *Content) fileName(version int, draft bool) string {
 		name += ", draft"
 	}
 
-	return name + ".pdf"
+	return notInNames.Replace(name) + ".pdf"
 }

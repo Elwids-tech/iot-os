@@ -182,6 +182,7 @@ var isolationNoRecords = map[string]string{
 	"GET /v1/organizations/{organization}/workflows/dag/settings":        isolationSettings,
 	"GET /v1/organizations/{organization}/workflows/node-types":          isolationPlatform,
 	"GET /integration/v1/organizations/{organization}/events/checkpoint": "a place in the organization's events, sealed",
+	"GET /v1/organizations/{organization}/settings/report-email":         isolationSettings,
 }
 
 const (

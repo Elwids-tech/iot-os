@@ -25,6 +25,7 @@ import { agentAccessOffered } from "../agents/model"
 import { SignInApplications } from "../sign-in-apps/ApplicationsPage"
 import { SecuritySettings } from "./Security"
 import { OrganizationLogoPanel } from "./OrganizationLogo"
+import { ReportEmailPanel } from "./ReportEmail"
 import { OrganizationNamePanel } from "./OrganizationName"
 
 /** One place for organization and personal settings. */
@@ -106,6 +107,7 @@ function GeneralSettings() {
         </PanelContent>
       </Panel>
       <OrganizationLogoPanel />
+      <ReportEmailPanel />
       <Panel>
         <PanelHeader>
           <PanelTitle>Appearance</PanelTitle>

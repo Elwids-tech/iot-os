@@ -26,12 +26,14 @@ type metering struct {
 	runtime *comparing
 	// refuses are the devices the runtime has another answer for.
 	refuses map[string]func() (int, any)
+	// covered is the part of a period the counters have readings for.
+	covered float64
 }
 
 func newMetering(t *testing.T, env map[string]string) *metering {
 	t.Helper()
 	runtime := &comparing{t: t}
-	m := &metering{runtime: runtime, refuses: map[string]func() (int, any){}}
+	m := &metering{runtime: runtime, refuses: map[string]func() (int, any){}, covered: 1}
 	runtime.answer = m.answer
 	m.reportsTest = newReportsOn(t, tests.NewWithEnv(t, runtime.serve(env)))
 
@@ -59,7 +61,7 @@ func (m *metering) answer(path string, q url.Values) (int, any) {
 
 		return http.StatusOK, map[string]any{"data": one}
 	case path == "summary":
-		return http.StatusOK, map[string]any{"data": summarized(q, "kWh", 43200, 1, 1, 9, 1, 1)}
+		return http.StatusOK, map[string]any{"data": summarized(q, "kWh", 43200, 1, 1, 9, m.covered, 1)}
 	}
 	points := []any{}
 	for at := from; at.Before(to); at = at.AddDate(0, 0, 1) {

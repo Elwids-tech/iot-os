@@ -1031,6 +1031,43 @@ export class ApiClient {
   previewReportSchedule(org: string, report: string, values: import("./reports").ReportScheduleInput, signal?: AbortSignal) {
     return this.data<{ timezone: string; upcoming: import("./reports").ReportUpcoming[] }>(`${this.reportsPath(org, report)}/schedule/preview`, "POST", values, signal)
   }
+  /** Who gets the report by email. */
+  reportRecipients(org: string, report: string) {
+    return this.data<import("./reports").ReportRecipients>(`${this.reportsPath(org, report)}/recipients`)
+  }
+  /** Replaces them; needs the share ability. */
+  saveReportRecipients(org: string, report: string, recipients: import("./reports").ReportRecipientInput[]) {
+    return this.data<import("./reports").ReportRecipients>(`${this.reportsPath(org, report)}/recipients`, "PUT", { recipients })
+  }
+  /** To whom an issued edition was sent, and the result. */
+  reportDeliveries(org: string, report: string, edition: string) {
+    return this.data<import("./reports").ReportDeliveries>(`${this.reportsPath(org, report)}/editions/${encodeURIComponent(edition)}/deliveries`)
+  }
+  /** Sends an issued edition to whoever has not had this version. */
+  sendReportEdition(org: string, report: string, edition: string) {
+    return this.data<import("./reports").ReportDeliveries>(`${this.reportsPath(org, report)}/editions/${encodeURIComponent(edition)}/deliveries`, "POST")
+  }
+  /** Whether the signed-in person gets the report by email, and whether they stopped it. */
+  reportOwnEmails(org: string, report: string) {
+    return this.data<{ listed: boolean; stopped: boolean }>(`${this.reportsPath(org, report)}/unsubscribe`)
+  }
+  stopReportEmails(org: string, report: string, stop: boolean) {
+    return this.data<{ listed: boolean; stopped: boolean }>(`${this.reportsPath(org, report)}/unsubscribe`, stop ? "POST" : "DELETE")
+  }
+  /** Whether people without an account may be sent the PDF of a report. */
+  reportEmailSetting(org: string) {
+    return this.data<{ outside: boolean }>(`/api/v1/organizations/${encodeURIComponent(org)}/settings/report-email`)
+  }
+  saveReportEmailSetting(org: string, outside: boolean) {
+    return this.data<{ outside: boolean }>(`/api/v1/organizations/${encodeURIComponent(org)}/settings/report-email`, "PUT", { outside })
+  }
+  /** What the link in an email stops. Reading it stops nothing. */
+  reportEmailLink(token: string) {
+    return this.data<import("./reports").ReportEmailLink>(`/api/v1/report-emails/${encodeURIComponent(token)}`)
+  }
+  stopReportEmailLink(token: string) {
+    return this.data<import("./reports").ReportEmailLink>(`/api/v1/report-emails/${encodeURIComponent(token)}`, "POST")
+  }
   /** Roles and members matching a search, for sharing reports. */
   reportShareTargets(org: string, search = "") {
     return this.data<import("./reports").ReportShareTargets>(`/api/v1/organizations/${encodeURIComponent(org)}/report-share-targets?${new URLSearchParams({ search })}`)

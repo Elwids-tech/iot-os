@@ -17,7 +17,7 @@ test("has a report prepared before a meeting, and stops it", async ({ page }) =>
   await expect(page.getByText("Prepared by hand")).toBeVisible()
   await page.getByRole("button", { name: "Schedule…" }).click()
   const dialog = window(page)
-  await expect(dialog.getByText("Nothing is sent to anybody else", { exact: false })).toBeVisible()
+  await expect(dialog.getByText("Nothing goes to anybody else", { exact: false })).toBeVisible()
   await expect(dialog.getByRole("listitem")).toHaveCount(3)
   await expect(dialog.getByRole("listitem").first()).toHaveText("December 2026Friday 1 January 2027 at 08:00")
   await expect(dialog.getByText("Public holidays are not known.", { exact: false })).toBeVisible()
@@ -54,7 +54,7 @@ test("has a report prepared before a meeting, and stops it", async ({ page }) =>
 
 test("starts a paused schedule again from the list", async ({ page }) => {
   const mock = await mockReports(page, { state: "issued" })
-  mock.kept.schedule = { day: "first_working_day", meeting: null, at_time: "08:00", timezone: "Europe/London", owner: null, upcoming: [], paused: { code: "drafts", message: "It stopped because 12 drafts of this report wait. Issue or delete some, then start it again." } }
+  mock.kept.schedule = { day: "first_working_day", meeting: null, at_time: "08:00", timezone: "Europe/London", owner: null, upcoming: [], automatic: false, paused: { code: "drafts", message: "It stopped because 12 drafts of this report wait. Issue or delete some, then start it again." } }
   await page.goto(reports)
   await expect(page.getByRole("columnheader", { name: "Next draft" })).toBeVisible()
   await expect(page.getByRole("cell", { name: "Paused" })).toBeVisible()
@@ -118,7 +118,7 @@ test("finds one of many days by typing", async ({ page }) => {
 test("fits a phone", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const mock = await mockReports(page, { state: "issued" })
-  mock.kept.schedule = { day: "before_meeting", meeting: { week: "second", weekday: "wednesday", working_days_before: 2 }, at_time: "08:00", timezone: "Europe/London", owner: { user_id: 1, name: "Asha Perera" }, upcoming: [], paused: null }
+  mock.kept.schedule = { day: "before_meeting", meeting: { week: "second", weekday: "wednesday", working_days_before: 2 }, at_time: "08:00", timezone: "Europe/London", owner: { user_id: 1, name: "Asha Perera" }, upcoming: [], automatic: false, paused: null }
   await page.goto(`${reports}/${reportId}`)
   await page.getByRole("button", { name: "More actions" }).click()
   await page.getByRole("button", { name: "More for this edition" }).click()

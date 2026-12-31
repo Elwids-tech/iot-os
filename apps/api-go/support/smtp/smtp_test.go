@@ -3,6 +3,7 @@ package smtp
 import (
 	"bufio"
 	"context"
+	"errors"
 	"net"
 	"strings"
 	"testing"
@@ -14,6 +15,8 @@ import (
 type server struct {
 	listener net.Listener
 	said     chan []string
+	// after is what it says to a whole message, and then it hangs up; empty for one that goes on.
+	after *string
 }
 
 func listen(t *testing.T) *server {
@@ -69,6 +72,13 @@ func (s *server) serve() {
 				}
 				lines = append(lines, "| "+data)
 			}
+			if s.after != nil {
+				if *s.after != "" {
+					reply(*s.after)
+				}
+
+				return
+			}
 			reply("250 queued")
 		case "QUIT":
 			reply("221 bye")
@@ -116,6 +126,37 @@ func TestAnEmailGoesToEveryRecipientWithoutNamingBcc(t *testing.T) {
 	}
 	if strings.Contains(said, "| Bcc:") || strings.Contains(said, "hidden@example.test>,") {
 		t.Errorf("the message names its Bcc:\n%s", said)
+	}
+}
+
+func TestOnlyAMessageWithoutAnAnswerMayHaveGoneOut(t *testing.T) {
+	for _, one := range []struct {
+		name, after     string
+		sent, uncertain bool
+	}{
+		{"accepted, and the server hangs up before the goodbye", "250 queued", true, false},
+		{"no answer to the whole message", "", false, true},
+		{"refused after the whole message", "554 not wanted", false, false},
+	} {
+		s := &server{said: make(chan []string, 1), after: &one.after}
+		var err error
+		if s.listener, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
+			t.Fatal(err)
+		}
+		go s.serve()
+		transport := &Transport{Settings: func() Settings {
+			return Settings{Host: "127.0.0.1", Port: s.listener.Addr().(*net.TCPAddr).Port, LocalDomain: "iot-os.test"}
+		}}
+		err = transport.Send(context.Background(), &mail.Email{From: mail.Addr("no-reply@iot-os.test", ""), To: []mail.Address{mail.Addr("asha@example.test")}, Subject: "A report", Text: "It is ready."})
+		if (err == nil) != one.sent || errors.Is(err, ErrUnconfirmed) != one.uncertain {
+			t.Errorf("%s: %v", one.name, err)
+		}
+		s.listener.Close()
+	}
+	// Nothing listens there: nothing went out.
+	transport := &Transport{Settings: func() Settings { return Settings{Host: "127.0.0.1", Port: 1, LocalDomain: "iot-os.test"} }}
+	if err := transport.Send(context.Background(), &mail.Email{From: mail.Addr("no-reply@iot-os.test", ""), To: []mail.Address{mail.Addr("asha@example.test")}, Text: "It is ready."}); err == nil || errors.Is(err, ErrUnconfirmed) {
+		t.Errorf("without a server: %v", err)
 	}
 }
 

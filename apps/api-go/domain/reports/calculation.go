@@ -432,13 +432,22 @@ func (j Calculate) close(ctx context.Context, statement string, args ...any) (cl
 		if closed, err = changes(ctx, statement, args...); err != nil || !closed {
 			return err
 		}
-		waiting, err := db.Select[int64](ctx, `select report_id from public.report_editions
-			where calculation_id = ?::uuid and state = 'draft' and prepared_by_schedule and told_at is null`, j.Calculation)
+		waiting, err := db.Select[struct {
+			ID       int64
+			ReportID int64
+			// Alone is whether it is issued and sent by itself, unless something speaks against it.
+			Alone bool
+		}](ctx, `select e.id, e.report_id, coalesce(s.automatic and s.paused_reason is null, false) and e.held_reason is null as alone
+			  from public.report_editions e left join public.report_schedules s on s.report_id = e.report_id
+			 where e.calculation_id = ?::uuid and e.state = 'draft' and e.prepared_by_schedule and e.told_at is null`, j.Calculation)
 		if err != nil || len(waiting) == 0 {
 			return err
 		}
+		if waiting[0].Alone {
+			return outbox.Dispatch(ctx, SendItself{Edition: waiting[0].ID})
+		}
 
-		return outbox.Dispatch(ctx, Tell{Report: waiting[0], What: tellReady})
+		return outbox.Dispatch(ctx, Tell{Report: waiting[0].ReportID, What: tellReady})
 	})
 
 	return closed, err

@@ -5,6 +5,8 @@ import { api } from "../lib/api"
 export const reportKey = (org: string, report: string) => ["report", org, report]
 export const editionKey = (org: string, report: string, edition: string) => ["report", org, report, "edition", edition]
 
+export const recipientsKey = (org: string, report: string) => ["report-recipients", org, report]
+
 /** Whether figures of the draft are still being read. */
 export const isCalculating = (edition: Pick<ReportOpenEdition, "calculation"> | undefined | null) => edition?.calculation?.status === "queued" || edition?.calculation?.status === "running"
 

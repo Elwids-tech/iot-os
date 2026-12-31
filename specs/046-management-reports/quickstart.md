@@ -85,7 +85,8 @@ Also in step 1:
 24. **Interrupted.** `node tooling/verify-reports.mjs --schedule` stops the scheduler and the
     worker at the chosen minute, starts them again, and finds each period once.
 25. **Sent once.** Issue to three people in Mailpit. Send again: nobody gets a second email. An
-    outside address is refused until an administrator allows it.
+    outside address is refused until an administrator allows it. `node tooling/verify-reports.mjs
+    --send` does this with 41 people while the worker is killed, and steps 29 and 30.
 
 ## Step 7
 

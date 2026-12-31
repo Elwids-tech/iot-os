@@ -77,6 +77,12 @@ func editionBefore(editions []editionRow, period span) *editionRow {
 	return &editions[at]
 }
 
+// actionsBefore is the newest edition of an earlier period that a person had in hand. One that was
+// sent by itself has no actions, and those of the one before it are still open.
+func actionsBefore(editions []editionRow, period span) *editionRow {
+	return editionBefore(slices.DeleteFunc(slices.Clone(editions), func(one editionRow) bool { return one.IssuedAutomatically }), period)
+}
+
 // carried are the texts a new period begins with: the open actions of the one before, and nothing
 // else (FR-039).
 func (e *editionRow) carried(definition *Definition) (Texts, error) {

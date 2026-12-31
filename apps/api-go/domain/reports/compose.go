@@ -36,6 +36,8 @@ type composer struct {
 	doubted []*Measure
 	// confirmed is whether the person who issues it accepts those limits.
 	confirmed bool
+	// issuedFor is whose schedule issues the edition by itself, empty when a person does.
+	issuedFor string
 	facts     []sentence
 }
 
@@ -889,6 +891,9 @@ func (c *composer) about(shown *ContentPage) {
 	}
 	for _, measure := range c.doubted {
 		c.noteOf([]string{measure.ID}, nil, markUnconfirmed, "The limit of "+measure.Name+" was chosen by an AI and is not confirmed.")
+	}
+	if c.issuedFor != "" {
+		c.noteOf(nil, nil, markIssuedAlone, issuedByItself+c.issuedFor+".")
 	}
 	shown.Notes = append([]Note{}, c.noted...)
 }

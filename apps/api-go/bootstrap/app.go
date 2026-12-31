@@ -65,7 +65,7 @@ func Options() laravel.Options {
 		Schema:     schema.Dumps,
 
 		Commands: commands.All,
-		Jobs:     []any{devices.DeliverAlertEmail{}, devices.DeliverAlertPush{}, devices.DeliverPushSummary{}, billing.DeliverBillingEmail{}, billing.ChargeInvoice{}, tickets.DeliverTicketEmail{}, devices.DeliverNotificationEmail{}, assistant.RunAssistant{}, adapters.SyncWebhookRoute{}, adapters.DeployAdapter{}, adapters.ActivateSources{}, adapters.FollowWriteSwitches{}, devices.OnboardDiscoveredSources{}, devices.MigrateProfileDevices{}, moves.ContinueDeviceMove{}, geospatial.AskGeofenceActivation{}, reports.Calculate{}, reports.Tell{}},
+		Jobs:     []any{devices.DeliverAlertEmail{}, devices.DeliverAlertPush{}, devices.DeliverPushSummary{}, billing.DeliverBillingEmail{}, billing.ChargeInvoice{}, tickets.DeliverTicketEmail{}, devices.DeliverNotificationEmail{}, assistant.RunAssistant{}, adapters.SyncWebhookRoute{}, adapters.DeployAdapter{}, adapters.ActivateSources{}, adapters.FollowWriteSwitches{}, devices.OnboardDiscoveredSources{}, devices.MigrateProfileDevices{}, moves.ContinueDeviceMove{}, geospatial.AskGeofenceActivation{}, reports.Calculate{}, reports.Tell{}, reports.Deliver{}, reports.SendItself{}},
 		Schedule: commands.Schedule,
 		Ticks:    []laravel.Tick{build.Tick, operations.Tick},
 
