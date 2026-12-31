@@ -141,7 +141,7 @@ func Visible(ctx context.Context, in *access.Context, search string, limit int) 
 	for _, each := range rows {
 		ids = append(ids, each.ID)
 	}
-	levels, err := sharedLevels(ctx, in, ids)
+	levels, err := shares.Levels(ctx, in, ids...)
 	if err != nil {
 		return nil, err
 	}

@@ -1,3 +1,5 @@
+import type { DashboardAccessInput, DashboardAccessSettings, DashboardShareTarget } from "./dashboards"
+
 /**
  * Management reports (spec 046, ADR-083): a report says what to show as pages of one component
  * each, and an edition holds one period of it. No page has a value of its own: the platform
@@ -186,14 +188,23 @@ export type ReportReference = {
   texts: Record<string, { message: string | null; body: string | null; decision: string | null }>
 }
 
-export type ReportAbilities = { edit: boolean; delete: boolean }
+/** What the signed-in person may do with a report, beyond reading its issued editions. */
+export type ReportAbilities = { edit: boolean; share: boolean; delete: boolean }
+
+/** Who can open a report: every reader of the organization, or only its author and the shares. */
+export type ReportAccess = DashboardAccessSettings
+export type ReportAccessInput = DashboardAccessInput
+export type ReportShareTargets = { roles: DashboardShareTarget[]; users: DashboardShareTarget[] }
 
 export type Report = {
   uuid: string
   title: string
   revision: number
-  definition: ReportDefinition
-  /** The latest period first. */
+  /** Whether somebody beside the author and people who manage reports may open it. */
+  shared: boolean
+  /** `null` for somebody who may not change the report. */
+  definition: ReportDefinition | null
+  /** The latest period first, drafts only for somebody who may change the report. */
   editions: ReportEdition[]
   /** The period after the latest edition, `null` while it has not begun. */
   next_period: { starts_on: string; ends_on: string; /** Whether it has ended. */ over: boolean } | null
@@ -204,9 +215,13 @@ export type Report = {
   updated_at: string
 }
 
+/** A report for somebody who may change it. */
+export type EditableReport = Report & { definition: ReportDefinition }
+
 export type ReportListItem = {
   uuid: string
   title: string
+  shared: boolean
   author: ReportPerson | null
   latest_issued: { uuid: string; starts_on: string; ends_on: string } | null
   drafts: { uuid: string; starts_on: string; ends_on: string }[]
@@ -233,7 +248,7 @@ export type ReportSaveInput = {
 }
 
 /** The report as it is now, with the draft that was saved with it. */
-export type ReportSaved = { report: Report; draft: ReportOpenEdition | null }
+export type ReportSaved = { report: EditableReport; draft: ReportOpenEdition | null }
 
 /** What a save left: the last 50 are kept. A person's within ten minutes are one. */
 export type ReportVersion = {

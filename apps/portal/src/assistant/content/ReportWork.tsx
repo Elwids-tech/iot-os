@@ -28,7 +28,9 @@ import { WorkLink } from "./WorkLink"
 export const ReportDraftPages = lazy(() => import("./ReportPages"))
 
 const people = "only you and people who manage reports can open it."
-export const ONLY_YOU = `O${people.slice(1)}`
+
+/** Who can open a saved report, or the draft of it. */
+export const audience = (report: Pick<Report, "shared"> | undefined) => (report?.shared ? "The people it is shared with to view see it once it is issued." : `O${people.slice(1)}`)
 
 /** What a draft does, and what of the request it leaves out. */
 function What({ change, created, tense = "will" }: { change: AssistantReportChange; created: boolean; tense?: "will" | "did" }) {
@@ -113,10 +115,12 @@ export function ReportDraftDialog({ draft, onClose }: { draft: ReportDraft; onCl
 
 /** The draft where it belongs in the conversation. */
 function DraftCard({ draft }: { draft: ReportDraft }) {
+  const { org } = useAssistant()
   const beside = useContext(BesideContext)
   const [open, setOpen] = useState(false)
   const { changes } = draft
   const created = changes.report.uuid === null
+  const saved = useReport(org, changes.report.uuid ?? "")
   // Beside the conversation it has its own buttons, which these would repeat.
   const elsewhere = beside?.shown === draft.id
   return (
@@ -126,7 +130,7 @@ function DraftCard({ draft }: { draft: ReportDraft }) {
       icon={FileChartColumnIcon}
       label="Draft, not saved yet"
       title={created ? changes.report.title : prepares(changes) ? `${changes.report.title}, ${periodLabel(changes)}` : `Changes to ${changes.report.title}`}
-      description={`${prepares(changes) ? "" : `${periodLabel(changes)}. `}${created ? `Once saved, ${people}` : ONLY_YOU}`}
+      description={`${prepares(changes) ? "" : `${periodLabel(changes)}. `}${created ? `Once saved, ${people}` : audience(saved.data)}`}
     >
       <What change={changes} created={created} />
       <Button size="sm" className={cn(elsewhere && "xl:hidden")} onClick={() => setOpen(true)}>
@@ -251,7 +255,7 @@ function SavedReport({ change, saved }: { change: AssistantReportChange; saved: 
                 ? `${periodLabel(edition)} is issued.`
                 : report.revision !== saved.revision
                   ? "A later version is saved."
-                  : `${saved.prepared ? `${periodLabel(edition)}. ` : ""}A draft until you issue it. ${ONLY_YOU}`
+                  : `${saved.prepared ? `${periodLabel(edition)}. ` : ""}A draft until you issue it. ${audience(report)}`
       }
     >
       <What change={change} created={saved.created} tense="did" />

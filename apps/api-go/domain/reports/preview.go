@@ -134,7 +134,9 @@ func Preview(r *web.Request) *web.Response {
 		return refused
 	}
 	in, fields := access.In(ctx), input.JSON(r)
-	if !in.Can(authorization.ReportCreate) && !in.Can(authorization.ReportManage) {
+	if may, err := MayChange(ctx, in); err != nil {
+		return web.Fail(err)
+	} else if !may {
 		return api.Message(http.StatusForbidden, "")
 	}
 	if invalid := rules.Validate(fields, [][2]string{{"definition", "required|array"}, {"texts", "sometimes|nullable|array"}, {"starts_on", "required|string"},

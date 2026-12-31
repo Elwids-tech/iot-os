@@ -45627,6 +45627,78 @@
         "x-organization-scoped": true
       }
     },
+    "/v1/organizations/{organization}/report-share-targets": {
+      "get": {
+        "operationId": "report.shareTargets",
+        "summary": "Roles and members a report can be shared with",
+        "description": "The first 20 of each that match the search. For people who may make or manage reports.",
+        "tags": [
+          "Report"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 120
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ReportShareTargets"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true
+      }
+    },
     "/v1/organizations/{organization}/reports": {
       "get": {
         "operationId": "report.index",
@@ -46245,6 +46317,156 @@
           },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true
+      }
+    },
+    "/v1/organizations/{organization}/reports/{report}/access": {
+      "get": {
+        "operationId": "report.access.show",
+        "summary": "Who can open a report",
+        "description": "For the author and people who manage reports.",
+        "tags": [
+          "Report"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "report",
+            "in": "path",
+            "required": true,
+            "description": "The report's UUID. One the person may not open returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ReportAccess"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true
+      },
+      "put": {
+        "operationId": "report.access.update",
+        "summary": "Replaces who can open a report",
+        "description": "The access and the shares in one step. Who may view sees issued editions only, with every figure in them, also those of devices they cannot open. Who may edit can also change drafts and issue them. Nobody outside the organization is accepted, and a share with the author is left out.",
+        "tags": [
+          "Report"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "report",
+            "in": "path",
+            "required": true,
+            "description": "The report's UUID. One the person may not open returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportAccessInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Who can open the report now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ReportAccess"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
           }
         },
         "security": [
@@ -68440,6 +68662,7 @@
         "required": [
           "uuid",
           "title",
+          "shared",
           "revision",
           "definition",
           "editions",
@@ -68458,22 +68681,34 @@
           "title": {
             "type": "string"
           },
+          "shared": {
+            "type": "boolean",
+            "description": "Whether somebody beside the author and people who manage reports may open it."
+          },
           "revision": {
             "type": "integer",
             "minimum": 1
           },
           "definition": {
-            "$ref": "#/components/schemas/ReportDefinition"
+            "description": "Null for somebody who may not change the report: it may be ahead of what was issued.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportDefinition"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "editions": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ReportEdition"
             },
-            "description": "The latest period first."
+            "description": "The latest period first. Drafts only for somebody who may change the report."
           },
           "next_period": {
-            "description": "The period after the latest edition, which `report.edition.prepare` makes by itself. Null while it has not begun.",
+            "description": "The period after the latest edition, which `report.edition.prepare` makes by itself. Null while it has not begun, and for somebody who may not change the report.",
             "oneOf": [
               {
                 "$ref": "#/components/schemas/ReportNextPeriod"
@@ -68488,10 +68723,14 @@
             "description": "What the person may do with the report.",
             "required": [
               "edit",
+              "share",
               "delete"
             ],
             "properties": {
               "edit": {
+                "type": "boolean"
+              },
+              "share": {
                 "type": "boolean"
               },
               "delete": {
@@ -68526,6 +68765,146 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "ReportAccess": {
+        "type": "object",
+        "required": [
+          "access",
+          "owner",
+          "shares"
+        ],
+        "properties": {
+          "access": {
+            "type": "string",
+            "enum": [
+              "organization",
+              "restricted"
+            ],
+            "description": "`organization` is everybody who may view reports. `restricted` is the author, people who manage reports, and the shares."
+          },
+          "owner": {
+            "description": "The author. Null when their account is deleted.",
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "integer"
+                  },
+                  "name": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "shares": {
+            "type": "array",
+            "description": "Roles first, each kind by name.",
+            "items": {
+              "type": "object",
+              "required": [
+                "type",
+                "id",
+                "name",
+                "detail",
+                "level"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "role",
+                    "user"
+                  ]
+                },
+                "id": {
+                  "type": "integer",
+                  "description": "A role's id, or a member's `user_id`."
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "detail": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "“Role”, or the email of a member."
+                },
+                "level": {
+                  "type": "string",
+                  "enum": [
+                    "view",
+                    "edit"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "ReportAccessInput": {
+        "type": "object",
+        "required": [
+          "access",
+          "shares"
+        ],
+        "properties": {
+          "access": {
+            "type": "string",
+            "enum": [
+              "organization",
+              "restricted"
+            ],
+            "description": "`organization` is everybody who may view reports. `restricted` is the author, people who manage reports, and the shares."
+          },
+          "shares": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "required": [
+                "type",
+                "id",
+                "level"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "role",
+                    "user"
+                  ]
+                },
+                "id": {
+                  "type": "integer",
+                  "description": "A role's id, or a member's `user_id`."
+                },
+                "level": {
+                  "type": "string",
+                  "enum": [
+                    "view",
+                    "edit"
+                  ]
+                }
+              }
+            }
           }
         }
       },
@@ -69101,6 +69480,7 @@
         "required": [
           "uuid",
           "title",
+          "shared",
           "author",
           "latest_issued",
           "drafts",
@@ -69114,6 +69494,10 @@
           },
           "title": {
             "type": "string"
+          },
+          "shared": {
+            "type": "boolean",
+            "description": "Whether somebody beside the author and people who manage reports may open it."
           },
           "author": {
             "oneOf": [
@@ -69181,10 +69565,14 @@
             "description": "What the person may do with the report.",
             "required": [
               "edit",
+              "share",
               "delete"
             ],
             "properties": {
               "edit": {
+                "type": "boolean"
+              },
+              "share": {
                 "type": "boolean"
               },
               "delete": {
@@ -69764,6 +70152,81 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "ReportShareTargets": {
+        "type": "object",
+        "required": [
+          "roles",
+          "users"
+        ],
+        "properties": {
+          "roles": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "object",
+              "required": [
+                "type",
+                "id",
+                "name",
+                "detail"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "role",
+                    "user"
+                  ]
+                },
+                "id": {
+                  "type": "integer",
+                  "description": "A role's id, or a member's `user_id`."
+                },
+                "name": {
+                  "type": "string"
+                },
+                "detail": {
+                  "type": "string",
+                  "description": "How many members a role has, or the email of a member."
+                }
+              }
+            }
+          },
+          "users": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "object",
+              "required": [
+                "type",
+                "id",
+                "name",
+                "detail"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "role",
+                    "user"
+                  ]
+                },
+                "id": {
+                  "type": "integer",
+                  "description": "A role's id, or a member's `user_id`."
+                },
+                "name": {
+                  "type": "string"
+                },
+                "detail": {
+                  "type": "string",
+                  "description": "How many members a role has, or the email of a member."
+                }
+              }
+            }
           }
         }
       },

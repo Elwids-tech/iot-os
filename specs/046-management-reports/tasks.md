@@ -214,11 +214,11 @@ provider out.
 
 ## Phase 12: US5, sharing (PR 11)
 
-- [ ] T088 [P] [US5] Tests for the table of rights in data-model.md for every row and column, in apps/api-go/tests/feature/report_sharing_test.go
-- [ ] T089 [US5] Move the rules for members and roles from apps/api-go/domain/dashboards/sharing.go to apps/api-go/domain/sharing/, dashboards' tests unchanged
-- [ ] T090 [US5] Migration for `reports.access` and `report_shares`; operations, client, activity; deletion in platformdeletion.go
-- [ ] T091 [US5] Share dialog with its sentence, **Reports** for readers, in apps/portal/src/reports/ with Playwright
-- [ ] T092 [US5] Guide, docs and quickstart 21 and 22
+- [x] T088 [P] [US5] Tests for the table of rights in data-model.md for every row and column, in apps/api-go/tests/feature/report_sharing_test.go
+- [x] T089 [US5] Move the rules for members and roles from apps/api-go/domain/dashboards/sharing.go to apps/api-go/domain/sharing/, dashboards' tests unchanged
+- [x] T090 [US5] Migration for `reports.access` and `report_shares`; operations, client, activity; deletion in platformdeletion.go
+- [x] T091 [US5] Share dialog with its sentence, **Reports** for readers, in apps/portal/src/reports/ with Playwright
+- [x] T092 [US5] Guide, docs and quickstart 21 and 22
 
 **Checkpoint**: step 5 is released.
 

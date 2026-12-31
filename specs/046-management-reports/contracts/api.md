@@ -104,7 +104,9 @@ while it has not begun.
 
 `GET` and `PUT reports/{report}/access`, `GET report-share-targets`: as the
 [dashboard ones](../../../docs/features/dashboards.md). `PUT` answers with who can open the
-report now.
+report now. `abilities` gains `share`, and a report and its row in the list say whether they are
+`shared`. For a reader `editions` has the issued ones only, `definition` and `next_period` are
+null, and a draft answers 404.
 
 ## Step 6
 

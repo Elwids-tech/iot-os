@@ -166,6 +166,9 @@ figure ([ADR-083](../adr/ADR-083-reports-are-pages-of-components.md)). The rules
 
 - The tools are offered only to a client that says `page_context.can_show: ["reports"]`, since a
   person has to see a draft to save it.
+- Somebody who may only read reports gets `list_reports` and `get_report`: the assistant finds the
+  ones shared with them and answers from an issued edition. With one shared to edit they can have
+  changes drafted too.
 - The card names the pages, or what a change really changes, with what is **Not in the report** and
   the sentences left out because nobody gave their number. The pages stand beside the conversation
   like a dashboard's draft, each with why its readers need it and what issuing will ask for.

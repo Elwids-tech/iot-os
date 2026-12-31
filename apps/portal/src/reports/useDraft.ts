@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
-import { ApiError, type Report, type ReportDefinition, type ReportOpenEdition, type ReportSaved, type ReportTexts } from "@iot-os/api-client"
+import { ApiError, type EditableReport, type ReportDefinition, type ReportOpenEdition, type ReportSaved, type ReportTexts } from "@iot-os/api-client"
 import { api } from "../lib/api"
 import { useUnsaved } from "../lib/unsaved"
 import { textsToSend, type Period } from "./model"
@@ -21,7 +21,7 @@ const passing = (error: unknown) => error instanceof ApiError && (error.status =
  * revision the last one gave. A refusal keeps what was typed and is not sent again until
  * something changes; a save made elsewhere stops saving until the person loads it.
  */
-export function useDraft(org: string, report: Report, draft: ReportOpenEdition) {
+export function useDraft(org: string, report: EditableReport, draft: ReportOpenEdition) {
   const cache = useQueryClient()
   const [form, setForm] = useState<DraftForm>(() => ({ definition: report.definition, starts_on: draft.starts_on, ends_on: draft.ends_on, texts: draft.texts }))
   const [saved, setSaved] = useState(() => JSON.stringify(form))

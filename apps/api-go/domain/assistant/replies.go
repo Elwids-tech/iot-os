@@ -82,7 +82,7 @@ var (
 // week from the latest values instead of going on to read the week (research R13).
 var generalOptions = profileOptions
 
-func (a *workspaceReply) agent(in *access.Context) (*workspaceAgent, error) {
+func (a *workspaceReply) agent(ctx context.Context, in *access.Context) (*workspaceAgent, error) {
 	var agent *workspaceAgent
 	remembered := func(limit int, read func(context.Context, string, int) ([]chatMessage, error)) func(context.Context, string) ([]chatMessage, error) {
 		return func(ctx context.Context, conversation string) ([]chatMessage, error) {
@@ -115,9 +115,10 @@ func (a *workspaceReply) agent(in *access.Context) (*workspaceAgent, error) {
 	if a.unified() && a.conversation.Scope != "automation" {
 		agent.Instructions = andAlso(agent.Instructions, thresholdsPrompt)
 	}
-	if a.conversation.Scope == "help" && a.showsReports(in) {
-		agent.Tools = append(agent.Tools, reportToolsOf(a)...)
-		agent.Instructions = andAlso(agent.Instructions, reportsPrompt)
+	if a.conversation.Scope == "help" {
+		if err := a.withReports(ctx, in, agent); err != nil {
+			return nil, err
+		}
 	}
 	for i := range agent.Tools {
 		agent.Tools[i] = a.recorded(agent.Tools[i])
@@ -323,7 +324,7 @@ func (a *workspaceReply) converse(ctx context.Context, out *streamed, decided *d
 	if c.Scope == "help" && x.Evidence == nil && !platformsettings.Effective(ctx).AssistantHelp {
 		return nil, errors.New("Ask Help unavailable.")
 	}
-	agent, err := a.agent(in)
+	agent, err := a.agent(ctx, in)
 	if err != nil {
 		return nil, err
 	}

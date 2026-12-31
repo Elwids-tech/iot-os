@@ -52,7 +52,7 @@ func Index(r *web.Request) *web.Response {
 	for _, dashboard := range all {
 		ids = append(ids, dashboard.ID)
 	}
-	levels, err := sharedLevels(ctx, in, ids)
+	levels, err := shares.Levels(ctx, in, ids...)
 	if err != nil {
 		return web.Fail(err)
 	}

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import type { Page } from "@playwright/test"
-import type { Report, ReportContent, ReportContentPage, ReportDefinition, ReportOpenEdition, ReportPage, ReportReference, ReportRemark, ReportSaveInput, ReportTexts, ReportTextsInput, ReportVersion } from "@iot-os/api-client"
+import type { Report, ReportAccess, ReportAccessInput, ReportContent, ReportContentPage, ReportDefinition, ReportOpenEdition, ReportPage, ReportReference, ReportRemark, ReportSaveInput, ReportShareTargets, ReportTexts, ReportTextsInput, ReportVersion } from "@iot-os/api-client"
 
 // Management reports (spec 046) on a mocked API that keeps what is saved. What the pages show
 // comes from the example documents of contracts/reports/v1, as the API writes them.
@@ -70,7 +70,12 @@ function written(sent: ReportTextsInput, before: ReportTexts): ReportTexts {
 
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPj/HwAEAQH/7yMK/gAAAABJRU5ErkJggg==", "base64")
 
-export async function mockReports(page: Page, { may = { view: true, create: true, manage: false }, edit = true, state = "draft", empty = false }: { may?: { view: boolean; create: boolean; manage: boolean }; edit?: boolean; state?: "draft" | "issued"; empty?: boolean } = {}) {
+const SHARE_TARGETS: ReportShareTargets = {
+  roles: [{ type: "role", id: 3, name: "Operations", detail: "4 members" }],
+  users: [{ type: "user", id: 2, name: "Vik Rao", detail: "vik@example.test" }],
+}
+
+export async function mockReports(page: Page, { may = { view: true, create: true, manage: false }, edit = true, state = "draft", empty = false, shares = [] }: { may?: { view: boolean; create: boolean; manage: boolean }; edit?: boolean; state?: "draft" | "issued"; empty?: boolean; shares?: ReportAccess["shares"] } = {}) {
   const now = new Date().toISOString()
   const asha = { user_id: 1, name: "Asha Perera" }
   const kept = {
@@ -99,6 +104,8 @@ export async function mockReports(page: Page, { may = { view: true, create: true
     /** What a version brings back, by its revision. */
     back: {} as Record<number, { definition: ReportDefinition; texts: ReportTexts }>,
   }
+  const access: ReportAccess = { access: "restricted", owner: { id: 1, name: asha.name }, shares }
+  const shared: ReportAccessInput[] = []
   const saves: ReportSaveInput[] = []
   const issues: unknown[] = []
   const confirmed: unknown[] = []
@@ -131,14 +138,17 @@ export async function mockReports(page: Page, { may = { view: true, create: true
     const { texts: _texts, calculation: _calculation, content: _content, blocks: _blocks, warnings: _warnings, for_reference: _reference, figures_hidden: _hidden, revision: _revision, ...rest } = one
     return rest
   }
+  const open = () => access.access === "organization" || access.shares.length > 0
   const report = (): Report => ({
     uuid: reportId,
     title: kept.definition.title,
     revision: kept.revision,
-    definition: kept.definition,
-    editions: [edition(), ...kept.before].map(plain),
-    next_period: kept.next,
-    abilities: { edit, delete: edit },
+    shared: open(),
+    // Who may only read it is told of issued editions and nothing of the next.
+    definition: edit ? kept.definition : null,
+    editions: [edition(), ...kept.before].map(plain).filter((one) => edit || one.state === "issued"),
+    next_period: edit ? kept.next : null,
+    abilities: { edit, share: edit, delete: edit },
     author: asha,
     updated_by: asha,
     created_at: now,
@@ -159,7 +169,7 @@ export async function mockReports(page: Page, { may = { view: true, create: true
     if (path === `/api/v1/organizations/${org}/context`) return json({ data: organization })
     const base = `/api/v1/organizations/${org}/reports`
     if (path === base && method === "GET")
-      return json({ data: kept.exists ? [{ uuid: reportId, title: kept.definition.title, author: asha, latest_issued: kept.issued ? { uuid: edition().uuid, starts_on: kept.starts_on, ends_on: kept.ends_on } : null, drafts: kept.issued ? [] : [{ uuid: draftId, starts_on: kept.starts_on, ends_on: kept.ends_on }], abilities: { edit, delete: edit }, updated_at: now }] : [], meta: { current_page: 1, last_page: 1, total: kept.exists ? 1 : 0 } })
+      return json({ data: kept.exists ? [{ uuid: reportId, title: kept.definition.title, author: asha, latest_issued: kept.issued ? { uuid: edition().uuid, starts_on: kept.starts_on, ends_on: kept.ends_on } : null, shared: open(), drafts: kept.issued || !edit ? [] : [{ uuid: draftId, starts_on: kept.starts_on, ends_on: kept.ends_on }], abilities: { edit, share: edit, delete: edit }, updated_at: now }] : [], meta: { current_page: 1, last_page: 1, total: kept.exists ? 1 : 0 } })
     if (path === base && method === "POST") {
       const input = request.postDataJSON()
       created.push(input)
@@ -188,6 +198,16 @@ export async function mockReports(page: Page, { may = { view: true, create: true
         return json(saved())
       }
       return json({ data: report() })
+    }
+    if (path === `/api/v1/organizations/${org}/report-share-targets`) return json({ data: SHARE_TARGETS })
+    if (path === `${base}/${reportId}/access`) {
+      if (method === "PUT") {
+        const input = request.postDataJSON() as ReportAccessInput
+        shared.push(input)
+        const people = [...SHARE_TARGETS.roles, ...SHARE_TARGETS.users]
+        Object.assign(access, { access: input.access, shares: input.shares.map((one) => ({ ...people.find((who) => who.type === one.type && who.id === one.id), ...one })) })
+      }
+      return json({ data: access })
     }
     if (path === `${base}/${reportId}/revisions`) return json({ data: kept.versions })
     if (path.startsWith(`${base}/${reportId}/revisions/`)) {
@@ -263,5 +283,5 @@ export async function mockReports(page: Page, { may = { view: true, create: true
       })
     return json({ data: [], meta: { current_page: 1, last_page: 1, total: 0 } })
   })
-  return { kept, saves, issues, confirmed, pdfs, suggestions, created, prepared, errors }
+  return { kept, saves, issues, confirmed, pdfs, suggestions, created, prepared, shared, errors }
 }

@@ -173,8 +173,8 @@ func preparedFor(report *reportRow, editions []editionRow, arguments *php.Object
 // Draft drafts a new report, or a change to a saved draft or to the draft that waits.
 func Draft(ctx context.Context, in *access.Context, asked *Asked) (*Drafted, *devices.AgentRefusal, error) {
 	arguments := asked.Arguments
-	if !in.Can(authorization.DeviceView) || !in.Can(authorization.ReportCreate) && !in.Can(authorization.ReportManage) {
-		return nil, &devices.AgentRefusal{Denied: true}, nil
+	if may, err := MayChange(ctx, in); err != nil || !may || !in.Can(authorization.DeviceView) {
+		return nil, &devices.AgentRefusal{Denied: true}, err
 	}
 	if refused := unknownArguments(arguments, "report_uuid", "revision", "edition_uuid", "period", "definition", "texts", "reasons", "left_out"); refused != nil {
 		return nil, refused, nil

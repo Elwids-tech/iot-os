@@ -200,7 +200,7 @@ func answer(value php.Value) *web.Response {
 
 // abilitiesOf is DashboardAccess::abilities for one dashboard.
 func abilitiesOf(ctx context.Context, in *access.Context, dashboard row) (abilities, error) {
-	levels, err := sharedLevels(ctx, in, []int64{dashboard.ID})
+	levels, err := shares.Levels(ctx, in, dashboard.ID)
 	if err != nil {
 		return abilities{}, err
 	}
@@ -223,36 +223,6 @@ func abilitiesWith(in *access.Context, dashboard row, shared string) abilities {
 	view := owner || dashboard.Access != "restricted" || shared != ""
 
 	return abilities{view: view, edit: view && (owner || shared == "edit"), share: owner, delete: owner}
-}
-
-// sharedLevels is DashboardAccess::sharedLevels: the strongest level each dashboard is
-// shared with the person, directly or through one of their roles here.
-func sharedLevels(ctx context.Context, in *access.Context, ids []int64) (map[int64]string, error) {
-	levels := map[int64]string{}
-	if len(ids) == 0 {
-		return levels, nil
-	}
-	shares, err := db.Select[struct {
-		DashboardID int64
-		Level       string
-	}](ctx, `
-		select share.dashboard_id, share.level from public.dashboard_shares share
-		 where share.dashboard_id = any(?)
-		   and (share.user_id = ? or share.role_id in (
-		       select assignment.role_id from public.model_has_roles assignment
-		        where assignment.model_type = ? and assignment.model_id = ? and assignment.organization_id = ?))
-		 order by share.id`,
-		ids, in.User.ID, php.User, in.User.ID, in.OrganizationID)
-	if err != nil {
-		return nil, err
-	}
-	for _, share := range shares {
-		if levels[share.DashboardID] != "edit" {
-			levels[share.DashboardID] = share.Level
-		}
-	}
-
-	return levels, nil
 }
 
 // viewOf is the controller's view() up to the person's own preferences, in its order.

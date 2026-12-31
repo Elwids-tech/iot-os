@@ -191,7 +191,7 @@ func openable(ctx context.Context, in *access.Context, query string, args ...any
 	for _, dashboard := range all {
 		ids = append(ids, dashboard.ID)
 	}
-	levels, err := sharedLevels(ctx, in, ids)
+	levels, err := shares.Levels(ctx, in, ids...)
 	if err != nil {
 		return nil, err
 	}

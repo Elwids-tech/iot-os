@@ -308,8 +308,14 @@ func Test_assistant_asks_who_a_report_is_for(t *testing.T) {
 	}
 	exec(t, r.client, `delete from public.role_has_permissions where permission_id in (select id from public.permissions where name in ('Report.create', 'Report.manage'))`)
 	r.says("Make a report", said{text: "You may not. [guide:none]", in: 10, out: 5})
+	if tools := r.provider.tools(0); !strings.Contains(tools, "list_reports get_report") || strings.Contains(tools, "draft_report") || strings.Contains(tools, "decide_report") ||
+		!strings.Contains(r.provider.raw[0], "may read the reports shared with them") {
+		t.Errorf("somebody who may only read them is offered %s", tools)
+	}
+	exec(t, r.client, `delete from public.role_has_permissions where permission_id in (select id from public.permissions where name = 'Report.view')`)
+	r.says("Make a report", said{text: "You may not. [guide:none]", in: 10, out: 5})
 	if strings.Contains(r.provider.tools(0), "report") {
-		t.Errorf("somebody who may make none is offered %s", r.provider.tools(0))
+		t.Errorf("somebody who may open none is offered %s", r.provider.tools(0))
 	}
 }
 

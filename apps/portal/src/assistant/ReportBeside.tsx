@@ -8,7 +8,7 @@ import { HiddenFigures } from "../reports/ReportReader"
 import { periodLabel } from "../reports/model"
 import { useEdition, useEditionLogo, useReport } from "../reports/requests"
 import { PagesWithWords } from "./content/ReportPages"
-import { ONLY_YOU, ReportDecision, ReportDraftDialog, ReportDraftPages, SavedActions } from "./content/ReportWork"
+import { audience, ReportDecision, ReportDraftDialog, ReportDraftPages, SavedActions } from "./content/ReportWork"
 import type { ReportDraft } from "./content/reportWords"
 import { useAssistant } from "./session"
 
@@ -59,7 +59,7 @@ export function ReportBeside({ saved, onClose }: { saved: AssistantReportSaved; 
             <h2 className="truncate text-heading">{report.data?.title ?? saved.name}</h2>
             {open && (
               <p className="text-meta text-muted-foreground">
-                {periodLabel(open)}. {isDraft ? `Saved, not issued. ${ONLY_YOU}` : "Issued."}
+                {periodLabel(open)}. {isDraft ? `Saved, not issued. ${audience(report.data)}` : "Issued."}
               </p>
             )}
           </div>

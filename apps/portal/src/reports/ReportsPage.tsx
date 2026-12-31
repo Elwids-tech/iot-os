@@ -11,10 +11,11 @@ import { RelativeTime } from "@iot-os/ui/components/freshness"
 import { StatusMark } from "@iot-os/ui/components/status-mark"
 import { useUrlState } from "@iot-os/ui/hooks/use-url-state"
 import { CollectionPage } from "@iot-os/ui/templates/collection-page"
-import { FileTextIcon, PlusIcon, Trash2Icon } from "lucide-react"
+import { FileTextIcon, PlusIcon, Trash2Icon, UsersRoundIcon } from "lucide-react"
 import { Confirm, RequestError } from "../components/forms"
 import { api } from "../lib/api"
 import { NewReportDialog } from "./NewReportDialog"
+import { ShareReport } from "./ShareReport"
 import { periodLabel, reportsPath } from "./model"
 
 const SORTS = ["title", "-title", "updated_at", "-updated_at"] as const
@@ -41,6 +42,7 @@ export function ReportsPage({ org, canCreate }: { org: string; canCreate: boolea
   const { get, set, clear } = useUrlState()
   const cache = useQueryClient()
   const navigate = useNavigate()
+  const [sharing, setSharing] = useState<ReportListItem | null>(null)
   const [deleting, setDeleting] = useState<ReportListItem | null>(null)
   const search = get("search")
   const page = Math.max(1, Number(get("page")) || 1)
@@ -50,6 +52,8 @@ export function ReportsPage({ org, canCreate }: { org: string; canCreate: boolea
     queryFn: ({ signal }) => api.reports(org, { search, page, sort, per_page: 25 }, signal),
     placeholderData: keepPreviousData,
   })
+  // Drafts are for who may change a report.
+  const shown = canCreate || query.data?.data.some((report) => report.abilities.edit) ? columns : columns.filter((column) => column.id !== "draft")
   const making = canCreate && get("new") === "1"
   const create = canCreate && (
     <Button onClick={() => set({ new: "1" })}>
@@ -68,7 +72,7 @@ export function ReportsPage({ org, canCreate }: { org: string; canCreate: boolea
           rowKey={(report) => report.uuid}
           rowLabel={(report) => report.title}
           rowHref={(report) => reportsPath(org, report.uuid)}
-          columns={columns.map((column) => (column.id === "title" ? { ...column, cell: (report: ReportListItem) => <RowLink to={reportsPath(org, report.uuid)}>{report.title}</RowLink> } : column))}
+          columns={shown.map((column) => (column.id === "title" ? { ...column, cell: (report: ReportListItem) => <RowLink to={reportsPath(org, report.uuid)}>{report.title}</RowLink> } : column))}
           search={{ label: "Search reports", placeholder: "Search title", value: search, onChange: (value) => set({ search: value || null }) }}
           filtered={Boolean(search)}
           onReset={() => clear(["search"])}
@@ -91,20 +95,31 @@ export function ReportsPage({ org, canCreate }: { org: string; canCreate: boolea
               inset
               icon={<FileTextIcon />}
               title="No reports yet"
-              description={canCreate ? "Choose devices and a month, and see the finished pages with their figures at once." : "Reports you may open appear here."}
+              description={canCreate ? "Choose devices and a month, and see the finished pages with their figures at once." : "Reports that people share with you appear here once an edition is issued."}
               action={create || undefined}
             />
           }
           rowActions={(report) =>
-            report.abilities.delete ? (
-              <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(report)}>
-                <Trash2Icon />
-                Delete…
-              </DropdownMenuItem>
+            report.abilities.share || report.abilities.delete ? (
+              <>
+                {report.abilities.share && (
+                  <DropdownMenuItem onSelect={() => setSharing(report)}>
+                    <UsersRoundIcon />
+                    Share…
+                  </DropdownMenuItem>
+                )}
+                {report.abilities.delete && (
+                  <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(report)}>
+                    <Trash2Icon />
+                    Delete…
+                  </DropdownMenuItem>
+                )}
+              </>
             ) : null
           }
         />
       </CollectionPage>
+      {sharing && <ShareReport org={org} report={sharing} onClose={() => setSharing(null)} />}
       {making && (
         <NewReportDialog
           org={org}

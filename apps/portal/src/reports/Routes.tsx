@@ -8,7 +8,7 @@ import { useDeviceOrganization } from "../devices/shared"
 import { ReportEditor } from "./ReportEditor"
 import { ReportReader } from "./ReportReader"
 import { ReportsPage } from "./ReportsPage"
-import { reportsPath } from "./model"
+import { mayEdit, reportsPath } from "./model"
 import { useEdition, useReport } from "./requests"
 
 export default function ReportRoutes() {
@@ -62,8 +62,16 @@ function ReportPage({ org }: { org: string }) {
       </CollectionPage>
     )
   if (!report.data) return <Opening />
+  if (!report.data.editions.length)
+    return (
+      <CollectionPage title={report.data.title}>
+        <Panel>
+          <EmptyState inset title="Nothing is issued yet" description={`${report.data.author?.name ?? "Its author"} shared this report with you. You can read it here once an edition is issued.`} />
+        </Panel>
+      </CollectionPage>
+    )
   if (!edition) return <Navigate replace to={reportsPath(org, editionUuid ? reportUuid : undefined)} />
-  if (!editing) return <ReportReader key={edition.uuid} org={org} report={report.data} edition={edition} />
+  if (!editing || !mayEdit(report.data)) return <ReportReader key={edition.uuid} org={org} report={report.data} edition={edition} />
   if (error)
     return (
       <CollectionPage title={report.data.title}>

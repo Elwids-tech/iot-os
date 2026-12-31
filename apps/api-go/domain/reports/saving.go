@@ -331,7 +331,11 @@ func answered(ctx context.Context, in *access.Context, report int64, saved *int6
 	if err != nil {
 		return web.Fail(err)
 	}
-	shown, err := row.shown(ctx, abilitiesOf(in, row.CreatedBy))
+	can, err := abilitiesOf(ctx, in, &row)
+	if err != nil {
+		return web.Fail(err)
+	}
+	shown, err := row.shown(ctx, can)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -635,7 +639,7 @@ func DestroyEdition(r *web.Request) *web.Response {
 	if refused != nil {
 		return refused
 	}
-	found, err := editionOf(r, report)
+	found, err := editionOf(r, report, can)
 	if err != nil {
 		return web.Fail(err)
 	}

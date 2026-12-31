@@ -13,6 +13,7 @@ import (
 
 	"app/domain/access"
 	"app/domain/authorization"
+	"app/domain/sharing"
 	"app/support/api"
 	"app/support/php"
 	"app/support/rules"
@@ -25,11 +26,14 @@ type Person struct {
 }
 
 type reportRow struct {
-	ID          int64
-	UUID        string
-	Title       string
-	Definition  string
-	Revision    int
+	ID         int64
+	UUID       string
+	Title      string
+	Definition string
+	Revision   int
+	Access     string
+	// Shared is whether somebody beside the author and those who manage reports may open it.
+	Shared      bool
 	CreatedBy   *int64
 	AuthorName  *string
 	UpdatedBy   *int64
@@ -38,7 +42,8 @@ type reportRow struct {
 	UpdatedAt   time.Time
 }
 
-const selectReports = `select r.id, r.uuid::text as uuid, r.title, r.definition::text as definition, r.revision, r.created_by, author.name as author_name,
+const selectReports = `select r.id, r.uuid::text as uuid, r.title, r.definition::text as definition, r.revision, r.access,
+		(r.access = 'organization' or exists (select 1 from public.report_shares share where share.report_id = r.id)) as shared, r.created_by, author.name as author_name,
 		r.updated_by, updater.name as updater_name, r.created_at, r.updated_at
 	  from public.reports r
 	  left join public.users author on author.id = r.created_by
@@ -129,12 +134,16 @@ type NextPeriod struct {
 
 // Report is a report with its editions, without what they hold.
 type Report struct {
-	UUID       string          `json:"uuid"`
-	Title      string          `json:"title"`
-	Revision   int             `json:"revision"`
+	UUID     string `json:"uuid"`
+	Title    string `json:"title"`
+	Revision int    `json:"revision"`
+	// Definition is null for somebody who may not change the report: it may be ahead of what
+	// was issued.
 	Definition json.RawMessage `json:"definition"`
+	Shared     bool            `json:"shared"`
 	Editions   []Edition       `json:"editions"`
-	// Next is the period that can be prepared, null while it has not begun.
+	// Next is the period that can be prepared, null while it has not begun, and for somebody who
+	// may not prepare it.
 	Next      *NextPeriod `json:"next_period"`
 	Abilities Abilities   `json:"abilities"`
 	Author    *Person     `json:"author"`
@@ -145,23 +154,27 @@ type Report struct {
 
 // shown is the report as the API shows it.
 func (r reportRow) shown(ctx context.Context, can Abilities) (*Report, error) {
+	editions, err := db.Select[editionRow](ctx, selectEditions+` where e.report_id = ?`+latestFirst, r.ID)
+	if err != nil {
+		return nil, err
+	}
+	shown := &Report{UUID: r.UUID, Title: r.Title, Revision: r.Revision, Shared: r.Shared, Editions: []Edition{}, Abilities: can,
+		Author: person(r.CreatedBy, r.AuthorName), UpdatedBy: person(r.UpdatedBy, r.UpdaterName), CreatedAt: api.Time(r.CreatedAt), UpdatedAt: api.Time(r.UpdatedAt)}
+	for _, edition := range editions {
+		if readable(&edition, can) {
+			shown.Editions = append(shown.Editions, edition.shown())
+		}
+	}
+	if !can.Edit {
+		return shown, nil
+	}
 	definition, err := r.definition()
 	if err != nil {
 		return nil, err
 	}
 	// Written from the types, whose fields stay in the order the contract has them.
-	written, err := json.Marshal(definition)
-	if err != nil {
+	if shown.Definition, err = json.Marshal(definition); err != nil {
 		return nil, err
-	}
-	editions, err := db.Select[editionRow](ctx, selectEditions+` where e.report_id = ?`+latestFirst, r.ID)
-	if err != nil {
-		return nil, err
-	}
-	shown := &Report{UUID: r.UUID, Title: r.Title, Revision: r.Revision, Definition: written, Editions: make([]Edition, len(editions)), Abilities: can,
-		Author: person(r.CreatedBy, r.AuthorName), UpdatedBy: person(r.UpdatedBy, r.UpdaterName), CreatedAt: api.Time(r.CreatedAt), UpdatedAt: api.Time(r.UpdatedAt)}
-	for i, edition := range editions {
-		shown.Editions[i] = edition.shown()
 	}
 	shown.Next, err = nextOf(ctx, editions, definition.Period.Unit)
 
@@ -182,6 +195,7 @@ type ListedReport struct {
 	Author       *Person        `json:"author"`
 	LatestIssued *ListedPeriod  `json:"latest_issued"`
 	Drafts       []ListedPeriod `json:"drafts"`
+	Shared       bool           `json:"shared"`
 	Abilities    Abilities      `json:"abilities"`
 	UpdatedAt    string         `json:"updated_at"`
 }
@@ -197,7 +211,10 @@ func mayList(in *access.Context) bool {
 func openedBy(ctx context.Context, in *access.Context, search, order string, limit, skip int) ([]reportRow, int, error) {
 	where, args := `r.organization_id = ?`, []any{in.OrganizationID}
 	if !in.Can(authorization.ReportManage) {
-		where, args = where+` and r.created_by = ? and ?`, append(args, in.User.ID, in.Can(authorization.ReportCreate))
+		// As abilitiesWith says it.
+		where += ` and (r.created_by = ? and ? or ? and (r.access = 'organization' or exists (
+			select 1 from public.report_shares share where share.report_id = r.id and ` + sharing.Mine + `)))`
+		args = append(append(args, in.User.ID, in.Can(authorization.ReportCreate), in.Can(authorization.ReportView)), sharing.MineArgs(in)...)
 	}
 	if words := strings.TrimSpace(search); words != "" {
 		where += ` and (r.title ilike ? or author.name ilike ?)`
@@ -253,13 +270,27 @@ func Index(r *web.Request) *web.Response {
 	return web.JSON(map[string]any{"data": listed, "meta": map[string]any{"current_page": page, "last_page": max(1, (total+perPage-1)/perPage), "total": total}})
 }
 
+func idsOf(found []reportRow) []int64 {
+	ids := make([]int64, len(found))
+	for i, report := range found {
+		ids[i] = report.ID
+	}
+
+	return ids
+}
+
 // listed are the reports with their open drafts and the period issued last.
 func listed(ctx context.Context, in *access.Context, found []reportRow) ([]ListedReport, error) {
-	ids, shown, at := make([]int64, len(found)), make([]ListedReport, len(found)), map[int64]int{}
+	ids := idsOf(found)
+	levels, err := shares.Levels(ctx, in, ids...)
+	if err != nil {
+		return nil, err
+	}
+	shown, at := make([]ListedReport, len(found)), map[int64]int{}
 	for i, report := range found {
-		ids[i], at[report.ID] = report.ID, i
-		shown[i] = ListedReport{UUID: report.UUID, Title: report.Title, Author: person(report.CreatedBy, report.AuthorName), Drafts: []ListedPeriod{},
-			Abilities: abilitiesOf(in, report.CreatedBy), UpdatedAt: api.Time(report.UpdatedAt)}
+		at[report.ID] = i
+		shown[i] = ListedReport{UUID: report.UUID, Title: report.Title, Author: person(report.CreatedBy, report.AuthorName), Drafts: []ListedPeriod{}, Shared: report.Shared,
+			Abilities: abilitiesWith(in, &report, levels[report.ID]), UpdatedAt: api.Time(report.UpdatedAt)}
 	}
 	editions, err := db.Select[editionRow](ctx, selectEditions+` where e.report_id = any(?)`+latestFirst, ids)
 	if err != nil {
@@ -269,6 +300,7 @@ func listed(ctx context.Context, in *access.Context, found []reportRow) ([]Liste
 		one := &shown[at[edition.ReportID]]
 		period := ListedPeriod{edition.UUID, edition.StartsOn.Format(day), edition.EndsOn.Format(day)}
 		switch {
+		case !readable(&edition, one.Abilities):
 		case edition.State == draft:
 			one.Drafts = append(one.Drafts, period)
 		case one.LatestIssued == nil:
@@ -293,14 +325,20 @@ func Show(r *web.Request) *web.Response {
 	return web.JSON(map[string]any{"data": shown})
 }
 
-// editionOf is the path's edition of the report, or nil.
-func editionOf(r *web.Request, report *reportRow) (*editionRow, error) {
+// editionOf is the path's edition of the report, or nil where the person may not see it: a draft is
+// for those who may edit it.
+func editionOf(r *web.Request, report *reportRow, can Abilities) (*editionRow, error) {
 	bound := access.In(r.Context()).BoundAt("edition")
 	if bound == nil {
 		return nil, nil
 	}
 
-	return edition(r.Context(), report.ID, `e.id = ?`, bound.ID)
+	found, err := edition(r.Context(), report.ID, `e.id = ?`, bound.ID)
+	if err != nil || found == nil || !readable(found, can) {
+		return nil, err
+	}
+
+	return found, nil
 }
 
 // edition is the report's edition that matches the condition, or nil.
@@ -315,11 +353,11 @@ func edition(ctx context.Context, report int64, condition string, args ...any) (
 
 // ShowEdition answers GET /v1/organizations/{organization}/reports/{report}/editions/{edition}.
 func ShowEdition(r *web.Request) *web.Response {
-	in, report, _, refused := opened(r)
+	in, report, can, refused := opened(r)
 	if refused != nil {
 		return refused
 	}
-	found, err := editionOf(r, report)
+	found, err := editionOf(r, report, can)
 	if err != nil {
 		return web.Fail(err)
 	}

@@ -204,7 +204,7 @@ func CorrectEdition(r *web.Request) *web.Response {
 	if refused != nil {
 		return refused
 	}
-	found, err := editionOf(r, report)
+	found, err := editionOf(r, report, can)
 	switch {
 	case err != nil:
 		return web.Fail(err)
