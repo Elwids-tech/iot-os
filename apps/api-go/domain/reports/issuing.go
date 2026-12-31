@@ -349,7 +349,10 @@ func (e editionRow) issuedFile(ctx context.Context) ([]byte, string, error) {
 	return drawn, name, err
 }
 
-// fileName is what a person's download is called.
+// notInNames are the signs that a file's name cannot have on every computer.
+var notInNames = strings.NewReplacer(": ", " - ", "/", "-", "\\", "-", ":", "-", "*", "-", "?", "", `"`, "'", "<", "-", ">", "-", "|", "-")
+
+// fileName is what a person's download, or the file in an email, is called.
 func (c *Content) fileName(version int, draft bool) string {
 	name := c.Title + ", " + c.Period.Label
 	if version > 1 {
@@ -359,5 +362,5 @@ func (c *Content) fileName(version int, draft bool) string {
 		name += ", draft"
 	}
 
-	return name + ".pdf"
+	return notInNames.Replace(name) + ".pdf"
 }

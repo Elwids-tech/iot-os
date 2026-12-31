@@ -495,7 +495,7 @@ async function mailbox(text) {
 async function send() {
   const mark = Date.now().toString(36), email = arg("email", "shared.operator@example.test")
   const [allowed, me] = sql(`select (select report_email_outside from public.organizations where uuid = '${organization}'), (select id from public.users where email = ${quoted(email)})`).split("|")
-  const allow = outside => sql(`update public.organizations set report_email_outside = ${outside} where uuid = '${organization}'`)
+  const allow = outside => sql(`update public.organizations set report_email_outside = '${outside}' where uuid = '${organization}'`)
   const about = (title, of) => ({ title: `${title} ${mark}`, period: { unit: "month", comparison: "none" }, measures: [{ ...energy, readings: readings(of) }], pages: [{ id: "total", component: "figures", items: [{ measure: "energy", figure: "total" }] }] })
   const people = Array.from({ length: 40 }, (_, i) => ({ email: `reader.${i}.${mark}@example.com` }))
   allow(true)
@@ -528,6 +528,12 @@ async function send() {
     const edition = async report => (await call("GET", `/${report.uuid}`)).editions.find(one => one.starts_on === written(MONTH.from))
     await call("PUT", `/${sent.report.uuid}/recipients`, { recipients: [{ user_id: Number(me) }, ...people.slice(0, 2)] })
     await call("PUT", `/${sent.report.uuid}/schedule`, { day: "first_day", at_time: "08:00", automatic: true })
+    // And one that waits: its meter was silent for four days.
+    const waits = await reported(about("waits", [meters[2]]), BEFORE)
+    await issue(waits)
+    await call("PUT", `/${waits.report.uuid}/recipients`, { recipients: people.slice(0, 2) })
+    await call("PUT", `/${waits.report.uuid}/schedule`, { day: "first_day", at_time: "08:00", automatic: true })
+    alone(waits.report)
     alone(sent.report)
     await until("Sending by itself", async () => (await edition(sent.report))?.state === "issued", 5)
     const itself = await edition(sent.report)
@@ -541,12 +547,6 @@ async function send() {
     assert.equal(month.length, 3, `It has other emails than three: ${month.join(", ")}`)
     console.log("PASS a report sent by itself: three emails, and its last page says that nobody reviewed it")
 
-    // One that waits: its meter was silent for four days.
-    const waits = await reported(about("waits", [meters[2]]), BEFORE)
-    await issue(waits)
-    await call("PUT", `/${waits.report.uuid}/recipients`, { recipients: people.slice(0, 2) })
-    await call("PUT", `/${waits.report.uuid}/schedule`, { day: "first_day", at_time: "08:00", automatic: true })
-    alone(waits.report)
     await until("Deciding", async () => (await edition(waits.report))?.held, 5)
     const { held, state } = await edition(waits.report)
     assert.deepEqual([state, held.code], ["draft", "low_coverage"])
