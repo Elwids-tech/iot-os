@@ -10,6 +10,8 @@ create table public.report_recipients (
     stop_token uuid not null default gen_random_uuid() unique,
     -- They stopped it themselves. The row stays, so that adding them again does not undo it.
     stopped_at timestamp(0) with time zone,
+    -- Somebody who stopped it was taken off the list. The others' rows are deleted.
+    removed_at timestamp(0) with time zone,
     created_at timestamp(0) with time zone not null,
     constraint report_recipients_one check ((user_id is null) <> (email is null)),
     unique (report_id, user_id),

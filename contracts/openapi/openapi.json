@@ -70547,6 +70547,8 @@
               "members_only",
               "stopped",
               "refused",
+              "removed",
+              "replaced",
               null
             ],
             "description": "Why it failed."
@@ -70791,7 +70793,7 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "`low_coverage`, `changed_by_ai`, `draft_existed`, `earlier_period`, `not_issued`, or the code of what stops or warns a person who issues."
+            "description": "`low_coverage`, `changed_by_ai`, `draft_existed`, `earlier_period`, `no_person_issued`, `not_issued`, or the code of what stops or warns a person who issues."
           },
           "message": {
             "type": "string"

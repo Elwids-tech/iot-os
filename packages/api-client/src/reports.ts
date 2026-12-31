@@ -246,7 +246,7 @@ export type ReportDelivery = {
   email: string | null
   /** `uncertain` may have gone out, so it is not repeated. */
   status: "queued" | "sent" | "failed" | "uncertain"
-  error: "cannot_open" | "emails_off" | "not_confirmed" | "members_only" | "stopped" | "refused" | null
+  error: "cannot_open" | "emails_off" | "not_confirmed" | "members_only" | "stopped" | "refused" | "removed" | "replaced" | null
   sent_at: string | null
   sent_by: ReportPerson | null
 }

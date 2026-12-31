@@ -120,6 +120,7 @@ export function IssueDialog({
               {blocks.length === 0 && warnings.length > 0 && <CheckboxField label="I have read this" checked={read} onCheckedChange={setRead} />}
               {blocks.length === 0 && warnings.length === 0 && <p className="text-body">Nothing is in the way.</p>}
               {blocks.length === 0 && reached > 0 && <CheckboxField label={reached === 1 ? "Email it to the 1 person who gets it" : `Email it to the ${reached} people who get it`} checked={send} onCheckedChange={setSend} />}
+              {blocks.length === 0 && people.error && <LoadError error={people.error} what="who gets it by email" onRetry={people.refetch} busy={people.isFetching} />}
             </>
           )}
           <RequestError error={refresh.error ?? (refused ? null : issue.error)} />

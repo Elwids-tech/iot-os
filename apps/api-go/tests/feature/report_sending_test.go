@@ -126,10 +126,10 @@ func Test_v1_report_sending_leaves_out_who_may_not_or_will_not_get_it(t *testing
 	exec(t, m.client, `update public.notification_preferences set report_email = true`)
 	// They stop this report only, and naming them again does not undo it.
 	m.send(m.vik, http.MethodPost, m.at(report)+"/unsubscribe", nil, http.StatusOK)
-	m.recipients(report, http.StatusOK)
 	if own := m.send(m.vik, http.MethodGet, m.at(report)+"/unsubscribe", nil, http.StatusOK)["data"].(map[string]any); own["listed"] != true || own["stopped"] != true {
 		t.Errorf("they are told %v", own)
 	}
+	m.recipients(report, http.StatusOK)
 	shown := m.recipients(report, http.StatusOK, vik)["data"].(map[string]any)["recipients"].([]any)
 	if len(shown) != 1 || shown[0].(map[string]any)["stopped"] != true {
 		t.Errorf("after they stopped it the list is %v", shown)
@@ -223,5 +223,56 @@ func Test_report_sending_after_a_failure(t *testing.T) {
 	// A job that runs twice sends once.
 	if err := (reports.Deliver{Delivery: id}).Handle(context.WithoutCancel(ctx)); err != nil || len(mails.Emails()) != 1 {
 		t.Errorf("a second run: %v, %d emails", err, len(mails.Emails()))
+	}
+}
+
+func Test_report_sending_does_not_send_what_was_overtaken(t *testing.T) {
+	m := newMetering(t, nil)
+	mails := mailtest.New(m.client)
+	report, edition := m.issued(nil, "empty_page")
+	m.recipients(report, http.StatusOK, map[string]any{"user_id": m.userID("admin@example.test")})
+	waits := func() int64 {
+		exec(t, m.client, `delete from public.report_deliveries`)
+
+		return value[int64](t, m.client, `insert into public.report_deliveries (edition_id, user_id, created_at) select e.id, u.id, now() from public.report_editions e, public.users u where e.uuid = '`+edition["uuid"].(string)+`' and u.email = 'admin@example.test' returning id`)
+	}
+	// A correction was issued while the email waited for another try.
+	id := waits()
+	exec(t, m.client, `insert into public.report_editions (uuid, report_id, organization_id, starts_on, ends_on, timezone, version, state, texts, content, pdf_path, pdf_sha256, pdf_bytes, answers, issued_by, issued_at, created_at, updated_at)
+		select gen_random_uuid(), report_id, organization_id, starts_on, ends_on, timezone, 2, 'issued', texts, content, pdf_path, pdf_sha256, pdf_bytes, answers, issued_by, now(), now(), now() from public.report_editions`)
+	if err := (reports.Deliver{Delivery: id}).Handle(m.client.Context()); err != nil || m.deliveries() != "admin@example.test failed replaced" {
+		t.Errorf("after a correction: %v, %s", err, m.deliveries())
+	}
+	exec(t, m.client, `delete from public.report_editions where version = 2`)
+	// Its reader was taken off the list meanwhile.
+	id = waits()
+	m.recipients(report, http.StatusOK)
+	if err := (reports.Deliver{Delivery: id}).Handle(m.client.Context()); err != nil || m.deliveries() != "admin@example.test failed removed" {
+		t.Errorf("after they were taken off: %v, %s", err, m.deliveries())
+	}
+	if len(mails.Emails()) != 0 {
+		t.Errorf("%d emails went out", len(mails.Emails()))
+	}
+}
+
+func Test_v1_report_sending_takes_somebody_who_stopped_off_the_list(t *testing.T) {
+	m := newMetering(t, nil)
+	report, _ := m.issued(nil, "empty_page")
+	asha := map[string]any{"user_id": m.userID("admin@example.test")}
+	m.recipients(report, http.StatusOK, asha)
+	m.send(m.asha, http.MethodPost, m.at(report)+"/unsubscribe", nil, http.StatusOK)
+	if shown := asText(t, m.recipients(report, http.StatusOK)); !strings.Contains(shown, `"recipients":[]`) {
+		t.Errorf("after they were taken off it lists %s", shown)
+	}
+	// They are off the list, so there is nothing they can start again.
+	if own := asText(t, m.send(m.asha, http.MethodDelete, m.at(report)+"/unsubscribe", nil, http.StatusOK)); !strings.Contains(own, `"listed":false`) {
+		t.Errorf("their own answer is %s", own)
+	}
+	// Named again, they are still stopped, until they start it themselves.
+	if shown := asText(t, m.recipients(report, http.StatusOK, asha)); !strings.Contains(shown, `"stopped":true`) {
+		t.Errorf("named again it lists %s", shown)
+	}
+	if own := asText(t, m.send(m.asha, http.MethodDelete, m.at(report)+"/unsubscribe", nil, http.StatusOK)); !strings.Contains(own, `"stopped":false`) {
+		t.Errorf("started again it is %s", own)
 	}
 }

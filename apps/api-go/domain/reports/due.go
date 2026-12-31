@@ -120,7 +120,7 @@ func (h *heldReport) prepareDue(ctx context.Context, row *scheduleRow) (bool, er
 		texts := Texts{}
 		// What is sent by itself has no text of a person.
 		if !row.Automatic || missed {
-			if texts, err = editionBefore(h.editions, period).carried(h.definition); err != nil {
+			if texts, err = actionsBefore(h.editions, period).carried(h.definition); err != nil {
 				return false, err
 			}
 		}

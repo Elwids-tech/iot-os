@@ -14,7 +14,7 @@ import { CirclePauseIcon } from "lucide-react"
 import { RequestError, fieldError } from "../components/forms"
 import { api } from "../lib/api"
 import { momentIn, periodLabel, scheduleDays } from "./model"
-import { reportKey, useReport } from "./requests"
+import { recipientsKey, reportKey, useReport } from "./requests"
 
 const WEEKS = ["first", "second", "third", "fourth", "last"] as const
 const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const
@@ -67,6 +67,8 @@ function ScheduleForm({ org, report, unit, seen, saved, onClose }: { org: string
     placeholderData: keepPreviousData,
     staleTime: 60_000,
   })
+  const people = useQuery({ queryKey: recipientsKey(org, report), queryFn: () => api.reportRecipients(org, report), staleTime: 0, enabled: automatic })
+  const nobody = automatic && people.data?.recipients.every((one) => one.stopped || !one.reached)
   const done = (schedule: ReportSchedule | null) => {
     cache.setQueryData<Report>(reportKey(org, report), (one) => one && { ...one, schedule: schedule && { at: schedule.upcoming[0]?.at ?? null, timezone: schedule.timezone, paused: Boolean(schedule.paused) } })
     void cache.invalidateQueries({ queryKey: ["reports", org] })
@@ -75,7 +77,7 @@ function ScheduleForm({ org, report, unit, seen, saved, onClose }: { org: string
   const save = useMutation({
     mutationFn: () => api.saveReportSchedule(org, report, input),
     onSuccess: (schedule) => {
-      toast.success(schedule.upcoming[0] ? `The next ${schedule.automatic ? "edition is sent" : "draft is prepared"} on ${momentIn(schedule.upcoming[0].at, schedule.timezone)}` : "Schedule saved")
+      toast.success(schedule.upcoming[0] ? `The next ${schedule.automatic ? (nobody ? "edition is issued" : "edition is sent") : "draft is prepared"} on ${momentIn(schedule.upcoming[0].at, schedule.timezone)}` : "Schedule saved")
       done(schedule)
     },
   })
@@ -155,6 +157,7 @@ function ScheduleForm({ org, report, unit, seen, saved, onClose }: { org: string
               }
             />
           </RadioGroup>
+          {nobody && <p className="text-body text-warning">Nobody gets this report by email yet. Choose them under Who gets it by email… in the report's menu. Until then it is only issued.</p>}
           <RequestError error={fieldError(save.error, "automatic") ? save.error : null} />
         </FieldSet>
         <p className="text-body text-muted-foreground">

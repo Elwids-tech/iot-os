@@ -102,7 +102,8 @@ the edition, and **Send by email…** on an issued one sends it and shows each r
 - **Once for each person and version.** A row for each is written before its email is queued. The job
   notes that it begins before it sends. When a worker stops in between, or the mail server does not
   answer in time, the result is "May have been sent" and the email is not repeated. An email that was
-  refused is tried three times, and again when somebody sends the edition again.
+  refused is tried three times, and again when somebody sends the edition again. One that waits while a
+  correction is issued, or its reader is taken off the list, does not go out.
 
 ## Sent without review
 
@@ -120,6 +121,7 @@ with the reason on it and in the list and one email to the owner, when:
 - a reading covers less than 90% of the period;
 - an AI changed the report after a person last issued it;
 - somebody had begun the draft, or written in it;
+- no edition is left that a person issued;
 - it is about an earlier period than the latest after an interruption.
 
 No agent and no assistant can choose who gets a report, send it or turn this on.

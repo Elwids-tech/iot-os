@@ -169,6 +169,77 @@ func Test_report_automatic_chosen_later_sends_no_draft_that_was_to_be_reviewed(t
 	}
 }
 
+func Test_report_automatic_waits_when_no_edition_of_a_person_is_left(t *testing.T) {
+	m := newMetering(t, nil)
+	mailtest.New(m.client)
+	m.monthly()
+	exec(t, m.client, `update public.report_editions set issued_automatically = true`)
+	m.tick("2027-01-01 08:00")
+	if got := m.waits(); got != "no_person_issued" {
+		t.Errorf("it waits for %q", got)
+	}
+}
+
+func Test_report_automatic_keeps_the_open_actions_for_the_next_person(t *testing.T) {
+	m := newMetering(t, nil)
+	mailtest.New(m.client)
+	m.monthly()
+	m.tick("2027-01-01 08:00")
+	m.covered = 0.62
+	m.tick("2027-02-01 08:00")
+	if got := m.drafts(); got != "2026-10-01 issued, 2026-12-01 issued scheduled, 2027-01-01 scheduled" {
+		t.Fatalf("the editions are %s", got)
+	}
+	// December went out without actions. Those of October are still open.
+	if texts := value[string](t, m.client, `select texts::text from public.report_editions where state = 'draft'`); !strings.Contains(texts, "Fit the curtain") {
+		t.Errorf("the draft has %s", texts)
+	}
+}
+
+func Test_report_automatic_schedule_saved_while_a_draft_is_decided(t *testing.T) {
+	m := newMetering(t, nil)
+	mails, seen := mailtest.New(m.client), 0
+	report, _ := m.inOctober(nil)
+	m.scheduled(m.asha, report, onDay("first_working_day", "08:00"))
+	m.tick("2027-01-01 08:00")
+	// A draft of a schedule that sends by itself, whose figures are read and that is not decided.
+	again := func() reports.SendItself {
+		subjects(mails, &seen)
+		exec(t, m.client, `update public.report_schedules set automatic = true`)
+		exec(t, m.client, `update public.report_editions set held_reason = null, held_message = null, told_at = null, texts = '{}' where state = 'draft'`)
+
+		return reports.SendItself{Edition: value[int64](t, m.client, `select id from public.report_editions where prepared_by_schedule`)}
+	}
+	m.signsInAgain()
+	// Another time of day changes nothing for it.
+	job := again()
+	m.scheduled(m.asha, report, withoutReview("first_working_day", "09:00"))
+	if got := m.waits(); got != "" {
+		t.Errorf("it waits for %q", got)
+	}
+	// Reviewing from now on gives it the open actions, and its owner is told.
+	m.scheduled(m.asha, report, onDay("first_working_day", "09:00"))
+	if texts := value[string](t, m.client, `select texts::text from public.report_editions where state = 'draft'`); !strings.Contains(texts, "Fit the curtain") {
+		t.Errorf("the draft has %s", texts)
+	}
+	if err := job.Handle(m.client.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := subjects(mails, &seen); got != "admin@example.test: Cold rooms: December 2026 is ready to review" {
+		t.Errorf("the emails are %s", got)
+	}
+	// Off and on again leaves it to a person, who is told by the job that finds it so.
+	job = again()
+	m.scheduled(m.asha, report, onDay("first_working_day", "09:00"))
+	m.scheduled(m.asha, report, withoutReview("first_working_day", "09:00"))
+	if err := job.Handle(m.client.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := subjects(mails, &seen); m.waits() != "draft_existed" || got != "admin@example.test: Cold rooms: December 2026 is ready to review" {
+		t.Errorf("it waits for %q, and the emails are %s", m.waits(), got)
+	}
+}
+
 // Who gets a report, and that it goes out without review, is for a person to choose: no tool of an
 // agent or of the assistant has a field for it.
 func Test_report_automatic_is_in_no_tool(t *testing.T) {

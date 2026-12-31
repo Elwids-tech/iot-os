@@ -82,6 +82,8 @@ type editionRow struct {
 	UpdatedAt  time.Time
 	// CalculationID is the calculation whose figures a draft shows.
 	CalculationID *string
+	// PreparedBySchedule is whether a schedule began it or read its figures.
+	PreparedBySchedule bool
 	// IssuedAutomatically is whether a schedule issued it, and HeldMessage why it did not.
 	IssuedAutomatically bool
 	HeldReason          *string
@@ -96,7 +98,7 @@ const (
 const selectEditions = `select e.id, e.uuid::text as uuid, e.report_id, e.starts_on, e.ends_on, e.timezone, e.version, e.state, e.texts::text as texts,
 		exists (select 1 from public.report_editions later where later.report_id = e.report_id and later.starts_on = e.starts_on
 			and later.ends_on = e.ends_on and later.version > e.version and later.state = 'issued') as replaced,
-		e.issued_at, e.issued_by, issuer.name as issuer_name, e.updated_at, e.calculation_id::text as calculation_id, e.issued_automatically, e.held_reason, e.held_message
+		e.issued_at, e.issued_by, issuer.name as issuer_name, e.updated_at, e.calculation_id::text as calculation_id, e.prepared_by_schedule, e.issued_automatically, e.held_reason, e.held_message
 	  from public.report_editions e
 	  left join public.users issuer on issuer.id = e.issued_by`
 

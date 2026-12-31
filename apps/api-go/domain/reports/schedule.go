@@ -452,6 +452,11 @@ func SaveSchedule(r *web.Request) *web.Response {
 				return err
 			}
 		}
+		before, err := schedulesOf(ctx, held.ID)
+		if err != nil {
+			return err
+		}
+		was := before[held.ID] != nil && before[held.ID].Automatic
 		now := date.Now(ctx).UTC().Truncate(time.Second)
 		if _, err := db.Exec(ctx, `insert into public.report_schedules (report_id, day, meeting, at_time, timezone, owner_id, next_starts_on, next_ends_on, next_run_at, automatic, created_at, updated_at)
 			values (?, ?, ?::jsonb, ?, ?, ?, ?::date, ?::date, ?, ?, ?, ?)
@@ -460,7 +465,12 @@ func SaveSchedule(r *web.Request) *web.Response {
 			held.ID, when.day, meeting, when.at, zone, in.User.ID, runs[0].period.first.Format(day), runs[0].period.last.Format(day), runs[0].at, when.automatic, now, now); err != nil {
 			return err
 		}
-		if when.automatic {
+		if was && !when.automatic {
+			if err := held.leaveToReview(ctx); err != nil {
+				return err
+			}
+		}
+		if when.automatic && !was {
 			// A draft that was prepared to be reviewed is not sent because of a choice made later.
 			if _, err := db.Exec(ctx, `update public.report_editions set held_reason = ?, held_message = ?
 				where report_id = ? and state = 'draft' and prepared_by_schedule and held_reason is null and told_at is null`, heldDraft, draftWasThere, held.ID); err != nil {
@@ -497,8 +507,18 @@ func DestroySchedule(r *web.Request) *web.Response {
 		return refused
 	}
 	err := db.Transaction(r.Context(), func(ctx context.Context) error {
-		if _, err := lockedReport(ctx, report.ID); err != nil {
+		held, err := lockedReport(ctx, report.ID)
+		if err != nil {
 			return err
+		}
+		before, err := schedulesOf(ctx, held.ID)
+		if err != nil {
+			return err
+		}
+		if before[held.ID] != nil && before[held.ID].Automatic {
+			if err := held.leaveToReview(ctx); err != nil {
+				return err
+			}
 		}
 		gone, err := changes(ctx, `delete from public.report_schedules where report_id = ?`, report.ID)
 		if err != nil || !gone {

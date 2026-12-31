@@ -3,7 +3,6 @@ package reports
 import (
 	"context"
 	"errors"
-	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -19,6 +18,7 @@ import (
 	"app/support/api"
 	"app/support/input"
 	"app/support/outbox"
+	"app/support/smtp"
 )
 
 // Sending an issued edition (FR-041, research R8). A row for each person and version is written
@@ -41,6 +41,8 @@ const (
 	notConfirmed   = "not_confirmed"
 	membersOnly    = "members_only"
 	theyStopped    = "stopped"
+	takenOff       = "removed"
+	newerIssued    = "replaced"
 	refusedByMails = "refused"
 )
 
@@ -142,7 +144,7 @@ func SendEdition(r *web.Request) *web.Response {
 		if _, err := lockedReport(ctx, report.ID); err != nil {
 			return err
 		}
-		if count, err := db.SelectOne[int](ctx, `select count(*) from public.report_recipients where report_id = ?`, report.ID); err != nil || count == 0 {
+		if count, err := db.SelectOne[int](ctx, `select count(*) from public.report_recipients where report_id = ? and removed_at is null`, report.ID); err != nil || count == 0 {
 			if err == nil {
 				err = input.Refuse(api.Message(http.StatusConflict, nobodyGets))
 			}
@@ -212,6 +214,7 @@ type deliveryRow struct {
 	// Token stops the emails to an address.
 	Token   *string
 	Stopped bool
+	Removed bool
 	Outside bool
 }
 
@@ -221,7 +224,7 @@ func (j Deliver) Handle(ctx context.Context) error {
 	var row *deliveryRow
 	err := db.Transaction(ctx, func(ctx context.Context) error {
 		found, err := db.Select[deliveryRow](ctx, `select d.id, d.edition_id, e.report_id, d.user_id, d.email, d.attempts, d.started_at, t.stop_token::text as token,
-				t.id is null or t.stopped_at is not null as stopped, o.report_email_outside as outside
+				t.stopped_at is not null as stopped, t.id is null as removed, o.report_email_outside as outside
 			  from public.report_deliveries d join public.report_editions e on e.id = d.edition_id join public.organizations o on o.id = e.organization_id and o.deleted_at is null
 			  left join public.report_recipients t on t.report_id = e.report_id and (t.user_id = d.user_id or t.email = d.email)
 			 where d.id = ? and d.status = 'queued' for update of d`, j.Delivery)
@@ -269,16 +272,8 @@ func (j Deliver) Handle(ctx context.Context) error {
 }
 
 // maybeSent is whether an email can have gone out although sending it ended with an error: the
-// answer did not come in time. Without a connection nothing went out.
-func maybeSent(err error) bool {
-	var network net.Error
-	var operation *net.OpError
-	if errors.As(err, &operation) && operation.Op == "dial" {
-		return false
-	}
-
-	return errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) || errors.As(err, &network) && network.Timeout()
-}
+// server had all of it and did not answer.
+func maybeSent(err error) bool { return errors.Is(err, smtp.ErrUnconfirmed) }
 
 // ends keeps the result.
 func (j Deliver) ends(ctx context.Context, status string, reason *string) error {
@@ -309,8 +304,14 @@ func (j Deliver) Failed(ctx context.Context, _ error) error {
 // message is the email, or why there is none. A member's has a link and nothing of what the report
 // says; somebody without an account gets the PDF and a link that stops these emails.
 func (d *deliveryRow) message(ctx context.Context, report *reportRow, one *editionRow) (*mail.Message, string, error) {
-	if d.Stopped {
+	switch {
+	case d.Removed:
+		return nil, takenOff, nil
+	case d.Stopped:
 		return nil, theyStopped, nil
+	case one.Replaced:
+		// It waited for another try, and a correction was issued meanwhile.
+		return nil, newerIssued, nil
 	}
 	held := &heldReport{reportRow: *report}
 	portal, from, err := held.sender(ctx)

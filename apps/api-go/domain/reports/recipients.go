@@ -52,7 +52,7 @@ type recipientRow struct {
 func recipientsOf(ctx context.Context, report int64) ([]recipientRow, error) {
 	return db.Select[recipientRow](ctx, `select t.id, t.user_id, u.name, t.email, t.stop_token::text as stop_token, t.stopped_at
 		  from public.report_recipients t left join public.users u on u.id = t.user_id
-		 where t.report_id = ? order by t.email is not null, lower(coalesce(u.name, t.email)), t.id`, report)
+		 where t.report_id = ? and t.removed_at is null order by t.email is not null, lower(coalesce(u.name, t.email)), t.id`, report)
 }
 
 // outsideAllowed is whether people without an account may be sent a PDF.
@@ -158,7 +158,14 @@ func SaveRecipients(r *web.Request) *web.Response {
 		added, err := changes(ctx, `insert into public.report_recipients (report_id, user_id, email, added_by, created_at)
 			select ?, one.user_id, one.email, ?, ? from (select unnest(?::bigint[]) as user_id, null::varchar as email union all select null, unnest(?::varchar[])) one
 			on conflict do nothing`, report.ID, in.User.ID, now, users, emails)
-		if err != nil || !gone && !added {
+		if err != nil {
+			return err
+		}
+		// Whoever stopped the emails is hidden instead, and is still stopped when they are named again.
+		moved, err := changes(ctx, `update public.report_recipients t set removed_at = case when one.listed then null else ?::timestamptz end
+			from (select id, coalesce(user_id = any(?), false) or coalesce(email = any(?), false) as listed from public.report_recipients where report_id = ?) one
+			where one.id = t.id and one.listed = (t.removed_at is not null)`, now, users, emails, report.ID)
+		if err != nil || !gone && !added && !moved {
 			return err
 		}
 
@@ -229,7 +236,7 @@ func acceptable(ctx context.Context, report *reportRow, users []int64, emails []
 			return nil, err
 		}
 		if !outside {
-			kept, err := db.SelectOne[int](ctx, `select count(*) from public.report_recipients where report_id = ? and email = any(?)`, report.ID, emails)
+			kept, err := db.SelectOne[int](ctx, `select count(*) from public.report_recipients where report_id = ? and removed_at is null and email = any(?)`, report.ID, emails)
 			if err != nil {
 				return nil, err
 			}
@@ -252,7 +259,7 @@ func ShowOwnEmails(r *web.Request) *web.Response {
 	if refused != nil {
 		return refused
 	}
-	found, err := db.Select[bool](r.Context(), `select stopped_at is not null from public.report_recipients where report_id = ? and user_id = ?`, report.ID, in.User.ID)
+	found, err := db.Select[bool](r.Context(), `select stopped_at is not null from public.report_recipients where report_id = ? and user_id = ? and removed_at is null`, report.ID, in.User.ID)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -275,7 +282,7 @@ func ownEmails(r *web.Request, stop bool) *web.Response {
 	if stop {
 		at = new(date.Now(r.Context()).UTC().Truncate(time.Second))
 	}
-	if _, err := db.Exec(r.Context(), `update public.report_recipients set stopped_at = ? where report_id = ? and user_id = ? and (stopped_at is null) = ?`,
+	if _, err := db.Exec(r.Context(), `update public.report_recipients set stopped_at = ? where report_id = ? and user_id = ? and removed_at is null and (stopped_at is null) = ?`,
 		at, report.ID, in.User.ID, stop); err != nil {
 		return web.Fail(err)
 	}

@@ -123,16 +123,51 @@ test("a schedule sends without review once a person issued an edition", async ({
   await dialog.getByRole("button", { name: "Cancel" }).click()
 
   mock.kept.issued = true
+  mock.kept.recipients = [asha]
   await page.goto(`${reports}/${reportId}`)
   await page.getByRole("button", { name: "More for this edition" }).click()
   await page.getByRole("menuitem", { name: "Schedule…" }).click()
   await dialog.getByRole("radio", { name: /Send it without review/ }).click()
   await expect(dialog.getByRole("listitem")).toHaveCount(3)
+  await expect(dialog.getByText("Nobody gets this report by email yet.", { exact: false })).toHaveCount(0)
   expect(await violations(page)).toEqual([])
   await picture(page, "schedule")
   await dialog.getByRole("button", { name: "Save schedule" }).click()
   await expect(page.getByText("The next edition is sent on Friday 1 January 2027 at 08:00")).toBeVisible()
   expect(mock.scheduled).toEqual([{ day: "first_working_day", at_time: "08:00", automatic: true }])
+})
+
+test("a schedule without anybody to send to says so", async ({ page }) => {
+  const mock = await mockReports(page)
+  mock.kept.issued = true
+  // Whoever stopped the emails is nobody to send to.
+  mock.kept.recipients = [{ ...asha, stopped: true }]
+  await page.goto(`${reports}/${reportId}`)
+  await page.getByRole("button", { name: "More for this edition" }).click()
+  await page.getByRole("menuitem", { name: "Schedule…" }).click()
+  const dialog = page.getByRole("dialog", { name: "Schedule Operations review" })
+  await dialog.getByRole("radio", { name: /Send it without review/ }).click()
+  await expect(dialog.getByText("Nobody gets this report by email yet.", { exact: false })).toBeVisible()
+  await expect(dialog.getByRole("listitem")).toHaveCount(3)
+  expect(await violations(page)).toEqual([])
+  await picture(page, "schedule-nobody")
+  await dialog.getByRole("button", { name: "Save schedule" }).click()
+  await expect(page.getByText("The next edition is issued on Friday 1 January 2027 at 08:00")).toBeVisible()
+})
+
+test("says when it cannot tell who gets it", async ({ page }) => {
+  const mock = await mockReports(page)
+  mock.kept.recipients = [asha]
+  let broken = true
+  await page.route("**/recipients", (route) => (broken ? route.fulfill({ status: 422, json: { message: "Not now." } }) : route.fallback()))
+  await page.goto(`${reports}/${reportId}`)
+  await page.getByRole("button", { name: "Issue…" }).click()
+  const issue = page.getByRole("dialog", { name: "Issue November 2026" })
+  await expect(issue.getByText("who gets it by email", { exact: false })).toBeVisible()
+  await picture(page, "issue-unknown")
+  broken = false
+  await issue.getByRole("button", { name: /Retry|Try again/ }).click()
+  await expect(issue.getByRole("checkbox", { name: "Email it to the 1 person who gets it" })).toBeChecked()
 })
 
 test("a draft that was not sent says why, in the list and on the draft", async ({ page }) => {

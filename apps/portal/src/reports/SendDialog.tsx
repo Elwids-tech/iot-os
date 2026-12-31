@@ -14,6 +14,8 @@ const WHY: Record<NonNullable<ReportDelivery["error"]>, string> = {
   not_confirmed: "They have not confirmed their email address.",
   members_only: "Reports go to members only.",
   stopped: "They stopped these emails.",
+  removed: "They were taken off the list before it was sent.",
+  replaced: "A newer version was issued before it was sent.",
   refused: "The email was refused. Send again to try once more.",
 }
 

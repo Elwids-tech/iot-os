@@ -108,12 +108,10 @@ func issue(ctx context.Context, in *access.Context, reportID, draftID int64, rev
 	if err != nil {
 		return err
 	}
-	held, err := db.SelectOne[int](ctx, `select count(*) from public.report_editions where report_id = ? and state = 'issued'`, reportID)
-	if err != nil {
+	if full, err := fullReport(ctx, reportID, c.at.unit); err != nil {
 		return err
-	}
-	if most := mostIssued(c.at.unit); held >= most {
-		blocks = append(blocks, Remark{Code: "too_many_editions", Message: "This report has " + strconv.Itoa(held) + " issued editions, the most it can keep. Delete one first."})
+	} else if full != nil {
+		blocks = append(blocks, *full)
 	}
 	if len(blocks) > 0 {
 		return input.Refuse(web.JSON(map[string]any{"message": notYet, "blocks": blocks}).WithStatus(http.StatusUnprocessableEntity))
@@ -170,6 +168,16 @@ func issue(ctx context.Context, in *access.Context, reportID, draftID int64, rev
 	}
 
 	return audit.Record(ctx, entry("report.edition.issued", in, report.ID, report.UUID, report.Title, detailsOf(one.period(), one.Version, origin)))
+}
+
+// fullReport is why a report takes no more issued editions, null while it does.
+func fullReport(ctx context.Context, report int64, unit string) (*Remark, error) {
+	held, err := db.SelectOne[int](ctx, `select count(*) from public.report_editions where report_id = ? and state = 'issued'`, report)
+	if err != nil || held < mostIssued(unit) {
+		return nil, err
+	}
+
+	return &Remark{Code: "too_many_editions", Message: "This report has " + strconv.Itoa(held) + " issued editions, the most it can keep. Delete one first."}, nil
 }
 
 // mostIssued is how many issued editions a report keeps: five years of weeks, or two of days.

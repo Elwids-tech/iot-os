@@ -28,12 +28,14 @@ const (
 	heldDraft       = "draft_existed"
 	heldEarlier     = "earlier_period"
 	heldFailed      = "not_issued"
+	heldUnseen      = "no_person_issued"
 )
 
 const (
 	draftWasThere   = "There was a draft for this period already, or somebody wrote in it."
 	laterIsSent     = "Preparing was interrupted, and only the latest period is sent by itself."
 	couldNotBeSent  = "It could not be issued by itself."
+	nobodyHasSeen   = "The report has no edition left that a person issued."
 	changedByAnAI   = "An AI changed the report since a person last issued it."
 	needsAnIssued   = "Issue an edition yourself first, so that somebody has seen what readers will get."
 	issuedByItself  = "This edition was issued automatically, without review, on the schedule of "
@@ -55,12 +57,19 @@ func (j SendItself) Handle(ctx context.Context) error {
 	wrote, uuid := false, ""
 	err := db.Transaction(ctx, func(ctx context.Context) error {
 		held, one, row, err := j.waiting(ctx)
-		if err != nil || one == nil {
+		if err != nil {
 			return err
+		}
+		if one == nil {
+			return j.toldOf(ctx)
 		}
 		uuid = one.UUID
 		if !row.Automatic || row.PausedReason != nil {
 			// Whoever scheduled it chose to review it meanwhile.
+			if err := held.carryActions(ctx, one); err != nil {
+				return err
+			}
+
 			return outbox.Dispatch(ctx, Tell{Report: held.ID, What: tellReady})
 		}
 		in, err := held.owner(ctx, row)
@@ -121,6 +130,16 @@ func (j SendItself) Failed(ctx context.Context, _ error) error {
 	})
 }
 
+// toldOf has the owner told of a draft that was left to a person before this job looked at it.
+func (j SendItself) toldOf(ctx context.Context) error {
+	reports, err := db.Select[int64](ctx, `select report_id from public.report_editions where id = ? and state = 'draft' and prepared_by_schedule and held_reason is not null and told_at is null`, j.Edition)
+	if err != nil || len(reports) == 0 {
+		return err
+	}
+
+	return outbox.Dispatch(ctx, Tell{Report: reports[0], What: tellReady})
+}
+
 // waiting is the draft with its report and schedule, held for the transaction. The draft is null
 // once it was decided.
 func (j SendItself) waiting(ctx context.Context) (*heldReport, *editionRow, *scheduleRow, error) {
@@ -152,6 +171,10 @@ func (h *heldReport) reasonToWait(ctx context.Context, in *access.Context, one *
 	if len(texts) > 0 {
 		return &Remark{Code: heldDraft, Message: draftWasThere}, nil
 	}
+	// The edition that a person issued can have been deleted since the schedule was saved.
+	if seen, err := personIssued(ctx, h.ID); err != nil || !seen {
+		return &Remark{Code: heldUnseen, Message: nobodyHasSeen}, err
+	}
 	changed, err := db.SelectOne[bool](ctx, `select exists (select 1 from public.report_revisions v where v.report_id = ? and v.origin is not null
 		and v.created_at >= (select max(e.issued_at) from public.report_editions e where e.report_id = v.report_id and e.state = 'issued' and not e.issued_automatically))`, h.ID)
 	if err != nil {
@@ -174,6 +197,9 @@ func (h *heldReport) reasonToWait(ctx context.Context, in *access.Context, one *
 		if remark.Code != "empty_page" {
 			return &remark, nil
 		}
+	}
+	if full, err := fullReport(ctx, h.ID, c.at.unit); err != nil || full != nil {
+		return full, err
 	}
 	if low := c.uncovered(); low != "" {
 		return &Remark{Code: heldLowCoverage, Message: low}, nil
@@ -226,25 +252,44 @@ func (c *composer) uncovered() string {
 // hold leaves the draft to a person, with why, and with the open actions that an automatic edition
 // leaves out.
 func (h *heldReport) hold(ctx context.Context, one *editionRow, code, message string) error {
+	if err := h.carryActions(ctx, one); err != nil {
+		return err
+	}
+	_, err := db.Exec(ctx, `update public.report_editions set held_reason = ?, held_message = ? where id = ? and state = 'draft'`, code, message, one.ID)
+
+	return err
+}
+
+// carryActions gives a draft that was to be sent by itself the open actions, once it is a person's.
+func (h *heldReport) carryActions(ctx context.Context, one *editionRow) error {
 	texts, err := one.texts()
+	if err != nil || len(texts) > 0 {
+		return err
+	}
+	carried, err := actionsBefore(h.editions, one.period()).carried(h.definition)
+	if err != nil || len(carried) == 0 {
+		return err
+	}
+	written, err := json.Marshal(carried)
 	if err != nil {
 		return err
 	}
-	said := one.Texts
-	if len(texts) == 0 {
-		carried, err := editionBefore(h.editions, one.period()).carried(h.definition)
-		if err != nil {
-			return err
-		}
-		written, err := json.Marshal(carried)
-		if err != nil {
-			return err
-		}
-		said = string(written)
-	}
-	_, err = db.Exec(ctx, `update public.report_editions set held_reason = ?, held_message = ?, texts = ?::jsonb where id = ? and state = 'draft'`, code, message, said, one.ID)
+	_, err = db.Exec(ctx, `update public.report_editions set texts = ?::jsonb where id = ? and state = 'draft'`, string(written), one.ID)
 
 	return err
+}
+
+// leaveToReview is for the drafts that were to be sent by themselves when that is switched off.
+func (h *heldReport) leaveToReview(ctx context.Context) error {
+	for i := range h.editions {
+		if one := &h.editions[i]; one.State == draft && one.PreparedBySchedule && one.HeldReason == nil {
+			if err := h.carryActions(ctx, one); err != nil {
+				return err
+			}
+		}
+	}
+
+	return nil
 }
 
 // personIssued is whether a person issued an edition of the report.
