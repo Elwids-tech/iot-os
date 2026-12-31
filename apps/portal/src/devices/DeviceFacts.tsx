@@ -67,16 +67,6 @@ function DashboardList({ org, device }: { org: string; device: DeviceDetail }) {
   )
 }
 
-export function UsedIn({ org, device }: { org: string; device: DeviceDetail }) {
-  const { canView, query, used } = useDashboardsOf(org, device)
-  if (!canView) return null
-  return (
-    <Section title="Used in" meta={query.data ? used.length : undefined}>
-      <DashboardList org={org} device={device} />
-    </Section>
-  )
-}
-
 /** What brings the device's readings in: its adapter, or the gateway in front of it. */
 function pipeOf(org: string, device: DeviceDetail) {
   if (device.pipe?.hosted)

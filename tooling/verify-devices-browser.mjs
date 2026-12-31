@@ -161,15 +161,15 @@ try {
     .getByRole("combobox", { name: "Published revision", exact: true })
     .click()
   await page.getByRole("option", { name: /^Revision 1/ }).click()
-  // Full name matches are selected up front and collapse to a summary; otherwise suggest them.
-  const suggest = page.getByRole("button", { name: "Suggest matching metrics" })
+  // Full name matches are selected up front; otherwise match them.
+  const match = page.getByRole("button", { name: "Match by name" })
   await expect(
-    page.getByRole("button", { name: "Review", exact: true }).or(suggest),
+    page.getByRole("rowheader", { name: /^Matched by name/ }).or(match).first(),
   ).toBeVisible()
-  if (await suggest.isVisible()) await suggest.click()
+  if (await match.isVisible()) await match.click()
   // Apply saves, checks against the captured birth and applies in one step.
   await page.getByRole("button", { name: "Apply", exact: true }).click()
-  await expect(page.getByText("Applied", { exact: true }).first()).toBeVisible({
+  await expect(page.getByText(/^Configuration \d+ applied$/)).toBeVisible({
     timeout: 20000,
   })
   const deviceUUID = new URL(page.url()).pathname.split("/")[4]

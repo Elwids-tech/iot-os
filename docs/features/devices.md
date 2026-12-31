@@ -216,6 +216,15 @@ device.
 
 ### Configuration and activation
 
+The Configuration tab ([`ConfigurationSection.tsx`](../../apps/portal/src/devices/ConfigurationSection.tsx))
+says what feeds the device, then lists its readings: the metric the device sends, with the
+sample from its last birth, and the reading it is saved as. Rows are grouped by
+`mappingGroup` in [`mapping.ts`](../../apps/portal/src/devices/mapping.ts): needs attention,
+set for this device, matched by name, and not sent by this device yet. One row at a time
+opens for editing. A bar at the bottom names what differs from the applied configuration
+and is there only while something does. **History** lists what each configuration changed
+and rolls back.
+
 - The **draft** holds source, profile revision and mappings. It is versioned
   (`draft_revision`); conflicting saves return 409 and keep your edits.
 - **Validate** checks the saved draft against current samples: missing metrics,
