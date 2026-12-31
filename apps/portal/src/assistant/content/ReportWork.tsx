@@ -51,7 +51,7 @@ function What({ change, created, tense = "will" }: { change: AssistantReportChan
         </List>
       )}
       <LeftOut title="Not in the report" parts={change.left_out} />
-      <LeftOut title="Left out, because nobody gave the number" parts={change.sentences_left_out.map((one) => one.sentence)} />
+      <LeftOut title="Left out, because nobody gave the number" parts={(change.sentences_left_out ?? []).map((one) => one.sentence)} />
     </div>
   )
 }

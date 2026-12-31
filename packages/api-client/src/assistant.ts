@@ -131,8 +131,8 @@ export type AssistantReportChange = {
   changes: AssistantReportDifference[]
   /** Parts of what was asked for that no page shows. */
   left_out: string[]
-  /** Sentences left out because nobody gave their number. */
-  sentences_left_out: { page_id: string; field: "message" | "body" | "decision" | "actions"; sentence: string }[]
+  /** Sentences left out because nobody gave their number. Older drafts have `null` when there are none. */
+  sentences_left_out: { page_id: string; field: "message" | "body" | "decision" | "actions"; sentence: string }[] | null
   /** The report as it would be, while the draft waits. */
   document?: {
     definition: import("./reports").ReportDefinition

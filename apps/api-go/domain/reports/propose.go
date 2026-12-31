@@ -222,7 +222,7 @@ func Draft(ctx context.Context, in *access.Context, asked *Asked) (*Drafted, *de
 	if fresh {
 		before = &Proposal{Definition: &Definition{}, Texts: Texts{}, Reasons: map[string]string{}, LeftOut: []string{}}
 	}
-	next := &Drafted{Proposal: Proposal{Report: before.Report, Edition: before.Edition, Revision: before.Revision}}
+	next := &Drafted{Proposal: Proposal{Report: before.Report, Edition: before.Edition, Revision: before.Revision}, Cut: []Cut{}}
 	period, zone, refused, err := next.show(ctx, in, asked, before, fresh)
 	if err != nil || refused != nil {
 		return nil, refused, err
