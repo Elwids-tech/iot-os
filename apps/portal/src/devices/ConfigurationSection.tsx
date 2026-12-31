@@ -3,7 +3,6 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useSearchParams } from "react-router-dom"
 import {
-  configurationProfile,
   type DeviceCandidate,
   type DeviceDetail,
   type DeviceMapping,
@@ -19,30 +18,16 @@ import {
   AlertTitle,
   AlertDescription,
 } from "@iot-os/ui/components/alert"
-import { Checkbox } from "@iot-os/ui/components/checkbox"
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@iot-os/ui/components/collapsible"
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@iot-os/ui/components/dropdown-menu"
-import { FieldError, FieldGroup } from "@iot-os/ui/components/field"
-import { Input } from "@iot-os/ui/components/input"
+import { FieldGroup } from "@iot-os/ui/components/field"
+import { Panel, PanelTitle } from "@iot-os/ui/components/panel"
 import { keepToastsAbove } from "@iot-os/ui/components/sonner"
-import { StatusMark, type StatusTone } from "@iot-os/ui/components/status-mark"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@iot-os/ui/components/table"
+import { StatusMark } from "@iot-os/ui/components/status-mark"
 import { ChevronDownIcon, CircleAlertIcon, Loader2Icon } from "lucide-react"
 import { api } from "../lib/api"
 import { useUnsaved } from "../lib/unsaved"
@@ -58,21 +43,16 @@ import {
   via,
 } from "./shared"
 import {
-  IncomingConversionFields,
-  conversionEligible,
-  conversionEquation,
-} from "../profiles/IncomingConversionFields"
-import {
   autoMatches,
-  conversionMatters,
-  conversionShort,
+  configurationChanges,
+  configured,
   draftProblems,
-  isAutoMatch,
   sameConfiguration,
   type DraftProblems,
 } from "./mapping"
 import { MeasurementTable } from "./MeasurementsSection"
-import { UsedIn } from "./DeviceFacts"
+import { ConfigurationHistory, storedConfiguration } from "./ConfigurationHistory"
+import { ConfigurationReadings } from "./ConfigurationReadings"
 import type { DeviceOperation } from "./DeviceWorkspace"
 
 const emptyDraft: DeviceDraft = {
@@ -97,102 +77,13 @@ function Step({ number, children }: { number: number; children: ReactNode }) {
     </>
   )
 }
+/** Changes named on the bar before "and n more". */
+const NAMED = 3
 const stages = {
   draft: "Saving draft…",
   saving: "Saving…",
   checking: "Checking…",
   applying: "Applying…",
-}
-
-/** A row's incoming conversion, offered only when units can differ (see conversionMatters). */
-function ConvertUnits({
-  parameter: p,
-  mapping,
-  problem,
-  disabled,
-  onChange,
-}: {
-  parameter: DeviceProfileParameter
-  mapping: DeviceMapping
-  problem?: string
-  disabled: boolean
-  onChange: (conversion: Partial<DeviceMapping>) => void
-}) {
-  const mode = mapping.conversion_mode ?? "profile"
-  const active =
-    mode === "none" ? null : mode === "custom" ? mapping.ingress_conversion : p.ingress_conversion
-  const summary =
-    mode === "none"
-      ? "Off"
-      : active
-        ? `${mode === "custom" ? "Custom" : "Profile"} · ${conversionShort(active)}`
-        : null
-  return (
-    <Collapsible defaultOpen={Boolean(problem)} className="group/convert mt-1">
-      <div className="flex flex-wrap items-center gap-x-2">
-        <CollapsibleTrigger asChild>
-          <Button
-            variant="link"
-            size="xs"
-            className="h-auto px-0"
-            aria-label={`Convert units for ${p.label}`}
-          >
-            Convert units
-            <ChevronDownIcon
-              data-icon="inline-end"
-              className="transition-transform group-data-[state=open]/convert:rotate-180"
-            />
-          </Button>
-        </CollapsibleTrigger>
-        {summary && <span className="text-meta text-muted-foreground">{summary}</span>}
-      </div>
-      {problem && <FieldError>{problem}</FieldError>}
-      <CollapsibleContent>
-        <FieldGroup className="pt-3">
-          <Choice
-            label={`Conversion mode for ${p.label}`}
-            value={mode}
-            disabled={disabled}
-            options={[
-              { value: "profile", label: "Use profile default" },
-              { value: "custom", label: "Custom conversion" },
-              { value: "none", label: "No conversion" },
-            ]}
-            onChange={(next) =>
-              onChange({
-                conversion_mode: next as DeviceMapping["conversion_mode"],
-                ingress_conversion:
-                  next === "custom"
-                    ? (p.ingress_conversion ?? { source_unit: null, multiplier: 1, offset: 0 })
-                    : null,
-              })
-            }
-          />
-          <p className="text-meta text-muted-foreground">
-            {mode === "custom"
-              ? "Device override"
-              : mode === "none"
-                ? "Conversion bypassed"
-                : "Selected published profile"}
-            : {conversionEquation(active)}. Stored unit: {p.unit ?? "No unit"}.
-          </p>
-          {mode === "custom" && (
-            <IncomingConversionFields
-              toggle={false}
-              value={mapping.ingress_conversion ?? null}
-              storedUnit={p.unit}
-              dataType={p.data_type}
-              disabled={disabled}
-              onChange={(value) => onChange({ ingress_conversion: value })}
-            />
-          )}
-          <p className="text-meta text-muted-foreground">
-            Apply checks the conversion against captured source samples.
-          </p>
-        </FieldGroup>
-      </CollapsibleContent>
-    </Collapsible>
-  )
 }
 
 export function ConfigurationSection({
@@ -232,14 +123,16 @@ export function ConfigurationSection({
     [artifact, setArtifact] = useState<DeviceProfileArtifact | null>(
       device.draft_artifact,
     )
-  const [search, setSearch] = useState(""),
-    [profileSearch, setProfileSearch] = useState(""),
+  const [profileSearch, setProfileSearch] = useState(""),
     [error, setError] = useState<unknown>(null),
     [loading, setLoading] = useState(false),
     [confirmApply, setConfirmApply] = useState(false),
     [stage, setStage] = useState<keyof typeof stages | null>(null),
     [problems, setProblems] = useState<DraftProblems | null>(null),
-    [reviewing, setReviewing] = useState(false),
+    [openReading, setOpenReading] = useState<string | null>(null),
+    [choosing, setChoosing] = useState(false),
+    [showHistory, setShowHistory] = useState(false),
+    [showCheck, setShowCheck] = useState(false),
     [rollback, setRollback] = useState<string | null>(null),
     [replace, setReplace] = useState<{
       title: string
@@ -319,11 +212,6 @@ export function ConfigurationSection({
     artifact?.definition.parameters.filter(
       (p) => p.reports_state && p.kind !== "derived",
     ) ?? []
-  const visible = parameters
-    .filter((p) =>
-      (p.label + " " + p.key).toLowerCase().includes(search.toLowerCase()),
-    )
-    .slice(0, 100)
   const mapped = useMemo(
     () => new Map(draft.mappings.map((m) => [m.parameter_uuid, m])),
     [draft.mappings],
@@ -333,22 +221,11 @@ export function ConfigurationSection({
   // reading this source has never reported (a second probe that is not fitted) may stay
   // unmapped, as the API allows; it can be mapped once the source reports it.
   const installed = device.installations?.some((i) => !i.ended_at) ?? false
-  const required = parameters.filter(
-    (p) =>
-      mapped.has(p.uuid) ||
-      !installed ||
-      (candidate?.metrics ?? []).some((m) => m.name === p.key),
-  ).length
-  const commandLabels = parameters
-    .filter((p) => mapped.get(p.uuid)?.command_metric)
-    .map((p) => p.label)
-  const metricOptions = [
-    { value: "", label: "Choose a source metric" },
-    ...(candidate?.metrics ?? []).map((m) => ({
-      value: m.name,
-      label: `${m.name} · ${m.datatype}`,
-    })),
-  ]
+  const isRequired = (p: DeviceProfileParameter) =>
+    mapped.has(p.uuid) ||
+    !installed ||
+    (candidate?.metrics ?? []).some((m) => m.name === p.key)
+  const required = parameters.filter(isRequired).length
   const matches = useMemo(
     () => autoMatches(parameters, candidate?.metrics ?? []),
     // parameters is rebuilt from the artifact on every render, so key on the artifact.
@@ -364,39 +241,22 @@ export function ConfigurationSection({
     filled.current = key
     setDraft((d) => (d.mappings.length ? d : { ...d, mappings: matches }))
   }, [writable, everyMatched, matches, artifact?.uuid, candidate?.uuid])
-  const autoMatched =
-    everyMatched &&
-    !problems &&
-    parameters.every((p) => isAutoMatch(mapped.get(p.uuid), automatic.get(p.uuid)))
-  const expanded = !autoMatched || reviewing
-  function changeMapping(
-    uuid: string,
-    metric: string,
-    command: string | null = null,
-    conversion?: Partial<DeviceMapping>,
-  ) {
+  // Readings not connected yet that have a metric of the same name.
+  const matchable = parameters.filter((p) => !mapped.has(p.uuid) && automatic.has(p.uuid))
+  function changeMapping(uuid: string, mapping: DeviceMapping | null) {
     if (problems?.rows[uuid]) {
       const rows = { ...problems.rows }
       delete rows[uuid]
       setProblems({ ...problems, rows })
     }
-    setDraft((current) => ({
-      ...current,
-      mappings: [
-        ...current.mappings.filter((m) => m.parameter_uuid !== uuid),
-        ...(metric
-          ? [
-              {
-                ...current.mappings.find((m) => m.parameter_uuid === uuid),
-                parameter_uuid: uuid,
-                metric,
-                command_metric: command,
-                ...conversion,
-              },
-            ]
-          : []),
-      ],
-    }))
+    setDraft((current) => {
+      const at = current.mappings.findIndex((m) => m.parameter_uuid === uuid)
+      if (!mapping) return { ...current, mappings: current.mappings.filter((m) => m.parameter_uuid !== uuid) }
+      return {
+        ...current,
+        mappings: at < 0 ? [...current.mappings, mapping] : current.mappings.with(at, mapping),
+      }
+    })
   }
   /** Runs `apply` directly, or after a confirm when it would replace existing mappings. */
   function replacing(title: string, action: string, apply: () => void) {
@@ -454,8 +314,8 @@ export function ConfigurationSection({
           ? "Review the source's new metrics first"
           : mappedCount < required
             ? required === parameters.length
-              ? `Map all ${parameters.length} parameters first`
-              : `Map the ${required} readings this source reports first`
+              ? `Connect all ${parameters.length} readings first`
+              : `Connect the ${required} readings this source reports first`
             : !canActivate
               ? undefined
               : device.deployment_status === "pending"
@@ -463,45 +323,25 @@ export function ConfigurationSection({
                 : upToDate
                   ? `Configuration ${appliedRevision} is applied`
                   : undefined
-  const setup: Array<[string, StatusTone, string]> = [
-    [
-      "Profile and source",
-      draft.artifact_uuid && draft.candidate_uuid ? "good" : "muted",
-      artifact
-        ? `${artifact.definition.profile.name} rev ${artifact.revision}${candidate ? "" : ", no source"}`
-        : "Not chosen",
-    ],
-    [
-      "Mappings",
-      !mappedCount ? "muted" : mappedCount < required ? "warning" : "good",
-      autoMatched
-        ? `${mappedCount} of ${parameters.length} matched automatically`
-        : `${mappedCount} of ${parameters.length} mapped`,
-    ],
-    [
-      "Apply",
-      blocked
-        ? "warning"
-        : device.deployment_status === "failed"
-          ? "critical"
-          : upToDate
-            ? "good"
-            : device.deployment_status === "pending"
-              ? "warning"
-              : "muted",
-      blocked
-        ? "Fix the problems found"
-        : device.deployment_status === "failed"
-          ? "Last request failed"
-          : upToDate
-            ? `Applied rev ${appliedRevision}`
-            : device.deployment_status === "pending"
-              ? "Waiting for the runtime"
-              : appliedRevision !== undefined
-                ? `Applied rev ${appliedRevision}, changes not applied`
-                : "Not applied yet",
-    ],
-  ]
+  const pending = device.deployment_status === "pending"
+  // Set up once, the choices of the first two steps are a line; until then they are the page.
+  const isSetUp = device.configurations.length > 0 && Boolean(draft.artifact_uuid && draft.candidate_uuid)
+  const changes =
+    applied && artifact && !pending && !upToDate
+      ? configurationChanges(
+          storedConfiguration(applied),
+          {
+            ...draft,
+            profile: { uuid: artifact.profile_uuid, name: artifact.definition.profile.name, revision: artifact.revision },
+            parameters: artifact.definition.parameters,
+          },
+        )
+      : []
+  const showProblems = (found: DraftProblems) => {
+    setProblems(found)
+    // The first row with a problem opens, so what to fix is on screen.
+    setOpenReading(parameters.find((p) => found.rows[p.uuid])?.uuid ?? null)
+  }
   /**
    * Saves the draft if it changed, checks it against the captured birth and applies it. Each call
    * passes the revision the previous one returned, so a concurrent edit fails with 409. Problems
@@ -561,9 +401,10 @@ export function ConfigurationSection({
     } finally {
       setStage(null)
       if (outcome.checked) cache.setQueryData(validationKey, outcome.checked)
-      if (outcome.problems) {
-        setProblems(outcome.problems)
-        setReviewing(true)
+      if (outcome.problems) showProblems(outcome.problems)
+      else if (!outcome.failure) {
+        setOpenReading(null)
+        setChoosing(false)
       }
       if (outcome.failure) setError(outcome.failure)
     }
@@ -572,7 +413,7 @@ export function ConfigurationSection({
     setError(null)
     setProblems(null)
     setStage("draft")
-    let found: DraftProblems | null = null
+    let found: DraftProblems | null = null as DraftProblems | null
     try {
       const result = await run(async () => {
         try {
@@ -595,13 +436,13 @@ export function ConfigurationSection({
       setError(reason)
     } finally {
       setStage(null)
-      setProblems(found)
+      if (found) showProblems(found)
     }
   }
 
   return (
-    <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_18rem] xl:gap-6">
-      <div className="flex min-w-0 flex-col gap-8">
+    <>
+      <div className="flex min-w-0 flex-col gap-(--panel-gap)">
         <RequestError
           error={error ?? profiles.error ?? artifacts.error ?? candidates.error}
         />
@@ -624,7 +465,78 @@ export function ConfigurationSection({
             </AlertDescription>
           </Alert>
         )}
-        <Section title={<Step number={1}>Profile and source</Step>}>
+        {isSetUp && !choosing ? (
+          <Panel>
+            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3">
+              <div className="flex min-w-0 flex-col gap-1">
+                <PanelTitle>
+                  {artifact ? (
+                    <Link className="hover:underline underline-offset-4" to={profilePath(org, artifact.profile_uuid)}>
+                      {artifact.definition.profile.name}
+                    </Link>
+                  ) : (
+                    "Profile"
+                  )}
+                  {artifact && <span className="font-normal text-muted-foreground"> · revision {artifact.revision}</span>}
+                </PanelTitle>
+                <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+                  <span className="min-w-0 wrap-anywhere">
+                    {candidate ? (
+                      <>
+                        Fed by <span className="font-mono text-foreground">{sourceName(candidate)}</span> · {via(org, candidate.gateway).label}
+                      </>
+                    ) : selectedSource.isError ? (
+                      "Its source could not be loaded"
+                    ) : (
+                      "Loading its source…"
+                    )}
+                  </span>
+                  {pending ? (
+                    <StatusMark tone="warning">Waiting for the runtime</StatusMark>
+                  ) : device.deployment_status === "failed" ? (
+                    <StatusMark tone="critical">Last request failed</StatusMark>
+                  ) : (
+                    applied && (
+                      <span className="flex flex-wrap items-center gap-x-1.5">
+                        <StatusMark tone="good">Configuration {applied.revision} applied</StatusMark>
+                        <span>
+                          · made <RelativeTime at={applied.created_at} />
+                        </span>
+                      </span>
+                    )
+                  )}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" size="sm" onClick={() => setShowHistory(true)}>
+                  History
+                </Button>
+                {writable && (
+                  <Button variant="outline" size="sm" disabled={busy} onClick={() => setChoosing(true)}>
+                    Change profile or source
+                  </Button>
+                )}
+              </div>
+            </div>
+          </Panel>
+        ) : (
+        <Section
+          title={isSetUp ? "Profile and source" : <Step number={1}>Profile and source</Step>}
+          actions={
+            device.configurations.length > 0 && (
+              <>
+                <Button variant="outline" size="sm" onClick={() => setShowHistory(true)}>
+                  History
+                </Button>
+                {isSetUp && (
+                  <Button variant="outline" size="sm" onClick={() => setChoosing(false)}>
+                    Done
+                  </Button>
+                )}
+              </>
+            )
+          }
+        >
           <FieldGroup className="grid gap-4 md:grid-cols-3">
             <div className="flex min-w-0 flex-col gap-1">
               <SearchableSelect
@@ -649,7 +561,7 @@ export function ConfigurationSection({
                 disabled={!writable || busy}
                 onChange={(v) =>
                   replacing(
-                    "Change the profile and clear all mappings?",
+                    "Change the profile and disconnect its readings?",
                     "Change profile",
                     () => {
                       setProfileUuid(v)
@@ -788,6 +700,7 @@ export function ConfigurationSection({
             </div>
           </FieldGroup>
         </Section>
+        )}
         {candidate && draft.birth_revision !== candidate.birth_revision && (
           <Alert>
             <AlertTitle>The source announced new metrics</AlertTitle>
@@ -810,395 +723,152 @@ export function ConfigurationSection({
             </AlertDescription>
           </Alert>
         )}
-        <Section
-          title={<Step number={2}>Parameter mappings</Step>}
-          meta={
-            artifact && !autoMatched ? `${mappedCount} of ${parameters.length} mapped` : undefined
-          }
-          actions={
-            artifact &&
-            expanded && (
-              <>
-                <Input
-                  aria-label="Find a parameter"
-                  placeholder="Find a parameter"
-                  className="h-8 w-44"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={!writable || !candidate || busy}
-                  onClick={() =>
-                    setDraft((d) => ({
-                      ...d,
-                      mappings: parameters.flatMap((p) => {
-                        const current = mapped.get(p.uuid) ?? automatic.get(p.uuid)
-                        return current ? [current] : []
-                      }),
-                    }))
-                  }
-                >
-                  Suggest matching metrics
-                </Button>
-                {suggestions.data && suggestions.data.length > 0 && (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="outline" size="sm" disabled={!writable || busy}>
-                        Copy binding mappings
-                        <ChevronDownIcon data-icon="inline-end" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      {suggestions.data.map((s) => (
-                        <DropdownMenuItem
-                          key={s.binding_uuid}
-                          onSelect={() =>
-                            replacing(
-                              `Replace the current mappings with ${s.name}?`,
-                              "Replace mappings",
-                              () => setDraft((d) => ({ ...d, mappings: s.mappings })),
-                            )
-                          }
-                        >
-                          {s.name}
-                        </DropdownMenuItem>
-                      ))}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+        {blocked && problems && (
+          <Alert variant="destructive">
+            <CircleAlertIcon />
+            <AlertTitle>
+              {canActivate ? "Not applied. Fix these first" : "Fix these before applying"}
+            </AlertTitle>
+            <AlertDescription>
+              <ul className="list-disc pl-4">
+                {problems.general.map((message) => (
+                  <li key={message}>{message}</li>
+                ))}
+                {flagged > 0 && (
+                  <li>
+                    {flagged === 1 ? "1 reading needs attention." : `${flagged} readings need attention.`}{" "}
+                    {flagged === 1 ? "It is" : "They are"} at the top of the list.
+                  </li>
                 )}
-              </>
-            )
-          }
-        >
-          {!artifact ? (
-            <p className="text-sm text-muted-foreground">
-              Choose a profile revision to map its parameters.
-            </p>
-          ) : (
-            <Collapsible open={expanded} onOpenChange={setReviewing}>
-              {autoMatched && (
-                <p className="flex flex-wrap items-center gap-x-2 text-body">
-                  <StatusMark tone="good">
-                    {mappedCount} of {parameters.length} matched automatically
-                  </StatusMark>
-                  <span aria-hidden="true" className="text-muted-foreground">
-                    ·
-                  </span>
-                  <CollapsibleTrigger asChild>
-                    <Button variant="link" size="sm" className="h-auto px-0">
-                      {expanded ? "Hide mappings" : "Review"}
-                    </Button>
-                  </CollapsibleTrigger>
-                </p>
-              )}
-              <CollapsibleContent>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Parameter</TableHead>
-                      <TableHead>Source metric</TableHead>
-                      <TableHead>Command target</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {visible.map((p) => {
-                      const mapping = mapped.get(p.uuid)
-                      const problem = problems?.rows[p.uuid]
-                      const metric = candidate?.metrics.find((m) => m.name === mapping?.metric)
-                      return (
-                        <TableRow key={p.uuid}>
-                          <TableCell className="align-top">
-                            {p.label}
-                            <p className="font-mono text-meta text-muted-foreground">
-                              {p.data_type}
-                              {p.unit ? ` · ${p.unit}` : ""}
-                            </p>
-                          </TableCell>
-                          <TableCell className="min-w-64 align-top whitespace-normal">
-                            <Choice
-                              label={`Source for ${p.label}`}
-                              labelHidden
-                              value={mapping?.metric ?? ""}
-                              disabled={!writable || busy}
-                              error={problem?.metric}
-                              onChange={(v) =>
-                                changeMapping(
-                                  p.uuid,
-                                  v,
-                                  mapping?.command_metric ?? null,
-                                )
-                              }
-                              options={metricOptions}
-                            />
-                            {mapping &&
-                              conversionEligible(p) &&
-                              (conversionMatters(p, mapping, metric) || problem?.conversion) && (
-                                <ConvertUnits
-                                  parameter={p}
-                                  mapping={mapping}
-                                  problem={problem?.conversion}
-                                  disabled={!writable || busy}
-                                  onChange={(conversion) =>
-                                    changeMapping(
-                                      p.uuid,
-                                      mapping.metric,
-                                      mapping.command_metric,
-                                      conversion,
-                                    )
-                                  }
-                                />
-                              )}
-                          </TableCell>
-                          <TableCell className="align-top whitespace-normal">
-                            {p.accepts_command ? (
-                              <div className="flex flex-col gap-3">
-                                <label className="flex items-center gap-2 text-body">
-                                  <Checkbox
-                                    checked={Boolean(mapping?.command_metric)}
-                                    disabled={!writable || !mapping?.metric || busy}
-                                    onCheckedChange={(checked) =>
-                                      changeMapping(
-                                        p.uuid,
-                                        mapping!.metric,
-                                        checked ? mapping!.metric : null,
-                                      )
-                                    }
-                                  />
-                                  Enable {p.label} command
-                                </label>
-                                {mapping?.command_metric ? (
-                                  <Choice
-                                    label={`Command target for ${p.label}`}
-                                    value={mapping.command_metric}
-                                    disabled={!writable || busy}
-                                    error={problem?.command}
-                                    options={metricOptions}
-                                    onChange={(v) =>
-                                      changeMapping(p.uuid, mapping.metric, v || null)
-                                    }
-                                  />
-                                ) : (
-                                  problem?.command && <FieldError>{problem.command}</FieldError>
-                                )}
-                              </div>
-                            ) : (
-                              <span className="text-body text-muted-foreground">
-                                Read only
-                              </span>
-                            )}
-                          </TableCell>
-                        </TableRow>
-                      )
-                    })}
-                  </TableBody>
-                </Table>
-                {parameters.length > 100 && (
-                  <p className="text-body text-muted-foreground">
-                    Showing up to 100 matching parameters. Search to edit others;
-                    all mappings are kept.
-                  </p>
-                )}
-              </CollapsibleContent>
-            </Collapsible>
-          )}
-        </Section>
-        <Section title={<Step number={3}>Review and apply</Step>}>
-          <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
-            <div>
-              <dt className="text-muted-foreground">Profile</dt>
-              <dd>
-                {artifact ? (
-                  <>
-                    <Link
-                      className="text-primary underline-offset-4 hover:underline"
-                      to={profilePath(org, artifact.profile_uuid)}
+              </ul>
+            </AlertDescription>
+          </Alert>
+        )}
+        {!artifact ? (
+          !isSetUp && (
+            <Section title={<Step number={2}>Readings</Step>}>
+              <p className="text-sm text-muted-foreground">
+                Choose a profile revision to see its readings and what feeds them.
+              </p>
+            </Section>
+          )
+        ) : (
+          <ConfigurationReadings
+            parameters={parameters}
+            mapped={mapped}
+            matches={automatic}
+            candidate={candidate}
+            required={isRequired}
+            problems={problems?.rows ?? {}}
+            open={openReading}
+            onOpen={setOpenReading}
+            writable={writable}
+            busy={working}
+            onChange={changeMapping}
+            step={!isSetUp && <Step number={2}>{null}</Step>}
+            actions={
+              writable && (
+                <>
+                  {matchable.length > 0 && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={working}
+                      onClick={() =>
+                        setDraft((d) => ({
+                          ...d,
+                          mappings: [...d.mappings, ...matchable.map((p) => automatic.get(p.uuid)!)],
+                        }))
+                      }
                     >
-                      {artifact.definition.profile.name}
-                    </Link>
-                    <span className="text-muted-foreground"> · rev {artifact.revision}</span>
-                  </>
-                ) : (
-                  "Not chosen"
-                )}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Source</dt>
-              <dd>
-                {candidate ? (
-                  <>
-                    <span className="font-mono">{sourceName(candidate)}</span>
-                    <span className="text-muted-foreground"> · {via(org, candidate.gateway).label}</span>
-                  </>
-                ) : (
-                  "Not connected"
-                )}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Mappings</dt>
-              <dd>
-                {mappedCount} of {parameters.length}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Commands enabled</dt>
-              <dd>{commandLabels.length ? commandLabels.join(", ") : "None"}</dd>
-            </div>
-            <div className="sm:col-span-2">
-              <dt className="text-muted-foreground">Currently applied</dt>
-              <dd>
-                {applied
-                  ? `Configuration ${applied.revision} · ${applied.profile_name ?? configurationProfile(applied).profile.name} rev ${applied.profile_revision ?? configurationProfile(applied).profile.revision}`
-                  : "Nothing yet"}
-              </dd>
-            </div>
-          </dl>
-          {blocked && problems && (
-            <Alert variant="destructive" className="mt-4">
-              <CircleAlertIcon />
-              <AlertTitle>
-                {canActivate ? "Not applied. Fix these first" : "Fix these before applying"}
-              </AlertTitle>
-              <AlertDescription>
-                <ul className="list-disc pl-4">
-                  {problems.general.map((message) => (
-                    <li key={message}>{message}</li>
-                  ))}
-                  {flagged > 0 && (
-                    <li>
-                      {flagged === 1
-                        ? "1 mapping needs attention."
-                        : `${flagged} mappings need attention.`}{" "}
-                      They are marked in the table.
-                    </li>
+                      Match by name
+                    </Button>
                   )}
-                </ul>
-              </AlertDescription>
-            </Alert>
-          )}
-          {validation && (
-            <div className="mt-4 flex flex-col gap-3 border-t pt-4">
+                  {suggestions.data && suggestions.data.length > 0 && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="outline" size="sm" disabled={working}>
+                          Copy from a binding
+                          <ChevronDownIcon data-icon="inline-end" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        {suggestions.data.map((s) => (
+                          <DropdownMenuItem
+                            key={s.binding_uuid}
+                            onSelect={() =>
+                              replacing(
+                                `Replace how the readings are connected with ${s.name}?`,
+                                "Replace",
+                                () => setDraft((d) => ({ ...d, mappings: s.mappings })),
+                              )
+                            }
+                          >
+                            {s.name}
+                          </DropdownMenuItem>
+                        ))}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
+                </>
+              )
+            }
+          />
+        )}
+        {validation && (
+          <Section
+            title="Last check"
+            meta={
+              <>
+                <RelativeTime at={new Date(validationQuery.dataUpdatedAt).toISOString()} />
+                {dirty && " · Apply checks your changes"}
+              </>
+            }
+            actions={
+              <Button
+                variant="outline"
+                size="sm"
+                aria-expanded={showCheck || !validation.preview.valid}
+                onClick={() => setShowCheck(!showCheck)}
+              >
+                {showCheck ? "Hide the values" : "Show the values"}
+              </Button>
+            }
+          >
+            <div className="flex flex-col gap-3">
               <p className="flex flex-wrap items-center gap-x-2 text-body">
                 <StatusMark tone={validation.preview.valid ? "good" : "warning"}>
                   Draft {validation.draft_revision}{" "}
                   {validation.preview.valid ? "checked" : "has problems"}
                 </StatusMark>
-                <span className="text-muted-foreground">
-                  <RelativeTime at={new Date(validationQuery.dataUpdatedAt).toISOString()} />
-                  {dirty && " · Apply checks your changes"}
-                </span>
-                <span className="ml-auto text-muted-foreground">
-                  Captured samples, not live readings
-                </span>
+                <span className="text-muted-foreground">against samples, not live readings</span>
               </p>
-              <MeasurementTable readings={validation.preview.readings} />
+              {(showCheck || !validation.preview.valid) && <MeasurementTable readings={validation.preview.readings} />}
             </div>
-          )}
-        </Section>
-        {device.configurations.length > 0 && (
-          <Section
-            title="Configuration history"
-            meta={dirty ? "Save or discard changes to roll back" : undefined}
-          >
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Configuration</TableHead>
-                  <TableHead>Profile revision</TableHead>
-                  <TableHead>Incoming conversions</TableHead>
-                  <TableHead>Created</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>
-                    <span className="sr-only">Action</span>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {device.configurations.map((c) => {
-                  const profile = configurationProfile(c)
-                  const conversions = c.definition.mappings.filter(
-                    (m) => m.ingress_conversion || m.conversion_mode === "none",
-                  )
-                  return (
-                    <TableRow key={c.uuid}>
-                      <TableCell>Configuration {c.revision}</TableCell>
-                      <TableCell>
-                        {c.profile_name ?? profile.profile.name}
-                        <span className="text-muted-foreground">
-                          {" "}
-                          · rev {profile.profile.revision}
-                        </span>
-                      </TableCell>
-                      <TableCell className="whitespace-normal">
-                        {conversions.length ? (
-                          <div className="flex flex-col gap-1">
-                            {conversions.map((m) => {
-                              const p = profile.parameters.find(
-                                (p) => p.uuid === m.parameter_uuid,
-                              )
-                              return (
-                                <p key={m.parameter_uuid} className="text-sm">
-                                  {p?.label ?? m.parameter_uuid}:{" "}
-                                  {m.conversion_mode === "custom"
-                                    ? "Device override"
-                                    : m.conversion_mode === "none"
-                                      ? "Bypassed"
-                                      : "Profile default"}{" "}
-                                  · {conversionEquation(m.ingress_conversion)} ·{" "}
-                                  {p?.unit ?? "No unit"}
-                                </p>
-                              )
-                            })}
-                          </div>
-                        ) : (
-                          <span className="text-muted-foreground">No conversions</span>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        <RelativeTime at={c.created_at} />
-                      </TableCell>
-                      <TableCell>
-                        {device.applied_configuration_uuid === c.uuid ? (
-                          <StatusMark tone="good">Applied</StatusMark>
-                        ) : device.desired_configuration_uuid === c.uuid ? (
-                          <StatusMark tone="warning">Requested</StatusMark>
-                        ) : (
-                          <StatusMark tone="muted">Historical</StatusMark>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        {canActivate && c.uuid !== device.applied_configuration_uuid && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            disabled={
-                              busy ||
-                              dirty ||
-                              device.deployment_status === "pending" ||
-                              device.lifecycle === "archived"
-                            }
-                            onClick={() => setRollback(c.uuid)}
-                          >
-                            Review rollback
-                          </Button>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  )
-                })}
-              </TableBody>
-            </Table>
           </Section>
         )}
-        {writable && (
+        {writable && !(upToDate && !stage && !blocked) && (
           <div
             ref={keepToastsAbove}
             data-sticky-bar=""
-            className="sticky bottom-0 z-10 flex w-full flex-wrap items-center justify-between gap-3 border-t bg-card px-6 py-4"
+            className="sticky bottom-0 z-10 flex w-full flex-wrap items-center justify-between gap-3 rounded-t-panel border bg-card px-4 py-3"
           >
+            <div className="min-w-0 flex-1 basis-72">
+            {changes.length > 0 && (
+              <>
+                <p className="text-heading">
+                  {changes.length === 1 ? "1 change not applied" : `${changes.length} changes not applied`}
+                </p>
+                <ul aria-label="Changes not applied" className="text-sm text-muted-foreground">
+                  {changes.slice(0, NAMED).map((change) => (
+                    <li key={change} className="wrap-anywhere">
+                      {change}
+                    </li>
+                  ))}
+                  {changes.length > NAMED && <li>and {changes.length - NAMED} more</li>}
+                </ul>
+              </>
+            )}
             <span className="text-meta text-muted-foreground" role="status">
               {stage
                 ? stages[stage]
@@ -1213,12 +883,14 @@ export function ConfigurationSection({
                     ? "The last request failed. Apply to try again"
                     : "Saved draft, not applied yet")}
             </span>
+            </div>
             <div className="flex flex-wrap gap-2">
               {dirty && (
                 <Button variant="ghost" disabled={working} onClick={useSaved}>
-                  Cancel
+                  Discard
                 </Button>
               )}
+              {(dirty || stage === "draft") && (
               <Button
                 variant="outline"
                 disabled={!dirty || working || !draft.artifact_uuid}
@@ -1229,6 +901,7 @@ export function ConfigurationSection({
                 )}
                 Save draft
               </Button>
+              )}
               <Button
                 disabled={working || Boolean(applyReason)}
                 onClick={() =>
@@ -1251,62 +924,32 @@ export function ConfigurationSection({
           </div>
         )}
       </div>
-      <aside
-        aria-label="Configuration summary"
-        className="flex min-w-0 flex-col gap-6 xl:sticky xl:top-4 xl:border-l xl:pl-6"
-      >
-        <Section title="Setup">
-          <ol className="flex flex-col gap-3 text-sm">
-            {setup.map(([name, tone, state], index) => (
-              <li key={name} className="flex gap-3">
-                <span className="text-muted-foreground">{index + 1}</span>
-                <div className="min-w-0">
-                  <p>{name}</p>
-                  <StatusMark tone={tone} className="text-muted-foreground whitespace-normal">
-                    {state}
-                  </StatusMark>
-                </div>
-              </li>
-            ))}
-          </ol>
-        </Section>
-        {candidate && (
-          <Section title="Source">
-            <dl className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm">
-              <dt className="text-muted-foreground">{via(org, candidate.gateway).kind}</dt>
-              <dd className="min-w-0 break-words">
-                {candidate.gateway ? (
-                  <Link
-                    className="text-primary underline-offset-4 hover:underline"
-                    to={via(org, candidate.gateway).to}
-                  >
-                    {via(org, candidate.gateway).name}
-                  </Link>
-                ) : (
-                  via(org, null).name
-                )}
-              </dd>
-              <dt className="text-muted-foreground">Source</dt>
-              <dd className="min-w-0 font-mono break-words">
-                {sourceName(candidate)}
-              </dd>
-              <dt className="text-muted-foreground">{announced}</dt>
-              <dd>
-                {candidate.birth_revision} · {metricCount(candidate.metrics.length)}
-              </dd>
-              <dt className="text-muted-foreground">Last seen</dt>
-              <dd>
-                <RelativeTime at={candidate.last_seen_at} />
-              </dd>
-            </dl>
-          </Section>
-        )}
-        <UsedIn org={org} device={device} />
-      </aside>
+      <ConfigurationHistory
+        device={device}
+        open={showHistory}
+        onClose={() => setShowHistory(false)}
+        onRollback={
+          canActivate
+            ? (uuid) => {
+                setShowHistory(false)
+                setRollback(uuid)
+              }
+            : undefined
+        }
+        blocked={
+          device.lifecycle === "archived"
+            ? "An archived device cannot be rolled back."
+            : dirty
+              ? "Save or discard your changes to roll back."
+              : pending || busy
+                ? "Wait for the last request to finish to roll back."
+                : undefined
+        }
+      />
       <Confirm
         open={Boolean(replace)}
         title={replace?.title ?? ""}
-        description={`${draft.mappings.length} mappings in this draft will be replaced. Nothing is saved until you save the draft.`}
+        description={`How ${draft.mappings.length === 1 ? "1 reading is" : `${draft.mappings.length} readings are`} connected in this draft will be replaced. Nothing is saved until you save or apply.`}
         action={replace?.action ?? "Replace"}
         onClose={() => setReplace(null)}
         onConfirm={() => replace?.apply()}
@@ -1323,7 +966,7 @@ export function ConfigurationSection({
       <Confirm
         open={Boolean(rollback)}
         title="Restore a historical configuration?"
-        description="A new immutable configuration will use these historical mappings and profile revision after validating them against the current source."
+        description="A new configuration will connect the readings and use the profile revision as they were then, after checking them against the current source."
         action="Request rollback"
         destructive={false}
         onClose={() => setRollback(null)}
@@ -1342,6 +985,6 @@ export function ConfigurationSection({
           }
         }}
       />
-    </div>
+    </>
   )
 }

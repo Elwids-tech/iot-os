@@ -20,7 +20,7 @@
   "required_capabilities": [
     "devices.view"
   ],
-  "revision": 2,
+  "revision": 3,
   "summary": "Configuration maps incoming metrics to profile parameters and prepares a reviewed revision for the runtime.",
   "questions": [
     "How do I map incoming readings?",
@@ -37,9 +37,10 @@ Use a published profile and an appropriate discovered source. Editing requires m
 ## Steps
 1. Open the device’s **Configuration** tab.
 2. Choose the profile revision and the discovered source.
-3. Check the parameter mappings. When every parameter has a source metric with the same name and a compatible type, those matches are selected for you; choose **Review** to see them. **Convert units** appears on a row only when the source may need a conversion.
-4. Choose **Apply**. It saves the draft, checks it against the source’s captured samples and applies it. Problems stop it before anything is applied and show on their rows. Use **Save draft** to keep partial work.
+3. Check **Readings**. Each row shows a metric the device sends and the reading it is saved as. When every reading has a metric with the same name and a compatible type, those matches are selected for you. Rows under **Needs attention** come first. Open a row to choose another metric, convert units or allow commands.
+4. Check the changes listed at the bottom of the page, then choose **Apply**. It saves the draft, checks it against the source’s captured samples and applies it. Problems stop it before anything is applied and show on their rows. Use **Save draft** to keep partial work.
 5. Wait for the runtime result and check new readings.
+6. To return to an earlier configuration, choose **History**. It lists what each configuration changed.
 
 ## Expected result
 The runtime acknowledges the applied revision. Until acknowledgment, activation remains pending; the prior applied configuration can remain in use.

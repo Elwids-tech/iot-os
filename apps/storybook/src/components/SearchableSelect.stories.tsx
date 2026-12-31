@@ -11,8 +11,10 @@ const DASHBOARDS = [
   { value: "fleet", label: "Fleet tracking" },
 ]
 
-function Picker({ creatable }: { creatable?: boolean }) {
-  const [options, setOptions] = useState(DASHBOARDS)
+function Picker({ creatable, described }: { creatable?: boolean; described?: boolean }) {
+  const [options, setOptions] = useState<Array<{ value: string; label: string; description?: string }>>(
+    described ? DASHBOARDS.map((o, i) => ({ ...o, description: `${i + 2} panels` })) : DASHBOARDS,
+  )
   const [value, setValue] = useState("")
   const [search, setSearch] = useState("")
   return (
@@ -50,3 +52,6 @@ export const Default: StoryObj = { render: () => <Picker /> }
  * matches, so a new entry is made without leaving the picker.
  */
 export const Creatable: StoryObj = { render: () => <Picker creatable /> }
+
+/** A `description` says more about an option in the list; the closed picker shows only its label. */
+export const Described: StoryObj = { render: () => <Picker described /> }

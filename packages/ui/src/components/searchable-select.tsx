@@ -34,7 +34,7 @@ type Option = {
   label: string
   /** Marks the option beside its label. */
   icon?: React.ReactNode
-  /** Multi-select: a quieter line under the label, which search finds too. */
+  /** A quieter line under the label. A multi-select's search finds it too. */
   description?: string
   /** Multi-select: more words search finds it by. */
   keywords?: string
@@ -203,8 +203,11 @@ export function SearchableSelect({
                           }}
                         >
                           {option.icon}
-                          <span className="min-w-0 break-words">
-                            {option.label}
+                          <span className="flex min-w-0 flex-col">
+                            <span className="break-words">{option.label}</span>
+                            {option.description && (
+                              <span className="text-meta break-words text-muted-foreground">{option.description}</span>
+                            )}
                           </span>
                         </CommandItem>
                       ))}
