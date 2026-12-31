@@ -72,7 +72,7 @@ import {
   type DraftProblems,
 } from "./mapping"
 import { MeasurementTable } from "./MeasurementsSection"
-import { UsedIn } from "./DeviceOverview"
+import { UsedIn } from "./DeviceFacts"
 import type { DeviceOperation } from "./DeviceWorkspace"
 
 const emptyDraft: DeviceDraft = {
