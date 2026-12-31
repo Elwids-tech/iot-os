@@ -211,6 +211,10 @@ func Test_assistant_drafts_a_report(t *testing.T) {
 		object(t, kept.Changes["report"])["uuid"] != nil || object(t, document["reasons"])["days"] != "It shows when it was used." {
 		t.Errorf("the conversation keeps %+v", kept)
 	}
+	// Nothing was cut, which is an empty list for the portal and not null.
+	if got := asText(t, kept.Changes["sentences_left_out"]); got != "[]" {
+		t.Errorf("the sentences left out are %s", got)
+	}
 
 	// The person sees its figures, and nobody else does.
 	shown := r.preview(r.asha, document["calculation_uuid"], http.StatusOK)

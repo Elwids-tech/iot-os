@@ -127,6 +127,17 @@ test("a new report is seen with its figures and reasons, changed in words, and s
   expect(mock.errors).toEqual([])
 })
 
+test("a draft kept without a list of what was cut opens", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  // The first version kept null when no sentence was cut, and those drafts are still there.
+  const { mock } = await setup(page, { proposals: [drafted("one", "pending", { sentences_left_out: null })], exists: false })
+  await whole(page)
+  await expect(group(page, "Draft of Operations review").getByRole("list", { name: "Pages" })).toBeVisible()
+  await expect(pages(page).first().getByRole("heading", { name: "Energy use fell by 4.2%" })).toBeVisible()
+  await expect(page.getByText("This page hit a problem")).toHaveCount(0)
+  expect(mock.errors).toEqual([])
+})
+
 test("issuing is the person's, in the report's own dialog", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   const { mock } = await setup(page, { proposals: [drafted("one", "applied", { document: undefined }, saved(1, true))] })
