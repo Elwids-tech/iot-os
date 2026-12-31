@@ -572,10 +572,13 @@ test("an open row's fields line up with the columns they change", async ({ page 
 
   // Narrower than that they stack, at one edge and one width.
   await page.setViewportSize({ width: 1024, height: 900 })
-  metric = await box("Metric")
-  const stacked = await box("Commands")
-  expect([stacked.x, stacked.width]).toEqual([metric.x, metric.width])
-  expect(stacked.y).toBeGreaterThan(metric.y + metric.height)
+  // The new size arrives before the page has drawn for it.
+  await expect(async () => {
+    metric = await box("Metric")
+    const stacked = await box("Commands")
+    expect(stacked.y).toBeGreaterThan(metric.y + metric.height)
+    expect([stacked.x, stacked.width]).toEqual([metric.x, metric.width])
+  }).toPass()
   await settled(page)
   await page.screenshot({ path: test.info().outputPath("configuration-stacked.png") })
 })
