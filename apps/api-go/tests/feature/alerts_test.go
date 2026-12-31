@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -109,6 +110,7 @@ func Test_v1_alerts_search_sort_and_place(t *testing.T) {
 	type listed struct {
 		Data []struct {
 			UUID, Kind   string
+			ActivatedAt  string  `json:"activated_at"`
 			WorkflowName *string `json:"workflow_name"`
 			DeviceName   *string `json:"device_name"`
 			Occurrences  int
@@ -132,6 +134,16 @@ func Test_v1_alerts_search_sort_and_place(t *testing.T) {
 	oldest := list(url.Values{"per_page": {"100"}, "sort": {"activated"}})
 	newest := list(url.Values{"per_page": {"100"}, "sort": {"-activated"}})
 	last := len(everything.Data) - 1
+	// Those raised in a time, whose end is not in it.
+	times := []string{}
+	for _, one := range everything.Data {
+		times = append(times, one.ActivatedAt)
+	}
+	first, latest := slices.Min(times), slices.Max(times)
+	raised := list(url.Values{"per_page": {"100"}, "raised_from": {first}, "raised_to": {latest}})
+	if len(raised.Data) == 0 || len(raised.Data) >= len(everything.Data) || raised.Meta.Total != len(raised.Data) {
+		t.Errorf("from %s to %s it lists %d of %d", first, latest, len(raised.Data), len(everything.Data))
+	}
 	if last < 1 || oldest.Data[0].UUID != everything.Data[last].UUID || newest.Data[0].UUID != everything.Data[0].UUID {
 		t.Errorf("sort=activated does not turn the list around")
 	}

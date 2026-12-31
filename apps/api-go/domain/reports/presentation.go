@@ -267,6 +267,29 @@ func inCell(text string) pptx.Line     { return pptx.Say(text, slideCell, false,
 func saidStrong(text string) pptx.Line { return pptx.Say(text, slideCell, true, pptx.Ink) }
 func saidSmall(text string) pptx.Line  { return pptx.Say(text, slideSmall, false, pptx.Muted) }
 
+// turned are the runs of a printed cell as the lines of a slide's.
+func turned(runs []pdf.Run) []pptx.Line {
+	lines := []pptx.Line{}
+	for _, run := range runs {
+		line := inCell(run.Text)
+		if run.Style.Color == pdf.Muted {
+			line = saidSmall(run.Text)
+		}
+		line.Runs[0].Bold = run.Style.Bold
+		lines = append(lines, line)
+	}
+
+	return lines
+}
+
+// saidAgainst is how a figure stands against its target.
+func saidAgainst(target *ShownTarget) pptx.Cell {
+	if target == nil {
+		return pptx.Cell{}
+	}
+	return cellOf(turned([]pdf.Run{targetText(target)})...)
+}
+
 func saidOr(text *string) pptx.Cell {
 	if text == nil {
 		return cellOf()
@@ -561,19 +584,6 @@ func (p *presenter) tabled(t table, first func(row int) pptx.Cell) ([]showColumn
 		if t.targets[i] && !(t.joined && t.changes[i]) {
 			columns = append(columns, showColumn{head: "Against its target", end: true, most: 150})
 		}
-	}
-	turned := func(runs []pdf.Run) []pptx.Line {
-		lines := []pptx.Line{}
-		for _, run := range runs {
-			line := inCell(run.Text)
-			if run.Style.Color == pdf.Muted {
-				line = saidSmall(run.Text)
-			}
-			line.Runs[0].Bold = run.Style.Bold
-			lines = append(lines, line)
-		}
-
-		return lines
 	}
 	write := func(name string, cells []*Cell, strong bool) pptx.Row {
 		title := inCell(name)
@@ -951,6 +961,10 @@ func (p *presenter) showTimes(page *ContentPage, place pptx.Box) pptx.Box {
 	if hasCompared {
 		columns = append(columns, showColumn{head: p.content.Compared.Label, end: true, most: 170})
 	}
+	hasTarget := shown.targeted()
+	if hasTarget {
+		columns = append(columns, showColumn{head: "Against its target", end: true, most: 170})
+	}
 	rows, has := []pptx.Row{}, false
 	for _, row := range shown.Rows {
 		has = has || row.Value != nil
@@ -962,12 +976,18 @@ func (p *presenter) showTimes(page *ContentPage, place pptx.Box) pptx.Box {
 		if hasCompared {
 			cells = append(cells, saidOr(row.ComparedText))
 		}
+		if hasTarget {
+			cells = append(cells, saidAgainst(row.Target))
+		}
 		rows = append(rows, pptx.Row{Cells: cells})
 	}
 	if shown.Combined != nil {
 		cells := []pptx.Cell{cellOf(saidStrong("All together")), cellOf(saidStrong(shown.Combined.Text))}
 		if hasCompared {
 			cells = append(cells, saidOr(shown.Combined.ComparedText))
+		}
+		if hasTarget {
+			cells = append(cells, saidAgainst(shown.Combined.Target))
 		}
 		rows = append(rows, pptx.Row{Cells: cells, Strong: true})
 	}
@@ -1025,7 +1045,9 @@ func (p *presenter) moments(page *ContentPage, place pptx.Box) pptx.Box {
 	if len(drawn) == 0 {
 		return place
 	}
-	const high, apart, names = 16.0, 9.0, 150.0
+	const high, apart = 16.0, 9.0
+	wide := func(text string) float64 { return pptx.Wide(text, slideCell, false) }
+	names := besideStrips(drawn, wide)
 	need := 22 + float64(len(drawn))*(high+apart) + 14
 	if place.Bottom()+18+need > slideEnd {
 		place = p.begin(page)
@@ -1042,7 +1064,7 @@ func (p *presenter) moments(page *ContentPage, place pptx.Box) pptx.Box {
 	p.slide.Text("When", pptx.Box{X: place.X, Y: place.Y, W: slideWide, H: 16}, []pptx.Line{pptx.Say(key+".", slideCell, true, pptx.Ink)}, pptx.Color{}, 0)
 	y, across := place.Y+22, slideWide-names
 	for _, row := range drawn {
-		p.slide.Text(row.Name, pptx.Box{X: place.X, Y: y, W: names - 8, H: high}, []pptx.Line{inCell(pptxShort(row.Name, slideCell, names-8))}, pptx.Color{}, 0)
+		p.slide.Text(row.Name, pptx.Box{X: place.X, Y: y, W: names - 8, H: high}, []pptx.Line{inCell(bothEnds(row.Name, names-10, wide))}, pptx.Color{}, 0)
 		pieces := []pptx.Piece{}
 		for _, one := range row.Spans {
 			from, to := pdf.Part(one.From, p.from, p.to), pdf.Part(one.To, p.from, p.to)
@@ -1064,19 +1086,6 @@ func (p *presenter) moments(page *ContentPage, place pptx.Box) pptx.Box {
 	place.H = y + 10 - place.Y
 
 	return place
-}
-
-// pptxShort cuts a text that has no room.
-func pptxShort(text string, size, width float64) string {
-	if pptx.Wide(text, size, false) <= width {
-		return text
-	}
-	letters := []rune(text)
-	for len(letters) > 1 && pptx.Wide(string(letters)+"…", size, false) > width {
-		letters = letters[:len(letters)-1]
-	}
-
-	return strings.TrimSpace(string(letters)) + "…"
 }
 
 func (p *presenter) showAlerts(page *ContentPage, place pptx.Box) pptx.Box {

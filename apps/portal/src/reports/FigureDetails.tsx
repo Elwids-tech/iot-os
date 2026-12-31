@@ -32,6 +32,8 @@ export function FigureDetails({ content, detail, onClose }: { content: ReportCon
   let behind: typeof devices = []
   let marks: string[] = []
   let measures: string[] = []
+  // An edition issued before its readings named their measures shows all of them.
+  const ofThem = (list: typeof devices) => list.filter((device) => !device.measures || device.measures.some((measure) => measures.includes(measure)))
   if (detail?.kind === "figure") {
     const { figure } = detail
     title = `${figure.label} · ${figure.of.name}`
@@ -40,9 +42,7 @@ export function FigureDetails({ content, detail, onClose }: { content: ReportCon
     // A figure of all devices, of a group, or of one.
     behind = figure.of.reading
       ? devices.filter((device) => device.device === figure.of.name && device.reading === figure.of.reading)
-      : devices.some((device) => device.group === figure.of.name)
-        ? devices.filter((device) => device.group === figure.of.name)
-        : []
+      : ofThem(devices.some((device) => device.group === figure.of.name) ? devices.filter((device) => device.group === figure.of.name) : devices)
     shown = (
       <dl className="text-body">
         <Line name={content.period.label}>{figure.text}</Line>
@@ -65,7 +65,7 @@ export function FigureDetails({ content, detail, onClose }: { content: ReportCon
     title = detail.name
     marks = detail.cells.flatMap((cell) => cell?.marks ?? [])
     measures = detail.columns.map((column) => column.measure)
-    behind = devices.some((device) => device.group === detail.name) ? devices.filter((device) => device.group === detail.name) : devices.filter((device) => device.device === detail.name)
+    behind = ofThem(devices.some((device) => device.group === detail.name) ? devices.filter((device) => device.group === detail.name) : devices.filter((device) => device.device === detail.name))
     shown = detail.columns.map((column, i) => {
       const cell = detail.cells[i]
       return (

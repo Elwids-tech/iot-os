@@ -12,6 +12,7 @@ import { StatusMark } from "@iot-os/ui/components/status-mark"
 import { useUrlState } from "@iot-os/ui/hooks/use-url-state"
 import { CollectionPage } from "@iot-os/ui/templates/collection-page"
 import { CalendarClockIcon, FileTextIcon, MailIcon, PlusIcon, Trash2Icon, UsersRoundIcon } from "lucide-react"
+import { plural } from "../alerts/shared"
 import { Confirm, RequestError } from "../components/forms"
 import { api } from "../lib/api"
 import { NewReportDialog } from "./NewReportDialog"
@@ -54,6 +55,13 @@ const columns: DataColumn<ReportListItem>[] = [
       ) : (
         <span className="text-muted-foreground tabular-nums">{shortMomentIn(report.schedule.at, report.schedule.timezone)}</span>
       ),
+  },
+  {
+    id: "shared",
+    header: "Shared with",
+    cell: ({ open_to: to }) => (
+      <span className="text-muted-foreground">{to.everyone ? "Everyone who can see reports" : [to.people && plural(to.people, "person", "people"), to.roles && plural(to.roles, "role")].filter(Boolean).join(", ") || "Nobody"}</span>
+    ),
   },
   { id: "author", header: "Author", cell: (report) => <span className="text-muted-foreground">{report.author?.name ?? "A former member"}</span> },
   { id: "updated_at", header: "Changed", sortable: true, cell: (report) => <RelativeTime at={report.updated_at} className="text-muted-foreground" /> },

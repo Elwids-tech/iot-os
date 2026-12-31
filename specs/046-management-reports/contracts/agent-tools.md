@@ -106,10 +106,11 @@ places that are members of it.
 | `by` | `places`, `profiles`, `tags`, `devices` or `named` (each thing in `within` is one group) |
 | `level` | For `places`: an entity type's UUID. Left out: the places directly below each one in `within` |
 | `readings` | 1 to 10 `parameter_uuid`, one for each profile, as `find_readings` gives them. Left out for `devices_now` and `alerts` |
-| `figure` | One [of the figures of a report](../data-model.md#figures) that several devices can have; or `latest_average`, `latest_lowest`, `latest_highest`, `devices_now` (online, offline, unknown), `alerts` |
+| `figure` | One [of the figures of a report](../data-model.md#figures) that several devices can have; or `latest_average`, `latest_lowest`, `latest_highest`, `devices_now` (online, offline, unknown), `alerts`. `average_above` and `average_below` are of one device each, so only with `by: devices` |
 | `from`, `to` | For figures over a period |
 | `compared_from`, `compared_to` | Another period to measure against |
-| `limit` | For times above or below one |
+| `limit` | For times above or below one, and the averages on either side of it |
+| `price` | `{amount, currency}`, with the figure `cost` and only there |
 | `count_together` | Devices the person said belong in the sum, although they stand above others |
 | `title`, `draw` | In the portal's assistant only: the one call that carries the answer has a title, and its groups then stand below the text as `bars`, `doughnut` or `table`. The answer to it has `shown_below_your_answer` |
 

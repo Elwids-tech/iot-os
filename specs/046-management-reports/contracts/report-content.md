@@ -75,8 +75,8 @@ readable for as long as an edition has it.
       "times": {
         "figure": "time_above", "label": "Temperature above −18 °C", "limit": { "value": -18, "text": "−18 °C", "set_by": "person" },
         "highest": 21600, "steps": [0, 7200, 14400, 21600],
-        "rows": [{ "name": "Store 1", "device_uuid": "…", "text": "2 h 10 min", "value": 7800, "compared_text": "5 h 30 min", "compared_value": 19800, "spans": null, "marks": [], "problem": null }],
-        "combined": { "text": "4 h 10 min", "value": 15000, "compared_text": "9 h 40 min", "compared_value": 34800 },
+        "rows": [{ "name": "Store 1", "device_uuid": "…", "text": "2 h 10 min", "value": 7800, "compared_text": "5 h 30 min", "compared_value": 19800, "target": null, "spans": null, "marks": [], "problem": null }],
+        "combined": { "text": "4 h 10 min", "value": 15000, "compared_text": "9 h 40 min", "compared_value": 34800, "target": { "value": 14400, "text": "4 h", "difference_text": "10 min over target", "met": false } },
         "described": "Store 1 was above the limit for longest."
       }
     },
@@ -97,7 +97,7 @@ readable for as long as an edition has it.
       "id": "p9", "component": "about",
       "message": { "text": "26 devices stand behind these pages", "by": "platform" }, "body": null,
       "coverage": [{ "name": "Cold storage", "devices": 5, "lowest_covered_percent": 97.8, "lowest_device": "Store 3" }],
-      "devices": [{ "device": "Store 3", "reading": "Temperature", "group": "Cold storage", "covered_percent": 97.8, "compared_covered_percent": 98.7 }],
+      "devices": [{ "device": "Store 3", "reading": "Temperature", "group": "Cold storage", "measures": ["cold"], "covered_percent": 97.8, "compared_covered_percent": 98.7 }],
       "notes": [{ "code": "low_coverage", "message": "Store 3's Temperature has readings for 83.3% of November.",
                   "measures": ["temperature"], "devices": ["Store 3"] }]
     }

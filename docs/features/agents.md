@@ -227,7 +227,7 @@ connection prepares them ([spec 046](../../specs/046-management-reports/contract
 | --- | --- | --- |
 | `list_reports` | `Report.view` | The reports the person may open, with their editions (read connections too) |
 | `get_report` | `Report.view` | One report's definition and one edition's pages with their figures; a chart has at most 60 points for each line, and `page_id` gives one page with all of them (read connections too) |
-| `save_report` | `Report.create`, or `Report.manage` for another person's | Saves a new report, or a change to a draft at the revision the agent read |
+| `save_report` | `Report.create` for a new report; for a change, what the person may edit in the portal | Saves a new report, or a change to a draft at the revision the agent read |
 | `list_alerts` | `Device.view` | With `raised_from` and `raised_to`, the alerts raised in a period, whether they are over or not |
 
 - The agent says what to show and writes the words. A field for a value is refused with

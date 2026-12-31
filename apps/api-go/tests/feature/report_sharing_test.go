@@ -241,6 +241,28 @@ func Test_v1_reports_are_shared(t *testing.T) {
 }
 
 // Readers see the figures of devices they cannot open: an issued edition is a document (FR-037).
+func Test_v1_reports_list_says_who_may_open_them(t *testing.T) {
+	m := newMetering(t, nil)
+	report, _ := m.made(m.asha, nil)
+	open := func() string {
+		return asText(t, m.send(m.asha, http.MethodGet, m.path, nil, http.StatusOK)["data"].([]any)[0].(map[string]any)["open_to"])
+	}
+	for _, test := range []struct {
+		access string
+		shares []map[string]any
+		want   string
+	}{
+		{"restricted", nil, `{"everyone":false,"people":0,"roles":0}`},
+		{"restricted", []map[string]any{with("user", person(t, m, "viewer@example.test"), "view"), with("role", m.memberRole(), "edit")}, `{"everyone":false,"people":1,"roles":1}`},
+		{"organization", nil, `{"everyone":true,"people":0,"roles":0}`},
+	} {
+		m.shares(m.asha, report, test.access, http.StatusOK, test.shares...)
+		if got := open(); got != test.want {
+			t.Errorf("it is open to %s, not %s", got, test.want)
+		}
+	}
+}
+
 func Test_v1_reports_readers_see_every_figure(t *testing.T) {
 	m := newMetering(t, nil)
 	report, issued := m.inOctober(nil)

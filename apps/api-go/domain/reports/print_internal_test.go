@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -349,6 +350,79 @@ func TestWeeksStandSideBySide(t *testing.T) {
 	for i, slot := range chart.Slots {
 		if len(slot.Bars) != 2 {
 			t.Errorf("week %d has %d bars", i, len(slot.Bars))
+		}
+	}
+}
+
+// A time has its target like any figure: on its row, on the total, and as a mark on the bars.
+func TestATimeAgainstItsTarget(t *testing.T) {
+	content := fixture(t, "cold-chain-month")
+	content.Pages = content.Pages[1:2]
+	times := content.Pages[0].Times
+	if times.targeted() {
+		t.Fatal("the example has a target already")
+	}
+	pages, _ := drawn(t, content, printing{At: issuedOn, Version: 1})
+	if strings.Contains(pages[0], "Against") {
+		t.Errorf("without a target there is a column for one: %s", pages[0])
+	}
+	times.Combined.Target = &ShownTarget{Value: 18000, Text: "5 h", DifferenceText: "50 min under target", Met: new(true)}
+	if pages, _ = drawn(t, content, printing{At: issuedOn, Version: 1}); !strings.Contains(pages[0], "50 min under target") || strings.Contains(pages[0], "October 2026 Target") {
+		t.Errorf("a target of the total alone is drawn as %s", pages[0])
+	}
+	times.Rows[0].Target = &ShownTarget{Value: 3600, Text: "1 h", DifferenceText: "1 h 10 min over target", Met: new(false)}
+	pages, _ = drawn(t, content, printing{At: issuedOn, Version: 1})
+	says(t, pages[0], "Against its target", "1 h 10 min over target", "50 min under target")
+	file := slidesOf(t, content, printing{At: issuedOn, Version: 1})
+	if whole := strings.Join(slices.Collect(maps.Values(file.parts)), ""); !strings.Contains(whole, "1 h 10 min over target") || !strings.Contains(whole, "50 min under target") {
+		t.Error("the slides do not say it")
+	}
+}
+
+// The devices of each group follow a doughnut or a pie as they follow bars.
+func TestTheDevicesOfGroupsFollowTheirShares(t *testing.T) {
+	for _, draw := range []string{"bars", "doughnut", "pie"} {
+		content := fixture(t, "management-month")
+		content.Pages = content.Pages[1:2]
+		shown := content.Pages[0].Comparison
+		shown.PrintDevices = false
+		if draw != "bars" {
+			shown.Draw, shown.Columns = draw, shown.Columns[:1]
+			shown.Shares = fixture(t, "shares-month").Pages[0].Comparison.Shares
+			shown.Shares.Parts, shown.Shares.Others, shown.Shares.LeftOut = shown.Shares.Parts[:len(shown.Rows)], nil, nil
+			for i := range shown.Rows {
+				shown.Rows[i].Cells = shown.Rows[i].Cells[:1]
+				for j := range shown.Rows[i].Devices {
+					shown.Rows[i].Devices[j].Cells = shown.Rows[i].Devices[j].Cells[:1]
+				}
+			}
+			shown.Combined.Cells = shown.Combined.Cells[:1]
+		}
+		without, _ := drawn(t, content, printing{At: issuedOn, Version: 1})
+		shown.PrintDevices = true
+		with, _ := drawn(t, content, printing{At: issuedOn, Version: 1})
+		if len(with) <= len(without) || strings.Contains(strings.Join(without, " "), "Packer 6") || !strings.Contains(strings.Join(with, " "), "Packer 6") {
+			t.Errorf("%s: %d pages with the devices, %d without", draw, len(with), len(without))
+		}
+	}
+}
+
+// Devices of one line often begin alike. Beside the strips they can still be told apart.
+func TestLongNamesBesideTheStripsStayDifferent(t *testing.T) {
+	for _, names := range [][2]string{{"Cold store of the plant, south", "Cold store of the plant, north"},
+		{"Refrigerated room for finished goods in the old building, south", "Refrigerated room for finished goods in the old building, north"}} {
+		content := fixture(t, "cold-chain-month")
+		content.Pages = content.Pages[1:2]
+		times := content.Pages[0].Times
+		spans := []TimeSpan{{From: time.Date(2026, 11, 3, 0, 0, 0, 0, time.UTC), To: time.Date(2026, 11, 9, 0, 0, 0, 0, time.UTC), So: new(true)}}
+		times.Rows = times.Rows[:2]
+		for i := range times.Rows {
+			times.Rows[i].Name, times.Rows[i].Spans = names[i], spans
+		}
+		pages, _ := drawn(t, content, printing{At: issuedOn, Version: 1})
+		_, strips, found := strings.Cut(strings.Join(pages, " "), "When ")
+		if !found || strings.Count(strips, "south") != 1 || strings.Count(strips, "north") != 1 {
+			t.Errorf("beside the strips stands %s", strips)
 		}
 	}
 }

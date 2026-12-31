@@ -1286,6 +1286,7 @@
       "value": 7200,
       "compared_text": "6 h",
       "compared_value": 21600,
+      "target": null,
       "spans": null,
       "marks": [],
       "problem": null
@@ -1297,6 +1298,7 @@
       "value": 0,
       "compared_text": "0 s",
       "compared_value": 0,
+      "target": null,
       "spans": null,
       "marks": [],
       "problem": null
@@ -1306,7 +1308,8 @@
      "text": "2 h",
      "value": 7200,
      "compared_text": "6 h",
-     "compared_value": 21600
+     "compared_value": 21600,
+     "target": null
     },
     "described": "Cold storage above −18 °C. Store 1: 2 h, and 6 h in October. Store 2: 0 s, and 0 s in October."
    }
@@ -1466,182 +1469,260 @@
      "reading": "Energy",
      "group": "Cold storage",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Chiller 2",
      "reading": "Energy",
      "group": "Cold storage",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Chiller 3",
      "reading": "Energy",
      "group": "Cold storage",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Chiller 4",
      "reading": "Energy",
      "group": "Cold storage",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Line 1",
      "reading": "Energy",
      "group": "Production",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Line 2",
      "reading": "Energy",
      "group": "Production",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Line 3",
      "reading": "Energy",
      "group": "Production",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Line 4",
      "reading": "Energy",
      "group": "Production",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Line 5",
      "reading": "Energy",
      "group": "Production",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Line 6",
      "reading": "Energy",
      "group": "Production",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Compressor 1",
      "reading": "Energy",
      "group": "Compressed air",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Compressor 2",
      "reading": "Energy",
      "group": "Compressed air",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Packer 1",
      "reading": "Energy",
      "group": "Packing",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Packer 2",
      "reading": "Energy",
      "group": "Packing",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Packer 3",
      "reading": "Energy",
      "group": "Packing",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Packer 4",
      "reading": "Energy",
      "group": "Packing",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Packer 5",
      "reading": "Energy",
      "group": "Packing",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Packer 6",
      "reading": "Energy",
      "group": "Packing",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Floor 1",
      "reading": "Energy",
      "group": "Offices",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Floor 2",
      "reading": "Energy",
      "group": "Offices",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Floor 3",
      "reading": "Energy",
      "group": "Offices",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Floor 4",
      "reading": "Energy",
      "group": "Offices",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Floor 5",
      "reading": "Energy",
      "group": "Offices",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Floor 6",
      "reading": "Energy",
      "group": "Offices",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Store 1",
      "reading": "Temperature",
      "group": null,
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "cold"
+     ]
     },
     {
      "device": "Store 2",
      "reading": "Temperature",
      "group": null,
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "cold"
+     ]
     }
    ],
    "notes": [

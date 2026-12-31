@@ -580,6 +580,12 @@ func pagesFor(starter string, definition *Definition, found []foundMeasure) []Pa
 				shown.Series = append(shown.Series, &Of{Device: &reading.DeviceUUID})
 			}
 			shown.Compared = len(shown.Series) == 1
+		} else if len(definition.Groups) > 1 && len(definition.Groups) <= maxSeries {
+			// Beside each other, so that the group that stands out is seen.
+			shown.Series, shown.Compared = nil, false
+			for _, group := range definition.Groups {
+				shown.Series = append(shown.Series, &Of{Group: &group.ID})
+			}
 		}
 		add(trendPage, Page{Trend: shown})
 	}
@@ -588,7 +594,7 @@ func pagesFor(starter string, definition *Definition, found []foundMeasure) []Pa
 	}
 	switch starter {
 	case forManagement:
-		figures, compared := &Figures{}, &Comparison{Draw: "bars", Rows: rows, OrderBy: &Order{}, Combined: true}
+		figures, compared := &Figures{}, &Comparison{Draw: "bars", Rows: rows, OrderBy: &Order{Target: true}, Combined: true}
 		for _, one := range found[:min(len(found), maxFigures, maxColumns)] {
 			figures.Items = append(figures.Items, Figure{Measure: one.ID, Figure: one.headline()})
 			compared.Columns = append(compared.Columns, Column{Measure: one.ID, Figure: one.headline()})

@@ -244,7 +244,20 @@ provider out.
 
 **Checkpoint**: step 6 is released.
 
-## Phase 15: Close
+## Phase 15: Convergence
+
+What a look at the code against the spec found before the close. One pull request, after PR 13.
+
+- [X] T133 [US1] Targets on times above, below and in a state, on screen, in the PDF and on the slides; the devices of groups after a doughnut or a pie (FR-046, FR-029)
+- [X] T134 [US1] The management starter compares groups by their targets and draws a line for each of two to four; the text of a times page says when the longest were (US1.1, FR-032)
+- [X] T135 [US1] A figure opens the devices it is made of, of its own reading only (US1.3)
+- [X] T136 [US1] The day a unit changed is named, with a period on either side of it; the list says who else may open a report; the alerts to choose from are those raised in the period (FR-001, FR-013)
+- [X] T137 [US2] The assistant gives no number while figures are still read, and the person can confirm one of its numbers; Share and Send beside what was saved (FR-018, US2.11)
+- [X] T138 [US3] An agent changes a report shared with its person to edit; numbers in its actions and decision wait for the person; none in titles, names and labels (FR-022, FR-027)
+- [X] T139 [US6] The last change by an AI is remembered however many versions follow (FR-043)
+- [X] T140 [US8] `cost`, `average_above` and `average_below` in `group_figures` (FR-051)
+
+## Phase 16: Close
 
 - [ ] T107 Run `/speckit-converge`, move what lasts to docs/features/reports.md, update docs/roadmap.md, set ADR-070 to ADR-072, ADR-082, ADR-083 and ADR-084 to Accepted if the owner agrees, and freeze the folder
 

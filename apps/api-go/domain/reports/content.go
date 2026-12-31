@@ -300,12 +300,13 @@ type ShownTimes struct {
 
 // TimesRow is one of them. A Value is in seconds.
 type TimesRow struct {
-	Name          string   `json:"name"`
-	DeviceUUID    *string  `json:"device_uuid"`
-	Text          string   `json:"text"`
-	Value         *float64 `json:"value"`
-	ComparedText  *string  `json:"compared_text"`
-	ComparedValue *float64 `json:"compared_value"`
+	Name          string       `json:"name"`
+	DeviceUUID    *string      `json:"device_uuid"`
+	Text          string       `json:"text"`
+	Value         *float64     `json:"value"`
+	ComparedText  *string      `json:"compared_text"`
+	ComparedValue *float64     `json:"compared_value"`
+	Target        *ShownTarget `json:"target"`
 	// Spans are when it was, null when the page does not draw them.
 	Spans   []TimeSpan `json:"spans"`
 	Marks   []string   `json:"marks"`
@@ -314,10 +315,11 @@ type TimesRow struct {
 
 // TimesTotal is the time of all rows, added.
 type TimesTotal struct {
-	Text          string   `json:"text"`
-	Value         *float64 `json:"value"`
-	ComparedText  *string  `json:"compared_text"`
-	ComparedValue *float64 `json:"compared_value"`
+	Text          string       `json:"text"`
+	Value         *float64     `json:"value"`
+	ComparedText  *string      `json:"compared_text"`
+	ComparedValue *float64     `json:"compared_value"`
+	Target        *ShownTarget `json:"target"`
 }
 
 // TimeSpan is `[from, to, whether it was so]`, the last null where it is not known.
@@ -382,6 +384,8 @@ type ShownDevice struct {
 	Group                  *string  `json:"group"`
 	CoveredPercent         *float64 `json:"covered_percent"`
 	ComparedCoveredPercent *float64 `json:"compared_covered_percent"`
+	// Measures are those the reading is of, so that a figure shows only the readings behind it.
+	Measures []string `json:"measures"`
 }
 
 // Note is what a reader must know before trusting a figure. The marks of a figure are its codes.

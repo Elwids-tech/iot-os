@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"math"
 	"net/http"
 	"slices"
@@ -467,7 +468,7 @@ func merged(points []TrendPoint) TrendPoint {
 
 // AgentSave is `save_report`.
 func AgentSave(ctx context.Context, in *access.Context, portal string, arguments *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
-	if !in.Can(authorization.ReportCreate) && !in.Can(authorization.ReportManage) {
+	if !mayList(in) {
 		return nil, &devices.AgentRefusal{Denied: true}, nil
 	}
 	if refused := unknownArguments(arguments, "report_uuid", "revision", "edition_uuid", "period", "definition", "texts"); refused != nil {
@@ -597,29 +598,91 @@ func refusedBy(answer *web.Response) *devices.AgentRefusal {
 	return refusedFor(invalid)
 }
 
-// claims refuses a figure in a title an agent sets: a title stays for every period.
-func claims(definition, before *Definition) *devices.AgentRefusal {
-	was := &Definition{}
-	if before != nil {
-		was = before
-	}
-	invalid := &api.Invalid{}
-	look := func(field, words string) {
-		if found := figures.In(words, figures.CommonUnits, false); len(found) > 0 {
-			invalid.Add("definition."+field, "Leave "+found[0].Text+" out: a title stays for every period. Say it in the message of a page.")
+// claims refuses a figure in a title or a name an agent sets: they stay for every period, and
+// nobody would hold them against the figures. What the definition itself says may be in them: a
+// limit, a target, a price, and what a place of the organization is called.
+func claims(ctx context.Context, in *access.Context, definition, before *Definition) (*devices.AgentRefusal, error) {
+	given := &figures.Known{Units: figures.CommonUnits}
+	for _, measure := range definition.Measures {
+		if measure.Limit != nil {
+			given.Numbers = append(given.Numbers, measure.Limit.Value)
+		}
+		if measure.Price != nil {
+			given.Numbers = append(given.Numbers, measure.Price.Amount)
 		}
 	}
-	if definition.Title != was.Title {
-		look("title", definition.Title)
+	for _, target := range definition.Targets {
+		if target.Value != nil {
+			given.Numbers = append(given.Numbers, *target.Value)
+		}
 	}
-	if definition.Subtitle != nil && !alike(definition.Subtitle, was.Subtitle) {
-		look("subtitle", *definition.Subtitle)
+	invalid, stays := &api.Invalid{}, map[string]bool{}
+	if before != nil {
+		before.names(func(_, words string) { stays[words] = true })
 	}
+	claimed := map[string]string{}
+	definition.names(func(field, words string) {
+		if stays[words] {
+			return
+		}
+		for _, one := range figures.In(words, given.Units, false) {
+			if !given.Holds(one) {
+				claimed[field] = words
+				invalid.Add("definition."+field, "Leave "+one.Text+" out: titles and names stay for every period. Say it in the message of a page.")
+
+				return
+			}
+		}
+	})
 	if !invalid.Any() {
-		return nil
+		return nil, nil
+	}
+	places, err := db.Select[string](ctx, `select name from public.entities where organization_id = ? and name = any(?)`, in.OrganizationID, slices.Collect(maps.Values(claimed)))
+	if err != nil {
+		return nil, err
+	}
+	refused := &api.Invalid{}
+	for _, field := range invalid.Fields() {
+		if !slices.Contains(places, claimed[strings.TrimPrefix(field, "definition.")]) {
+			refused.Add(field, invalid.Messages(field)[0])
+		}
+	}
+	if !refused.Any() {
+		return nil, nil
 	}
 
-	return refusedFor(invalid)
+	return refusedFor(refused), nil
+}
+
+// names are the words of a definition that stand on its pages, each with its field.
+func (d *Definition) names(each func(field, words string)) {
+	each("title", d.Title)
+	if d.Subtitle != nil {
+		each("subtitle", *d.Subtitle)
+	}
+	for i, group := range d.Groups {
+		each("groups."+strconv.Itoa(i)+".name", group.Name)
+	}
+	for i, measure := range d.Measures {
+		each("measures."+strconv.Itoa(i)+".name", measure.Name)
+	}
+	for i, page := range d.Pages {
+		at := "pages." + strconv.Itoa(i)
+		if page.Figures != nil {
+			for j, one := range page.Figures.Items {
+				if one.Label != nil {
+					each(at+".items."+strconv.Itoa(j)+".label", *one.Label)
+				}
+			}
+		}
+		if page.Comparison != nil {
+			for j, one := range page.Comparison.Columns {
+				if one.Label != nil {
+					each(at+".columns."+strconv.Itoa(j)+".label", *one.Label)
+				}
+			}
+		}
+	}
 }
 
 // createFor saves a new report with its first draft, private to the person.
@@ -641,8 +704,8 @@ func createFor(ctx context.Context, in *access.Context, arguments *php.Object) (
 	if answer != nil {
 		return 0, 0, refusedBy(answer), nil
 	}
-	if refused := claims(definition, nil); refused != nil {
-		return 0, 0, refused, nil
+	if refused, err := claims(ctx, in, definition, nil); err != nil || refused != nil {
+		return 0, 0, refused, err
 	}
 	definition.setBy(AgentOrigin, nil)
 	zone, err := zoneOf(ctx, in.OrganizationID, definition)
@@ -715,8 +778,8 @@ func changeFor(ctx context.Context, in *access.Context, arguments *php.Object) (
 			return 0, 0, nil, nil, err
 		}
 		if definition, invalid := parse(asked.document, "definition"); !invalid.Any() {
-			if refused := claims(definition, before); refused != nil {
-				return 0, 0, nil, refused, nil
+			if refused, err := claims(ctx, in, definition, before); err != nil || refused != nil {
+				return 0, 0, nil, refused, err
 			}
 		}
 	}
@@ -761,7 +824,9 @@ func prepareFor(ctx context.Context, in *access.Context, id int64, arguments *ph
 			if invalid.Any() {
 				return input.Refuse(invalid.Response())
 			}
-			if refused = claims(definition, held.definition); refused != nil {
+			if refused, err = claims(ctx, in, definition, held.definition); err != nil {
+				return err
+			} else if refused != nil {
 				return errRefused
 			}
 			// The period is one of the report as it will be.

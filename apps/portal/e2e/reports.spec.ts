@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright"
 import { expect, test, type Page } from "@playwright/test"
 import { expectPhoneFit } from "./support/phone-fit"
-import { definition, draftId, issuedId, mockReports, reportId, reports } from "./support/reports-mock"
+import { MANAGEMENT, definition, draftId, issuedId, mockReports, reportId, reports } from "./support/reports-mock"
 
 /** Making, editing, issuing and reading a management report (spec 046, story 1) on mocked API answers. */
 const settled = (page: Page) =>
@@ -269,7 +269,10 @@ test("reads an issued report, opens a figure and downloads its PDF", async ({ pa
   await expect(page.getByRole("list", { name: "Pages" }).getByRole("listitem").filter({ has: page.getByText(/^Page \d of 6$/) })).toHaveCount(6)
   expect(await violations(page)).toEqual([])
   await page.getByRole("button", { name: /^Energy/ }).first().click()
+  // The devices the figure is made of, and none of those that measure something else.
   await expect(page.getByRole("dialog").getByText("24 devices").first()).toBeVisible()
+  await expect(page.getByRole("dialog").getByRole("listitem").filter({ hasText: "Line 1" })).toBeVisible()
+  await expect(page.getByRole("dialog").getByRole("listitem")).toHaveCount(24)
   await page.keyboard.press("Escape")
   const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download PDF" }).click()])
   expect(file.suggestedFilename()).toBe("Operations review, November 2026.pdf")
@@ -279,12 +282,45 @@ test("reads an issued report, opens a figure and downloads its PDF", async ({ pa
   expect(mock.errors).toEqual([])
 })
 
+test("shows a time against its target", async ({ page }) => {
+  const mock = await mockReports(page, { state: "issued", edit: false })
+  const times = MANAGEMENT.pages.find((one) => one.component === "times")!
+  if (times.component !== "times") throw new Error("the example has no times")
+  const [first, ...rest] = times.times.rows
+  const over = { value: 3600, text: "1 h", difference_text: "1 h over target", met: false }
+  mock.kept.pages = [{ ...times, times: { ...times.times, rows: [{ ...first!, target: over }, ...rest] } }]
+  await page.goto(`${reports}/${reportId}/${issuedId}`)
+  await expect(page.getByRole("columnheader", { name: "Against its target" })).toBeVisible()
+  await expect(page.getByRole("row", { name: /^Store 1/ })).toContainText("1 h over target")
+  await expect(page.getByRole("row", { name: /^Store 2/ })).not.toContainText("target")
+  expect(await violations(page)).toEqual([])
+  expect(mock.errors).toEqual([])
+})
+
+test("offers the alerts a device had in the period, and says when it had more", async ({ page }) => {
+  const mock = await mockReports(page)
+  const asked: URLSearchParams[] = []
+  await page.route("**/alerts?*", (route) => {
+    asked.push(new URL(route.request().url()).searchParams)
+    return route.fulfill({ json: { data: [], meta: { current_page: 1, last_page: 2, per_page: 100, total: 140 } } })
+  })
+  await page.goto(`${reports}/${reportId}`)
+  await pagesOf(page).nth(3).click()
+  const settings = page.getByRole("tabpanel", { name: "Page" })
+  await settings.getByRole("combobox", { name: /^Choose them yourself/ }).click()
+  await page.getByRole("option").first().click()
+  await expect(settings.getByText(/It had 140 more\./)).toBeVisible()
+  expect(Object.fromEntries(asked.at(-1)!)).toMatchObject({ raised_from: "2026-11-01T00:00:00.000Z", raised_to: "2026-12-01T00:00:00.000Z" })
+  expect(mock.errors).toEqual([])
+})
+
 test("lists reports, deletes one after asking, and keeps them from who may not see them", async ({ page, browser }) => {
   const mock = await mockReports(page)
   await page.goto(reports)
   await expect(page.getByRole("link", { name: "Reports", exact: true })).toBeVisible()
   const row = page.getByRole("row", { name: /Operations review/ })
   await expect(row).toContainText("November 2026")
+  await expect(row).toContainText("Nobody")
   await row.getByRole("button").last().click()
   await page.getByRole("menuitem", { name: /Delete/ }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: /Delete/ }).click()

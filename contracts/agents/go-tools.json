@@ -446,7 +446,7 @@
                         }
                     },
                     "figure": {
-                        "description": "Counters: total, per_day, highest_bucket, lowest_bucket (the day with the most and the least; not in a report of one day, nor per_day). Numbers: average, average_over_time, lowest, highest; with limit time_above, time_below, times_above, share:time_above, share:time_below; now: latest_average, latest_lowest, latest_highest. States: time_in:<state>, share:time_in:<state>, changes. Without a reading: devices_now (online, offline), alerts (raised in the period, or open now without one).",
+                        "description": "Counters: total, per_day, cost (with price), highest_bucket, lowest_bucket (the day with the most and the least; not in a report of one day, nor per_day). Numbers: average, average_over_time, lowest, highest; with limit time_above, time_below, times_above, share:time_above, share:time_below; by devices only, with limit: average_above, average_below; now: latest_average, latest_lowest, latest_highest. States: time_in:<state>, share:time_in:<state>, changes. Without a reading: devices_now (online, offline), alerts (raised in the period, or open now without one).",
                         "type": "string"
                     },
                     "from": {
@@ -470,8 +470,26 @@
                         "type": "string"
                     },
                     "limit": {
-                        "description": "For times above or below a value, in the reading's own unit. Tell the person when you chose it yourself.",
+                        "description": "For times and averages above or below a value, in the reading's own unit. Tell the person when you chose it yourself.",
                         "type": "number"
+                    },
+                    "price": {
+                        "description": "For cost: what one unit of the reading costs. Only what the person said: ask them for it, never make one up.",
+                        "type": "object",
+                        "properties": {
+                            "amount": {
+                                "type": "number",
+                                "minimum": 0
+                            },
+                            "currency": {
+                                "description": "Three letters, such as EUR.",
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "amount",
+                            "currency"
+                        ]
                     },
                     "count_together": {
                         "description": "Devices that belong in the sum although they stand above others. Only after the person said so.",

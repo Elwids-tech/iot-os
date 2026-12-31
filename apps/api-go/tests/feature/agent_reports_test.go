@@ -356,7 +356,7 @@ func Test_agent_reports_follow_the_person_and_the_switch(t *testing.T) {
 	exec(t, m.client, `update public.organizations set agent_access_enabled = true where slug = 'acme-manufacturing'`)
 	exec(t, m.client, `delete from public.role_has_permissions where permission_id in (select id from public.permissions where name in ('Report.create', 'Report.manage'))`)
 	agent.refuses("save_report", inNovemberOnly(map[string]any{"definition": m.definition(nil)}), "permission", "")
-	agent.refuses("save_report", changing(saved, map[string]any{"texts": map[string]any{}}), "permission", "")
+	agent.refuses("save_report", changing(saved, map[string]any{"texts": map[string]any{}}), "not_found", "")
 	exec(t, m.client, `delete from public.role_has_permissions where permission_id in (select id from public.permissions where name = 'Report.view')`)
 	agent.refuses("list_reports", map[string]any{}, "permission", "")
 	agent.refuses("get_report", map[string]any{"report_uuid": report["uuid"]}, "permission", "")
@@ -448,4 +448,62 @@ func Test_agent_prepares_the_next_period(t *testing.T) {
 	if n := value[int64](t, m.client, `select count(*) from public.report_editions`); n != 3 {
 		t.Errorf("there are %d editions", n)
 	}
+}
+
+// Somebody a report is shared with to edit changes it through their agent, as in the portal.
+func Test_agent_changes_a_report_that_is_shared_to_edit(t *testing.T) {
+	keys := oauthKeys(t)
+	m := newMetering(t, map[string]string{"IOT_AGENTS_ENABLED": "true", "IOT_AGENTS_REDIRECT_DOMAINS": "*",
+		"PASSPORT_PRIVATE_KEY": keys.Private, "PASSPORT_PUBLIC_KEY": keys.Public})
+	report, draft := m.made(m.asha, nil)
+	m.vikMay("Report.view")
+	m.shares(m.asha, report, "restricted", http.StatusOK, with("user", person(t, m, "viewer@example.test"), "view"))
+	agent := newDrafting(t, m.client, keys, "viewer@example.test", "draft")
+	texts := func() map[string]any {
+		return map[string]any{"report_uuid": report["uuid"], "revision": report["revision"], "texts": map[string]any{"total": map[string]any{"message": "The rooms used 4,500 kWh"}}}
+	}
+	agent.refuses("save_report", texts(), "permission", "")
+	m.shares(m.asha, report, "restricted", http.StatusOK, with("user", person(t, m, "viewer@example.test"), "edit"))
+	if saved := agent.saves(texts()); saved["created"] != false || object(t, saved["edition"])["uuid"] != draft["uuid"] {
+		t.Errorf("it answers %v", saved)
+	}
+	// A report of their own needs the permission to make one.
+	agent.refuses("save_report", inNovemberOnly(map[string]any{"definition": m.definition(nil)}), "permission", "")
+}
+
+func Test_agent_numbers_in_actions_wait_for_the_person(t *testing.T) {
+	m, agent := reportAgent(t, "draft")
+	saved := agent.saves(inNovemberOnly(map[string]any{"definition": m.definition(nil), "texts": map[string]any{"next": map[string]any{
+		"actions": []any{map[string]any{"what": "Bring the 4,500 kWh down", "state": "open"}, map[string]any{"what": "Fit a curtain", "note": "It saves 730 kWh", "state": "open"}}, "decision": "Spend 12 bar on it"}}}))
+	if got := codes(t, saved["to_do"]); got != "unconfirmed_number unconfirmed_number actions_not_confirmed" {
+		t.Fatalf("it is to do %s: %v", got, saved["to_do"])
+	}
+	if said := asText(t, saved["to_do"]); !strings.Contains(said, "730 kWh") || !strings.Contains(said, "12 bar") || strings.Contains(said, "4,500 kWh") {
+		t.Errorf("it is told %s", said)
+	}
+	// Confirming the actions stands for what they say.
+	report, draft := object(t, saved["report"]), object(t, saved["edition"])
+	_, after := m.saves(m.asha, m.send(m.asha, http.MethodGet, m.at(report), nil, http.StatusOK)["data"].(map[string]any), draft, func(body map[string]any) {
+		next := m.opened(m.asha, report, draft)["texts"].(map[string]any)["next"].(map[string]any)
+		for _, action := range next["actions"].([]any) {
+			delete(action.(map[string]any), "set_by")
+		}
+		delete(next, "decision_by")
+		body["texts"] = map[string]any{"next": next}
+	})
+	if remarked(after, "blocks") != "" {
+		t.Errorf("after the person confirmed them it is held up by %v", after["blocks"])
+	}
+}
+
+func Test_agent_names_nothing_after_a_figure(t *testing.T) {
+	m, agent := reportAgent(t, "draft")
+	labelled := func(label string) map[string]any {
+		return inNovemberOnly(map[string]any{"definition": m.definition(func(definition map[string]any) {
+			page := definition["pages"].([]any)[0].(map[string]any)
+			page["items"].([]any)[0].(map[string]any)["label"] = label
+		})})
+	}
+	agent.refuses("save_report", labelled("Saved 730 kWh"), "invalid", "definition.pages.0.items.0.label")
+	agent.saves(labelled("Energy of both rooms"))
 }

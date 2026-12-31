@@ -412,12 +412,14 @@ func (c *composer) ordered(by *Order, column int, rows []gathered, table [][]*co
 	if by == nil {
 		return order
 	}
+	// Until somebody types a target, the highest stands first.
+	byTarget := by.Target && slices.ContainsFunc(table, func(row []*computed) bool { return row[column] != nil && row[column].target != nil })
 	weight := func(i int) (float64, bool) {
 		one := table[i][column]
 		if one == nil || one.value == nil {
 			return 0, false
 		}
-		if !by.Target {
+		if !byTarget {
 			return *one.value, true
 		}
 		if one.target == nil {
@@ -658,6 +660,7 @@ func (c *composer) times(asked *Times) *ShownTimes {
 		row := TimesRow{Name: rows[i].name, DeviceUUID: rows[i].device, Text: emptyText(one.problem), Value: one.value, ComparedValue: one.compared, Marks: one.marks, Problem: one.problem}
 		if one.value != nil {
 			row.Text, longest = s.text(*one.value), max(longest, *one.value)
+			row.Target = one.shownTarget(s)
 		}
 		if one.compared != nil {
 			row.ComparedText, longest = new(s.text(*one.compared)), max(longest, *one.compared)
@@ -670,7 +673,7 @@ func (c *composer) times(asked *Times) *ShownTimes {
 	if len(rows) > 1 {
 		total := &TimesTotal{Text: emptyText(whole.problem), Value: whole.value, ComparedValue: whole.compared}
 		if whole.value != nil {
-			total.Text = s.text(*whole.value)
+			total.Text, total.Target = s.text(*whole.value), whole.shownTarget(s)
 		}
 		if whole.compared != nil {
 			total.ComparedText = new(s.text(*whole.compared))
@@ -795,7 +798,10 @@ func (c *composer) about(shown *ContentPage) {
 	var silent []*missing
 	for _, reading := range order {
 		one, group, measures := found[reading], c.groupWith(reading.DeviceUUID), c.measuresOf(reading)
-		device := ShownDevice{Device: c.deviceName(reading.DeviceUUID), Reading: ""}
+		device := ShownDevice{Device: c.deviceName(reading.DeviceUUID), Measures: slices.Clone(measures)}
+		if device.Measures == nil {
+			device.Measures = []string{}
+		}
 		name := "All devices"
 		if len(c.definition.Groups) > 0 {
 			name = otherDevices

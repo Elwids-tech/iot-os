@@ -354,6 +354,11 @@ func marked(text string, marks []string) string {
 	return text + " *"
 }
 
+// targeted is whether any of them has a target.
+func (s *ShownTimes) targeted() bool {
+	return s.Combined != nil && s.Combined.Target != nil || slices.ContainsFunc(s.Rows, func(row TimesRow) bool { return row.Target != nil })
+}
+
 // targeted is whether a row has a target.
 func (s *ShownComparison) targeted() bool {
 	return slices.ContainsFunc(s.Rows, func(row ShownRow) bool {
@@ -462,7 +467,9 @@ func (p *printer) card(place pdf.Box, figure ShownFigure) {
 func (p *printer) comparison(page *ContentPage, place pdf.Box) (pdf.Box, float64) {
 	shown := page.Comparison
 	if shown.Shares != nil {
-		return p.shares(page, place)
+		place, end := p.shares(page, place)
+
+		return p.devices(page, place, end)
 	}
 	written := tableOf(shown)
 	grid, keys := written.grid(p.content)
@@ -473,11 +480,17 @@ func (p *printer) comparison(page *ContentPage, place pdf.Box) (pdf.Box, float64
 		grid.Rows = append(grid.Rows, written.row(shown.Combined.Name, shown.Combined.Cells, true))
 	}
 	place, end := p.grid(page, place, grid, keys)
-	end = p.noted(end, shown)
+
+	return p.devices(page, place, p.noted(end, shown))
+}
+
+// devices writes those of each group on a page after it, if the author wants them: a table of
+// their own, with bars on the scale of the groups. A doughnut or a pie has no bars.
+func (p *printer) devices(page *ContentPage, place pdf.Box, end float64) (pdf.Box, float64) {
+	shown := page.Comparison
 	if !shown.PrintDevices {
 		return place, end
 	}
-	// The devices of each group are a table of their own, on the same scale.
 	devices := *shown
 	devices.Rows, devices.Combined = nil, nil
 	for _, group := range shown.Rows {
@@ -488,8 +501,8 @@ func (p *printer) comparison(page *ContentPage, place pdf.Box) (pdf.Box, float64
 	if len(devices.Rows) == 0 {
 		return place, end
 	}
-	written = tableOf(&devices)
-	grid, keys = written.grid(p.content)
+	written := tableOf(&devices)
+	grid, keys := written.grid(p.content)
 	for _, group := range shown.Rows {
 		if len(group.Devices) > 0 {
 			grid.Rows = append(grid.Rows, pdf.GridRow{Heading: group.Name})
@@ -1072,6 +1085,21 @@ func (p *printer) times(page *ContentPage, place pdf.Box) (pdf.Box, float64) {
 		grid.Columns = append(grid.Columns, pdf.GridColumn{Head: p.content.Compared.Label, End: true})
 		keys = append(keys, pdf.Key{Text: p.content.Compared.Label, Kind: "compared bar"})
 	}
+	hasTarget := shown.targeted()
+	if hasTarget {
+		grid.Columns = append(grid.Columns, pdf.GridColumn{Head: "Against its target", End: true})
+	}
+	// The total has no bar to mark its target on.
+	if slices.ContainsFunc(shown.Rows, func(row TimesRow) bool { return row.Target != nil }) {
+		keys = append(keys, pdf.Key{Text: "Target", Kind: "target"})
+	}
+	against := func(target *ShownTarget) pdf.GridCell {
+		if target == nil {
+			return lines()
+		}
+
+		return lines(targetText(target))
+	}
 	hasMarks := false
 	for _, row := range shown.Rows {
 		style := cellStrong
@@ -1079,9 +1107,16 @@ func (p *printer) times(page *ContentPage, place pdf.Box) (pdf.Box, float64) {
 			style = smallText
 		}
 		hasMarks = hasMarks || len(row.Marks) > 0
-		cells := []pdf.GridCell{plain(row.Name), {Bar: &pdf.RowBar{Value: row.Value, Compared: row.ComparedValue}}, lines(pdf.Run{Text: marked(row.Text, row.Marks), Style: style})}
+		bar := &pdf.RowBar{Value: row.Value, Compared: row.ComparedValue}
+		if row.Target != nil {
+			bar.Target = &row.Target.Value
+		}
+		cells := []pdf.GridCell{plain(row.Name), {Bar: bar}, lines(pdf.Run{Text: marked(row.Text, row.Marks), Style: style})}
 		if hasCompared {
 			cells = append(cells, plainOr(row.ComparedText))
+		}
+		if hasTarget {
+			cells = append(cells, against(row.Target))
 		}
 		grid.Rows = append(grid.Rows, pdf.GridRow{Cells: cells})
 	}
@@ -1089,6 +1124,9 @@ func (p *printer) times(page *ContentPage, place pdf.Box) (pdf.Box, float64) {
 		cells := []pdf.GridCell{plain("All together"), lines(), plain(shown.Combined.Text)}
 		if hasCompared {
 			cells = append(cells, plainOr(shown.Combined.ComparedText))
+		}
+		if hasTarget {
+			cells = append(cells, against(shown.Combined.Target))
 		}
 		grid.Rows = append(grid.Rows, pdf.GridRow{Cells: cells, Strong: true})
 	}
@@ -1108,7 +1146,9 @@ func (p *printer) when(page *ContentPage, place pdf.Box, end float64) (pdf.Box, 
 	if len(drawn) == 0 {
 		return place, end
 	}
-	const high, apart, names = 20.0, 9.0, 150.0
+	const high, apart = 20.0, 9.0
+	wide := func(text string) float64 { return p.Wide(text, cellText) }
+	names := besideStrips(drawn, wide)
 	need := cellStrong.Tall(1) + 4 + smallText.Tall(1) + 8 + float64(len(drawn))*(high+apart) + 18
 	y := end + 22
 	if y+need > contentEnd {
@@ -1124,7 +1164,7 @@ func (p *printer) when(page *ContentPage, place pdf.Box, end float64) (pdf.Box, 
 	p.Text(place.X, y, "When", cellStrong)
 	y = p.Keys(pdf.Box{X: place.X, Y: y + cellStrong.Tall(1) + 4, W: place.W}, keys) + 8
 	for i, row := range drawn {
-		p.Text(place.X, y+(high-cellText.Tall(1))/2, p.short(row.Name, cellText, names-10), cellText)
+		p.Text(place.X, y+(high-cellText.Tall(1))/2, bothEnds(row.Name, names-10, wide), cellText)
 		when := pdf.When{}
 		for _, one := range row.Spans {
 			when.Spans = append(when.Spans, pdf.Span{From: pdf.Part(one.From, p.from, p.to), To: pdf.Part(one.To, p.from, p.to), So: one.So})
@@ -1138,6 +1178,33 @@ func (p *printer) when(page *ContentPage, place pdf.Box, end float64) (pdf.Box, 
 	}
 
 	return place, y - apart
+}
+
+// besideStrips is the room for the names beside the strips: what the longest needs, within limits.
+func besideStrips(rows []TimesRow, wide func(string) float64) float64 {
+	names := 100.0
+	for _, row := range rows {
+		names = max(names, wide(row.Name)+10)
+	}
+
+	return min(names, 200)
+}
+
+// bothEnds cuts a name that has no room in its middle: devices of one line often begin alike, and
+// differ at the end.
+func bothEnds(name string, width float64, wide func(string) float64) string {
+	letters := []rune(name)
+	if wide(name) <= width {
+		return name
+	}
+	for keep := len(letters) - 1; keep > 1; keep-- {
+		first := (keep + 1) / 2
+		if cut := strings.TrimSpace(string(letters[:first])) + "…" + strings.TrimSpace(string(letters[len(letters)-(keep-first):])); wide(cut) <= width {
+			return cut
+		}
+	}
+
+	return "…"
 }
 
 // alerts writes how many there were, by group or one by one.

@@ -307,14 +307,20 @@
      "reading": "Energy",
      "group": null,
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Line 2",
      "reading": "Energy",
      "group": null,
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     }
    ],
    "notes": []

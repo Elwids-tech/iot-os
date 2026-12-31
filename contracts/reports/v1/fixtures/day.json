@@ -366,7 +366,10 @@
      "reading": "Energy",
      "group": null,
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     }
    ],
    "notes": []

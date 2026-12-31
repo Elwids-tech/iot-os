@@ -42,9 +42,9 @@ var latestFigures = map[string]string{"latest_average": "average", "latest_lowes
 
 // groupedFigures are the figures that several devices can have together, by the kind of reading.
 var groupedFigures = map[string][]string{
-	kindNumber: {"average", "average_over_time", "lowest", "highest", "time_above", "time_below", "times_above", "share:time_above", "share:time_below",
+	kindNumber: {"average", "average_over_time", "lowest", "highest", "time_above", "time_below", "average_above", "average_below", "times_above", "share:time_above", "share:time_below",
 		"latest_average", "latest_lowest", "latest_highest"},
-	kindCounter: {"total", "per_day", "highest_bucket", "lowest_bucket"},
+	kindCounter: {"total", "per_day", "cost", "highest_bucket", "lowest_bucket"},
 	kindState:   {"changes"},
 }
 
@@ -80,6 +80,9 @@ var groupFiguresRules = append([][2]string{
 	{"compared_from", "nullable|date"},
 	{"compared_to", "nullable|date|required_with:compared_from"},
 	{"limit", "nullable|numeric"},
+	{"price", "nullable|array:amount,currency"},
+	{"price.amount", "required_with:price|numeric|min:0"},
+	{"price.currency", "required_with:price|string|size:3"},
 	{"count_together", "nullable|array|max:50"},
 	{"count_together.*", "required|uuid"},
 	{"opened", "nullable|array:entity_uuid,profile_uuid,tag"},
@@ -258,10 +261,20 @@ func groupQuestionOf(ctx context.Context, in *access.Context, arguments *php.Obj
 		q.limit = &limit
 	}
 	above := strings.TrimPrefix(q.figure, ShareOf)
-	if needs := above == "time_above" || above == "time_below" || above == "times_above"; needs && q.limit == nil {
+	if needs := slices.Contains([]string{"time_above", "time_below", "times_above", "average_above", "average_below"}, above); needs && q.limit == nil {
 		return nil, refusedField("limit", "Say above or below which value."), nil
 	} else if !needs && q.limit != nil {
-		return nil, refusedField("limit", "A limit is for time_above, time_below and times_above."), nil
+		return nil, refusedField("limit", "A limit is for time_above, time_below, times_above, average_above and average_below."), nil
+	}
+	if q.ofOneDevice() && q.by != byDevices && arguments.Values["opened"] == nil {
+		return nil, refusedField("by", "The average above or below a value is of one device: ask by devices. For groups there is time_above and time_below."), nil
+	}
+	if price := arguments.Values["price"]; price != nil {
+		amount, _ := rules.Numeric(field(price, "amount"))
+		q.price, q.currency = &amount, strings.ToUpper(rules.String(field(price, "currency")))
+	}
+	if (q.figure == "cost") != (q.price != nil) {
+		return nil, refusedField("price", "A price goes with the figure cost: what one unit of the reading costs, as the person said it."), nil
 	}
 	for _, one := range itemsOf(arguments.Values["count_together"]) {
 		q.together = append(q.together, strings.ToLower(rules.String(one)))

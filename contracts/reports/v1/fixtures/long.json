@@ -3461,210 +3461,300 @@
      "reading": "Total active energy imported",
      "group": "Production building 1, with its offices, workshops and stores",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Distribution board 2 of the north-eastern production building, second floor",
      "reading": "Total active energy imported",
      "group": "Production building 1, with its offices, workshops and stores",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Distribution board 3 of the north-eastern production building, second floor",
      "reading": "Total active energy imported",
      "group": "Production building 1, with its offices, workshops and stores",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Distribution board 4 of the north-eastern production building, second floor",
      "reading": "Total active energy imported",
      "group": "Production building 1, with its offices, workshops and stores",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Distribution board 5 of the north-eastern production building, second floor",
      "reading": "Total active energy imported",
      "group": "Production building 1, with its offices, workshops and stores",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Distribution board 6 of the north-eastern production building, second floor",
      "reading": "Total active energy imported",
      "group": "Production building 1, with its offices, workshops and stores",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Distribution board 7 of the north-eastern production building, second floor",
      "reading": "Total active energy imported",
      "group": "Production building 1, with its offices, workshops and stores",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Distribution board 8 of the north-eastern production building, second floor",
      "reading": "Total active energy imported",
      "group": "Production building 1, with its offices, workshops and stores",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Distribution board 9 of the north-eastern production building, second floor",
      "reading": "Total active energy imported",
      "group": "Production building 1, with its offices, workshops and stores",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Distribution board 10 of the north-eastern production building, second floor",
      "reading": "Total active energy imported",
      "group": "Production building 1, with its offices, workshops and stores",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Distribution board 11 of the north-eastern production building, second floor",
      "reading": "Total active energy imported",
      "group": "Production building 2, with its offices, workshops and stores",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Distribution board 12 of the north-eastern production building, second floor",
      "reading": "Total active energy imported",
      "group": "Production building 2, with its offices, workshops and stores",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Distribution board 13 of the north-eastern production building, second floor",
      "reading": "Total active energy imported",
      "group": "Production building 2, with its offices, workshops and stores",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Distribution board 14 of the north-eastern production building, second floor",
      "reading": "Total active energy imported",
      "group": "Production building 2, with its offices, workshops and stores",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Distribution board 15 of the north-eastern production building, second floor",
      "reading": "Total active energy imported",
      "group": "Production building 2, with its offices, workshops and stores",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Distribution board 16 of the north-eastern production building, second floor",
      "reading": "Total active energy imported",
      "group": "Production building 2, with its offices, workshops and stores",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Distribution board 17 of the north-eastern production building, second floor",
      "reading": "Total active energy imported",
      "group": "Production building 2, with its offices, workshops and stores",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Distribution board 18 of the north-eastern production building, second floor",
      "reading": "Total active energy imported",
      "group": "Production building 2, with its offices, workshops and stores",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Distribution board 19 of the north-eastern production building, second floor",
      "reading": "Total active energy imported",
      "group": "Production building 2, with its offices, workshops and stores",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Distribution board 20 of the north-eastern production building, second floor",
      "reading": "Total active energy imported",
      "group": "Production building 2, with its offices, workshops and stores",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Distribution board 21 of the north-eastern production building, second floor",
      "reading": "Total active energy imported",
      "group": "Production building 3, with its offices, workshops and stores",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Distribution board 22 of the north-eastern production building, second floor",
      "reading": "Total active energy imported",
      "group": "Production building 3, with its offices, workshops and stores",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Distribution board 23 of the north-eastern production building, second floor",
      "reading": "Total active energy imported",
      "group": "Production building 3, with its offices, workshops and stores",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Distribution board 24 of the north-eastern production building, second floor",
      "reading": "Total active energy imported",
      "group": "Production building 3, with its offices, workshops and stores",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Distribution board 25 of the north-eastern production building, second floor",
      "reading": "Total active energy imported",
      "group": "Production building 3, with its offices, workshops and stores",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Distribution board 26 of the north-eastern production building, second floor",
      "reading": "Total active energy imported",
      "group": "Production building 3, with its offices, workshops and stores",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Distribution board 27 of the north-eastern production building, second floor",
      "reading": "Total active energy imported",
      "group": "Production building 3, with its offices, workshops and stores",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Distribution board 28 of the north-eastern production building, second floor",
      "reading": "Total active energy imported",
      "group": "Production building 3, with its offices, workshops and stores",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Distribution board 29 of the north-eastern production building, second floor",
      "reading": "Total active energy imported",
      "group": "Production building 3, with its offices, workshops and stores",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Distribution board 30 of the north-eastern production building, second floor",
      "reading": "Total active energy imported",
      "group": "Production building 3, with its offices, workshops and stores",
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
     }
    ],
    "notes": []

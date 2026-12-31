@@ -270,8 +270,8 @@ func (d *Drafted) show(ctx context.Context, in *access.Context, asked *Asked, be
 	if answer != nil {
 		return period, "", refusedBy(answer), nil
 	}
-	if refused := claims(definition, known); refused != nil {
-		return period, "", refused, nil
+	if refused, err := claims(ctx, in, definition, known); err != nil || refused != nil {
+		return period, "", refused, err
 	}
 	if fresh && definition.Audience == nil {
 		return period, "", invalidAt("definition.audience", "Ask the person who the report is for, with two to four answers to choose from, and draft it when they have said."), nil
@@ -469,11 +469,8 @@ func (d *Drafted) figures(ctx context.Context, in *access.Context, asked *Asked,
 			}
 		}
 	}
-	if asked.Reads && (d.Shown == nil || d.Shown.Calculation.Status != calculationReady) {
-		// Figures still on their way cannot be held against: a number that turns out to be none of
-		// them is marked in the draft, and keeps the edition from being issued.
-		return nil, nil
-	}
+	// While figures are on their way, a number that is none of those there are is nobody's yet.
+	waiting := asked.Reads && (d.Shown == nil || d.Shown.Calculation.Status != calculationReady)
 	checked, cut, numbers := p.Texts.held(known, theirs, in.User.ID)
 	if len(cut) == 0 {
 		if !p.Texts.same(checked) {
@@ -488,7 +485,11 @@ func (d *Drafted) figures(ctx context.Context, in *access.Context, asked *Asked,
 	if !asked.Again {
 		told := "Nothing was drafted. These numbers are no figure of the report, and the person did not write them: " + strings.Join(numbers, ", ") +
 			". Use the figures in content as they are written there, or write the sentence without a number."
-		if !asked.Reads {
+		switch {
+		case waiting:
+			told = "Nothing was drafted. The figures are still being read, so nobody can say yet that these numbers are right: " + strings.Join(numbers, ", ") +
+				". Leave those sentences out: the platform writes a message with the figures for every page."
+		case !asked.Reads:
 			told = "Nothing was drafted. You may not read figures here, and the person did not write these numbers: " + strings.Join(numbers, ", ") +
 				". Leave those sentences out: the platform writes a message with the figures for every page."
 		}

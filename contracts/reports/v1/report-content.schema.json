@@ -1055,7 +1055,8 @@
         "reading",
         "group",
         "covered_percent",
-        "compared_covered_percent"
+        "compared_covered_percent",
+        "measures"
       ],
       "properties": {
         "device": {
@@ -1081,6 +1082,13 @@
             "number",
             "null"
           ]
+        },
+        "measures": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The measures the reading is of."
         }
       },
       "additionalProperties": false
@@ -1766,6 +1774,7 @@
         "value",
         "compared_text",
         "compared_value",
+        "target",
         "spans",
         "marks",
         "problem"
@@ -1800,6 +1809,16 @@
           "type": [
             "number",
             "null"
+          ]
+        },
+        "target": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ShownTarget"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "spans": {
@@ -1856,7 +1875,8 @@
         "text",
         "value",
         "compared_text",
-        "compared_value"
+        "compared_value",
+        "target"
       ],
       "properties": {
         "text": {
@@ -1878,6 +1898,16 @@
           "type": [
             "number",
             "null"
+          ]
+        },
+        "target": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ShownTarget"
+            },
+            {
+              "type": "null"
+            }
           ]
         }
       },

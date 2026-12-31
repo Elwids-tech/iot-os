@@ -21176,6 +21176,24 @@
             }
           },
           {
+            "name": "raised_from",
+            "in": "query",
+            "description": "Alerts raised at this time or later, whether they are over or not.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "raised_to",
+            "in": "query",
+            "description": "Alerts raised before this time.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
             "name": "search",
             "in": "query",
             "description": "Alerts whose automation, kind, device, gateway, connection or place contains this.",
@@ -43724,7 +43742,29 @@
                       "number",
                       "null"
                     ],
-                    "description": "For times above or below one."
+                    "description": "For times and averages above or below one."
+                  },
+                  "price": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "description": "What one unit costs, for the figure `cost`.",
+                    "required": [
+                      "amount",
+                      "currency"
+                    ],
+                    "properties": {
+                      "amount": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "currency": {
+                        "type": "string",
+                        "minLength": 3,
+                        "maxLength": 3
+                      }
+                    }
                   },
                   "count_together": {
                     "type": "array",
@@ -70830,6 +70870,7 @@
           "uuid",
           "title",
           "shared",
+          "open_to",
           "author",
           "latest_issued",
           "drafts",
@@ -70849,6 +70890,29 @@
           "shared": {
             "type": "boolean",
             "description": "Whether somebody beside the author and people who manage reports may open it."
+          },
+          "open_to": {
+            "type": "object",
+            "description": "Who may open it beside the author and people who manage reports.",
+            "required": [
+              "everyone",
+              "people",
+              "roles"
+            ],
+            "properties": {
+              "everyone": {
+                "type": "boolean",
+                "description": "Everyone in the organization who may see reports."
+              },
+              "people": {
+                "type": "integer",
+                "description": "How many people it is shared with."
+              },
+              "roles": {
+                "type": "integer",
+                "description": "How many roles it is shared with."
+              }
+            }
           },
           "author": {
             "oneOf": [
@@ -72537,7 +72601,8 @@
           "reading",
           "group",
           "covered_percent",
-          "compared_covered_percent"
+          "compared_covered_percent",
+          "measures"
         ],
         "properties": {
           "device": {
@@ -72563,6 +72628,13 @@
               "number",
               "null"
             ]
+          },
+          "measures": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The measures the reading is of."
           }
         }
       },
@@ -73427,6 +73499,7 @@
           "value",
           "compared_text",
           "compared_value",
+          "target",
           "spans",
           "marks",
           "problem"
@@ -73461,6 +73534,16 @@
             "type": [
               "number",
               "null"
+            ]
+          },
+          "target": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportShownTarget"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "spans": {
@@ -73516,7 +73599,8 @@
           "text",
           "value",
           "compared_text",
-          "compared_value"
+          "compared_value",
+          "target"
         ],
         "properties": {
           "text": {
@@ -73538,6 +73622,16 @@
             "type": [
               "number",
               "null"
+            ]
+          },
+          "target": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportShownTarget"
+              },
+              {
+                "type": "null"
+              }
             ]
           }
         }

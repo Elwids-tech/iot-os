@@ -87,6 +87,8 @@ export async function mockReports(page: Page, { may = { view: true, create: true
     revision: 1,
     definition: definition(),
     texts: {} as ReportTexts,
+      /** The document's pages, instead of the example of each component. */
+    pages: null as ReportContentPage[] | null,
     issued: state === "issued",
     // A draft that is issued keeps its id.
     uuid: state === "issued" ? issuedId : draftId,
@@ -148,7 +150,7 @@ export async function mockReports(page: Page, { may = { view: true, create: true
     revision: kept.revision,
     texts: kept.texts,
     calculation: { uuid: "28b842d4-dbe9-44b7-a82f-8409bf315c01", status: kept.calculating ? "running" : "ready", done: kept.calculating ? 2 : 8, of: 8, finished_at: kept.calculating ? null : now },
-    content: { ...MANAGEMENT, title: kept.definition.title, pages: kept.definition.pages.map((one) => shown(one, kept.texts)) },
+    content: { ...MANAGEMENT, title: kept.definition.title, pages: kept.pages ?? kept.definition.pages.map((one) => shown(one, kept.texts)) },
     blocks: kept.blocks,
     warnings: kept.warnings,
     for_reference: kept.reference,
@@ -191,7 +193,7 @@ export async function mockReports(page: Page, { may = { view: true, create: true
     if (path === `/api/v1/organizations/${org}/context`) return json({ data: organization })
     const base = `/api/v1/organizations/${org}/reports`
     if (path === base && method === "GET")
-      return json({ data: kept.exists ? [{ uuid: reportId, title: kept.definition.title, author: asha, latest_issued: kept.issued ? { uuid: edition().uuid, starts_on: kept.starts_on, ends_on: kept.ends_on } : null, shared: open(), drafts: kept.issued || !edit ? [] : [{ uuid: draftId, starts_on: kept.starts_on, ends_on: kept.ends_on }], held: kept.issued ? null : kept.held, schedule: nextRun(), abilities: { edit, share: edit, delete: edit, schedule: edit }, updated_at: now }] : [], meta: { current_page: 1, last_page: 1, total: kept.exists ? 1 : 0 } })
+      return json({ data: kept.exists ? [{ uuid: reportId, title: kept.definition.title, author: asha, latest_issued: kept.issued ? { uuid: edition().uuid, starts_on: kept.starts_on, ends_on: kept.ends_on } : null, shared: open(), open_to: { everyone: access.access === "organization", people: access.shares.filter((one) => one.type === "user").length, roles: access.shares.filter((one) => one.type === "role").length }, drafts: kept.issued || !edit ? [] : [{ uuid: draftId, starts_on: kept.starts_on, ends_on: kept.ends_on }], held: kept.issued ? null : kept.held, schedule: nextRun(), abilities: { edit, share: edit, delete: edit, schedule: edit }, updated_at: now }] : [], meta: { current_page: 1, last_page: 1, total: kept.exists ? 1 : 0 } })
     if (path === base && method === "POST") {
       const input = request.postDataJSON()
       created.push(input)

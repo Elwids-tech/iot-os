@@ -38,6 +38,26 @@ func (m *metering) waits() string {
 	return value[string](m.t, m.client, `select coalesce(max(held_reason), '') from public.report_editions where state = 'draft'`)
 }
 
+// An AI's last change is remembered however often a person saves after it.
+func Test_report_automatic_remembers_what_an_ai_changed(t *testing.T) {
+	m := newMetering(t, nil)
+	report := m.monthly()
+	exec(t, m.client, `insert into public.report_revisions (report_id, revision, definition, origin, created_by, created_at)
+		select id, 1000, definition, 'agent', created_by, now() + interval '1 hour' from public.reports`)
+	exec(t, m.client, `insert into public.report_revisions (report_id, revision, definition, created_by, created_at)
+		select id, 1000 + n, definition, created_by, now() - interval '20 minutes' from public.reports, generate_series(1, 60) n`)
+	exec(t, m.client, `update public.reports set revision = 1060`)
+	now := m.send(m.asha, http.MethodGet, m.at(report), nil, http.StatusOK)["data"].(map[string]any)
+	m.send(m.asha, http.MethodPut, m.at(report), map[string]any{"revision": now["revision"], "definition": m.definition(func(definition map[string]any) { definition["title"] = "Cold rooms, renamed" })}, http.StatusOK)
+	if kept := value[int](t, m.client, `select count(*) from public.report_revisions`); kept != 51 {
+		t.Errorf("%d versions are kept", kept)
+	}
+	m.tick("2027-01-01 08:00")
+	if got := m.waits(); got != "changed_by_ai" {
+		t.Errorf("it waits for %q", got)
+	}
+}
+
 func Test_report_automatic_needs_an_edition_a_person_issued(t *testing.T) {
 	m := newMetering(t, nil)
 	report, _ := m.made(m.asha, nil)

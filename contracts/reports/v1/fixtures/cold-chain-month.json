@@ -192,6 +192,7 @@
       "value": 7800,
       "compared_text": "6 h",
       "compared_value": 21600,
+      "target": null,
       "spans": null,
       "marks": [],
       "problem": null
@@ -203,6 +204,7 @@
       "value": 7200,
       "compared_text": "0 s",
       "compared_value": 0,
+      "target": null,
       "spans": null,
       "marks": [],
       "problem": null
@@ -214,6 +216,7 @@
       "value": 0,
       "compared_text": "0 s",
       "compared_value": 0,
+      "target": null,
       "spans": null,
       "marks": [
        "low_coverage"
@@ -227,6 +230,7 @@
       "value": 0,
       "compared_text": "0 s",
       "compared_value": 0,
+      "target": null,
       "spans": null,
       "marks": [],
       "problem": null
@@ -238,6 +242,7 @@
       "value": null,
       "compared_text": null,
       "compared_value": null,
+      "target": null,
       "spans": null,
       "marks": [
        "low_coverage"
@@ -252,7 +257,8 @@
      "text": "4 h 10 min",
      "value": 15000,
      "compared_text": "6 h",
-     "compared_value": 21600
+     "compared_value": 21600,
+     "target": null
     },
     "described": "Temperature above −18 °C. Store 1: 2 h 10 min, and 6 h in October. Store 2: 2 h, and 0 s in October. Store 3: 0 s, and 0 s in October. Store 4: 0 s, and 0 s in October. Store 5: No readings."
    }
@@ -291,6 +297,7 @@
       "value": 7800,
       "compared_text": "6 h",
       "compared_value": 21600,
+      "target": null,
       "spans": [
        [
         "2026-11-01T00:00:00Z",
@@ -313,7 +320,7 @@
      }
     ],
     "combined": null,
-    "described": "Temperature above −18 °C. Store 1: 2 h 10 min, and 6 h in October."
+    "described": "Temperature above −18 °C. Store 1: 2 h 10 min, and 6 h in October. When: 12 November, 08:00 to 12:00."
    }
   },
   {
@@ -2191,35 +2198,50 @@
      "reading": "Temperature",
      "group": null,
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "cold"
+     ]
     },
     {
      "device": "Store 2",
      "reading": "Temperature",
      "group": null,
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "cold"
+     ]
     },
     {
      "device": "Store 3",
      "reading": "Temperature",
      "group": null,
      "covered_percent": 83.3,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "cold"
+     ]
     },
     {
      "device": "Store 4",
      "reading": "Air temp.",
      "group": null,
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "cold"
+     ]
     },
     {
      "device": "Store 5",
      "reading": "Air temp.",
      "group": null,
      "covered_percent": 0,
-     "compared_covered_percent": 0
+     "compared_covered_percent": 0,
+     "measures": [
+      "cold"
+     ]
     }
    ],
    "notes": [

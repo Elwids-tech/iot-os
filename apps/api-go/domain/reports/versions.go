@@ -222,12 +222,12 @@ func ConfirmNumber(r *web.Request) *web.Response {
 	return answered(r.Context(), in, report.ID, &found.ID, err, http.StatusOK)
 }
 
-// confirm notes who stands for a number of an agent's words on a page, and says whether there is
+// confirm notes who stands for a number of an AI's words on a page, and says whether there is
 // one.
 func (t Texts) confirm(page, number string, by int64) bool {
 	confirmed := false
 	for _, text := range []*Text{t[page].Message, t[page].Body} {
-		if text == nil || text.By != "agent" || !strings.Contains(figures.Plain(text.Text), number) {
+		if text == nil || text.By != AgentOrigin && text.By != AssistantOrigin || !strings.Contains(figures.Plain(text.Text), number) {
 			continue
 		}
 		confirmed = true
