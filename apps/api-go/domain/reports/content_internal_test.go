@@ -517,7 +517,7 @@ func TestTemperaturesAreComparedInDegrees(t *testing.T) {
 	if one[1].DifferencePercent != nil {
 		t.Error("a temperature has a percentage")
 	}
-	same(t, "the time above", one[3].Label+": "+one[3].Text, "Air above 8 °C: 2 h 10 min")
+	same(t, "the time above", one[3].Label+": "+one[3].Text, "Air above 8 °C, added up: 2 h 10 min")
 	if one[3].Limit == nil || one[3].Limit.Text != "8 °C" || !slices.Equal(one[3].Marks, []string{markUnconfirmed}) {
 		t.Errorf("the time above is %+v", one[3])
 	}
@@ -590,7 +590,10 @@ func states(t *testing.T, q devices.Question, name string, on, off, unknown time
 
 func TestTimesInAStateAreAddedAndDrawn(t *testing.T) {
 	d := newDesk(t, map[string]any{"id": "ran", "component": "times", "measure": "running", "figure": "time_in:true", "rows": "devices", "when": true},
-		figuresOn(map[string]any{"measure": "running", "figure": "share:time_in:true"}, map[string]any{"measure": "running", "figure": "changes"}))
+		map[string]any{"id": "lines", "component": "times", "measure": "running", "figure": "time_in:true", "rows": "groups"},
+		figuresOn(map[string]any{"measure": "running", "figure": "share:time_in:true"}, map[string]any{"measure": "running", "figure": "changes"},
+			map[string]any{"measure": "running", "figure": "time_in:true"}, map[string]any{"measure": "running", "figure": "time_in:true", "of": map[string]any{"device": lineOne}}))
+	d.definition.Groups[0].Name, d.definition.Groups[0].DeviceUUIDs, d.definition.Groups = "Plant", []string{lineOne, lineTwo}, d.definition.Groups[:1]
 	d.answer = func(q devices.Question) *devices.PeriodReading {
 		if q.Device == lineOne {
 			return states(t, q, "Line 1", 100*time.Hour, 300*time.Hour, 0)
@@ -609,6 +612,13 @@ func TestTimesInAStateAreAddedAndDrawn(t *testing.T) {
 	// 300 of the 600 hours the readings cover, not of all 800.
 	same(t, "the part of the time", pageOf(t, content, "one").Figures[0].Text, "50.0%")
 	same(t, "the changes", pageOf(t, content, "one").Figures[1].Text, "2 times")
+	// Two machines can run for more hours than the month has, so the words say what the figure is.
+	all, single := pageOf(t, content, "one").Figures[2], pageOf(t, content, "one").Figures[3]
+	same(t, "the time of both", all.Label+": "+all.Text, "Running: Runs, added up: 12 d 12 h")
+	same(t, "the time of both in a sentence", all.begins+all.Text+all.ends, "Running was in “Runs” for 12 d 12 h added up over 2 devices")
+	same(t, "the time of one", single.Label+": "+single.Text+single.ends, "Running: Runs: 4 d 4 h")
+	same(t, "the message about one", pageOf(t, content, "ran").Message.Text, "Line 2 was in “Runs” for 8 d 8 h")
+	same(t, "the message about a group", pageOf(t, content, "lines").Message.Text, "Plant was in “Runs” for 12 d 12 h added up over 2 devices")
 }
 
 func TestADocumentIsReadAsItWasWritten(t *testing.T) {

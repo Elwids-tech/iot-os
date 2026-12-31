@@ -657,7 +657,7 @@ func (c *composer) times(asked *Times) *ShownTimes {
 	}
 	for _, i := range c.ordered(&Order{}, 0, rows, table) {
 		one := table[i][0]
-		row := TimesRow{Name: rows[i].name, DeviceUUID: rows[i].device, Text: emptyText(one.problem), Value: one.value, ComparedValue: one.compared, Marks: one.marks, Problem: one.problem}
+		row := TimesRow{Name: rows[i].name, DeviceUUID: rows[i].device, Text: emptyText(one.problem), Value: one.value, ComparedValue: one.compared, Marks: one.marks, Problem: one.problem, over: len(one.readings)}
 		if one.value != nil {
 			row.Text, longest = s.text(*one.value), max(longest, *one.value)
 			row.Target = one.shownTarget(s)

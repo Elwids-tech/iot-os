@@ -49,17 +49,21 @@ const known = (() => {
   for (const { key } of drawn) for (const one of both) found.push((one[0] / usedIn(key, MONTH)) * 100, ((one[0] - one[1]) / (usedIn(key, MONTH) - usedIn(key, BEFORE))) * 100)
   const air = devices.filter(({ unit }) => unit === "°C")
   for (const one of air) for (const period of [MONTH, BEFORE]) found.push(averageOf(one, period), ...[Math.min, Math.max].map(end => end(...pointsOf(one).filter(([moment]) => moment >= period.from && moment < period.to).map(([, value]) => value))))
-  found.push(sum(air.slice(0, 2).map(one => averageOf(one, MONTH))) / 2, used(furnace, MONTH), used(furnace, MONTH) * 1000, used(furnace, BEFORE), 5, 100, 4, 6, 21)
+  found.push(sum(air.map(one => averageOf(one, MONTH))) / air.length, sum(air.slice(0, 2).map(one => averageOf(one, MONTH))) / 2, used(furnace, MONTH), used(furnace, MONTH) * 1000, used(furnace, BEFORE), 5, 100, 4, 6, 21)
   // How much of the period the meter that was silent for four days covers, as people round it.
   for (const days of [30, 31, 28, 29]) found.push(100 - 400 / days)
+  // How much of it several meters cover on average when that one is among them.
+  for (let meters = 2; meters <= energy.length; meters++) found.push(100 - 400 / 30 / meters)
+  // What each of two has of both together.
+  for (const { key } of drawn) for (const other of drawn) found.push((usedIn(key, MONTH) / (usedIn(key, MONTH) + usedIn(other.key, MONTH))) * 100)
   return found.map(Math.abs).filter(Number.isFinite)
 })()
 
 /** The numbers in a text, each with the unit after it, if any. */
 function numbers(text) {
   const plain = text.replace(/\*\*|`/g, "").replace(/[\u00a0\u202f]/g, " ").replace(/[−–](?=\d)/g, "-")
-  return [...plain.matchAll(/(\d{1,3}(?:[,.]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?:\s?(kWh|MWh|°C|%)(?![\w]))?/g)].flatMap(([whole, number, unit]) => {
-    const written = [number.replaceAll(",", ""), number.replaceAll(".", "").replace(",", ".")]
+  return [...plain.matchAll(/(\d{1,3}(?:[,.]\d{3})+(?:[.,]\d+)?|\d{1,3}(?: \d{3})+(?:,\d+)?(?= ?(?:kWh|MWh))|\d+(?:[.,]\d+)?)(?:\s?(kWh|MWh|°C|%)(?![\w]))?/g)].flatMap(([whole, number, unit]) => {
+    const written = [number.replaceAll(/[, ]/g, ""), number.replaceAll(/[. ]/g, "").replace(",", ".")]
     // "1.234" is a thousand in Spanish and a little over one in English.
     return [{ whole, unit, values: [...new Set(written)].map(text => ({ value: Number(text), half: 0.5 * 10 ** -(text.split(".")[1]?.length ?? 0) })) }]
   })

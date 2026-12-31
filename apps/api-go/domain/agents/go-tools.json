@@ -355,7 +355,7 @@
         {
             "name": "find_readings",
             "title": "Find Readings",
-            "description": "Which readings the devices of a place have, such as energy or temperature: each with its unit, whether it is a number, a counter or a state with its states, how many devices have it, and its parameter_uuid for each device profile. Names only, never a value. Start here for a question about a place, then give the parameter_uuid of every profile to group_figures. When two readings fit the question, such as energy in and energy out, ask the person once. devices_without_one names the devices that have none that fits.",
+            "description": "Which readings the devices of a place have, such as energy or temperature: each with its unit, whether it is a number, a counter or a state with its states, how many devices have it, and its parameter_uuid for each device profile. Names only, never a value. Start here for a question about a place, then give the parameter_uuid of every profile to group_figures. What was used or consumed is what went in: take the plain reading of a meter, or import where it tells import from export, all in one group_figures call, and say so instead of asking. When two readings fit and the question does not settle it, ask the person once. devices_without_one names the devices that have none that fits.",
             "inputSchema": {
                 "properties": {
                     "within": {

@@ -440,6 +440,8 @@ func (c *composer) figure(id string, item Figure) ShownFigure {
 	s, label := one.scale(), c.labelOf(one)
 	if item.Label != nil {
 		label = *item.Label
+	} else if isTime(item.Figure) && len(one.readings) > 1 {
+		label += ", added up"
 	}
 	shown := ShownFigure{ID: id, Measure: measure.ID, Label: label, Of: c.ofOf(one), Figure: item.Figure, Text: emptyText(one.problem), Value: tidied(one.value), ComparedValue: tidied(one.compared),
 		Marks: one.marks, Problem: one.problem, CoveredPercent: percentCovered(one.current, true), ComparedCoveredPercent: percentCovered(one.before, c.at.before != nil),
@@ -647,6 +649,8 @@ func (c *composer) spoken(one *computed, label *string) (begins, ends string) {
 	switch {
 	case where != "" && never:
 		return name + " was never" + where, ""
+	case where != "" && !isShare:
+		return name + " was" + where + " for ", addedUp(len(one.readings))
 	case where != "":
 		return name + " was" + where + " for ", ends
 	case one.figure == "times_above" && never:
@@ -664,6 +668,16 @@ func (c *composer) spoken(one *computed, label *string) (begins, ends string) {
 	}
 
 	return c.labelOf(one) + " was ", ""
+}
+
+// addedUp says that a time is that of several devices, one after another: two cold stores can be
+// too warm for more hours than the month has.
+func addedUp(over int) string {
+	if over < 2 {
+		return ""
+	}
+
+	return " added up over " + counted(over, "device")
 }
 
 // noun is what a column is about, where a sentence says of what one row has the most.

@@ -67,7 +67,9 @@ the provider with its type, its path and how many devices are in it and below it
 the same three tools as [agents](agents.md):
 
 1. `find_readings` says what the devices there measure, also when two makes name energy
-   differently.
+   differently. For what was used it takes a meter's plain energy or, where a meter tells the
+   two directions apart, its import, all in one sum, and says so. It asks only when the question
+   leaves open which reading is meant.
 2. `group_figures` answers [finished figures for each group](devices.md#figures-for-groups),
    such as each line's use against the month before. The model adds up nothing itself.
 3. `list_places` finds a place that is named in words, and the types that make a level.

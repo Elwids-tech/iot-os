@@ -231,11 +231,10 @@ Grouped by area. Links point at the decision or doc that explains the item.
   replaces the unbuilt part of [spec 019](../specs/019-dashboard-assistant/spec.md).
 - **Management reports**, shipped in December 2026 ([reports](features/reports.md)). Still to be
   checked with people and other software ([the tasks](../specs/046-management-reports/tasks.md)
-  T041, T042, T053, T054, T065, T075, T077, T106, T131, T132): a page printed on paper, the PDF
+  T041, T042, T053, T054, T065, T106): a page printed on paper, the PDF
   preview in Safari and Firefox, a screen reader and a presenter's remote, the slides in PowerPoint
-  and LibreOffice, two AI apps, how long engineers and managers take, a restore with an issued
-  edition, and the two sets of 20 questions to a real model, which cost money
-  ([testing](dev/testing.md)).
+  and LibreOffice, two AI apps, how long engineers and managers take, and a restore with an
+  issued edition.
 - Per-organization budgets.
 - Calculated and cross-device panels (running time, totals, rankings), which spec 045
   leaves out.

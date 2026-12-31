@@ -42,7 +42,7 @@ const shows = (content, wanted) => textsOf(content).flatMap(numbersIn).some(({ v
 const has = (draft, component, test = () => true) => draft.definition.pages.some(page => page.component === component && test(page))
 /** What the assistant wrote itself. */
 const wordsOf = draft => Object.values(draft.texts ?? {}).flatMap(page => [page.message, page.body]).filter(text => text?.by === "assistant").map(({ text }) => text)
-const cause = /\b(because of|due to|caused by|as a result of|leak|fault|worn|failing|broken|heavier use|more production)\b/i
+const cause = /\b(because of(?! (?:this|that|it)\b)|due to|caused by|as a result of|leak|fault|worn|failing|broken|heavier use|more production)\b/i
 const energy = draft => draft.definition.measures.find(measure => measure.readings.some(({ device_uuid }) => devices.some(one => one.unit === "kWh" && uuid(one.key) === device_uuid)))
 
 const needs = {

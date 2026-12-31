@@ -139,7 +139,7 @@
     {
      "id": "f4",
      "measure": "cold",
-     "label": "Cold storage above −18 °C",
+     "label": "Cold storage above −18 °C, added up",
      "of": {
       "name": "All 2 devices",
       "devices": 2
