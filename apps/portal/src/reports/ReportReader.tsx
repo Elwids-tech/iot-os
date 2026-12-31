@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import { toast } from "sonner"
 import type { Report, ReportEdition } from "@iot-os/api-client"
@@ -13,7 +13,7 @@ import { Skeleton } from "@iot-os/ui/components/skeleton"
 import { StatusMark } from "@iot-os/ui/components/status-mark"
 import { useIsMobile } from "@iot-os/ui/hooks/use-mobile"
 import { WorkspacePage } from "@iot-os/ui/templates/workspace-page"
-import { CalendarClockIcon, CalendarPlusIcon, DownloadIcon, EllipsisIcon, FilePenLineIcon, FileTextIcon, PlayIcon, PresentationIcon, Trash2Icon, UsersRoundIcon } from "lucide-react"
+import { CalendarClockIcon, CalendarPlusIcon, DownloadIcon, EllipsisIcon, FilePenLineIcon, FileTextIcon, MailIcon, MailXIcon, PlayIcon, PresentationIcon, Trash2Icon, UsersRoundIcon } from "lucide-react"
 import { Confirm, LoadError, errorMessage } from "../components/forms"
 import { usePageContext } from "../assistant/pageContext"
 import { api } from "../lib/api"
@@ -22,6 +22,8 @@ import { FigureDetails, type FigureDetail } from "./FigureDetails"
 import { PrepareDialog, mayCorrect, useNewDraft } from "./NextEdition"
 import { PresentView } from "./PresentView"
 import { PdfPreview } from "./PdfPreview"
+import { RecipientsDialog } from "./RecipientsDialog"
+import { SendDialog } from "./SendDialog"
 import { ScheduleDialog } from "./ScheduleDialog"
 import { ShareReport } from "./ShareReport"
 import { longDay, mayEdit, periodLabel, reportsPath, today } from "./model"
@@ -68,6 +70,18 @@ export function ReportReader({ org, report, edition }: { org: string; report: Re
   const [correcting, setCorrecting] = useState(false)
   const [sharing, setSharing] = useState(false)
   const [scheduling, setScheduling] = useState(false)
+  const [sending, setSending] = useState(false)
+  const [choosingPeople, setChoosingPeople] = useState(false)
+  const emailsKey = ["report-emails", org, report.uuid]
+  const emails = useQuery({ queryKey: emailsKey, queryFn: () => api.reportOwnEmails(org, report.uuid) }).data
+  const stopEmails = useMutation({
+    mutationFn: (stop: boolean) => api.stopReportEmails(org, report.uuid, stop),
+    onSuccess: (now) => {
+      cache.setQueryData(emailsKey, now)
+      toast.success(now.stopped ? "You get no more emails of this report" : "You get this report by email again")
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  })
   // The next period stands out once it is over and the one before is issued.
   const next = report.abilities.edit && report.next_period?.over && report.editions[0]?.state === "issued" ? report.next_period : null
   const prepare = useNewDraft(org, report.uuid, () => api.prepareReportEdition(org, report.uuid))
@@ -106,6 +120,18 @@ export function ReportReader({ org, report, edition }: { org: string; report: Re
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-60">
+                {report.abilities.edit && !isDraft && (
+                  <DropdownMenuItem onSelect={() => setSending(true)}>
+                    <MailIcon />
+                    Send by email…
+                  </DropdownMenuItem>
+                )}
+                {emails?.listed && (
+                  <DropdownMenuItem disabled={stopEmails.isPending} onSelect={() => stopEmails.mutate(!emails.stopped)}>
+                    {emails.stopped ? <MailIcon /> : <MailXIcon />}
+                    {emails.stopped ? "Get its emails again" : "Stop emails"}
+                  </DropdownMenuItem>
+                )}
                 {report.abilities.share && (
                   <DropdownMenuItem onSelect={() => setSharing(true)}>
                     <UsersRoundIcon />
@@ -165,7 +191,8 @@ export function ReportReader({ org, report, edition }: { org: string; report: Re
           ) : (
             <span className="text-body text-muted-foreground">
               Issued on {longDay(today(edition.timezone, new Date(edition.issued_at ?? edition.updated_at)))}
-              {edition.issued_by && ` by ${edition.issued_by.name}`}
+              {edition.automatic ? " without review" : ""}
+              {edition.issued_by && (edition.automatic ? `, on the schedule of ${edition.issued_by.name}` : ` by ${edition.issued_by.name}`)}
               {edition.replaced && ", replaced by a later version"}
             </span>
           )
@@ -202,6 +229,28 @@ export function ReportReader({ org, report, edition }: { org: string; report: Re
           onClose={() => {
             setPreviewing(false)
             if (asked.has("pdf")) setAsked({}, { replace: true })
+          }}
+        />
+      )}
+      {sending && (
+        <SendDialog
+          org={org}
+          report={report}
+          edition={edition}
+          onPeople={() => {
+            setSending(false)
+            setChoosingPeople(true)
+          }}
+          onClose={() => setSending(false)}
+        />
+      )}
+      {choosingPeople && (
+        <RecipientsDialog
+          org={org}
+          report={report}
+          onClose={() => {
+            setChoosingPeople(false)
+            setSending(true)
           }}
         />
       )}

@@ -164,6 +164,7 @@ const MyNotificationsRedirect = lazy(() => import("./notifications/NotificationC
 const BillingAccountsPage = lazy(() => import("./billing/BillingAccountsPage"))
 const SecurityPage = lazy(() => import("./account/SecurityPage"))
 const SetupRequiredPage = lazy(() => import("./account/SetupRequiredPage"))
+const StopReportEmails = lazy(() => import("./reports/StopReportEmails"))
 const SupportRoutes = lazy(() => import("./support/Support"))
 const HelpPanel = lazy(() => import("./help/HelpPanel"))
 const AssistantPage = lazy(() => import("./assistant/AssistantPage"))
@@ -185,6 +186,8 @@ export function App() {
             <AcceptInvitationPage apiClient={api} adminUrl={adminUrl || undefined} organizationUrl={(uuid) => sectionPath(uuid)} />
           }
         />
+        {/* From an email to somebody without an account: it stops the emails of one report (spec 046). */}
+        <Route path="report-emails/:token" element={<Suspense fallback={<PageFallback />}><StopReportEmails /></Suspense>} />
         <Route path="*" element={<SessionOrProblem />} />
       </Routes>
       <PushNavigation />

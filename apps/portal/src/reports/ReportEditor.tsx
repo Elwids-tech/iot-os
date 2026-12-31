@@ -15,7 +15,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@iot-os/ui/components/
 import { useIsMobile } from "@iot-os/ui/hooks/use-mobile"
 import { cn } from "@iot-os/ui/lib/utils"
 import { WorkspacePage } from "@iot-os/ui/templates/workspace-page"
-import { ArrowDownIcon, ArrowUpIcon, CalendarClockIcon, CalendarPlusIcon, CpuIcon, EllipsisIcon, EyeIcon, HistoryIcon, Loader2Icon, PlayIcon, PlusIcon, RefreshCwIcon, Trash2Icon, UsersRoundIcon } from "lucide-react"
+import { ArrowDownIcon, ArrowUpIcon, CalendarClockIcon, CalendarPlusIcon, CpuIcon, EllipsisIcon, EyeIcon, HistoryIcon, Loader2Icon, MailIcon, PlayIcon, PlusIcon, RefreshCwIcon, Trash2Icon, UsersRoundIcon } from "lucide-react"
 import { Confirm, RequestError, errorMessage } from "../components/forms"
 import { usePageContext } from "../assistant/pageContext"
 import { TimezoneField } from "../devices/TimezoneField"
@@ -29,6 +29,7 @@ import { PdfPreview } from "./PdfPreview"
 import { PeriodField } from "./PeriodFields"
 import { PresentView } from "./PresentView"
 import { HiddenFigures, editionName } from "./ReportReader"
+import { RecipientsDialog } from "./RecipientsDialog"
 import { ScheduleDialog, nextRunText } from "./ScheduleDialog"
 import { ShareReport } from "./ShareReport"
 import { VersionsDialog } from "./VersionsDialog"
@@ -94,7 +95,7 @@ function Editor({ org, report, latest, shown: kept, draft, onReload, onRestored 
   const [asked, setAsked] = useSearchParams()
   const [selected, setSelected] = useState(kept.current ?? definition.pages[0]?.id)
   kept.current = selected
-  const [open, setOpen] = useState<"devices" | "issue" | "present" | "preview" | "versions" | "prepare" | "share" | "schedule" | "delete" | null>(() => (asked.has("pdf") ? "preview" : null))
+  const [open, setOpen] = useState<"devices" | "issue" | "present" | "preview" | "versions" | "prepare" | "share" | "recipients" | "schedule" | "delete" | null>(() => (asked.has("pdf") ? "preview" : null))
   const [detail, setDetail] = useState<FigureDetail | null>(null)
   const [tab, setTab] = useState("page")
   const at = Math.max(0, definition.pages.findIndex((page) => page.id === selected))
@@ -210,6 +211,12 @@ function Editor({ org, report, latest, shown: kept, draft, onReload, onRestored 
                     Share…
                   </DropdownMenuItem>
                 )}
+                {report.abilities.share && (
+                  <DropdownMenuItem onSelect={() => setOpen("recipients")}>
+                    <MailIcon />
+                    Who gets it by email…
+                  </DropdownMenuItem>
+                )}
                 {report.abilities.schedule && (
                   <DropdownMenuItem onSelect={() => void openSaved("schedule")}>
                     <CalendarClockIcon />
@@ -284,6 +291,8 @@ function Editor({ org, report, latest, shown: kept, draft, onReload, onRestored 
                 Read the figures again
               </Button>
             </Notice>
+          ) : edition.held ? (
+            <Notice title="Not sent by itself" text={edition.held.message} quiet />
           ) : null
         }
       >
@@ -477,6 +486,7 @@ function Editor({ org, report, latest, shown: kept, draft, onReload, onRestored 
       )}
       {content && <FigureDetails content={content} detail={detail} onClose={() => setDetail(null)} />}
       {open === "schedule" && <ScheduleDialog org={org} report={{ uuid: report.uuid, title: definition.title || report.title }} onClose={() => setOpen(null)} />}
+      {open === "recipients" && <RecipientsDialog org={org} report={{ uuid: report.uuid, title: definition.title || report.title }} onClose={() => setOpen(null)} />}
       {open === "share" && <ShareReport org={org} report={report} onClose={() => setOpen(null)} />}
       <Confirm
         open={open === "delete"}
@@ -507,9 +517,9 @@ function placeOf(field: string, pages: string[]) {
   return /^(measures|groups|targets)/.test(field) ? "Devices and targets: " : ""
 }
 
-function Notice({ title, text, children }: { title: string; text: string; children?: React.ReactNode }) {
+function Notice({ title, text, quiet = false, children }: { title: string; text: string; /** Says what is, and not that something went wrong. */ quiet?: boolean; children?: React.ReactNode }) {
   return (
-    <div role="alert" className="flex flex-wrap items-center gap-3 rounded-box border border-destructive/40 bg-destructive/5 px-4 py-3 text-body">
+    <div role={quiet ? "note" : "alert"} className={cn("flex flex-wrap items-center gap-3 rounded-box border px-4 py-3 text-body", quiet ? "border-warning/40 bg-warning/5" : "border-destructive/40 bg-destructive/5")}>
       <div className="min-w-0 flex-1 basis-72">
         <p className="font-semibold">{title}</p>
         <p className="wrap-anywhere">{text}</p>

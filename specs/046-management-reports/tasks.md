@@ -233,14 +233,14 @@ provider out.
 
 ## Phase 14: US6, sending (PR 13)
 
-- [ ] T098 [P] [US6] Tests: once for each person and version, a retry, an uncertain email, stopped, an outside address with the setting off and on, brand, attachment, the signed link does one thing, in apps/api-go/tests/feature/report_sending_test.go
-- [ ] T099 [US6] Migration for recipients, deliveries and the organization's setting; apps/api-go/domain/reports/sending.go; mail text for members and for people outside
-- [ ] T100 [US6] Operations, client and activity; the setting beside the organization's other ones
-- [ ] T101 [US6] Recipients, sending when issuing, and results in apps/portal/src/reports/ with Playwright
-- [ ] T108 [P] [US6] Tests for automatic sending: sent once with the platform's messages and no text of a person, each reason to wait and its one notice, pages without content left out, refused before a person issued, an agent's change, several missed periods, a job that runs twice, no agent tool can set it, in apps/api-go/tests/feature/report_automatic_test.go (FR-043, SC-012)
-- [ ] T109 [US6] Columns, apps/api-go/domain/reports/automatic.go through the issuing function, `automatic` in the schedule's operation and client, the note in **Behind the figures** and its fixture in contracts/reports/v1
-- [ ] T110 [US6] **Review first** or **Send automatically** in the schedule's control, with when it waits, and the reason on a waiting draft and in the list, in apps/portal/src/reports/ with Playwright
-- [ ] T102 [US6] Guide, docs and quickstart 25, 29 and 30
+- [X] T098 [P] [US6] Tests: once for each person and version, a retry, an uncertain email, stopped, an outside address with the setting off and on, brand, attachment, the signed link does one thing, in apps/api-go/tests/feature/report_sending_test.go
+- [X] T099 [US6] Migration for recipients, deliveries and the organization's setting; apps/api-go/domain/reports/sending.go; mail text for members and for people outside
+- [X] T100 [US6] Operations, client and activity; the setting beside the organization's other ones
+- [X] T101 [US6] Recipients, sending when issuing, and results in apps/portal/src/reports/ with Playwright
+- [X] T108 [P] [US6] Tests for automatic sending: sent once with the platform's messages and no text of a person, each reason to wait and its one notice, pages without content left out, refused before a person issued, an agent's change, several missed periods, a job that runs twice, no agent tool can set it, in apps/api-go/tests/feature/report_automatic_test.go (FR-043, SC-012)
+- [X] T109 [US6] Columns, apps/api-go/domain/reports/automatic.go through the issuing function, `automatic` in the schedule's operation and client, the note in **Behind the figures** and its fixture in contracts/reports/v1
+- [X] T110 [US6] **Review first** or **Send automatically** in the schedule's control, with when it waits, and the reason on a waiting draft and in the list, in apps/portal/src/reports/ with Playwright
+- [X] T102 [US6] Guide, docs and quickstart 25, 29 and 30
 
 **Checkpoint**: step 6 is released.
 

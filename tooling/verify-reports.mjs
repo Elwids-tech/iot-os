@@ -12,6 +12,10 @@
 //                                               worker are killed: every period once, one email
 //                                               for each (SC-009), then 50 monthly reports due
 //                                               together, timed. Needs --prepare before it
+//   node tooling/verify-reports.mjs --send      an issued edition sent to forty addresses while the
+//                                               worker is killed: nobody gets it twice. Then one
+//                                               that is sent by itself, and one that waits because
+//                                               readings are missing. Needs --prepare before it
 //   node tooling/verify-reports.mjs --clean     take the devices, readings and reports away
 //
 // Options: --organization acme-manufacturing --email shared.operator@example.test
@@ -482,11 +486,87 @@ async function schedule() {
   sql(`delete from public.reports where title like 'Report check: ${missed}%' or title like 'Report check: ${together}%'`)
 }
 
+/** The emails of the local mailbox with a text in the subject, as `address: subject`. */
+async function mailbox(text) {
+  const response = await fetch(`${arg("mailpit", "http://localhost:8026")}/api/v1/search?limit=500&query=${encodeURIComponent(`subject:"${text}"`)}`)
+  return (await response.json()).messages.map(({ To, Subject }) => `${To[0].Address}: ${Subject}`)
+}
+
+async function send() {
+  const mark = Date.now().toString(36), email = arg("email", "shared.operator@example.test")
+  const [allowed, me] = sql(`select (select report_email_outside from public.organizations where uuid = '${organization}'), (select id from public.users where email = ${quoted(email)})`).split("|")
+  const allow = outside => sql(`update public.organizations set report_email_outside = ${outside} where uuid = '${organization}'`)
+  const about = (title, of) => ({ title: `${title} ${mark}`, period: { unit: "month", comparison: "none" }, measures: [{ ...energy, readings: readings(of) }], pages: [{ id: "total", component: "figures", items: [{ measure: "energy", figure: "total" }] }] })
+  const people = Array.from({ length: 40 }, (_, i) => ({ email: `reader.${i}.${mark}@example.com` }))
+  allow(true)
+  try {
+    const sent = await reported(about("sent", meters.slice(0, 2)), BEFORE)
+    await issue(sent)
+    await call("PUT", `/${sent.report.uuid}/recipients`, { recipients: [{ user_id: Number(me) }, ...people] })
+    const deliveries = `/${sent.report.uuid}/editions/${sent.open.uuid}/deliveries`
+    await call("POST", deliveries)
+    const done = async () => (await call("GET", deliveries)).deliveries.filter(({ status }) => status !== "queued").length
+    await until("The first emails", async () => (await done()) >= 5, 2)
+    docker("kill", worker)
+    docker("start", worker)
+    await until("Sending", async () => (await done()) === 41, 5)
+    await call("POST", deliveries)
+    await delay(3000)
+    const results = (await call("GET", deliveries)).deliveries, got = await mailbox(`sent ${mark}`)
+    assert.equal(new Set(got).size, got.length, "Somebody has the same email twice.")
+    for (const one of results) {
+      const has = got.some(text => text.startsWith(`${one.user ? email : one.email}:`))
+      assert.ok(one.status === "sent" ? has : one.status === "uncertain", `${one.email ?? email} is ${one.status}, and ${has ? "has" : "does not have"} the email.`)
+    }
+    const uncertain = results.filter(({ status }) => status === "uncertain").length
+    console.log(`PASS an edition sent to 41 people while the worker was killed, then sent again: ${got.length} emails, no two to one person, ${uncertain} shown as uncertain`)
+
+    // By itself, the month after. A schedule that is saved now would begin with the next that ends.
+    const alone = report => {
+      sql(`update public.report_schedules set next_starts_on = '${written(MONTH.from)}', next_ends_on = '${written(MONTH.to - DAY)}', next_run_at = now() where report_id = (select id from public.reports where uuid = '${report.uuid}')`)
+    }
+    const edition = async report => (await call("GET", `/${report.uuid}`)).editions.find(one => one.starts_on === written(MONTH.from))
+    await call("PUT", `/${sent.report.uuid}/recipients`, { recipients: [{ user_id: Number(me) }, ...people.slice(0, 2)] })
+    await call("PUT", `/${sent.report.uuid}/schedule`, { day: "first_day", at_time: "08:00", automatic: true })
+    alone(sent.report)
+    await until("Sending by itself", async () => (await edition(sent.report))?.state === "issued", 5)
+    const itself = await edition(sent.report)
+    const answered = async () => (await call("GET", `/${sent.report.uuid}/editions/${itself.uuid}/deliveries`)).deliveries
+    await until("Its emails", async () => (await answered()).every(({ status }) => status === "sent"), 3)
+    assert.equal((await answered()).length, 3)
+    assert.equal(itself.automatic, true)
+    const { content } = await call("GET", `/${sent.report.uuid}/editions/${itself.uuid}`)
+    assert.ok(content.pages.at(-1).notes.some(({ code }) => code === "issued_automatically"), "Its last page does not say that nobody reviewed it.")
+    const month = (await mailbox(`sent ${mark}`)).filter(text => !got.includes(text))
+    assert.equal(month.length, 3, `It has other emails than three: ${month.join(", ")}`)
+    console.log("PASS a report sent by itself: three emails, and its last page says that nobody reviewed it")
+
+    // One that waits: its meter was silent for four days.
+    const waits = await reported(about("waits", [meters[2]]), BEFORE)
+    await issue(waits)
+    await call("PUT", `/${waits.report.uuid}/recipients`, { recipients: people.slice(0, 2) })
+    await call("PUT", `/${waits.report.uuid}/schedule`, { day: "first_day", at_time: "08:00", automatic: true })
+    alone(waits.report)
+    await until("Deciding", async () => (await edition(waits.report))?.held, 5)
+    const { held, state } = await edition(waits.report)
+    assert.deepEqual([state, held.code], ["draft", "low_coverage"])
+    assert.ok(held.message.includes(meters[2].name), held.message)
+    await until("Its notice", async () => (await mailbox(`waits ${mark}`)).length > 0, 3)
+    await delay(3000)
+    const told = await mailbox(`waits ${mark}`)
+    assert.ok(told.length === 1 && told[0].startsWith(`${email}:`), `Other people were told: ${told.join(", ")}`)
+    console.log(`PASS a report that waits: “${held.message}” Its owner was told once, and nobody else`)
+  } finally {
+    allow(allowed)
+    sql(`delete from public.reports where title like 'Report check: %${mark}'`)
+  }
+}
+
 if (has("clean")) {
   clean()
   console.log("the devices, readings and reports of this check are gone")
 } else {
   if (has("prepare")) await prepare()
   session = await portalSession(base, { email: arg("email", "shared.operator@example.test"), password: process.env.SEED_PASSWORD ?? "password" })
-  await (has("measure") ? measure() : has("schedule") ? schedule() : check())
+  await (has("measure") ? measure() : has("schedule") ? schedule() : has("send") ? send() : check())
 }

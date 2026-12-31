@@ -2,6 +2,7 @@ package feature_test
 
 import (
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 
@@ -165,5 +166,19 @@ func Test_report_automatic_chosen_later_sends_no_draft_that_was_to_be_reviewed(t
 	}
 	if got := m.drafts(); got != "2026-10-01 issued, 2026-12-01 scheduled" {
 		t.Errorf("the editions are %s", got)
+	}
+}
+
+// Who gets a report, and that it goes out without review, is for a person to choose: no tool of an
+// agent or of the assistant has a field for it.
+func Test_report_automatic_is_in_no_tool(t *testing.T) {
+	tools, err := os.ReadFile("../../domain/agents/go-tools.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{`"automatic"`, `"recipients"`, `"at_time"`, `"send"`} {
+		if strings.Contains(string(tools), field) {
+			t.Errorf("a tool has the field %s", field)
+		}
 	}
 }

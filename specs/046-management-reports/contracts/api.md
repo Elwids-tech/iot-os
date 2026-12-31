@@ -114,17 +114,20 @@ null, and a draft answers 404.
 | --- | --- | --- |
 | `GET`, `PUT`, `DELETE reports/{report}/schedule` | When drafts are prepared by themselves: `day`, `meeting`, `at_time`, `timezone`, `owner`, the three `upcoming` periods with their moments, and why it is `paused`. PUT makes the person its owner and starts a paused one again. PR 13 adds `automatic`: turning that on is 422 until a person has issued an edition | author, manage, with `Device.view` |
 | `POST reports/{report}/schedule/preview` | The next three runs of a schedule that is not saved | the same |
-| `GET`, `PUT reports/{report}/recipients` | Members and, where allowed, email addresses | author, manage |
+| `GET`, `PUT reports/{report}/recipients` | Members and, where allowed, email addresses, at most 50, each with whether they `stopped` it and whether it is `reached` | author, manage; read by who may edit |
 | `POST …/editions/{edition}/deliveries` | Sends an issued version to those who have not had it. 202 | who may issue |
 | `GET …/editions/{edition}/deliveries` | To whom, when and the result | who may edit |
-| `POST reports/{report}/unsubscribe` | The member stops getting it | the member |
-| `PUT settings/report-email` `{outside: bool}` | People without an account may get PDFs | `Organization.update` |
+| `GET`, `POST`, `DELETE reports/{report}/unsubscribe` | Whether the member gets it, stops it, gets it again | the member |
+| `GET`, `POST /v1/report-emails/{token}` | What the link in an email to an address stops, and stopping it | whoever has the link |
+| `GET`, `PUT settings/report-email` `{outside: bool}` | People without an account may get PDFs | `Organization.update` |
 
 A report and its row in the list have `schedule` (`at`, `timezone`, `paused`), null for somebody who
-may not change it, and `abilities` gains `schedule`.
+may not change it, and `abilities` gains `schedule`. An edition has `automatic` and `held` (`code`,
+`message`); a row in the list has the `held` of its latest waiting draft.
 
-An address outside the organization gets a signed link in the email that does one thing: stop
-these emails. It opens no report.
+An address outside the organization gets a link with a random token that does one thing: stop these
+emails. Opening it shows the title and the organization and stops nothing, since mail programs open
+links by themselves; the button on the page stops them. It opens no report.
 
 ## Step 7
 

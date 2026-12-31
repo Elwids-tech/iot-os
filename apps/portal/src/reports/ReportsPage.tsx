@@ -11,10 +11,11 @@ import { RelativeTime } from "@iot-os/ui/components/freshness"
 import { StatusMark } from "@iot-os/ui/components/status-mark"
 import { useUrlState } from "@iot-os/ui/hooks/use-url-state"
 import { CollectionPage } from "@iot-os/ui/templates/collection-page"
-import { CalendarClockIcon, FileTextIcon, PlusIcon, Trash2Icon, UsersRoundIcon } from "lucide-react"
+import { CalendarClockIcon, FileTextIcon, MailIcon, PlusIcon, Trash2Icon, UsersRoundIcon } from "lucide-react"
 import { Confirm, RequestError } from "../components/forms"
 import { api } from "../lib/api"
 import { NewReportDialog } from "./NewReportDialog"
+import { RecipientsDialog } from "./RecipientsDialog"
 import { ScheduleDialog } from "./ScheduleDialog"
 import { ShareReport } from "./ShareReport"
 import { periodLabel, reportsPath, shortMomentIn } from "./model"
@@ -32,7 +33,17 @@ const columns: DataColumn<ReportListItem>[] = [
     id: "draft",
     header: "Draft",
     mobile: "badge",
-    cell: (report) => (report.drafts.length ? <StatusMark tone="warning">{report.drafts.map(periodLabel).join(", ")}</StatusMark> : null),
+    cell: (report) =>
+      report.drafts.length ? (
+        <span className="flex max-w-80 min-w-0 flex-col">
+          <StatusMark tone="warning">{report.drafts.map(periodLabel).join(", ")}</StatusMark>
+          {report.held && (
+            <span className="truncate text-meta text-muted-foreground" title={report.held.message}>
+              Not sent: {report.held.message}
+            </span>
+          )}
+        </span>
+      ) : null,
   },
   {
     id: "schedule",
@@ -54,6 +65,7 @@ export function ReportsPage({ org, canCreate }: { org: string; canCreate: boolea
   const cache = useQueryClient()
   const navigate = useNavigate()
   const [sharing, setSharing] = useState<ReportListItem | null>(null)
+  const [mailing, setMailing] = useState<ReportListItem | null>(null)
   const [scheduling, setScheduling] = useState<ReportListItem | null>(null)
   const [deleting, setDeleting] = useState<ReportListItem | null>(null)
   const search = get("search")
@@ -121,6 +133,12 @@ export function ReportsPage({ org, canCreate }: { org: string; canCreate: boolea
                     Share…
                   </DropdownMenuItem>
                 )}
+                {report.abilities.share && (
+                  <DropdownMenuItem onSelect={() => setMailing(report)}>
+                    <MailIcon />
+                    Who gets it by email…
+                  </DropdownMenuItem>
+                )}
                 {report.abilities.schedule && (
                   <DropdownMenuItem onSelect={() => setScheduling(report)}>
                     <CalendarClockIcon />
@@ -139,6 +157,7 @@ export function ReportsPage({ org, canCreate }: { org: string; canCreate: boolea
         />
       </CollectionPage>
       {sharing && <ShareReport org={org} report={sharing} onClose={() => setSharing(null)} />}
+      {mailing && <RecipientsDialog org={org} report={mailing} onClose={() => setMailing(null)} />}
       {scheduling && <ScheduleDialog org={org} report={scheduling} onClose={() => setScheduling(null)} />}
       {making && (
         <NewReportDialog

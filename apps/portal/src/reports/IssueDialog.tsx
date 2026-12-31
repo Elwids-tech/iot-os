@@ -1,15 +1,16 @@
 import { useEffect, useState } from "react"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { toast } from "sonner"
 import { ApiError, type ReportIssueRefusal, type ReportOpenEdition, type ReportRemark } from "@iot-os/api-client"
 import { Button } from "@iot-os/ui/components/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@iot-os/ui/components/dialog"
 import { CheckboxField } from "@iot-os/ui/components/form-fields"
 import { Skeleton } from "@iot-os/ui/components/skeleton"
 import { Loader2Icon } from "lucide-react"
-import { LoadError, RequestError } from "../components/forms"
+import { LoadError, RequestError, errorMessage } from "../components/forms"
 import { api } from "../lib/api"
 import { periodLabel } from "./model"
-import { editionKey, isCalculating, reportKey, useEdition } from "./requests"
+import { editionKey, isCalculating, recipientsKey, reportKey, useEdition } from "./requests"
 
 /**
  * Fixes the edition as it was looked at (FR-004). What is in the way comes with a link to its
@@ -40,6 +41,9 @@ export function IssueDialog({
   const query = useEdition(org, report, edition)
   const [state, setState] = useState<"saving" | "ready" | "unsaved">("saving")
   const [read, setRead] = useState(false)
+  const [send, setSend] = useState(true)
+  const people = useQuery({ queryKey: recipientsKey(org, report), queryFn: () => api.reportRecipients(org, report), staleTime: 0 })
+  const reached = people.data?.recipients.filter((one) => one.reached && !one.stopped).length ?? 0
   // What the API answered last, which can be newer than the draft shown here.
   const [refused, setRefused] = useState<ReportIssueRefusal | null>(null)
   useEffect(() => {
@@ -62,7 +66,12 @@ export function IssueDialog({
     onSuccess: () => setRefused(null),
   })
   const issue = useMutation({
-    mutationFn: () => api.issueReportEdition(org, report, edition, { revision: draft!.revision, calculation_uuid: draft!.calculation!.uuid, accept: warnings.map((warning) => warning.code) }),
+    mutationFn: async () => {
+      const answer = await api.issueReportEdition(org, report, edition, { revision: draft!.revision, calculation_uuid: draft!.calculation!.uuid, accept: warnings.map((warning) => warning.code) })
+      // It is issued now, whatever becomes of the emails.
+      if (send && reached > 0) await api.sendReportEdition(org, report, edition).catch((error) => toast.error(`It is issued, and not sent. ${errorMessage(error)}`))
+      return answer
+    },
     onSuccess: (answer) => {
       cache.setQueryData(reportKey(org, report), answer.report)
       if (answer.draft) cache.setQueryData(editionKey(org, report, answer.draft.uuid), answer.draft)
@@ -110,6 +119,7 @@ export function IssueDialog({
               )}
               {blocks.length === 0 && warnings.length > 0 && <CheckboxField label="I have read this" checked={read} onCheckedChange={setRead} />}
               {blocks.length === 0 && warnings.length === 0 && <p className="text-body">Nothing is in the way.</p>}
+              {blocks.length === 0 && reached > 0 && <CheckboxField label={reached === 1 ? "Email it to the 1 person who gets it" : `Email it to the ${reached} people who get it`} checked={send} onCheckedChange={setSend} />}
             </>
           )}
           <RequestError error={refresh.error ?? (refused ? null : issue.error)} />
@@ -120,7 +130,7 @@ export function IssueDialog({
           </Button>
           <Button disabled={!ready || issue.isPending || (warnings.length > 0 && !read)} onClick={() => issue.mutate()}>
             {issue.isPending && <Loader2Icon data-icon="inline-start" className="animate-spin" aria-hidden />}
-            {issue.isPending ? "Issuing…" : "Issue"}
+            {issue.isPending ? "Issuing…" : send && reached > 0 ? "Issue and send" : "Issue"}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -269,9 +269,13 @@ func (j Deliver) Handle(ctx context.Context) error {
 }
 
 // maybeSent is whether an email can have gone out although sending it ended with an error: the
-// answer did not come in time.
+// answer did not come in time. Without a connection nothing went out.
 func maybeSent(err error) bool {
 	var network net.Error
+	var operation *net.OpError
+	if errors.As(err, &operation) && operation.Op == "dial" {
+		return false
+	}
 
 	return errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) || errors.As(err, &network) && network.Timeout()
 }
@@ -370,6 +374,7 @@ func (d *deliveryRow) message(ctx context.Context, report *reportRow, one *editi
 	stop := base + "/report-emails/" + *d.Token
 	message.To = []mail.Address{{Email: *d.Email}}
 	message.Attachments = []mail.Attachment{mail.AttachData(file, name)}
+	message.Headers = map[string]string{"List-Unsubscribe": "<" + stop + ">"}
 	text.WriteString(" It is attached as a PDF.\n\nYou receive this because somebody at " + organization.Name + " added your address to this report. Stop these emails: " + stop + "\n")
 	message.Text = text.String()
 

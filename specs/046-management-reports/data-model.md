@@ -276,13 +276,17 @@ refused while no edition of the report was issued by a person.
 that it is ready, and that it still waits after three days. PR 13 adds `issued_automatically`
 (default false) and `held_reason`: why an automatic edition waits for a person. Its codes are those that
 refuse or warn when a person issues, and `low_coverage`, `changed_by_ai`, `draft_existed` and
-`earlier_period`. An edition with one is a draft; issuing clears it.
+`earlier_period`, and `not_issued` when the job gave up. `held_message` is what its owner reads. An
+edition with one is a draft; issuing clears both.
 
 **`report_recipients`**: `report_id`, `user_id` or `email` (exactly one), `added_by`,
-`stopped_at`. Unique for each target.
+`stop_token` (in the link of an email to an address) and `stopped_at`. Unique for each target. Whoever
+stopped the emails keeps their row when they are taken off the list, so naming them again does not
+start the emails again.
 
 **`report_deliveries`**: `edition_id`, `user_id` or `email`, `status` (`queued`, `sent`,
-`failed`, `uncertain`), `attempts`, `error`, `sent_by`, `sent_at`. Unique for each edition and
+`failed`, `uncertain`), `attempts`, `error`, `started_at` (set before
+the email is sent: a row that has it without a result may have gone out), `sent_by`, `sent_at`. Unique for each edition and
 target. An edition row is one version, so this is once for each person and version.
 
 **`organizations`** gains `report_email_outside` (default false) and

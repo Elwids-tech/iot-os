@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import type { Page } from "@playwright/test"
-import type { Report, ReportAccess, ReportAccessInput, ReportContent, ReportContentPage, ReportDefinition, ReportOpenEdition, ReportPage, ReportReference, ReportRemark, ReportSaveInput, ReportSchedule, ReportScheduleInput, ReportShareTargets, ReportTexts, ReportTextsInput, ReportVersion } from "@iot-os/api-client"
+import type { Report, ReportAccess, ReportAccessInput, ReportContent, ReportContentPage, ReportDefinition, ReportDelivery, ReportHeld, ReportOpenEdition, ReportPage, ReportRecipient, ReportRecipientInput, ReportReference, ReportRemark, ReportSaveInput, ReportSchedule, ReportScheduleInput, ReportShareTargets, ReportTexts, ReportTextsInput, ReportVersion } from "@iot-os/api-client"
 
 // Management reports (spec 046) on a mocked API that keeps what is saved. What the pages show
 // comes from the example documents of contracts/reports/v1, as the API writes them.
@@ -106,13 +106,25 @@ export async function mockReports(page: Page, { may = { view: true, create: true
     online: true,
     versions: [] as ReportVersion[],
     schedule: null as ReportSchedule | null,
+    /** Why the draft was not sent by itself. */
+    held: null as ReportHeld | null,
+    automatic: false,
+    outside: false,
+    recipients: [] as ReportRecipient[],
+    deliveries: [] as ReportDelivery[],
+    /** Whether the signed-in person gets it by email. */
+    own: { listed: false, stopped: false },
     /** What a version brings back, by its revision. */
     back: {} as Record<number, { definition: ReportDefinition; texts: ReportTexts }>,
   }
   const access: ReportAccess = { access: "restricted", owner: { id: 1, name: asha.name }, shares }
   const shared: ReportAccessInput[] = []
   const scheduled: (ReportScheduleInput | null)[] = []
+  const listed: ReportRecipientInput[][] = []
+  let sends = 0
   const saves: ReportSaveInput[] = []
+  // Whoever has not had this version, as the API works it out.
+  const unsent = () => kept.recipients.filter((one) => !one.stopped && (one.user || kept.outside) && !kept.deliveries.some((each) => each.status !== "failed" && each.user?.user_id === one.user?.user_id && each.email === one.email))
   const issues: unknown[] = []
   const confirmed: unknown[] = []
   const pdfs: string[] = []
@@ -131,6 +143,8 @@ export async function mockReports(page: Page, { may = { view: true, create: true
     issued_at: kept.issued ? "2026-12-02T09:00:00Z" : null,
     issued_by: kept.issued ? asha : null,
     updated_at: now,
+    automatic: kept.issued && kept.automatic,
+    held: kept.issued ? null : kept.held,
     revision: kept.revision,
     texts: kept.texts,
     calculation: { uuid: "28b842d4-dbe9-44b7-a82f-8409bf315c01", status: kept.calculating ? "running" : "ready", done: kept.calculating ? 2 : 8, of: 8, finished_at: kept.calculating ? null : now },
@@ -171,13 +185,13 @@ export async function mockReports(page: Page, { may = { view: true, create: true
     const path = new URL(request.url()).pathname
     const method = request.method()
     const json = (data: unknown, status = 200) => route.fulfill({ status, json: data })
-    const organization = { uuid: org, name: "Example Foods", slug: "example", capabilities: { devices: { view: true, manage: false }, reports: may } }
+    const organization = { uuid: org, name: "Example Foods", slug: "example", capabilities: { devices: { view: true, manage: false }, reports: may, manage_administration: may.manage } }
     if (path === "/api/v1/me")
       return json({ data: { ...asha, id: 1, email: "asha@example.test", email_verified_at: "2026-01-01", is_super_admin: false, capabilities: { platform_administration: false }, organizations: [organization] } })
     if (path === `/api/v1/organizations/${org}/context`) return json({ data: organization })
     const base = `/api/v1/organizations/${org}/reports`
     if (path === base && method === "GET")
-      return json({ data: kept.exists ? [{ uuid: reportId, title: kept.definition.title, author: asha, latest_issued: kept.issued ? { uuid: edition().uuid, starts_on: kept.starts_on, ends_on: kept.ends_on } : null, shared: open(), drafts: kept.issued || !edit ? [] : [{ uuid: draftId, starts_on: kept.starts_on, ends_on: kept.ends_on }], schedule: nextRun(), abilities: { edit, share: edit, delete: edit, schedule: edit }, updated_at: now }] : [], meta: { current_page: 1, last_page: 1, total: kept.exists ? 1 : 0 } })
+      return json({ data: kept.exists ? [{ uuid: reportId, title: kept.definition.title, author: asha, latest_issued: kept.issued ? { uuid: edition().uuid, starts_on: kept.starts_on, ends_on: kept.ends_on } : null, shared: open(), drafts: kept.issued || !edit ? [] : [{ uuid: draftId, starts_on: kept.starts_on, ends_on: kept.ends_on }], held: kept.issued ? null : kept.held, schedule: nextRun(), abilities: { edit, share: edit, delete: edit, schedule: edit }, updated_at: now }] : [], meta: { current_page: 1, last_page: 1, total: kept.exists ? 1 : 0 } })
     if (path === base && method === "POST") {
       const input = request.postDataJSON()
       created.push(input)
@@ -217,12 +231,39 @@ export async function mockReports(page: Page, { may = { view: true, create: true
       }
       return json({ data: access })
     }
+    if (path === `${base}/${reportId}/recipients`) {
+      if (method === "PUT") {
+        const input = (request.postDataJSON() as { recipients: ReportRecipientInput[] }).recipients
+        listed.push(input)
+        kept.recipients = input.map((one) => ("email" in one ? { user: null, email: one.email, stopped: false, reached: kept.outside } : { user: { user_id: one.user_id, name: one.user_id === 1 ? asha.name : "Vik Rao" }, email: null, stopped: false, reached: one.user_id === 1 || open() }))
+      }
+      return json({ data: { recipients: kept.recipients, outside: kept.outside } })
+    }
+    if (path === `${base}/${reportId}/unsubscribe`) {
+      if (method !== "GET") kept.own.stopped = method === "POST"
+      return json({ data: kept.own })
+    }
+    if (path === `/api/v1/organizations/${org}/settings/report-email`) {
+      if (method === "PUT") kept.outside = request.postDataJSON().outside
+      return json({ data: { outside: kept.outside } })
+    }
+    if (path.endsWith("/deliveries")) {
+      if (method === "POST") {
+        sends++
+        const to = unsent()
+        kept.deliveries = [
+          ...kept.deliveries.filter((one) => one.status !== "failed" || !to.some((each) => each.user?.user_id === one.user?.user_id)),
+          ...to.map((one): ReportDelivery => ({ user: one.user, email: one.email, status: one.reached ? "sent" : "failed", error: one.reached ? null : "cannot_open", sent_at: one.reached ? "2026-12-02T09:05:00Z" : null, sent_by: asha })),
+        ]
+      }
+      return json({ data: { deliveries: kept.deliveries, unsent: unsent().length } }, method === "POST" ? 202 : 200)
+    }
     if (path === `${base}/${reportId}/schedule/preview`) return json({ data: { timezone: "Europe/London", upcoming: upcoming(request.postDataJSON()) } })
     if (path === `${base}/${reportId}/schedule`) {
       if (method === "PUT") {
         const input = request.postDataJSON() as ReportScheduleInput
         scheduled.push(input)
-        kept.schedule = { meeting: null, ...input, timezone: "Europe/London", owner: asha, upcoming: upcoming(input), paused: null }
+        kept.schedule = { meeting: null, automatic: false, ...input, timezone: "Europe/London", owner: asha, upcoming: upcoming(input), paused: null }
       } else if (method === "DELETE") {
         scheduled.push(null)
         kept.schedule = null
@@ -303,5 +344,5 @@ export async function mockReports(page: Page, { may = { view: true, create: true
       })
     return json({ data: [], meta: { current_page: 1, last_page: 1, total: 0 } })
   })
-  return { kept, saves, issues, confirmed, pdfs, suggestions, created, prepared, shared, scheduled, open: edition, errors }
+  return { kept, saves, issues, confirmed, pdfs, suggestions, created, prepared, shared, scheduled, listed, sends: () => sends, open: edition, errors }
 }

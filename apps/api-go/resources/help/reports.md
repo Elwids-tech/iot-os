@@ -47,12 +47,15 @@
     "schedule",
     "automatic",
     "email",
-    "reminder"
+    "reminder",
+    "send",
+    "recipients",
+    "unsubscribe"
   ],
   "required_capabilities": [
     "reports.view"
   ],
-  "revision": 7,
+  "revision": 8,
   "summary": "A report shows a day, a week, a month, a quarter or a year of your devices as finished pages: figures against the period before and your targets, groups side by side, alerts, actions and the decision you need.",
   "questions": [
     "How do I make a monthly report?",
@@ -60,6 +63,8 @@
     "How do I compare lines or areas in a report?",
     "What does issuing a report do?",
     "How do I make next month's report?",
+    "How do I send a report by email?",
+    "Can a report be sent by itself?",
     "Can a report be prepared every month by itself?",
     "How do I make a daily report?",
     "How do I correct a report I have issued?",
@@ -95,8 +100,11 @@ You need permission to create reports, and you choose from the devices you may s
 12. When the next period is over, open the report and choose **Prepare**, with the name of that period. The pages, groups and targets are there already, and actions that are not done come along. The words are new: what you wrote last time stands beside each empty field, for you to compare. For any other period, choose **Prepare another period…** in the menu.
 13. To put an issued edition right, open its menu and choose **Correct this edition…**. You get a draft of version 2 with the same words. When you issue it, version 1 stays as it was and says that it was replaced.
 14. A new report is private to you and to people who manage reports. Choose **Share…** in its menu to let in everyone who can see reports, or only the members and roles you add. **Can view** shows them issued editions, never a draft. **Can edit** lets them change drafts and issue them too, under their own name. Readers see every figure in the report, including those of devices they cannot open themselves.
-15. To have the next draft prepared for you, choose **Schedule…** in the menu of the report. Pick the day and the time: the first working day after the month, for example, or two working days before a meeting such as the second Thursday. You get an email when the draft is ready, and one more if it waits for three days. Nothing is sent to anybody else: you review and issue it. Working days are Monday to Friday, and public holidays are not known.
+15. To have the next draft prepared for you, choose **Schedule…** in the menu of the report. Pick the day and the time: the first working day after the month, for example, or two working days before a meeting such as the second Thursday. You get an email when the draft is ready, and one more if it waits for three days. Nothing is sent to anybody else until you issue it. Working days are Monday to Friday, and public holidays are not known.
 16. For a report of every day, choose **A day** as its period. It compares the day with the same weekday a week earlier. Its schedule prepares every day, or Monday to Friday, on the day after.
+17. To send issued editions by email, choose **Who gets it by email…** in the menu of the report and add members. They get a link, so share the report with them too. **Issue** then offers to send the edition, and **Send by email…** in the menu of an issued edition sends it later and shows what became of each email. Each person gets a version once. Whoever gets a report can choose **Stop emails** in its menu.
+18. To send a report to people without an account, somebody who may manage the organization first turns on **Also send reports to people without an account** under **Settings**, **General**. They get the PDF, with every figure in it, and a link that stops the emails.
+19. To have a report sent without your review, choose **Send it without review** in **Schedule…**. You must have issued an edition yourself before. It is issued in your name with the platform's figures and words, without explanations or actions, and says that nobody reviewed it.
 
 ## Expected result
 The list shows the report with its latest issued period. Everyone who opens that edition sees the same figures, on screen and in the PDF, even after the readings behind them are deleted.
@@ -107,6 +115,8 @@ The PowerPoint file has the same pages as slides. Text, tables and charts can be
 If a colleague cannot find a report, look at **Share…** in its menu, and check that an edition is issued: until then a reader is told that nothing is issued yet. They also need permission to see reports.
 
 If drafts are no longer prepared, **Schedule…** says why. It stops when 12 drafts of a report wait, or when the person it is prepared for has left. Nothing is lost: choose **Start again** there. You switch the emails off under **Settings**, **My notifications**.
+
+If a report was not sent by itself, its draft says why, and you were emailed. It waits when a reading covers less than 90% of the period, when an AI changed the report after you last issued it, when somebody had begun the draft, when anything would stop or warn you while issuing, or when it is about an earlier period than the latest after an interruption. Read it, then issue it yourself.
 
 A page that says **To confirm** has something an AI wrote that the platform cannot check: a number that is no figure of the report, an action or a decision. Confirm what is right, or change it. **Has a question** means that the AI asks you something in the text: write the answer in its place. Limits, prices and targets to confirm are under **Devices and targets**.
 

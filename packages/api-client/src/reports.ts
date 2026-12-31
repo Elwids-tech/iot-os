@@ -140,7 +140,14 @@ export type ReportEdition = {
   issued_at: string | null
   issued_by: ReportPerson | null
   updated_at: string
+  /** Whether a schedule issued it without review. */
+  automatic: boolean
+  /** Why a draft that should have been sent by itself waits. */
+  held: ReportHeld | null
 }
+
+/** Why a draft waits for a person. */
+export type ReportHeld = { code: string; message: string }
 
 /** How far the figures of a draft are: `done` of `of` readings are there. */
 export type ReportCalculation = {
@@ -201,7 +208,7 @@ export type ReportMeeting = {
   working_days_before: number
 }
 
-export type ReportScheduleInput = { day: ReportScheduleDay; /** `08:00`, in the report's time zone. */ at_time: string; meeting?: ReportMeeting }
+export type ReportScheduleInput = { day: ReportScheduleDay; /** `08:00`, in the report's time zone. */ at_time: string; meeting?: ReportMeeting; /** Issues and sends without review; refused until a person issued an edition. */ automatic?: boolean }
 
 /** A period that will be prepared, and when. */
 export type ReportUpcoming = { starts_on: string; ends_on: string; at: string; /** Whether the day before the meeting is one before the period is over. */ early: boolean }
@@ -217,7 +224,36 @@ export type ReportSchedule = {
   upcoming: ReportUpcoming[]
   /** Why nothing is prepared until somebody saves the schedule again. */
   paused: { code: "drafts" | "owner"; message: string } | null
+  /** Whether editions are issued and sent without review. */
+  automatic: boolean
 }
+
+/** Somebody who gets a report by email: a member, or an address. */
+export type ReportRecipient = {
+  user: ReportPerson | null
+  email: string | null
+  /** They stopped these emails themselves. */
+  stopped: boolean
+  /** `false` for a member who may not open the report, and for an address while the organization sends to members only. */
+  reached: boolean
+}
+export type ReportRecipients = { recipients: ReportRecipient[]; /** Whether people without an account may be sent a PDF. */ outside: boolean }
+export type ReportRecipientInput = { user_id: number } | { email: string }
+
+/** What became of one person's email. */
+export type ReportDelivery = {
+  user: ReportPerson | null
+  email: string | null
+  /** `uncertain` may have gone out, so it is not repeated. */
+  status: "queued" | "sent" | "failed" | "uncertain"
+  error: "cannot_open" | "emails_off" | "not_confirmed" | "members_only" | "stopped" | "refused" | null
+  sent_at: string | null
+  sent_by: ReportPerson | null
+}
+export type ReportDeliveries = { deliveries: ReportDelivery[]; /** How many people have not had this version. */ unsent: number }
+
+/** What the link in an email to somebody without an account stops. */
+export type ReportEmailLink = { title: string; organization: string; stopped: boolean }
 
 /** When a report is prepared next. `at` is `null` while its schedule is paused. */
 export type ReportNextRun = { at: string | null; timezone: string; paused: boolean }
@@ -258,6 +294,8 @@ export type ReportListItem = {
   author: ReportPerson | null
   latest_issued: { uuid: string; starts_on: string; ends_on: string } | null
   drafts: { uuid: string; starts_on: string; ends_on: string }[]
+  /** Why the latest draft that should have been sent by itself waits. */
+  held: ReportHeld | null
   schedule: ReportNextRun | null
   abilities: ReportAbilities
   updated_at: string
