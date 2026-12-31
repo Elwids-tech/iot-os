@@ -1,6 +1,7 @@
 ---
 // Request access: a plain form posted to the API, which emails the platform's owner and
-// sends the browser back here with ?sent=1 or ?error=1. It works without JavaScript.
+// sends the browser back here with ?sent=1 or ?error=1. The script writes how long the
+// page was open into `form_time`; the API refuses a form without it, as bots send.
 // Without PUBLIC_DOCS_REQUEST_ACCESS=on the page points to the contact page instead.
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro'
 import { docsConfig } from '../../docs.config'
@@ -27,7 +28,8 @@ const action = `${docsConfig.apiBaseUrl}/api/site/access-requests`
           Thank you. Your request is on its way, and we will reply by email.
         </p>
         <p class="notice error" data-notice="error" role="alert" hidden>
-          The request did not go through. Check your name and email address and send it again.
+          The request did not go through. Check your name and email address, use two links at most, and send
+          it again.
         </p>
         <form method="post" action={action} class="form">
           <label>
@@ -54,6 +56,8 @@ const action = `${docsConfig.apiBaseUrl}/api/site/access-requests`
             <span>Website</span>
             <input name="website" tabindex="-1" autocomplete="off" />
           </label>
+          <input type="hidden" name="form_time" />
+          <noscript><p class="wide">Turn on JavaScript to send this form.</p></noscript>
           <button type="submit">Send request</button>
         </form>
       </div>
@@ -70,7 +74,12 @@ const action = `${docsConfig.apiBaseUrl}/api/site/access-requests`
   for (const key of ['sent', 'error']) {
     if (outcome.has(key)) document.querySelector<HTMLElement>(`[data-notice="${key}"]`)?.removeAttribute('hidden')
   }
-  if (outcome.has('sent')) document.querySelector('.form')?.setAttribute('hidden', '')
+  const form = document.querySelector<HTMLFormElement>('.form')
+  if (outcome.has('sent')) form?.setAttribute('hidden', '')
+  form?.addEventListener('submit', () => {
+    const time = form.elements.namedItem('form_time')
+    if (time instanceof HTMLInputElement) time.value = String(Math.round(performance.now()))
+  })
 </script>
 
 <style>
