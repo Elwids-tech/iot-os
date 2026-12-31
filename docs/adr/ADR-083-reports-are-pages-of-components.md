@@ -1,6 +1,6 @@
 # ADR-083: A Report Is Wide Pages, Each With One Message and One Component
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-30
 **Relates to:** [ADR-070](ADR-070-agents-save-report-drafts.md),
 [ADR-072](ADR-072-report-charts-drawn-in-the-api.md)

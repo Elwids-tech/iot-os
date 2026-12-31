@@ -229,15 +229,13 @@ Grouped by area. Links point at the decision or doc that explains the item.
   one conversation history, page context, answers from past readings, device comparison
   with charts, dashboards saved from the conversation, and guidance on the page. It
   replaces the unbuilt part of [spec 019](../specs/019-dashboard-assistant/spec.md).
-- **Management reports** ([spec 046](../specs/046-management-reports/spec.md),
-  [plan](../specs/046-management-reports/plan.md)): a report for
-  one closed period that operations managers present to higher management: wide pages with one
-  message and one component each, devices combined, compared and measured against targets, issued by
-  a person, or by its schedule where its author chose that. Shown full screen and handed over as a
-  branded PDF. Made by hand first, then drafted by a person's own agent and the portal's assistant;
-  after that PowerPoint, the next period, sharing, schedule and email. Before the assistant drafts,
-  it learns to answer questions about places: figures grouped by line, floor or plant
-  ([ADR-084](adr/ADR-084-figures-grouped-by-place.md)).
+- **Management reports**, shipped in December 2026 ([reports](features/reports.md)). Still to be
+  checked with people and other software ([the tasks](../specs/046-management-reports/tasks.md)
+  T041, T042, T053, T054, T065, T075, T077, T106, T131, T132): a page printed on paper, the PDF
+  preview in Safari and Firefox, a screen reader and a presenter's remote, the slides in PowerPoint
+  and LibreOffice, two AI apps, how long engineers and managers take, a restore with an issued
+  edition, and the two sets of 20 questions to a real model, which cost money
+  ([testing](dev/testing.md)).
 - Per-organization budgets.
 - Calculated and cross-device panels (running time, totals, rankings), which spec 045
   leaves out.

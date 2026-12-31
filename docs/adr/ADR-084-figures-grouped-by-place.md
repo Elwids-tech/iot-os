@@ -1,6 +1,6 @@
 # ADR-084: Figures Are Grouped by Place When Asked, by the Platform
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-30
 **Relates to:** [ADR-054](ADR-054-organization-hierarchy.md) (which left figures for a place to a
 decision of their own), [ADR-068](ADR-068-readings-to-the-ai-provider.md),

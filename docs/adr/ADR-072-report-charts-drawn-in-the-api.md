@@ -1,6 +1,6 @@
 # ADR-072: The API Draws a Report's PDF and Charts Itself
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-24
 **Relates to:** [ADR-006](ADR-006-deployment-profiles.md)
 
