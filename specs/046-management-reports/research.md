@@ -288,6 +288,25 @@ opened in PowerPoint and LibreOffice without a repair message. It compares writi
 parts with `archive/zip` against the libraries found (licence, upkeep, size). A chart kind that
 cannot be made editable becomes a picture. The outcome is recorded here.
 
+**Outcome (2026-12-30).** We write the parts ourselves, in `apps/api-go/support/pptx`, with
+`archive/zip` and no new dependency. Every chart kind is editable: bars, columns with a target or
+limit line, lines over time, doughnut and pie, each with its workbook. Times in a state are
+shapes, as PowerPoint has no such chart. The libraries, as found on that day:
+
+| Library | Why not |
+| --- | --- |
+| unidoc/unioffice | A commercial licence, and a repository of 202 MB |
+| djinn-soul/gopptx | Apache-2.0, public since February 2026, no one else uses it yet, seven direct dependencies |
+| casibase/goppt | Apache-2.0, all of its history is of one day in April 2026 |
+| mmonterroca/pptxgo | Calls itself early development |
+| hurtener/pptx-go | Apache-2.0, public since May 2026, one star |
+
+**Checked.** The seven example files and their 18 workbooks pass the ISO 29500 schemas and checks
+of relationships, content types and charts. macOS Quick Look opens all of them. It draws a
+doughnut as one part and runs horizontal bars from the bottom, though the files hold each part's
+value and colour and the order from the top. **Open**: whether PowerPoint and LibreOffice draw
+both as written (T106).
+
 ## R15. Limits (FR-042)
 
 | What | Limit | Why |

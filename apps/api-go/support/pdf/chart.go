@@ -386,9 +386,9 @@ type UseChart struct {
 
 // UseSlot is one part of the period.
 type UseSlot struct {
-	// Text is under it, where there is room.
-	Text string
-	Bars []UseBar
+	// Text is under it, where there is room. Name says which part it is.
+	Text, Name string
+	Bars       []UseBar
 }
 
 // UseBar is a use. Series says where in the slot it stands.

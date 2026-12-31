@@ -2485,6 +2485,10 @@
       "contract": "sha256:bcaad12e61abc8ab54b490e31d07182786dfd7ac97281d5bc2e03a457366d7cf",
       "ported_in": "046"
     },
+    "report.edition.presentation": {
+      "contract": "sha256:043641ca91c77c5e3687ccd4fa3f4b562e05941ac52cef6f80073499634f4f6c",
+      "ported_in": "046"
+    },
     "report.edition.destroy": {
       "contract": "sha256:cad8dea292c8a709f779310cee8790b42a2f715d0377fbcd9e9b1d7ab4d4d582",
       "ported_in": "046"
