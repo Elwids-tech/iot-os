@@ -4,10 +4,8 @@
 
 **Created**: 2026-12-24
 
-**Status**: Draft; the owner settled its open questions on 2026-12-24, automatic sending and daily
-reports on 2026-12-29 and 30, and reopened its shape on 2026-12-30: pages of components, for
-operations managers who present to higher management
-([ADR-083](../../docs/adr/ADR-083-reports-are-pages-of-components.md))
+**Status**: Built and frozen (2026-12-31). Lasting behaviour: [reports](../../docs/features/reports.md).
+Checks with people and other software are listed in the [roadmap](../../docs/roadmap.md)
 
 **Input**: Owner request, 2026-12-24: operational engineers want to produce meaningful,
 attractive reports for higher management. Today most people download the CSV or Excel

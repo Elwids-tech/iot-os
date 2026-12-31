@@ -1,6 +1,6 @@
 # ADR-082: A Report May Be Sent Without Review, If Its Author Chose That
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-29
 **Amends:** [ADR-070](ADR-070-agents-save-report-drafts.md),
 [ADR-071](ADR-071-issued-reports-outlive-readings.md) and constitution principles V and VII

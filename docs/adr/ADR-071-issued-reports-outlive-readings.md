@@ -1,6 +1,6 @@
 # ADR-071: Issued Reports Are Kept Beyond the Retention of Readings
 
-**Status:** Proposed; amended by [ADR-082](ADR-082-reports-may-send-themselves.md)
+**Status:** Accepted; amended by [ADR-082](ADR-082-reports-may-send-themselves.md)
 **Date:** 2026-12-24
 **Amends:** constitution principle VII
 

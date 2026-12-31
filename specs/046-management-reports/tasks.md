@@ -259,7 +259,7 @@ What a look at the code against the spec found before the close. One pull reques
 
 ## Phase 16: Close
 
-- [ ] T107 Run `/speckit-converge`, move what lasts to docs/features/reports.md, update docs/roadmap.md, set ADR-070 to ADR-072, ADR-082, ADR-083 and ADR-084 to Accepted if the owner agrees, and freeze the folder
+- [X] T107 Run `/speckit-converge`, move what lasts to docs/features/reports.md, update docs/roadmap.md, set ADR-070 to ADR-072, ADR-082, ADR-083 and ADR-084 to Accepted if the owner agrees, and freeze the folder
 
 ## Dependencies
 
