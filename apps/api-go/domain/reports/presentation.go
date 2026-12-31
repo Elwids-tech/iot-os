@@ -1045,7 +1045,9 @@ func (p *presenter) moments(page *ContentPage, place pptx.Box) pptx.Box {
 	if len(drawn) == 0 {
 		return place
 	}
-	const high, apart, names = 16.0, 9.0, 150.0
+	const high, apart = 16.0, 9.0
+	wide := func(text string) float64 { return pptx.Wide(text, slideCell, false) }
+	names := besideStrips(drawn, wide)
 	need := 22 + float64(len(drawn))*(high+apart) + 14
 	if place.Bottom()+18+need > slideEnd {
 		place = p.begin(page)
@@ -1062,7 +1064,7 @@ func (p *presenter) moments(page *ContentPage, place pptx.Box) pptx.Box {
 	p.slide.Text("When", pptx.Box{X: place.X, Y: place.Y, W: slideWide, H: 16}, []pptx.Line{pptx.Say(key+".", slideCell, true, pptx.Ink)}, pptx.Color{}, 0)
 	y, across := place.Y+22, slideWide-names
 	for _, row := range drawn {
-		p.slide.Text(row.Name, pptx.Box{X: place.X, Y: y, W: names - 8, H: high}, []pptx.Line{inCell(pptxShort(row.Name, slideCell, names-8))}, pptx.Color{}, 0)
+		p.slide.Text(row.Name, pptx.Box{X: place.X, Y: y, W: names - 8, H: high}, []pptx.Line{inCell(bothEnds(row.Name, names-10, wide))}, pptx.Color{}, 0)
 		pieces := []pptx.Piece{}
 		for _, one := range row.Spans {
 			from, to := pdf.Part(one.From, p.from, p.to), pdf.Part(one.To, p.from, p.to)
@@ -1084,19 +1086,6 @@ func (p *presenter) moments(page *ContentPage, place pptx.Box) pptx.Box {
 	place.H = y + 10 - place.Y
 
 	return place
-}
-
-// pptxShort cuts a text that has no room.
-func pptxShort(text string, size, width float64) string {
-	if pptx.Wide(text, size, false) <= width {
-		return text
-	}
-	letters := []rune(text)
-	for len(letters) > 1 && pptx.Wide(string(letters)+"…", size, false) > width {
-		letters = letters[:len(letters)-1]
-	}
-
-	return strings.TrimSpace(string(letters)) + "…"
 }
 
 func (p *presenter) showAlerts(page *ContentPage, place pptx.Box) pptx.Box {

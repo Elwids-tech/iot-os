@@ -366,8 +366,11 @@ func TestATimeAgainstItsTarget(t *testing.T) {
 	if strings.Contains(pages[0], "Against") {
 		t.Errorf("without a target there is a column for one: %s", pages[0])
 	}
-	times.Rows[0].Target = &ShownTarget{Value: 3600, Text: "1 h", DifferenceText: "1 h 10 min over target", Met: new(false)}
 	times.Combined.Target = &ShownTarget{Value: 18000, Text: "5 h", DifferenceText: "50 min under target", Met: new(true)}
+	if pages, _ = drawn(t, content, printing{At: issuedOn, Version: 1}); !strings.Contains(pages[0], "50 min under target") || strings.Contains(pages[0], "October 2026 Target") {
+		t.Errorf("a target of the total alone is drawn as %s", pages[0])
+	}
+	times.Rows[0].Target = &ShownTarget{Value: 3600, Text: "1 h", DifferenceText: "1 h 10 min over target", Met: new(false)}
 	pages, _ = drawn(t, content, printing{At: issuedOn, Version: 1})
 	says(t, pages[0], "Against its target", "1 h 10 min over target", "50 min under target")
 	file := slidesOf(t, content, printing{At: issuedOn, Version: 1})
@@ -400,6 +403,26 @@ func TestTheDevicesOfGroupsFollowTheirShares(t *testing.T) {
 		with, _ := drawn(t, content, printing{At: issuedOn, Version: 1})
 		if len(with) <= len(without) || strings.Contains(strings.Join(without, " "), "Packer 6") || !strings.Contains(strings.Join(with, " "), "Packer 6") {
 			t.Errorf("%s: %d pages with the devices, %d without", draw, len(with), len(without))
+		}
+	}
+}
+
+// Devices of one line often begin alike. Beside the strips they can still be told apart.
+func TestLongNamesBesideTheStripsStayDifferent(t *testing.T) {
+	for _, names := range [][2]string{{"Cold store of the plant, south", "Cold store of the plant, north"},
+		{"Refrigerated room for finished goods in the old building, south", "Refrigerated room for finished goods in the old building, north"}} {
+		content := fixture(t, "cold-chain-month")
+		content.Pages = content.Pages[1:2]
+		times := content.Pages[0].Times
+		spans := []TimeSpan{{From: time.Date(2026, 11, 3, 0, 0, 0, 0, time.UTC), To: time.Date(2026, 11, 9, 0, 0, 0, 0, time.UTC), So: new(true)}}
+		times.Rows = times.Rows[:2]
+		for i := range times.Rows {
+			times.Rows[i].Name, times.Rows[i].Spans = names[i], spans
+		}
+		pages, _ := drawn(t, content, printing{At: issuedOn, Version: 1})
+		_, strips, found := strings.Cut(strings.Join(pages, " "), "When ")
+		if !found || strings.Count(strips, "south") != 1 || strings.Count(strips, "north") != 1 {
+			t.Errorf("beside the strips stands %s", strips)
 		}
 	}
 }

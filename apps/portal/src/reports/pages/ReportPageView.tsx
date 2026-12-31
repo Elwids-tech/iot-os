@@ -575,7 +575,7 @@ function Times({ content, times, stacked }: { content: ReportContent; times: Ext
         <caption className="sr-only">{times.described}</caption>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
-            <TableHead scope="col">
+            <TableHead scope="col" className={cn(!stacked && "min-w-36")}>
               <span className="sr-only">Name</span>
             </TableHead>
             {!stacked && (
@@ -605,7 +605,7 @@ function Times({ content, times, stacked }: { content: ReportContent; times: Ext
                 {row.name}
               </th>
               {!stacked && (
-                <TableCell className="w-1/2">
+                <TableCell className={targeted ? "w-1/3" : "w-2/5"}>
                   <Bar value={row.value} compared={row.compared_value} target={row.target?.value} lowest={0} highest={times.highest} />
                 </TableCell>
               )}
@@ -644,7 +644,7 @@ function Times({ content, times, stacked }: { content: ReportContent; times: Ext
           <ul className="flex flex-col gap-2">
             {drawn.map((row) => (
                 <li key={row.name} className={cn("flex items-center gap-3", stacked && "flex-col items-stretch gap-1")}>
-                  <span className="w-36 shrink-0 truncate">{row.name}</span>
+                  <span className={cn("wrap-anywhere", !stacked && "w-36 shrink-0")}>{row.name}</span>
                   <span aria-hidden className="relative h-5 flex-1 overflow-hidden rounded-xs border bg-sunken">
                     {row.spans!.map(([start, end, so]) => {
                       const left = part(Date.parse(start), from, to)

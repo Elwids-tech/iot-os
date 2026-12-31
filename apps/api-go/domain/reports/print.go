@@ -1088,6 +1088,9 @@ func (p *printer) times(page *ContentPage, place pdf.Box) (pdf.Box, float64) {
 	hasTarget := shown.targeted()
 	if hasTarget {
 		grid.Columns = append(grid.Columns, pdf.GridColumn{Head: "Against its target", End: true})
+	}
+	// The total has no bar to mark its target on.
+	if slices.ContainsFunc(shown.Rows, func(row TimesRow) bool { return row.Target != nil }) {
 		keys = append(keys, pdf.Key{Text: "Target", Kind: "target"})
 	}
 	against := func(target *ShownTarget) pdf.GridCell {
@@ -1143,7 +1146,9 @@ func (p *printer) when(page *ContentPage, place pdf.Box, end float64) (pdf.Box, 
 	if len(drawn) == 0 {
 		return place, end
 	}
-	const high, apart, names = 20.0, 9.0, 150.0
+	const high, apart = 20.0, 9.0
+	wide := func(text string) float64 { return p.Wide(text, cellText) }
+	names := besideStrips(drawn, wide)
 	need := cellStrong.Tall(1) + 4 + smallText.Tall(1) + 8 + float64(len(drawn))*(high+apart) + 18
 	y := end + 22
 	if y+need > contentEnd {
@@ -1159,7 +1164,7 @@ func (p *printer) when(page *ContentPage, place pdf.Box, end float64) (pdf.Box, 
 	p.Text(place.X, y, "When", cellStrong)
 	y = p.Keys(pdf.Box{X: place.X, Y: y + cellStrong.Tall(1) + 4, W: place.W}, keys) + 8
 	for i, row := range drawn {
-		p.Text(place.X, y+(high-cellText.Tall(1))/2, p.short(row.Name, cellText, names-10), cellText)
+		p.Text(place.X, y+(high-cellText.Tall(1))/2, bothEnds(row.Name, names-10, wide), cellText)
 		when := pdf.When{}
 		for _, one := range row.Spans {
 			when.Spans = append(when.Spans, pdf.Span{From: pdf.Part(one.From, p.from, p.to), To: pdf.Part(one.To, p.from, p.to), So: one.So})
@@ -1173,6 +1178,33 @@ func (p *printer) when(page *ContentPage, place pdf.Box, end float64) (pdf.Box, 
 	}
 
 	return place, y - apart
+}
+
+// besideStrips is the room for the names beside the strips: what the longest needs, within limits.
+func besideStrips(rows []TimesRow, wide func(string) float64) float64 {
+	names := 100.0
+	for _, row := range rows {
+		names = max(names, wide(row.Name)+10)
+	}
+
+	return min(names, 200)
+}
+
+// bothEnds cuts a name that has no room in its middle: devices of one line often begin alike, and
+// differ at the end.
+func bothEnds(name string, width float64, wide func(string) float64) string {
+	letters := []rune(name)
+	if wide(name) <= width {
+		return name
+	}
+	for keep := len(letters) - 1; keep > 1; keep-- {
+		first := (keep + 1) / 2
+		if cut := strings.TrimSpace(string(letters[:first])) + "…" + strings.TrimSpace(string(letters[len(letters)-(keep-first):])); wide(cut) <= width {
+			return cut
+		}
+	}
+
+	return "…"
 }
 
 // alerts writes how many there were, by group or one by one.
