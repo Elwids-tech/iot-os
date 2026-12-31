@@ -291,6 +291,8 @@ export type ReportListItem = {
   uuid: string
   title: string
   shared: boolean
+  /** Who may open it beside the author and people who manage reports. */
+  open_to: { everyone: boolean; people: number; roles: number }
   author: ReportPerson | null
   latest_issued: { uuid: string; starts_on: string; ends_on: string } | null
   drafts: { uuid: string; starts_on: string; ends_on: string }[]
@@ -526,12 +528,14 @@ export type ReportShownTimes = {
     value: number | null
     compared_text: string | null
     compared_value: number | null
+    /** Left out of editions issued before it was shown. */
+    target?: ReportShownTarget | null
     /** `[from, to, whether it was so]`, the last `null` where it is not known; `null` when not drawn. */
     spans: [string, string, boolean | null][] | null
     marks: ReportMark[]
     problem: ReportProblem | null
   }[]
-  combined: { text: string; value: number | null; compared_text: string | null; compared_value: number | null } | null
+  combined: { text: string; value: number | null; compared_text: string | null; compared_value: number | null; target?: ReportShownTarget | null } | null
   described: string
 }
 
@@ -555,6 +559,8 @@ export type ReportShownDevice = {
   group: string | null
   covered_percent: number | null
   compared_covered_percent: number | null
+  /** The measures the reading is of, by their ids. */
+  measures?: string[]
 }
 
 /** `measures` (ids) and `devices` (names) are what it is about; a note about everything has neither. */

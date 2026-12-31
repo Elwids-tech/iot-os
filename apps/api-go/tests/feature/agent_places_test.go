@@ -168,7 +168,10 @@ func Test_agent_figures_by_place_are_refused(t *testing.T) {
 		}
 	}
 	refused(map[string]any{"figure": "average"}, "invalid_input", "is a counter and has no average")
-	refused(map[string]any{"figure": "cost"}, "invalid_input", "There is no such figure for groups")
+	refused(map[string]any{"figure": "median"}, "invalid_input", "There is no such figure for groups")
+	refused(map[string]any{"figure": "cost"}, "invalid_input", "A price goes with the figure cost")
+	refused(map[string]any{"price": map[string]any{"amount": 0.2, "currency": "EUR"}}, "invalid_input", "A price goes with the figure cost")
+	refused(map[string]any{"figure": "average_above", "limit": 8, "readings": []any{coldTemperature}}, "invalid_input", "is of one device")
 	refused(map[string]any{"figure": "total", "limit": 5}, "invalid_input", "A limit is for")
 	refused(map[string]any{"figure": "time_above", "readings": []any{coldTemperature}}, "invalid_input", "Say above or below which value")
 	refused(map[string]any{"readings": nil}, "invalid_input", "find_readings gives them")
@@ -356,5 +359,25 @@ func Test_assistant_answers_about_a_tagged_place(t *testing.T) {
 		if _, whole := php.Decode([]byte(answer)); !whole {
 			t.Errorf("an answer is cut: %.200s", answer)
 		}
+	}
+}
+
+func Test_agent_figures_of_a_cost_and_of_each_side_of_a_limit(t *testing.T) {
+	_, agent := plantAgent(t, "admin@example.test")
+	cost := agent.call("group_figures", inNovember(map[string]any{"figure": "cost", "price": map[string]any{"amount": 0.2, "currency": "eur"},
+		"compared_from": "2026-10-01T00:00:00Z", "compared_to": "2026-11-01T00:00:00Z"}))
+	if cost.failed {
+		t.Fatalf("%+v", cost.Error)
+	}
+	north, together := object(t, list(t, cost.Data["groups"])[0]), object(t, cost.Data["together"])
+	if cost.Data["unit"] != "EUR" || north["value"] != 600.0 || together["value"] != 900.0 || north["difference_in_words"] != "Hall north: 82 EUR (12%) less than in the period before" {
+		t.Errorf("the cost is %v of %v", north, together)
+	}
+	above := agent.call("group_figures", inNovember(map[string]any{"by": "devices", "figure": "average_above", "limit": 8, "readings": []any{coldTemperature}}))
+	if above.failed {
+		t.Fatalf("%+v", above.Error)
+	}
+	if one := object(t, list(t, above.Data["groups"])[0]); above.Data["unit"] != "°C" || one["value"] != 8.5 || above.Data["together"] != nil {
+		t.Errorf("above the limit it was %v, together %v", one, above.Data["together"])
 	}
 }

@@ -389,14 +389,21 @@ func (c *composer) cell(one *computed, s scale) *Cell {
 	if c.differs(one) {
 		cell.DifferenceText = new(s.change(*one.value, *one.compared))
 	}
-	if one.target != nil {
-		cell.Target = one.target.against(*one.value, s, one.sure)
-	}
+	cell.Target = one.shownTarget(s)
 	if one.comparable {
 		cell.Verdict = verdict(c.definition.better(one.measure.ID, one.figure, one.of), s, *one.value, *one.compared)
 	}
 
 	return cell
+}
+
+// shownTarget is how a figure stands against its target, null without one.
+func (one *computed) shownTarget(s scale) *ShownTarget {
+	if one.target == nil || one.value == nil {
+		return nil
+	}
+
+	return one.target.against(*one.value, s, one.sure)
 }
 
 // emptyText stands where a figure would.

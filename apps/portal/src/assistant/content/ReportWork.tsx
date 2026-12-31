@@ -12,7 +12,10 @@ import { toast } from "sonner"
 import { api } from "../../lib/api"
 import { IssueDialog } from "../../reports/IssueDialog"
 import { periodLabel, reportsPath } from "../../reports/model"
+import { RecipientsDialog } from "../../reports/RecipientsDialog"
 import { editionKey, reportKey, useReport } from "../../reports/requests"
+import { SendDialog } from "../../reports/SendDialog"
+import { ShareReport } from "../../reports/ShareReport"
 import { useAssistant } from "../session"
 import { BesideContext, LeftOut, useDecide, whyNot } from "./DashboardDraft"
 import { Decided } from "./Decided"
@@ -214,7 +217,33 @@ export function IssueReport({ report, edition: uuid }: { report: Report; edition
   )
 }
 
-/** Open, Issue and Undo of what was saved. */
+/** Opens Share and, of an issued edition, Send, for the person. The assistant cannot do either. */
+function ShareOrSend({ report, edition: uuid }: { report: Report; edition: string }) {
+  const { org } = useAssistant()
+  const [open, setOpen] = useState<"share" | "send" | "people" | null>(null)
+  const edition = report.editions.find((one) => one.uuid === uuid)
+  const close = () => setOpen(null)
+  if (!edition) return null
+  return (
+    <>
+      {report.abilities.share && (
+        <Button size="sm" variant="outline" onClick={() => setOpen("share")}>
+          Share…
+        </Button>
+      )}
+      {report.abilities.edit && edition.state === "issued" && (
+        <Button size="sm" variant="outline" onClick={() => setOpen("send")}>
+          Send…
+        </Button>
+      )}
+      {open === "share" && <ShareReport org={org} report={report} onClose={close} />}
+      {open === "send" && <SendDialog org={org} report={report} edition={edition} onPeople={() => setOpen("people")} onClose={close} />}
+      {open === "people" && <RecipientsDialog org={org} report={report} onClose={close} />}
+    </>
+  )
+}
+
+/** What the person can do with what was saved: open, issue, share or send it, and take a change back. */
 export function SavedActions({ report, saved, primary }: { report: Report; saved: AssistantReportSaved; primary?: boolean }) {
   const { org } = useAssistant()
   const issued = report.editions.find((one) => one.uuid === saved.edition_uuid)?.state === "issued"
@@ -226,6 +255,7 @@ export function SavedActions({ report, saved, primary }: { report: Report; saved
         </WorkLink>
       </Button>
       <IssueReport report={report} edition={saved.edition_uuid} />
+      <ShareOrSend report={report} edition={saved.edition_uuid} />
       <UndoReport report={report} saved={saved} />
     </>
   )

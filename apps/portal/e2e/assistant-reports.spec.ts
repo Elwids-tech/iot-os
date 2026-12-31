@@ -141,6 +141,14 @@ test("issuing is the person's, in the report's own dialog", async ({ page }) => 
   await expect(group(page, "Saved Operations review").getByText("November 2026 is issued.")).toBeVisible()
   expect(mock.issues).toHaveLength(1)
   await expect(page.getByRole("button", { name: "Issue…" })).toHaveCount(0)
+  // Sharing and sending are the person's as well, in their own dialogs.
+  const card = group(page, "Saved Operations review")
+  await card.getByRole("button", { name: "Share…" }).click()
+  await expect(page.getByRole("dialog", { name: /Share/ })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await card.getByRole("button", { name: "Send…" }).click()
+  await expect(page.getByRole("dialog", { name: /Send/ })).toBeVisible()
+  await page.keyboard.press("Escape")
   expect(mock.errors).toEqual([])
 })
 

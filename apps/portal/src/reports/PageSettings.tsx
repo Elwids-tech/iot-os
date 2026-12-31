@@ -397,17 +397,18 @@ function TimesSettings({ page, definition, facts, onPage, error }: Shared<Of<"ti
 
 function AlertsSettings({ org, page, definition, facts, onPage, error, period, content, listed, onListed }: Shared<Of<"alerts">> & { period: Period; content: ReportContent | null; listed: string[]; onListed: (listed: string[]) => void }) {
   const [device, setDevice] = useState("")
+  const zone = content?.timezone ?? "UTC"
+  const raised = { raised_from: new Date(dayStart(period.starts_on, zone)).toISOString(), raised_to: new Date(dayStart(period.ends_on, zone, 1)).toISOString() }
   const found = useQuery({
-    queryKey: ["alerts", org, "for-report", device],
-    queryFn: () => api.alerts(org, new URLSearchParams({ device, per_page: "100" }).toString()),
+    queryKey: ["alerts", org, "for-report", device, raised],
+    queryFn: () => api.alerts(org, new URLSearchParams({ device, ...raised, per_page: "100" }).toString()),
     enabled: Boolean(device),
   })
-  const zone = content?.timezone ?? "UTC"
-  const [from, to] = [dayStart(period.starts_on, zone), dayStart(period.ends_on, zone, 1)]
   const began = new Intl.DateTimeFormat("en-GB", { timeZone: zone, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
   const shown = content?.pages.find((one) => one.id === page.id)
   const names = new Map((shown?.component === "alerts" ? shown.alerts.listed : []).map((alert) => [alert.uuid, `${alert.name}, ${began.format(new Date(alert.started_at))}`]))
-  const here = (found.data?.data ?? []).filter((alert) => alert.activated_at && Date.parse(alert.activated_at) >= from && Date.parse(alert.activated_at) < to)
+  const here = (found.data?.data ?? []).filter((alert) => alert.activated_at)
+  const more = (found.data?.meta.total ?? 0) - here.length
   here.forEach((alert) => names.set(alert.uuid, `${alertTitle(alert)}, ${began.format(new Date(alert.activated_at!))}`))
   const options = [...new Set([...listed, ...here.map((alert) => alert.uuid)])].map((uuid) => ({ value: uuid, label: names.get(uuid) ?? "An alert" }))
   const devices = devicesOf(definition).filter((uuid) => page.of === null || definition.groups.find((group) => ofKey(page.of) === `group:${group.id}`)?.device_uuids.includes(uuid))
@@ -455,7 +456,7 @@ function AlertsSettings({ org, page, definition, facts, onPage, error, period, c
           maximum={LIMITS.listed}
           placeholder={found.isFetching ? "Reading the alerts…" : "The platform chooses"}
           emptyText="This device had no alerts in the period."
-          help={listed.length ? "Take all of them away to let the platform choose." : undefined}
+          help={more > 0 ? `The latest ${here.length} of this device in the period. It had ${more} more.` : listed.length ? "Take all of them away to let the platform choose." : undefined}
           onChange={onListed}
         />
       )}

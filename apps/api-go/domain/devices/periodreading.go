@@ -9,6 +9,7 @@ import (
 	"math"
 	"net/http"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -168,13 +169,18 @@ func ReadPeriod(ctx context.Context, in *access.Context, q Question) (*PeriodRea
 	case ctx.Err() != nil:
 		return nil, ctx.Err()
 	case errors.Is(err, errUnits):
-		return failed(ProblemUnitChanged, unitChanged(series.device.Name))
+		return failed(ProblemUnitChanged, unitChanged(series.device.Name, q.changedOn(ctx, in, series)))
 	case errors.Is(err, errShape):
 		return failed(ProblemUnavailable, "The readings of "+series.device.Name+" could not be read. Refresh the figures.")
 	case err != nil:
 		return nil, err
 	case refused != nil:
-		return failed(problemOf(refused, series.device.Name))
+		code, message := problemOf(refused, series.device.Name)
+		if code == ProblemUnitChanged {
+			message = unitChanged(series.device.Name, q.changedOn(ctx, in, series))
+		}
+
+		return failed(code, message)
 	}
 	if answer.empty() {
 		days, err := effectiveRetentionDays(ctx, in.OrganizationID)
@@ -197,7 +203,7 @@ func problemOf(refused *web.Response, device string) (code, message string) {
 	}
 	switch {
 	case strings.Contains(words, "unit changed"):
-		return ProblemUnitChanged, unitChanged(device)
+		return ProblemUnitChanged, ""
 	case said.Status == http.StatusGatewayTimeout, strings.Contains(words, "too many"):
 		return ProblemTooLong, "The readings of " + device + " took too long to read. Refresh the figures, or choose a shorter period."
 	}
@@ -205,8 +211,65 @@ func problemOf(refused *web.Response, device string) (code, message string) {
 	return ProblemUnavailable, "The readings of " + device + " could not be read. Refresh the figures."
 }
 
-func unitChanged(device string) string {
-	return "The unit of " + device + "'s reading changed in this period, so it has no figure for all of it."
+// unitChanged names the day on which it changed, so that the author can choose a period on either
+// side of it.
+func unitChanged(device string, on *time.Time) string {
+	if on == nil {
+		return "The unit of " + device + "'s reading changed in this period, so it has no figure for all of it."
+	}
+
+	return "The unit of " + device + "'s reading changed on " + on.Format("2 January 2006") +
+		", so it has no figure for all of this period. Choose one that ends before that day or begins after it."
+}
+
+// changedOn is the day on which the reading's unit changed: the first one up to whose end the
+// readings are in two units. It is null when that cannot be read, or the period is a day or less.
+func (q Question) changedOn(ctx context.Context, in *access.Context, series *comparedSeries) *time.Time {
+	zone, err := time.LoadLocation(q.Timezone)
+	if err != nil {
+		return nil
+	}
+	first := q.From.In(zone)
+	ends := func(day int) time.Time {
+		return time.Date(first.Year(), first.Month(), first.Day()+day+1, 0, 0, 0, 0, zone)
+	}
+	days := 1
+	for ends(days - 1).Before(q.Until) {
+		days++
+	}
+	if days < 2 {
+		return nil
+	}
+	unknown := false
+	// Every day but the last is asked about: when none of them has it, it is the last.
+	at := sort.Search(days-1, func(day int) bool {
+		if unknown {
+			return true
+		}
+		part := *series
+		part.to = ends(day)
+		var refused *web.Response
+		var err error
+		if q.Detail == LineDetail {
+			refused, err = new(PeriodReading).readLine(ctx, in.OrganizationUUID, &part)
+		} else {
+			refused, err = (&comparison{kind: part.kind, bucket: q.Bucket}).read(ctx, in.OrganizationUUID, &part)
+		}
+		if refused != nil {
+			code, _ := problemOf(refused, "")
+			unknown = code != ProblemUnitChanged
+
+			return true
+		}
+		unknown = err != nil && !errors.Is(err, errUnits)
+
+		return err != nil
+	})
+	if unknown {
+		return nil
+	}
+
+	return new(ends(at - 1))
 }
 
 // take keeps what a comparison read.

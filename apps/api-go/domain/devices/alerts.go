@@ -682,6 +682,7 @@ func Alerts(r *web.Request) *web.Response {
 		{"entity_uuid", "sometimes|uuid"}, {"workflow", "sometimes|uuid"}, {"assignee", "sometimes|integer|min:1"},
 		{"kind", "sometimes|array"}, {"kind.*", "string|in:" + strings.Join(alertKinds, ",")}, {"muted", "sometimes|boolean"},
 		{"group", "sometimes|in:source"}, {"search", "sometimes|string|max:255"}, {"sort", "sometimes|in:activated,-activated"}, {"page", "sometimes|integer|min:1"}, {"per_page", "sometimes|integer|min:1|max:100"},
+		{"raised_from", "sometimes|date"}, {"raised_to", "sometimes|date"},
 	}); invalid.Any() {
 		return invalid.Response()
 	}
@@ -697,6 +698,12 @@ func Alerts(r *web.Request) *web.Response {
 	if acknowledged, sent := fields.Get("acknowledged"); sent {
 		value := rules.Truthy(acknowledged)
 		filter.acknowledged = &value
+	}
+	// Those raised in a period, whose end is not in it.
+	for field, at := range map[string]*time.Time{"raised_from": &filter.from, "raised_to": &filter.to} {
+		if asked := fieldText(fields, field); asked != "" {
+			*at, _ = rules.ParseTime(asked)
+		}
 	}
 	// Alerts muted when they opened (spec 018) stay out of the inbox unless asked for.
 	muted := fieldText(fields, "muted") == "1"

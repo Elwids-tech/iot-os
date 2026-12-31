@@ -704,77 +704,110 @@
      "reading": "Length",
      "group": null,
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "length"
+     ]
     },
     {
      "device": "Stenter 2",
      "reading": "Length",
      "group": null,
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "length"
+     ]
     },
     {
      "device": "Stenter 3",
      "reading": "Length",
      "group": null,
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "length"
+     ]
     },
     {
      "device": "Stenter 4",
      "reading": "Length",
      "group": null,
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "length"
+     ]
     },
     {
      "device": "Stenter 5",
      "reading": "Length",
      "group": null,
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "length"
+     ]
     },
     {
      "device": "Stenter 6",
      "reading": "Length",
      "group": null,
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "length"
+     ]
     },
     {
      "device": "Stenter 7",
      "reading": "Length",
      "group": null,
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "length"
+     ]
     },
     {
      "device": "Stenter 8",
      "reading": "Length",
      "group": null,
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "length"
+     ]
     },
     {
      "device": "Stenter 9",
      "reading": "Length",
      "group": null,
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "length"
+     ]
     },
     {
      "device": "Stenter 10",
      "reading": "Length",
      "group": null,
      "covered_percent": 100,
-     "compared_covered_percent": 100
+     "compared_covered_percent": 100,
+     "measures": [
+      "length"
+     ]
     },
     {
      "device": "Stenter 11",
      "reading": "Length",
      "group": null,
      "covered_percent": 0,
-     "compared_covered_percent": 0
+     "compared_covered_percent": 0,
+     "measures": [
+      "length"
+     ]
     }
    ],
    "notes": [

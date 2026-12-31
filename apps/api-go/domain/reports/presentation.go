@@ -267,6 +267,29 @@ func inCell(text string) pptx.Line     { return pptx.Say(text, slideCell, false,
 func saidStrong(text string) pptx.Line { return pptx.Say(text, slideCell, true, pptx.Ink) }
 func saidSmall(text string) pptx.Line  { return pptx.Say(text, slideSmall, false, pptx.Muted) }
 
+// turned are the runs of a printed cell as the lines of a slide's.
+func turned(runs []pdf.Run) []pptx.Line {
+	lines := []pptx.Line{}
+	for _, run := range runs {
+		line := inCell(run.Text)
+		if run.Style.Color == pdf.Muted {
+			line = saidSmall(run.Text)
+		}
+		line.Runs[0].Bold = run.Style.Bold
+		lines = append(lines, line)
+	}
+
+	return lines
+}
+
+// saidAgainst is how a figure stands against its target.
+func saidAgainst(target *ShownTarget) pptx.Cell {
+	if target == nil {
+		return pptx.Cell{}
+	}
+	return cellOf(turned([]pdf.Run{targetText(target)})...)
+}
+
 func saidOr(text *string) pptx.Cell {
 	if text == nil {
 		return cellOf()
@@ -561,19 +584,6 @@ func (p *presenter) tabled(t table, first func(row int) pptx.Cell) ([]showColumn
 		if t.targets[i] && !(t.joined && t.changes[i]) {
 			columns = append(columns, showColumn{head: "Against its target", end: true, most: 150})
 		}
-	}
-	turned := func(runs []pdf.Run) []pptx.Line {
-		lines := []pptx.Line{}
-		for _, run := range runs {
-			line := inCell(run.Text)
-			if run.Style.Color == pdf.Muted {
-				line = saidSmall(run.Text)
-			}
-			line.Runs[0].Bold = run.Style.Bold
-			lines = append(lines, line)
-		}
-
-		return lines
 	}
 	write := func(name string, cells []*Cell, strong bool) pptx.Row {
 		title := inCell(name)
@@ -951,6 +961,10 @@ func (p *presenter) showTimes(page *ContentPage, place pptx.Box) pptx.Box {
 	if hasCompared {
 		columns = append(columns, showColumn{head: p.content.Compared.Label, end: true, most: 170})
 	}
+	hasTarget := shown.targeted()
+	if hasTarget {
+		columns = append(columns, showColumn{head: "Against its target", end: true, most: 170})
+	}
 	rows, has := []pptx.Row{}, false
 	for _, row := range shown.Rows {
 		has = has || row.Value != nil
@@ -962,12 +976,18 @@ func (p *presenter) showTimes(page *ContentPage, place pptx.Box) pptx.Box {
 		if hasCompared {
 			cells = append(cells, saidOr(row.ComparedText))
 		}
+		if hasTarget {
+			cells = append(cells, saidAgainst(row.Target))
+		}
 		rows = append(rows, pptx.Row{Cells: cells})
 	}
 	if shown.Combined != nil {
 		cells := []pptx.Cell{cellOf(saidStrong("All together")), cellOf(saidStrong(shown.Combined.Text))}
 		if hasCompared {
 			cells = append(cells, saidOr(shown.Combined.ComparedText))
+		}
+		if hasTarget {
+			cells = append(cells, saidAgainst(shown.Combined.Target))
 		}
 		rows = append(rows, pptx.Row{Cells: cells, Strong: true})
 	}

@@ -202,7 +202,7 @@ What belongs to one period, by page id: `message` (up to 160, the page's heading
 | --- | --- |
 | `text` | May hold `[[a question]]` for the author |
 | `by` | `person`, `platform`, `assistant`, `agent` |
-| `based_on` | The keys and values it was written from; null for a person. Decides "outdated" |
+| `based_on` | Always null. A drafted text is out of date when a number in it is no longer a figure of its period, which `unmatched` says |
 | `unmatched` | Numbers of an agent's text that match no figure, each with `confirmed_by`. Found anew with every answer; only the confirmed ones are stored |
 
 A page may also have
@@ -238,12 +238,13 @@ stateDiagram-v2
 Issuing is refused, with the reason and the page, when: figures are still being calculated or
 belong to an older revision (`calculating`, `figures_changed`); an item cannot be calculated
 (`figure_problem`); a device is gone (`device_gone`); a question is open (`open_question`); a
-number is not confirmed (`unconfirmed_number`); a character cannot be printed
+number of an AI is not confirmed, in a text, an action or a decision (`unconfirmed_number`); a character cannot be printed
 (`not_printable`); a limit of R15 is reached (`too_many_editions`).
 
 The person is told, and may go on, when: the period has not ended (`period_open`); figures are
-older than a day (`old_figures`); drafted text is older than its figures (`outdated_text`); a
-limit is still an AI's choice (`limit_not_confirmed`); a target was for another length of period
+older than a day (`old_figures`); an action or decision is an AI's (`actions_not_confirmed`); a
+limit, price or target is still an AI's choice (`limit_not_confirmed`, `price_not_confirmed`,
+`target_not_confirmed`); a target was for another length of period
 (`target_for_other_period`); a page has nothing on it (`empty_page`), which is then left out.
 
 ## Step 5: sharing
@@ -296,7 +297,7 @@ target. An edition row is one version, so this is once for each person and versi
 ## Deleting
 
 - A report takes its editions, versions, shares, schedule, recipients, deliveries and files with
-  it. The dialog says how many issued editions that is.
+  it. The dialog names the report and says that its issued editions go too.
 - An organization takes all of it. The tables are added to
   [`platformdeletion.go`](../../apps/api-go/domain/administration/platformdeletion.go), its
   counts ("Reports with their issued editions") and its test.

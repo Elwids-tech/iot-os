@@ -310,14 +310,22 @@ type groupQuestion struct {
 	// before is null without another period.
 	before *struct{ from, to time.Time }
 	// follows is whether the other period ends where this one begins.
-	follows  bool
-	zone     *time.Location
-	limit    *float64
+	follows bool
+	zone    *time.Location
+	limit   *float64
+	// price is what one unit costs, for the figure cost.
+	price    *float64
+	currency string
 	together []string
 }
 
+// ofOneDevice is whether the figure cannot be put together from several devices.
+func (q *groupQuestion) ofOneDevice() bool {
+	return q.figure == "average_above" || q.figure == "average_below"
+}
+
 func addsUpGroups(figure string) bool {
-	return slices.Contains([]string{"total", "per_day", "times_above", "changes"}, figure) || isDuration(figure)
+	return slices.Contains([]string{"total", "per_day", "cost", "times_above", "changes"}, figure) || isDuration(figure)
 }
 
 func isDuration(figure string) bool {
@@ -339,10 +347,13 @@ func (q *groupQuestion) of(items []*placedReading, before bool) Combined {
 		}
 	}
 	asked := q.figure
-	if asked == "per_day" {
+	if asked == "per_day" || asked == "cost" {
 		asked = "total"
 	}
 	found := Combine(asked, parts)
+	if q.figure == "cost" && found.Value != nil {
+		found.Value = new(round(*found.Value*(*q.price), 2))
+	}
 	if q.figure == "per_day" && found.Value != nil {
 		from, to := q.from, q.until
 		if before {
@@ -385,6 +396,8 @@ func (w *within) answer(q *groupQuestion, items []*placedReading, absent []leftO
 	case isShare(q.figure):
 		unit, written = "%", "%"
 	case q.figure == "times_above" || q.figure == "changes":
+	case q.figure == "cost":
+		unit, written = q.currency, q.currency
 	default:
 		unit, written = orNone(readingUnit), readingUnit
 	}
@@ -466,7 +479,7 @@ func (w *within) answer(q *groupQuestion, items []*placedReading, absent []leftO
 		return cmp.Compare(a.group.called(), b.group.called())
 	})
 	all := q.row(summed)
-	if !whole {
+	if !whole || q.ofOneDevice() {
 		all = nil
 	}
 

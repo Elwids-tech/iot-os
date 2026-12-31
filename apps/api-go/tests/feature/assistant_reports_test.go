@@ -7,9 +7,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"go.laravel.com/queuetest"
 	"go.laravel.com/webtest"
 
+	"app/domain/reports"
 	"app/tests"
 )
 
@@ -357,6 +360,26 @@ func Test_assistant_gives_no_number_that_nobody_gave(t *testing.T) {
 	report, edition := r.saved()
 	if opened := r.opened(r.asha, report, edition); remarked(opened, "blocks") != "" || !strings.Contains(asText(t, opened["texts"]), `"unmatched":[{"confirmed_by":`) {
 		t.Errorf("it opens with %v and %s", opened["blocks"], asText(t, opened["texts"]))
+	}
+}
+
+// While the figures are on their way nobody can say that a number is one of them, so it is left out.
+func Test_assistant_gives_no_number_before_the_figures_are_there(t *testing.T) {
+	r := reportTalk(t, true)
+	waits := reports.WaitForFigures
+	reports.WaitForFigures = 200 * time.Millisecond
+	t.Cleanup(func() { reports.WaitForFigures = waits })
+	queuetest.New(r.client, queuetest.Only(reports.Calculate{}))
+	written := func(body string) map[string]any {
+		return r.asked(func(asked map[string]any) { asked["texts"] = map[string]any{"total": map[string]any{"body": body}} })
+	}
+	refused := r.declines("November, for the plant manager", written("They used 9,900 kWh. The curtain helped."), "figures_nobody_gave", "numbers")
+	if !strings.Contains(refused.Error.Message, "still being read") {
+		t.Errorf("it is told %s", refused.Error.Message)
+	}
+	answer := r.calls("November, for the plant manager", called{"draft_report", written("They used 9,900 kWh.")}, called{"draft_report", written("They used 9,900 kWh. The curtain helped.")})
+	if answer.failed || asText(t, answer.Data["sentences_left_out"]) != `[{"field":"body","page_id":"total","sentence":"They used 9,900 kWh."}]` {
+		t.Errorf("the second time it answers %+v", answer)
 	}
 }
 

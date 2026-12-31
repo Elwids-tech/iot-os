@@ -26,7 +26,7 @@ and is limited to 30 a minute like a comparison.
 
 | Operation | Does | Who |
 | --- | --- | --- |
-| `GET reports` | List: `search`, `sort`, `page`, `per_page`. Each with title, author, latest issued period, open drafts and what the person may do (`abilities`: `edit`, `delete`) | who may open it |
+| `GET reports` | List: `search`, `sort`, `page`, `per_page`. Each with title, author, latest issued period, open drafts who else may open it (`open_to`: `everyone`, and how many `people` and `roles`) and what the person may do (`abilities`: `edit`, `delete`) | who may open it |
 | `POST reports/suggestions` `{starter, device_uuids[], groups[]?}` | A definition from a starter (`management`, `maintenance`, `limits`, `empty`) for 1 to 30 devices: the measures it found, the groups given or one for each place, and its pages. `choices` where a make has several readings that fit, one question for each make: `measure`, `profile`, `device_uuids`, the reading taken and the `options`. `left_out` names the devices no measure has. Three measures, or up to six so that no device is left out: what is measured before what a command sets, and for `management` different kinds of reading. A limit comes from the thresholds the organization set. Saves nothing | `Report.create`, `Device.view` |
 | `POST reports` `{definition, starts_on, ends_on}` | Creates the report and its first draft, and starts the calculation. Answers with `report` and `draft` | the same |
 | `GET reports/{report}` | The definition, `revision`, its editions (without content) and what the person may do | who may open it |
@@ -38,7 +38,7 @@ and is limited to 30 a minute like a comparison.
 | `POST …/editions/{edition}/issue` `{revision, calculation_uuid, accept[]}` | Issues it. `accept` names the warnings the person was shown | who may edit |
 | `GET …/editions/{edition}/pdf` | The PDF, `inline` or with `?download=1`. A draft's is drawn now and marked "Draft" on every page | who may open it |
 | `GET …/editions/{edition}/logo` | The logo the edition was issued with, for its pages on screen; a draft's is the current one. 404 without one | who may open it |
-| `DELETE …/editions/{edition}` | Deletes a draft or an issued edition. 409 for the only one: delete the report. Step 4 can prepare a new one, and lifts this | author, manage; a draft also who may edit |
+| `DELETE …/editions/{edition}` | Deletes a draft or an issued edition. 409 for the only one: delete the report instead | author, manage; a draft also who may edit |
 
 **A draft**:
 
@@ -83,7 +83,8 @@ The assistant's draft uses the proposal operations of
   when the report changed since the draft was made, which is then superseded.
 - An event `report` (`uuid`, `revision`, `created`) follows a save, and a subject may be a `report`.
 - The assistant has its report tools only when the message's `page_context.can_show` holds
-  `reports` and the person may make reports.
+  `reports`. Who may see reports has the two that read, and who may make them also the one that
+  drafts.
 
 | Operation | Does |
 | --- | --- |

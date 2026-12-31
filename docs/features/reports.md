@@ -22,7 +22,7 @@ Code: API [`domain/reports`](../../apps/api-go/domain/reports) (definition:
 
 - A **report** keeps what lasts from one period to the next: its measures (one reading of
   each of up to 30 devices, of one kind and unit), groups, targets and pages.
-- An **edition** is one period of it, a week, month, quarter, year or chosen dates of up to 366
+- An **edition** is one period of it, a day, week, month, quarter, year or chosen dates of up to 366
   days, with its words, actions and chosen alerts. A **draft**
   follows the readings; an **issued** edition never changes.
 - A **page** is one component: key figures, comparison (bars, doughnut or pie), trend, time in
@@ -128,9 +128,11 @@ No agent and no assistant can choose who gets a report, send it or turn this on.
 
 ## What it is compared with
 
-A report is compared with the period before, the same period a year earlier, or nothing. Totals of
+A report is compared with the period before, the same period a year earlier, or nothing. A report of
+a day is compared with the same weekday a week earlier, unless its author chooses otherwise. Totals of
 periods of different lengths also show their use a day, and the summary says which is longer. A
-target holds for the length it was typed for and is asked again for another. Lines of use by the
+target holds for the length it was typed for and is asked again for another. Times above, below or
+in a state have targets too. Lines of use by the
 week stand side by side by their week in the period, since weeks begin on Monday.
 
 Readings of the period before may no longer be kept. Each issued edition keeps the answers its own

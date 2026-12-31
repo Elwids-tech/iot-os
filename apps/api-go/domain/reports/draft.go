@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"sync"
 	"time"
 
 	"go.laravel.com/date"
@@ -19,6 +20,7 @@ import (
 	"app/domain/branding"
 	"app/domain/devices"
 	"app/support/api"
+	"app/support/figures"
 	"app/support/input"
 	"app/support/php"
 	"app/support/rules"
@@ -169,6 +171,7 @@ func (c *composer) remarks(content *Content, row *calculationRow, now time.Time)
 	}
 
 	c.texts = c.texts.matched(content, c.complete())
+	known := sync.OnceValue(content.known)
 	switch {
 	case row != nil && row.active():
 		block("calculating", nil, "The figures are still being read.")
@@ -201,6 +204,11 @@ func (c *composer) remarks(content *Content, row *calculationRow, now time.Time)
 		}
 		for _, number := range texts.unconfirmed() {
 			block("unconfirmed_number", &page.ID, "Page "+strconv.Itoa(i+1)+" says “"+number+"”, which is no figure of this report. Confirm it or change the text.")
+		}
+		if c.complete() {
+			for _, number := range texts.nobodys(known()) {
+				block("unconfirmed_number", &page.ID, "An action or the decision on page "+strconv.Itoa(i+1)+" says “"+number+"”, which is no figure of this report. Confirm it or change it.")
+			}
 		}
 		if chosen := texts.chosen(); chosen != "" {
 			warn("actions_not_confirmed", &page.ID, "An AI wrote "+chosen+" on page "+strconv.Itoa(i+1)+". Confirm it or change it.")
@@ -385,6 +393,33 @@ func (t PageTexts) chosen() string {
 	}
 
 	return ""
+}
+
+// nobodys are the numbers in an own agent's actions and decision that are no figure, while no
+// person has confirmed them. The assistant's are held against the figures before it drafts them.
+func (t PageTexts) nobodys(known *figures.Known) []string {
+	var found []string
+	look := func(by setBy, words string) {
+		if by != AgentOrigin {
+			return
+		}
+		for _, one := range figures.In(words, known.Units, true) {
+			if !known.Holds(one) && !slices.Contains(found, one.Text) {
+				found = append(found, one.Text)
+			}
+		}
+	}
+	for _, action := range t.Actions {
+		look(action.SetBy, action.What)
+		if action.Note != nil {
+			look(action.SetBy, *action.Note)
+		}
+	}
+	if t.Decision != nil {
+		look(t.DecisionBy, *t.Decision)
+	}
+
+	return found
 }
 
 // draftToChange is the path's draft, for somebody who may change it.

@@ -526,6 +526,11 @@ func Test_v1_reports_suggest_a_report_for_devices(t *testing.T) {
 			s.send(s.asha, http.MethodPost, s.path, november(suggestion["definition"]), http.StatusCreated)
 		}
 	}
+	// The groups are compared by their targets, and their lines stand beside each other.
+	pages := suggest("management", groups)["definition"].(map[string]any)["pages"].([]any)
+	if order := pages[1].(map[string]any)["order_by"]; order != "target" {
+		t.Errorf("the groups are ordered by %v", order)
+	}
 	limits := suggest("limits", nil)["definition"].(map[string]any)["measures"].([]any)[0].(map[string]any)
 	if limits["name"] != "Air temperature" || limits["limit"].(map[string]any)["value"] != 8.0 {
 		t.Errorf("a limit from the thresholds: %v", limits)

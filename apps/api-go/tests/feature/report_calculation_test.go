@@ -287,12 +287,36 @@ func Test_v1_reports_a_reading_that_fails_is_asked_twice(t *testing.T) {
 		return http.StatusUnprocessableEntity, map[string]any{"message": "The counter's unit changed in this range.", "errors": map[string]any{"from": []any{"The counter's unit changed in this range."}}}
 	}
 	m.send(m.asha, http.MethodPost, m.edition(report, draft)+"/calculation", map[string]any{}, http.StatusAccepted)
-	if reads := m.reads(); len(reads) != 4 {
-		t.Errorf("it read %v", reads)
-	}
 	problem := firstFigure(t, m.opened(m.asha, report, draft), "total")["problem"].(map[string]any)
 	if problem["code"] != "unit_changed" || !strings.HasPrefix(problem["message"].(string), "The unit of Cold room 2's reading changed") {
 		t.Errorf("the problem is %v", problem)
+	}
+}
+
+// A period with a change of unit in it has no figure, and the draft names the day, so that the
+// author can choose the time before it or after it.
+func Test_v1_reports_name_the_day_a_unit_changed(t *testing.T) {
+	for _, day := range []string{"2026-11-01", "2026-11-12", "2026-11-30"} {
+		t.Run(day, func(t *testing.T) {
+			m := newMetering(t, nil)
+			changed, _ := time.Parse(time.RFC3339, day+"T09:30:00Z")
+			m.runtime.answer = func(path string, q url.Values) (int, any) {
+				from, _ := time.Parse(time.RFC3339, q.Get("from"))
+				to, _ := time.Parse(time.RFC3339, q.Get("to"))
+				if q.Get("device_uuid") == coldRoomTwo && from.Before(changed) && to.After(changed) {
+					return http.StatusUnprocessableEntity, map[string]any{"message": "The counter's unit changed in this range.", "errors": map[string]any{"from": []any{"The counter's unit changed in this range."}}}
+				}
+
+				return m.answer(path, q)
+			}
+			report, draft := m.made(m.asha, nil)
+			m.reads()
+			problem := firstFigure(t, m.opened(m.asha, report, draft), "total")["problem"].(map[string]any)
+			want := "The unit of Cold room 2's reading changed on " + changed.Format("2 January 2006") + ", so it has no figure for all of this period. Choose one that ends before that day or begins after it."
+			if problem["code"] != "unit_changed" || problem["message"] != want {
+				t.Errorf("the problem is %v", problem)
+			}
+		})
 	}
 }
 

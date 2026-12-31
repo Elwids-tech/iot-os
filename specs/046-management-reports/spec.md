@@ -221,8 +221,8 @@ PDF opens on a computer without an account.
 
 1. **Given** a person who may create reports, **When** they choose *Management review*, 10 meters in
    three groups and last month, **Then** they see key figures for all of them against the month
-   before, the groups compared with the largest difference to its target first, the trend of the
-   group that stands out, an empty page for actions, and **Behind the figures**.
+   before, the groups compared with the largest difference to its target first, a trend with a line for
+   each group when there are two to four, an empty page for actions, and **Behind the figures**.
 2. **Given** a draft, **When** the author adds, removes or reorders a page, or changes its component,
    devices, limit, target or the period, **Then** the pages show it, and nothing is lost if they
    leave and come back.

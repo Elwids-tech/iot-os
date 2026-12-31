@@ -725,6 +725,8 @@ export type BulkOnboardingRun = {
 /** One group of a question: a place, a profile or a tag. */
 export type OpenedGroup = { entity_uuid: string } | { profile_uuid: string } | { tag: string }
 export type GroupFiguresQuery = {
+  /** What one unit costs, for the figure `cost`. */
+  price?: { amount: number; currency: string } | null
   /** Places, with everything below them, and devices. All devices when left out. */
   within?: ({ entity_uuid: string } | { device_uuid: string })[]
   by: "places" | "profiles" | "tags" | "devices" | "named"

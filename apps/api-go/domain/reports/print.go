@@ -354,6 +354,11 @@ func marked(text string, marks []string) string {
 	return text + " *"
 }
 
+// targeted is whether any of them has a target.
+func (s *ShownTimes) targeted() bool {
+	return s.Combined != nil && s.Combined.Target != nil || slices.ContainsFunc(s.Rows, func(row TimesRow) bool { return row.Target != nil })
+}
+
 // targeted is whether a row has a target.
 func (s *ShownComparison) targeted() bool {
 	return slices.ContainsFunc(s.Rows, func(row ShownRow) bool {
@@ -462,7 +467,9 @@ func (p *printer) card(place pdf.Box, figure ShownFigure) {
 func (p *printer) comparison(page *ContentPage, place pdf.Box) (pdf.Box, float64) {
 	shown := page.Comparison
 	if shown.Shares != nil {
-		return p.shares(page, place)
+		place, end := p.shares(page, place)
+
+		return p.devices(page, place, end)
 	}
 	written := tableOf(shown)
 	grid, keys := written.grid(p.content)
@@ -473,11 +480,17 @@ func (p *printer) comparison(page *ContentPage, place pdf.Box) (pdf.Box, float64
 		grid.Rows = append(grid.Rows, written.row(shown.Combined.Name, shown.Combined.Cells, true))
 	}
 	place, end := p.grid(page, place, grid, keys)
-	end = p.noted(end, shown)
+
+	return p.devices(page, place, p.noted(end, shown))
+}
+
+// devices writes those of each group on a page after it, if the author wants them: a table of
+// their own, with bars on the scale of the groups. A doughnut or a pie has no bars.
+func (p *printer) devices(page *ContentPage, place pdf.Box, end float64) (pdf.Box, float64) {
+	shown := page.Comparison
 	if !shown.PrintDevices {
 		return place, end
 	}
-	// The devices of each group are a table of their own, on the same scale.
 	devices := *shown
 	devices.Rows, devices.Combined = nil, nil
 	for _, group := range shown.Rows {
@@ -488,8 +501,8 @@ func (p *printer) comparison(page *ContentPage, place pdf.Box) (pdf.Box, float64
 	if len(devices.Rows) == 0 {
 		return place, end
 	}
-	written = tableOf(&devices)
-	grid, keys = written.grid(p.content)
+	written := tableOf(&devices)
+	grid, keys := written.grid(p.content)
 	for _, group := range shown.Rows {
 		if len(group.Devices) > 0 {
 			grid.Rows = append(grid.Rows, pdf.GridRow{Heading: group.Name})
@@ -1072,6 +1085,18 @@ func (p *printer) times(page *ContentPage, place pdf.Box) (pdf.Box, float64) {
 		grid.Columns = append(grid.Columns, pdf.GridColumn{Head: p.content.Compared.Label, End: true})
 		keys = append(keys, pdf.Key{Text: p.content.Compared.Label, Kind: "compared bar"})
 	}
+	hasTarget := shown.targeted()
+	if hasTarget {
+		grid.Columns = append(grid.Columns, pdf.GridColumn{Head: "Against its target", End: true})
+		keys = append(keys, pdf.Key{Text: "Target", Kind: "target"})
+	}
+	against := func(target *ShownTarget) pdf.GridCell {
+		if target == nil {
+			return lines()
+		}
+
+		return lines(targetText(target))
+	}
 	hasMarks := false
 	for _, row := range shown.Rows {
 		style := cellStrong
@@ -1079,9 +1104,16 @@ func (p *printer) times(page *ContentPage, place pdf.Box) (pdf.Box, float64) {
 			style = smallText
 		}
 		hasMarks = hasMarks || len(row.Marks) > 0
-		cells := []pdf.GridCell{plain(row.Name), {Bar: &pdf.RowBar{Value: row.Value, Compared: row.ComparedValue}}, lines(pdf.Run{Text: marked(row.Text, row.Marks), Style: style})}
+		bar := &pdf.RowBar{Value: row.Value, Compared: row.ComparedValue}
+		if row.Target != nil {
+			bar.Target = &row.Target.Value
+		}
+		cells := []pdf.GridCell{plain(row.Name), {Bar: bar}, lines(pdf.Run{Text: marked(row.Text, row.Marks), Style: style})}
 		if hasCompared {
 			cells = append(cells, plainOr(row.ComparedText))
+		}
+		if hasTarget {
+			cells = append(cells, against(row.Target))
 		}
 		grid.Rows = append(grid.Rows, pdf.GridRow{Cells: cells})
 	}
@@ -1089,6 +1121,9 @@ func (p *printer) times(page *ContentPage, place pdf.Box) (pdf.Box, float64) {
 		cells := []pdf.GridCell{plain("All together"), lines(), plain(shown.Combined.Text)}
 		if hasCompared {
 			cells = append(cells, plainOr(shown.Combined.ComparedText))
+		}
+		if hasTarget {
+			cells = append(cells, against(shown.Combined.Target))
 		}
 		grid.Rows = append(grid.Rows, pdf.GridRow{Cells: cells, Strong: true})
 	}

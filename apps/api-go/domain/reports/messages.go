@@ -1,6 +1,7 @@
 package reports
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"strings"
@@ -335,13 +336,45 @@ func (c *composer) describeTimes(shown *ShownTimes) string {
 		if row.ComparedText != nil {
 			one += ", and " + *row.ComparedText + " " + inPeriod(c.at.spoken())
 		}
-		said = append(said, one)
+		if row.Target != nil {
+			one += ", " + lowered(row.Target.DifferenceText)
+		}
+		said = append(said, one+c.when(row.Spans))
 	}
 	if len(said) == 0 {
 		return ""
 	}
 
 	return shown.Label + ". " + strings.Join(said, ". ") + "."
+}
+
+// spokenSpans is how many times are said of one row, before the rest are only counted.
+const spokenSpans = 5
+
+// when says in words what is drawn: the longest times in order, and how many more there were.
+func (c *composer) when(spans []TimeSpan) string {
+	was := slices.DeleteFunc(slices.Clone(spans), func(one TimeSpan) bool { return one.So == nil || !*one.So })
+	if len(was) == 0 {
+		return ""
+	}
+	more := max(len(was)-spokenSpans, 0)
+	slices.SortStableFunc(was, func(a, b TimeSpan) int { return cmp.Compare(b.To.Sub(b.From), a.To.Sub(a.From)) })
+	was = was[:len(was)-more]
+	slices.SortFunc(was, func(a, b TimeSpan) int { return a.From.Compare(b.From) })
+	said := make([]string, len(was))
+	for i, one := range was {
+		from, to := one.From.In(c.at.zone), one.To.In(c.at.zone)
+		until := to.Format("2 January, 15:04")
+		if from.YearDay() == to.YearDay() && from.Year() == to.Year() {
+			until = to.Format("15:04")
+		}
+		said[i] = from.Format("2 January, 15:04") + " to " + until
+	}
+	if more > 0 {
+		said[len(said)-1] += ", and " + strconv.Itoa(more) + " shorter " + map[bool]string{true: "time", false: "times"}[more == 1]
+	}
+
+	return ". When: " + strings.Join(said, "; ")
 }
 
 func (c *composer) alertsMessage(shown *ShownAlerts) string {

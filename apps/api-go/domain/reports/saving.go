@@ -255,8 +255,11 @@ func keep(ctx context.Context, in *access.Context, report int64, edition *int64,
 		origin, in.User.ID, now, edition, report); err != nil {
 		return false, err
 	}
-	_, err = db.Exec(ctx, `delete from public.report_revisions where report_id = ? and id not in
-		(select id from public.report_revisions where report_id = ? order by revision desc limit ?)`, report, report, keptRevisions)
+	// The last one an AI saved stays longer: automatic sending asks whether a person has issued an
+	// edition since (reasonToWait).
+	_, err = db.Exec(ctx, `delete from public.report_revisions where report_id = ?
+		and id not in (select id from public.report_revisions where report_id = ? order by revision desc limit ?)
+		and id not in (select id from public.report_revisions where report_id = ? and origin is not null order by revision desc limit 1)`, report, report, keptRevisions, report)
 
 	return true, err
 }

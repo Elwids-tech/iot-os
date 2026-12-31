@@ -564,6 +564,7 @@ function Trend({ content, trend, stacked }: { content: ReportContent; trend: Ext
 
 function Times({ content, times, stacked }: { content: ReportContent; times: Extract<ReportContentPage, { component: "times" }>["times"]; stacked: boolean }) {
   const compares = content.compared !== null && times.rows.some((row) => row.compared_text !== null)
+  const targeted = Boolean(times.combined?.target) || times.rows.some((row) => row.target)
   const drawn = times.rows.filter((row) => row.spans?.length)
   const [from, to] = [dayStart(content.period.starts_on, content.timezone), dayStart(content.period.ends_on, content.timezone, 1)]
   const zone = new Intl.DateTimeFormat("en-GB", { timeZone: content.timezone, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
@@ -590,6 +591,11 @@ function Times({ content, times, stacked }: { content: ReportContent; times: Ext
                 {content.compared!.label}
               </TableHead>
             )}
+            {targeted && (
+              <TableHead scope="col" className="text-right">
+                Against its target
+              </TableHead>
+            )}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -600,7 +606,7 @@ function Times({ content, times, stacked }: { content: ReportContent; times: Ext
               </th>
               {!stacked && (
                 <TableCell className="w-1/2">
-                  <Bar value={row.value} compared={row.compared_value} lowest={0} highest={times.highest} />
+                  <Bar value={row.value} compared={row.compared_value} target={row.target?.value} lowest={0} highest={times.highest} />
                 </TableCell>
               )}
               <TableCell className={cn("text-right tabular-nums", row.problem ? "text-muted-foreground" : "font-semibold")}>
@@ -608,6 +614,7 @@ function Times({ content, times, stacked }: { content: ReportContent; times: Ext
                 {row.marks.length > 0 && <Star />}
               </TableCell>
               {compares && <TableCell className="text-right text-muted-foreground tabular-nums">{row.compared_text}</TableCell>}
+              {targeted && <TableCell className="text-right text-meta">{row.target && <Target target={row.target} />}</TableCell>}
             </TableRow>
           ))}
           {times.combined && (
@@ -618,6 +625,7 @@ function Times({ content, times, stacked }: { content: ReportContent; times: Ext
               {!stacked && <TableCell />}
               <TableCell className="text-right tabular-nums">{times.combined.text}</TableCell>
               {compares && <TableCell className="text-right tabular-nums">{times.combined.compared_text}</TableCell>}
+              {targeted && <TableCell className="text-right text-meta">{times.combined.target && <Target target={times.combined.target} />}</TableCell>}
             </TableRow>
           )}
         </TableBody>

@@ -229,9 +229,17 @@ type ListedReport struct {
 	// Held is why the latest draft that should have been sent by itself waits.
 	Held      *Held     `json:"held"`
 	Shared    bool      `json:"shared"`
+	OpenTo    OpenTo    `json:"open_to"`
 	Schedule  *NextRun  `json:"schedule"`
 	Abilities Abilities `json:"abilities"`
 	UpdatedAt string    `json:"updated_at"`
+}
+
+// OpenTo is who can open a report beside its author and those who manage reports.
+type OpenTo struct {
+	Everyone bool `json:"everyone"`
+	People   int  `json:"people"`
+	Roles    int  `json:"roles"`
 }
 
 const newestFirst = `r.updated_at desc, r.id desc`
@@ -327,9 +335,21 @@ func listed(ctx context.Context, in *access.Context, found []reportRow) ([]Liste
 	shown, at := make([]ListedReport, len(found)), map[int64]int{}
 	for i, report := range found {
 		at[report.ID] = i
-		shown[i] = ListedReport{UUID: report.UUID, Title: report.Title, Author: person(report.CreatedBy, report.AuthorName), Drafts: []ListedPeriod{}, Shared: report.Shared,
+		shown[i] = ListedReport{UUID: report.UUID, Title: report.Title, Author: person(report.CreatedBy, report.AuthorName), Drafts: []ListedPeriod{}, Shared: report.Shared, OpenTo: OpenTo{Everyone: report.Access == "organization"},
 			Abilities: abilitiesWith(in, &report, levels[report.ID]), UpdatedAt: api.Time(report.UpdatedAt)}
 		shown[i].Schedule = schedules[report.ID].summary(shown[i].Abilities)
+	}
+	opened, err := db.Select[struct {
+		ReportID      int64
+		People, Roles int
+	}](ctx, `select report_id, count(user_id) as people, count(role_id) as roles from public.report_shares where report_id = any(?) group by report_id`, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, one := range opened {
+		if to := &shown[at[one.ReportID]].OpenTo; !to.Everyone {
+			to.People, to.Roles = one.People, one.Roles
+		}
 	}
 	editions, err := db.Select[editionRow](ctx, selectEditions+` where e.report_id = any(?)`+latestFirst, ids)
 	if err != nil {

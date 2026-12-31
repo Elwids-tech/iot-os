@@ -451,6 +451,7 @@
       "value": null,
       "compared_text": null,
       "compared_value": null,
+      "target": null,
       "spans": [],
       "marks": [
        "low_coverage"
@@ -512,21 +513,30 @@
      "reading": "Energy",
      "group": null,
      "covered_percent": 0,
-     "compared_covered_percent": 0
+     "compared_covered_percent": 0,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Line 2",
      "reading": "Energy",
      "group": null,
      "covered_percent": 0,
-     "compared_covered_percent": 0
+     "compared_covered_percent": 0,
+     "measures": [
+      "energy"
+     ]
     },
     {
      "device": "Store 1",
      "reading": "Temperature",
      "group": null,
      "covered_percent": 0,
-     "compared_covered_percent": 0
+     "compared_covered_percent": 0,
+     "measures": [
+      "cold"
+     ]
     }
    ],
    "notes": [
