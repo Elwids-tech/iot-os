@@ -311,6 +311,8 @@ type TimesRow struct {
 	Spans   []TimeSpan `json:"spans"`
 	Marks   []string   `json:"marks"`
 	Problem *Problem   `json:"problem"`
+	// over is how many devices the time is of.
+	over int
 }
 
 // TimesTotal is the time of all rows, added.

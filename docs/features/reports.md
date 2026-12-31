@@ -48,6 +48,10 @@ show.
 A doughnut or a pie needs one figure that adds up and 2 to 12 parts. Each part has its
 percentage; small ones are drawn together as "Others" and keep their rows beside the chart.
 
+The time several devices spent above a limit or in a state is added up, and can be longer than
+the period. The figure's name and the platform's sentences say so: "for 30 d 10 h added up over
+2 devices".
+
 ## The next period
 
 **Prepare November 2026** stands on a report whose latest edition is issued and whose next period

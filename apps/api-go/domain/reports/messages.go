@@ -319,9 +319,9 @@ func (c *composer) timesMessage(shown *ShownTimes) string {
 
 		return shortened(said)
 	}
-	said := first.Name + " was " + where + " for " + first.Text + c.soFar()
+	said := first.Name + " was " + where + " for " + first.Text + addedUp(first.over) + c.soFar()
 	if len(shown.Rows) > 1 {
-		c.tell(timesPage, first.Name+" was "+where+" for longest, "+first.Text)
+		c.tell(timesPage, first.Name+" was "+where+" for longest, "+first.Text+addedUp(first.over))
 	} else {
 		c.tell(timesPage, said)
 	}
