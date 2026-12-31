@@ -45,6 +45,9 @@ import { lifecycleStorageKey, newerDevice, reconcileDevice } from "./lifecycle"
 import { ConfigurationSection } from "./ConfigurationSection"
 import { MeasurementsSection } from "./MeasurementsSection"
 import { CommandsSection } from "./CommandsSection"
+import { ConnectivitySection, OfflineNotice } from "./ConnectivitySection"
+import { useIsMobile } from "@iot-os/ui/hooks/use-mobile"
+import { DeviceFacts } from "./DeviceFacts"
 import { DeviceOverview } from "./DeviceOverview"
 import { AddToDashboard, EditDetails, FirmwareKitDialog, downloadDeviceSettings } from "./DeviceActions"
 import { toast } from "sonner"
@@ -261,6 +264,7 @@ function Workspace({
   const firmware = capabilities.connections && device.lifecycle !== "archived" && onboarding.data?.mode === "direct"
   const [settingsBusy, setSettingsBusy] = useState(false)
   const [dashboardParameters, setDashboardParameters] = useState<string[]>([])
+  const phone = useIsMobile()
   const archived = device.lifecycle === "archived"
   // Moving to another organization of the billing account (spec 031).
   const canMove = useCanMove(org, capabilities.move && !archived)
@@ -370,7 +374,13 @@ function Workspace({
             )}
           </>
         }
-        status={<StateLine device={device} />}
+        status={
+          <>
+            <StateLine device={device} />
+            {/* Phones show them on the Overview, after the readings. */}
+            {!phone && <DeviceFacts org={org} device={device} />}
+          </>
+        }
         tabs={
           <TabsList variant="boxed">
             {Object.entries(sections).map(([value, label]) => (
@@ -384,7 +394,10 @@ function Workspace({
           <>
             <RequestError error={error} />
             {device.link && <MovedNotice org={org} device={device.uuid} link={device.link} canStop={capabilities.move} />}
-            {device.diagnostic && (
+            {device.offline_alert && (
+              <OfflineNotice org={org} device={device} alert={device.offline_alert} explained={section === "connectivity"} />
+            )}
+            {device.diagnostic && !(device.offline_alert && device.diagnostic.startsWith("Offline")) && (
               <Alert>
                 <AlertTitle>Device needs attention</AlertTitle>
                 <AlertDescription>{device.diagnostic}</AlertDescription>
@@ -433,7 +446,12 @@ function Workspace({
             busy={locked}
           />
         </TabsContent>
-        <TabsContent value="connectivity">
+        <TabsContent value="connectivity" className="flex flex-col gap-(--panel-gap)">
+          {device.lifecycle === "active" && (
+            <div className="max-w-3xl">
+              <ConnectivitySection org={org} device={device} />
+            </div>
+          )}
           <DeviceConnectivity org={org} deviceUuid={device.uuid} />
         </TabsContent>
       </EntityPage>

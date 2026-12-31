@@ -276,6 +276,29 @@ type ProfileParameter = { uuid: string; key: string; data_type: string; unit: st
 export const numericParameters = <T extends ProfileParameter>(parameters: T[]) =>
   parameters.filter((p) => p.data_type === "number" || p.data_type === "integer")
 
+/** Lines one chart can hold: the series colours there are. */
+export const CHART_MAXIMUM = 6
+
+/**
+ * The readings a device's chart starts with: the most that share a unit and are close enough in
+ * value to compare, else the first that is not a coordinate. None when there are only coordinates.
+ */
+export function chartedByDefault(
+  readings: Array<{ parameter_uuid: string; unit: string | null; value: unknown }>,
+): string[] {
+  const groups = new Map<string, typeof readings>()
+  for (const r of readings) groups.set(r.unit ?? "", [...(groups.get(r.unit ?? "") ?? []), r])
+  const comparable = [...groups.values()]
+    .map((group) => group.slice(0, CHART_MAXIMUM))
+    .filter((group) => {
+      const values = group.map((r) => Number(r.value)).filter(Number.isFinite)
+      return group.length > 1 && values.length > 0 &&
+        Math.max(...values) - Math.min(...values) <= 0.5 * Math.max(...values.map(Math.abs))
+    })
+    .sort((a, b) => b.length - a.length)[0]
+  return (comparable ?? readings.filter((r) => r.unit !== "deg").slice(0, 1)).map((r) => r.parameter_uuid)
+}
+
 /** The location binding form; numbers stay text until saved. */
 export type LocationDraft = {
   latitude: string

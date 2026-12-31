@@ -36,7 +36,7 @@
   "required_capabilities": [
     "devices.view"
   ],
-  "revision": 10,
+  "revision": 11,
   "summary": "A registered device connects a discovered source to a published profile and an organization-owned configuration.",
   "questions": [
     "How do I add a device?",
@@ -103,7 +103,7 @@ Viewing requires device viewing permission. Registration and editing require dev
 3. Choose a published device profile, name the device, and choose **Continue**.
 4. Put the connection settings on the device, then check the connection and match its measurements to the profile.
 5. Activate, then inspect **Overview**, **Measurements**, and **History**.
-6. On **Overview**, the **Offline detection** panel shows whether the device is watched for going offline: when the platform last heard from it, when its last reading was taken, how often it usually reports, its polling interval if it is polled, and the **Offline after** in effect.
+6. On **Connectivity**, the **Offline detection** panel shows whether the device is watched for going offline: when the platform last heard from it, when its last reading was taken, how often it usually reports, its polling interval if it is polled, and the **Offline after** in effect.
 
 To onboard many sources of one type behind one gateway at once (this needs both device management and activation permission):
 

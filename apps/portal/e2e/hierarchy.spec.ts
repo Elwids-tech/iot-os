@@ -401,8 +401,9 @@ test("an entity's history and its branch at a past time; a device's places over 
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
   }
 
-  // The device page opens where the device has been.
+  // The device's details open where the device has been.
   await page.goto(`/organizations/${org}/devices/${deviceId}`)
+  await page.getByRole("button", { name: "All details" }).click()
   await page.getByRole("button", { name: "History", exact: true }).click()
   const sheet = page.getByRole("dialog", { name: "Where Energy meter has been" })
   await expect(sheet.getByText("Left Line 1: taken out of the hierarchy")).toBeVisible()

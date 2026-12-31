@@ -1,14 +1,15 @@
 import { Link } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
-import type { ConnectionStyle, ConnectivitySource, DeviceDetail } from "@iot-os/api-client"
+import type { ConnectionStyle, ConnectivitySource, DeviceDetail, OfflineAlert } from "@iot-os/api-client"
 import { RelativeTime } from "@iot-os/ui/components/freshness"
 import { Skeleton } from "@iot-os/ui/components/skeleton"
-import { Status } from "@iot-os/ui/components/status-mark"
+import { Alert, AlertDescription, AlertTitle } from "@iot-os/ui/components/alert"
+import { Status, StatusMark } from "@iot-os/ui/components/status-mark"
 import { statusOf } from "@iot-os/ui/lib/status"
 import { PropertyList } from "@iot-os/ui/templates/entity-page"
 import { api } from "../lib/api"
 import { connectivityStatus, formatDuration, offlineAfterText, offlineReason } from "./model"
-import { Section } from "./shared"
+import { devicePath, Section } from "./shared"
 
 const styles: Record<ConnectionStyle, string> = {
   stays_connected: "Stays connected",
@@ -22,18 +23,67 @@ const sources: Record<ConnectivitySource, string> = {
   device: "This device",
 }
 
+function useConnectivity(org: string, device: DeviceDetail) {
+  return useQuery({
+    queryKey: ["device-connectivity", org, device.uuid, device.state_revision],
+    queryFn: ({ signal }) => api.deviceConnectivity(org, device.uuid, signal),
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
+  })
+}
+
+/**
+ * The one place a device page says it is offline: for how long and why, and how often it
+ * usually reports, with the alert and how that is judged. The header says when it was last seen.
+ */
+export function OfflineNotice({
+  org,
+  device,
+  alert,
+  explained = false,
+}: {
+  org: string
+  device: DeviceDetail
+  alert: OfflineAlert
+  /** The Offline detection panel is on this tab already. */
+  explained?: boolean
+}) {
+  const state = useConnectivity(org, device).data?.state
+  return (
+    <Alert>
+      <AlertTitle>
+        <StatusMark tone="critical" className="whitespace-normal">
+          <span className="min-w-0">
+            Offline
+            {alert.since && (
+              <>
+                {" "}for <RelativeTime at={alert.since} bare />
+              </>
+            )}
+            {offlineReason(alert).replace(/^Offline/, "")}
+          </span>
+        </StatusMark>
+      </AlertTitle>
+      <AlertDescription className="flex flex-wrap gap-x-4 gap-y-1">
+        {state?.reporting_interval_seconds != null && (
+          <span>It usually reports about every {formatDuration(state.reporting_interval_seconds)}.</span>
+        )}
+        <Link to={`/organizations/${encodeURIComponent(org)}/alerts/${encodeURIComponent(alert.uuid)}`} className="tap-target">Open the alert</Link>
+        {!explained && (
+          <Link to={devicePath(org, device.uuid) + "/connectivity"} className="tap-target">Offline detection</Link>
+        )}
+      </AlertDescription>
+    </Alert>
+  )
+}
+
 /**
  * How offline detection sees the device (spec 018): its state, when it was last heard and
  * observed, how often it reports, and the Offline after in effect with where it came from.
  * Read-only until offline settings arrive.
  */
 export function ConnectivitySection({ org, device }: { org: string; device: DeviceDetail }) {
-  const connectivity = useQuery({
-    queryKey: ["device-connectivity", org, device.uuid, device.state_revision],
-    queryFn: ({ signal }) => api.deviceConnectivity(org, device.uuid, signal),
-    refetchInterval: 30_000,
-    refetchIntervalInBackground: false,
-  })
+  const connectivity = useConnectivity(org, device)
   const data = connectivity.data
   const state = data?.state
   const status = state ? connectivityStatus(state, device.diagnostic) : null

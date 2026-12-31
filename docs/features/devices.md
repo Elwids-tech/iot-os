@@ -459,6 +459,26 @@ Nothing is copied:
   device's `link.history` (`included`, `stopped_at`, `stopped_reason`) shows where it
   stands on both sides.
 
+## The device page's Overview
+
+A line under the device's name says where it is, its profile, what brings its readings in
+(its gateway or adapter) and its dashboards. **All details** beside it opens the rest:
+serial number, site, tags, attributes, configuration, hardware, place history and the
+device's ID. The Overview itself is one column, with nothing beside the readings:
+
+1. **Latest measurements**, with the trend and, once set, the thresholds of each reading.
+   A value that is not good says its quality and why under it (once, in the header, when
+   that holds for every reading), and a reading more than five
+   minutes behind the newest says its own age.
+2. The chart, over the same time range as the trends. It starts with the readings that
+   compare best (the most that share a unit and are close in value), and its picker holds
+   every numeric reading, up to six at a time. Each unit has its own plot. Then the
+   **Location** of a device with a position.
+3. **Activity**: active alerts, then the alerts and commands of the last seven days. It is
+   not drawn when there are none.
+
+On a phone the line under the name comes last, as **Details**, so the readings come first.
+
 ## Offline detection
 
 Every active device is watched for going offline, and an open offline alert is what
@@ -479,12 +499,15 @@ vendor device behind an adapter.
   paused") until the adapter is back and the device reports. Review
   ([ADR-025](../adr/ADR-025-review-follows-current-birth.md)) never makes a device
   offline either.
-- **Offline detection panel.** The device's **Overview** has an **Offline detection** panel with
+- **Offline notice.** An offline device says so once, above its tabs' content: for how long
+  and why, and how often it usually reports, with links to the open alert and to the panel
+  below.
+- **Offline detection panel.** The device's **Connectivity** tab has an **Offline detection** panel with
   the runtime's view: the monitoring state, when the platform last heard from the
   device (receipt time), when its newest reading was observed, its reporting interval,
   its poll interval if it is polled, the *Offline after* in effect and where it comes
   from (**Automatic** for now), and the locked **Connects to report** style of an
-  adapter device. The connection settings stay on the **Connectivity** tab.
+  adapter device. The connection settings are below it.
 - **States.** **Waiting for first report** (nothing heard since monitoring started),
   **Learning how often it reports** (fewer than three check-ins, so not judged by
   silence yet), **Monitored**, **Going offline** (within the grace period),
@@ -687,10 +710,13 @@ edit then show their values, and saving again keeps those.
 
 ## Thresholds
 
-A device follows the thresholds of its [profile](device-profiles.md)'s readings. Its
-Overview lists each reading with **Follows <profile>**, **This device's own values** or
-**None set**, shows the range the latest value is in, and lets a person with
-`Threshold.manage` set different values for this device or return to the profile's.
+A device follows the thresholds of its [profile](device-profiles.md)'s readings. In its
+Overview, the **Latest measurements** table shows each reading's ranges, the one the
+latest value is in, and **This device's own values** where it does not follow the
+profile. A person with `Threshold.manage` sets different values for this device from the
+reading's row (the gauge button), and returns to the profile's from the same editor with
+**Follow the profile**. For them the table also lists the readings that have not reported
+yet, so thresholds can be set before the first one arrives; counters have none here.
 [Dashboard panels](dashboards.md#thresholds-of-a-reading) that follow a reading use the
 same ranges.
 
