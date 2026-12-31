@@ -63,7 +63,7 @@ export function WhereTo({
           const target = targets.data?.data.find((candidate) => candidate.uuid === uuid)
           if (target) onChange(target)
         }}
-        loading={targets.isFetching || creating}
+        loading={targets.isPending || creating}
         disabled={creating}
         placeholder="Choose an organization"
         emptyText={account ? "Type a name to create a new organization." : "No organization matches."}

@@ -1878,6 +1878,8 @@ test("a point map is picked from one equipment, applied to similar ones, given a
   await expect(page.getByLabel("Data source name")).toHaveValue("Zone controller");
   await page.getByRole("button", { name: "Save point map" }).click();
   await expect(page).toHaveURL(base + "/" + id);
+  // The address changes before the saved page is drawn; a tab opened in between is lost.
+  await expect(page.getByRole("heading", { name: "Zone controller", level: 1 })).toBeVisible();
   const saved = requests.find((r) => r.path.endsWith("/device-adapters"))?.body;
   expect(saved.code).toBe("");
   expect(saved.fixtures).toEqual([]);

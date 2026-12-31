@@ -12,13 +12,14 @@ export function useSearchOptions<T>(load: (query: SearchQuery) => Promise<Pagina
   const [search, setSearch] = useState("")
   const [page, setPage] = useState(1)
   const [hasNextPage, setHasNextPage] = useState(false)
-  const [loading, setLoading] = useState(enabled)
+  // What the items answer; until it matches what is asked, they are loading.
+  const [answered, setAnswered] = useState<string>()
+  const asked = `${page}:${search}`
   const [failed, setFailed] = useState(false)
 
   useEffect(() => {
     if (!enabled) return
     let current = true
-    setLoading(true)
     const timer = window.setTimeout(() => {
       load({ search, page, perPage: 25 })
         .then((result) => {
@@ -31,14 +32,14 @@ export function useSearchOptions<T>(load: (query: SearchQuery) => Promise<Pagina
           if (current) setFailed(true)
         })
         .finally(() => {
-          if (current) setLoading(false)
+          if (current) setAnswered(asked)
         })
     }, 200)
     return () => {
       current = false
       window.clearTimeout(timer)
     }
-  }, [load, search, page, enabled])
+  }, [load, search, page, asked, enabled])
 
   return {
     items,
@@ -49,7 +50,7 @@ export function useSearchOptions<T>(load: (query: SearchQuery) => Promise<Pagina
         setSearch(value)
         setPage(1)
       },
-      loading,
+      loading: enabled && answered !== asked,
       page,
       hasNextPage,
       onPageChange: setPage,
