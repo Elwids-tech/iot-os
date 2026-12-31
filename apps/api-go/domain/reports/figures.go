@@ -52,6 +52,11 @@ func needsLimit(figure string) bool {
 	return slices.Contains([]string{"time_above", "time_below", "average_above", "average_below", "times_above"}, strings.TrimPrefix(figure, share))
 }
 
+// byDay is whether a figure compares or averages the days of a period.
+func byDay(figure string) bool {
+	return figure == "per_day" || figure == "highest_bucket" || figure == "lowest_bucket"
+}
+
 // ofOneDevice is whether a figure means nothing for several devices together.
 func ofOneDevice(figure string) bool { return figure == "average_above" || figure == "average_below" }
 

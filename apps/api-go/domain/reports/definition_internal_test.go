@@ -169,15 +169,6 @@ func numbered(i int) string { return fmt.Sprintf("00000000-0000-4000-8000-000000
 
 func TestWhatADefinitionCannotSay(t *testing.T) {
 	type edit = func(map[string]any)
-	set := func(path, field string, value any) edit {
-		return func(d map[string]any) {
-			at := d
-			if path != "" {
-				at = in(d, path)
-			}
-			at[field] = value
-		}
-	}
 	text := func(length int) string { return strings.Repeat("é", length) }
 	for _, test := range []struct {
 		name  string
@@ -299,6 +290,60 @@ func TestHoursOfAWeekCanBeDrawn(t *testing.T) {
 	in(sent, "pages.3")["bucket"] = "1h"
 	if _, found := problems(t, sent, nil, true); len(found) > 0 {
 		t.Error(found)
+	}
+}
+
+// set changes one field of a document.
+func set(path, field string, value any) func(map[string]any) {
+	return func(d map[string]any) {
+		at := d
+		if path != "" {
+			at = in(d, path)
+		}
+		at[field] = value
+	}
+}
+
+// A day has no days to compare, and is drawn by the hour.
+func TestAReportOfOneDay(t *testing.T) {
+	daily := func() map[string]any {
+		sent := document()
+		sent["period"] = map[string]any{"unit": "day"}
+		sent["targets"] = []any{}
+		sent["pages"] = []any{
+			map[string]any{"id": "p1", "component": "figures", "items": []any{map[string]any{"measure": "energy", "figure": "total"}}},
+			map[string]any{"id": "p2", "component": "trend", "measure": "energy", "compared": true},
+		}
+
+		return sent
+	}
+	definition, found := problems(t, daily(), nil, true)
+	if len(found) > 0 {
+		t.Fatal(found)
+	}
+	if definition.Period.Comparison != weekBefore || definition.Pages[1].Trend.Bucket != hourly {
+		t.Errorf("a day stands beside %s and is drawn by %s", definition.Period.Comparison, definition.Pages[1].Trend.Bucket)
+	}
+	for _, test := range []struct {
+		name         string
+		edit         func(map[string]any)
+		field, words string
+	}{
+		{"a total for each day", set("pages.0.items.0", "figure", "per_day"), "pages.0.items.0.figure", "Choose total"},
+		{"its highest day", set("pages.0.items.0", "figure", "highest_bucket"), "pages.0.items.0.figure", "Choose total"},
+		{"drawn by the day", set("pages.1", "bucket", "1d"), "pages.1.bucket", "by the hour"},
+		{"a week drawn by a step nobody knows", func(d map[string]any) { in(d, "period")["unit"], in(d, "pages.1")["bucket"] = "week", "2h" }, "pages.1.bucket", "Choose 1h, 1d or 1w"},
+		{"a week beside the same weekday", func(d map[string]any) {
+			d["period"] = map[string]any{"unit": "week", "comparison": "week_before"}
+		}, "period.comparison", "previous, year_before or none"},
+	} {
+		sent := daily()
+		test.edit(sent)
+		if _, found := problems(t, sent, nil, true); !slices.ContainsFunc(found, func(one string) bool {
+			return strings.HasPrefix(one, test.field+": ") && strings.Contains(one, test.words)
+		}) {
+			t.Errorf("%s: got %q", test.name, found)
+		}
 	}
 }
 

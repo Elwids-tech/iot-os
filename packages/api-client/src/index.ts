@@ -1015,6 +1015,22 @@ export class ApiClient {
   updateReportAccess(org: string, report: string, values: import("./reports").ReportAccessInput) {
     return this.data<import("./reports").ReportAccess>(`${this.reportsPath(org, report)}/access`, "PUT", values)
   }
+  /** When the report is prepared by itself, `null` when it is not; needs the schedule ability. */
+  reportSchedule(org: string, report: string) {
+    return this.data<import("./reports").ReportSchedule | null>(`${this.reportsPath(org, report)}/schedule`)
+  }
+  /** Has drafts of the report prepared, as the signed-in person. Starts a paused schedule again. */
+  saveReportSchedule(org: string, report: string, values: import("./reports").ReportScheduleInput) {
+    return this.data<import("./reports").ReportSchedule>(`${this.reportsPath(org, report)}/schedule`, "PUT", values)
+  }
+  /** Stops it. The drafts it prepared stay. */
+  async stopReportSchedule(org: string, report: string): Promise<void> {
+    await this.request(`${this.reportsPath(org, report)}/schedule`, { method: "DELETE" })
+  }
+  /** The next runs of a schedule that is not saved. */
+  previewReportSchedule(org: string, report: string, values: import("./reports").ReportScheduleInput, signal?: AbortSignal) {
+    return this.data<{ timezone: string; upcoming: import("./reports").ReportUpcoming[] }>(`${this.reportsPath(org, report)}/schedule/preview`, "POST", values, signal)
+  }
   /** Roles and members matching a search, for sharing reports. */
   reportShareTargets(org: string, search = "") {
     return this.data<import("./reports").ReportShareTargets>(`/api/v1/organizations/${encodeURIComponent(org)}/report-share-targets?${new URLSearchParams({ search })}`)

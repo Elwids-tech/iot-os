@@ -199,6 +199,29 @@ export function EmailPreferences() {
           </PanelContent>
         </Panel>
       )}
+      {data && (
+        <Panel>
+          <PanelHeader>
+            <PanelTitle>Report emails</PanelTitle>
+            <PanelDescription>
+              When a report you scheduled is ready to review, still waits after three days, or is no longer prepared.
+            </PanelDescription>
+          </PanelHeader>
+          <PanelContent>
+            <SwitchField
+              align="end"
+              id="report-emails"
+              label="Email me about scheduled reports"
+              description={
+                data.email_enabled ? "Reports are prepared either way." : "Off while all emails are turned off above."
+              }
+              checked={data.email_enabled && data.report_email !== false}
+              disabled={save.isPending || !data.email_enabled}
+              onCheckedChange={(report_email) => save.mutate({ ...data, report_email })}
+            />
+          </PanelContent>
+        </Panel>
+      )}
     </>
   );
 }

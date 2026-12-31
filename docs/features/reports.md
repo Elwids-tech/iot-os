@@ -58,6 +58,34 @@ pages, groups and targets, and the actions that are not done. Other words are ne
 written for the period before stands beside each empty field. The assistant and agents prepare a
 period too, by saving the report with its dates.
 
+## A schedule
+
+**Schedule…** has the draft of each period prepared by itself. Nobody is sent it: a person reviews
+and issues it ([`schedule.go`](../../apps/api-go/domain/reports/schedule.go),
+[`ScheduleDialog.tsx`](../../apps/portal/src/reports/ScheduleDialog.tsx)).
+
+- **The day** is the first day or the first working day after the period, or up to ten working days
+  before a meeting such as the second Thursday, and never before the period is over. A daily report
+  covers every day or Monday to Friday, each prepared on the day after. Working days are Monday to
+  Friday: the platform knows no public holidays, and the dialog says so. The time is that of the
+  report's zone, and the dialog lists the next three before anything is saved.
+- **`reports:prepare`** runs every minute ([`due.go`](../../apps/api-go/domain/reports/due.go)). It
+  makes the draft and queues its figures, which the `reports-worker` reads. Making the draft and
+  moving the schedule on are one transaction that holds the report, so a second scheduler or a
+  restart neither repeats a period nor leaves one out. What was missed is prepared oldest first. A
+  draft somebody began while the period was under way is kept, and its figures are read again.
+- **As whom:** it is prepared as whoever saved the schedule last. When they left, or may no longer see
+  devices or change the report, it pauses. It also pauses when 12 drafts of the report wait. Saving
+  it again starts it with the next day that comes.
+- **Email** ([`notices.go`](../../apps/api-go/domain/reports/notices.go)): that a draft is ready, once
+  its figures are there; one reminder after three days, which names all that wait; and that a
+  schedule paused, to its owner, or to people who manage reports when the owner is gone. No email
+  has a figure in it. **Settings → My notifications** switches them off.
+
+The assistant and agents see when the next draft comes and cannot change it.
+
+## What it is compared with
+
 A report is compared with the period before, the same period a year earlier, or nothing. Totals of
 periods of different lengths also show their use a day, and the summary says which is longer. A
 target holds for the length it was typed for and is asked again for another. Lines of use by the
@@ -174,4 +202,5 @@ may only read reports, the assistant finds and reads them and drafts none.
 
 ## Later
 
-Schedules and email: the [tasks](../../specs/046-management-reports/tasks.md) have the order.
+Sending reports by email, also automatically: the [tasks](../../specs/046-management-reports/tasks.md)
+have the order.

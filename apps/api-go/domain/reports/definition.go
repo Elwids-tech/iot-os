@@ -12,14 +12,25 @@ import (
 	"app/support/rules"
 )
 
-// The periods and comparisons a report can have today. Days follow with the schedule of spec 046.
-var (
-	units       = []string{"week", "month", "quarter", "year", chosenDates}
-	comparisons = []string{"previous", yearBefore, "none"}
+// The periods a report can have.
+var units = []string{oneDay, "week", "month", "quarter", "year", chosenDates}
+
+const (
+	// yearBefore compares a period with the same one a year earlier.
+	yearBefore = "year_before"
+	// weekBefore compares a day with the same weekday a week earlier: a Monday beside a Sunday
+	// mostly shows the weekend.
+	weekBefore = "week_before"
 )
 
-// yearBefore compares a period with the same one a year earlier.
-const yearBefore = "year_before"
+// comparisonsOf are what a period of a unit can stand beside, the usual one first.
+func comparisonsOf(unit string) []string {
+	if unit == oneDay {
+		return []string{weekBefore, "previous", yearBefore, "none"}
+	}
+
+	return []string{"previous", yearBefore, "none"}
+}
 
 var currencyShape = regexp.MustCompile(`^[A-Z]{3}$`)
 
@@ -36,7 +47,8 @@ func parse(value php.Value, path string) (*Definition, *api.Invalid) {
 		fields.refuse("timezone", "Choose a time zone such as Europe/London.")
 	}
 	period := fields.sub("period")
-	definition.Period = Period{Unit: period.one("unit", false, units...), Comparison: period.one("comparison", true, comparisons...)}
+	definition.Period.Unit = period.one("unit", false, units...)
+	definition.Period.Comparison = period.one("comparison", true, comparisonsOf(definition.Period.Unit)...)
 	period.done()
 
 	fields.each("measures", 1, maxMeasures, "measure", func(r *reader) { definition.Measures = append(definition.Measures, measureFrom(r)) })
@@ -145,7 +157,7 @@ func pageFrom(r *reader) Page {
 		}
 		page.Comparison = shown
 	case trendPage:
-		shown := &Trend{Measure: r.id("measure"), Series: []*Of{}, Bucket: r.one("bucket", true, "1d", "1h", "1w"), Compared: r.yes("compared")}
+		shown := &Trend{Measure: r.id("measure"), Series: []*Of{}, Bucket: r.one("bucket", true, "", hourly, daily, weekly), Compared: r.yes("compared")}
 		for i, item := range r.list("series", 0, maxSeries, "line") {
 			shown.Series = append(shown.Series, ofOf(item, r.at("series")+"."+strconv.Itoa(i), r.invalid))
 		}
@@ -211,7 +223,19 @@ func (d *Definition) finish() {
 		if shown := d.Pages[i].Comparison; shown != nil && shown.Draw != "bars" {
 			shown.Combined = true
 		}
+		if shown := d.Pages[i].Trend; shown != nil && shown.Bucket == "" {
+			shown.Bucket = usualBucket(d.Period.Unit)
+		}
 	}
+}
+
+// usualBucket is the step of a line where nobody chose one.
+func usualBucket(unit string) string {
+	if unit == oneDay {
+		return hourly
+	}
+
+	return daily
 }
 
 // connected refuses what is named twice, and what points to nothing in the report.
@@ -474,6 +498,8 @@ func (c *checker) figure(at string, measure *Measure, kind, figure string, sever
 	switch {
 	case kind == "" && !aFigure(figure), kind != "" && state != "" && kind != kindState, kind != "" && state == "" && !slices.Contains(figuresOf[kind], figure):
 		c.refuse(at, c.noFigure(measure, kind, figure))
+	case c.definition.Period.Unit == oneDay && byDay(figure):
+		c.refuse(at, "A report of one day has no figure for each day. Choose total.")
 	case kind == kindState && state != "" && !c.hasState(measure, state):
 		c.refuse(at, measure.Name+" has no state “"+state+"”.")
 	case needsLimit(figure) && measure.Limit == nil:
@@ -612,6 +638,9 @@ func (c *checker) trend(at string, shown *Trend, kinds map[string]string, named 
 	if shown.Compared && len(shown.Series) > 1 {
 		c.refuse(at+".compared", "The period before can stand beside one line, and this page has "+strconv.Itoa(len(shown.Series))+".")
 	}
+	if c.definition.Period.Unit == oneDay && shown.Bucket != hourly {
+		c.refuse(at+".bucket", "A day is drawn by the hour. Choose 1h.")
+	}
 	if points := pointsIn(c.definition.Period.Unit, shown.Bucket); points > maxChartPoints {
 		c.refuse(at+".bucket", "Hours of a whole "+periodWord(c.definition.Period.Unit)+" are too many points to read. Choose days.")
 	}
@@ -646,7 +675,7 @@ func ofKey(of *Of) string {
 
 // pointsIn is the most points a line has with a bucket.
 func pointsIn(unit, bucket string) int {
-	days := map[string]int{"week": 7, "month": 31, "quarter": 92}[unit]
+	days := map[string]int{oneDay: 1, "week": 7, "month": 31, "quarter": 92}[unit]
 	if days == 0 {
 		// A year, and chosen dates may be as long.
 		days = 366

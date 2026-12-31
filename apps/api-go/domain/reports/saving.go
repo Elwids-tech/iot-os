@@ -104,6 +104,8 @@ func periodOf(ctx context.Context, fields *php.Object, unit, zone string) (span,
 func within(ctx context.Context, period span, unit, zone string) (span, *web.Response) {
 	if !period.whole(unit) {
 		switch {
+		case unit == oneDay:
+			return period, api.Refused("ends_on", "A report of one day has the same first and last day.")
 		case unit == "week":
 			return period, api.Refused("starts_on", "Choose a whole week, from Monday to Sunday.")
 		case unit == chosenDates && period.last.Before(period.first):
@@ -322,10 +324,8 @@ func Save(r *web.Request) *web.Response {
 
 // answered is the report as it is now, with the draft that was saved with it.
 func answered(ctx context.Context, in *access.Context, report int64, saved *int64, err error, status int) *web.Response {
-	if answer := input.AnswerOf(err); answer != nil {
-		return answer
-	} else if err != nil {
-		return web.Fail(err)
+	if err != nil {
+		return failed(err)
 	}
 	row, err := db.SelectOne[reportRow](ctx, selectReports+` where r.id = ?`, report)
 	if err != nil {
@@ -470,6 +470,9 @@ func save(ctx context.Context, in *access.Context, id int64, asked *change) (*in
 	}
 	if _, err := db.Exec(ctx, `update public.reports set title = ?, definition = ?::jsonb, revision = revision + 1, updated_by = ?, updated_at = ? where id = ?`,
 		definition.Title, string(written), in.User.ID, now, id); err != nil {
+		return nil, err
+	}
+	if err := replan(ctx, in.OrganizationID, id, before.Period.Unit); err != nil {
 		return nil, err
 	}
 	isNew, err := keep(ctx, in, id, saved, asked.origin, asked.origin == nil && asked.restores == nil, now)

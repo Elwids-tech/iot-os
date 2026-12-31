@@ -26,12 +26,14 @@ type Person struct {
 }
 
 type reportRow struct {
-	ID         int64
-	UUID       string
-	Title      string
-	Definition string
-	Revision   int
-	Access     string
+	ID   int64
+	UUID string
+	// OrganizationID is for work that nobody asked for in a request.
+	OrganizationID int64
+	Title          string
+	Definition     string
+	Revision       int
+	Access         string
 	// Shared is whether somebody beside the author and those who manage reports may open it.
 	Shared      bool
 	CreatedBy   *int64
@@ -42,7 +44,7 @@ type reportRow struct {
 	UpdatedAt   time.Time
 }
 
-const selectReports = `select r.id, r.uuid::text as uuid, r.title, r.definition::text as definition, r.revision, r.access,
+const selectReports = `select r.id, r.uuid::text as uuid, r.organization_id, r.title, r.definition::text as definition, r.revision, r.access,
 		(r.access = 'organization' or exists (select 1 from public.report_shares share where share.report_id = r.id)) as shared, r.created_by, author.name as author_name,
 		r.updated_by, updater.name as updater_name, r.created_at, r.updated_at
 	  from public.reports r
@@ -144,12 +146,15 @@ type Report struct {
 	Editions   []Edition       `json:"editions"`
 	// Next is the period that can be prepared, null while it has not begun, and for somebody who
 	// may not prepare it.
-	Next      *NextPeriod `json:"next_period"`
-	Abilities Abilities   `json:"abilities"`
-	Author    *Person     `json:"author"`
-	UpdatedBy *Person     `json:"updated_by"`
-	CreatedAt string      `json:"created_at"`
-	UpdatedAt string      `json:"updated_at"`
+	Next *NextPeriod `json:"next_period"`
+	// Schedule is when it is prepared by itself, null when it is not, and for somebody who may not
+	// change that.
+	Schedule  *NextRun  `json:"schedule"`
+	Abilities Abilities `json:"abilities"`
+	Author    *Person   `json:"author"`
+	UpdatedBy *Person   `json:"updated_by"`
+	CreatedAt string    `json:"created_at"`
+	UpdatedAt string    `json:"updated_at"`
 }
 
 // shown is the report as the API shows it.
@@ -165,6 +170,11 @@ func (r reportRow) shown(ctx context.Context, can Abilities) (*Report, error) {
 			shown.Editions = append(shown.Editions, edition.shown())
 		}
 	}
+	schedules, err := schedulesOf(ctx, r.ID)
+	if err != nil {
+		return nil, err
+	}
+	shown.Schedule = schedules[r.ID].summary(can)
 	if !can.Edit {
 		return shown, nil
 	}
@@ -196,6 +206,7 @@ type ListedReport struct {
 	LatestIssued *ListedPeriod  `json:"latest_issued"`
 	Drafts       []ListedPeriod `json:"drafts"`
 	Shared       bool           `json:"shared"`
+	Schedule     *NextRun       `json:"schedule"`
 	Abilities    Abilities      `json:"abilities"`
 	UpdatedAt    string         `json:"updated_at"`
 }
@@ -286,11 +297,16 @@ func listed(ctx context.Context, in *access.Context, found []reportRow) ([]Liste
 	if err != nil {
 		return nil, err
 	}
+	schedules, err := schedulesOf(ctx, ids...)
+	if err != nil {
+		return nil, err
+	}
 	shown, at := make([]ListedReport, len(found)), map[int64]int{}
 	for i, report := range found {
 		at[report.ID] = i
 		shown[i] = ListedReport{UUID: report.UUID, Title: report.Title, Author: person(report.CreatedBy, report.AuthorName), Drafts: []ListedPeriod{}, Shared: report.Shared,
 			Abilities: abilitiesWith(in, &report, levels[report.ID]), UpdatedAt: api.Time(report.UpdatedAt)}
+		shown[i].Schedule = schedules[report.ID].summary(shown[i].Abilities)
 	}
 	editions, err := db.Select[editionRow](ctx, selectEditions+` where e.report_id = any(?)`+latestFirst, ids)
 	if err != nil {

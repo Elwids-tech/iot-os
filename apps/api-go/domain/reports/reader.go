@@ -158,9 +158,12 @@ func (r *reader) one(field string, optional bool, choices ...string) string {
 	}
 	text, _ := value.(string)
 	for _, choice := range choices {
-		if text == choice {
+		if text == choice && text != "" {
 			return text
 		}
+	}
+	if choices[0] == "" {
+		choices = choices[1:]
 	}
 	r.refuse(field, "Choose "+or(choices)+".")
 

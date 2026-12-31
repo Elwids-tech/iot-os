@@ -8,11 +8,12 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { EmptyState } from "@iot-os/ui/components/empty-state"
 import { SelectField } from "@iot-os/ui/components/form-fields"
 import { Panel } from "@iot-os/ui/components/panel"
+import { SearchableSelect } from "@iot-os/ui/components/searchable-select"
 import { Skeleton } from "@iot-os/ui/components/skeleton"
 import { StatusMark } from "@iot-os/ui/components/status-mark"
 import { useIsMobile } from "@iot-os/ui/hooks/use-mobile"
 import { WorkspacePage } from "@iot-os/ui/templates/workspace-page"
-import { CalendarPlusIcon, DownloadIcon, EllipsisIcon, FilePenLineIcon, FileTextIcon, PlayIcon, PresentationIcon, Trash2Icon, UsersRoundIcon } from "lucide-react"
+import { CalendarClockIcon, CalendarPlusIcon, DownloadIcon, EllipsisIcon, FilePenLineIcon, FileTextIcon, PlayIcon, PresentationIcon, Trash2Icon, UsersRoundIcon } from "lucide-react"
 import { Confirm, LoadError, errorMessage } from "../components/forms"
 import { usePageContext } from "../assistant/pageContext"
 import { api } from "../lib/api"
@@ -21,6 +22,7 @@ import { FigureDetails, type FigureDetail } from "./FigureDetails"
 import { PrepareDialog, mayCorrect, useNewDraft } from "./NextEdition"
 import { PresentView } from "./PresentView"
 import { PdfPreview } from "./PdfPreview"
+import { ScheduleDialog } from "./ScheduleDialog"
 import { ShareReport } from "./ShareReport"
 import { longDay, mayEdit, periodLabel, reportsPath, today } from "./model"
 import { FittedPage, ReportPageView } from "./pages/ReportPageView"
@@ -65,6 +67,7 @@ export function ReportReader({ org, report, edition }: { org: string; report: Re
   const [choosing, setChoosing] = useState(false)
   const [correcting, setCorrecting] = useState(false)
   const [sharing, setSharing] = useState(false)
+  const [scheduling, setScheduling] = useState(false)
   // The next period stands out once it is over and the one before is issued.
   const next = report.abilities.edit && report.next_period?.over && report.editions[0]?.state === "issued" ? report.next_period : null
   const prepare = useNewDraft(org, report.uuid, () => api.prepareReportEdition(org, report.uuid))
@@ -109,6 +112,12 @@ export function ReportReader({ org, report, edition }: { org: string; report: Re
                     Share…
                   </DropdownMenuItem>
                 )}
+                {report.abilities.schedule && (
+                  <DropdownMenuItem onSelect={() => setScheduling(true)}>
+                    <CalendarClockIcon />
+                    Schedule…
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem onSelect={() => setPreviewing(true)}>
                   <FileTextIcon />
                   Show the PDF
@@ -144,7 +153,7 @@ export function ReportReader({ org, report, edition }: { org: string; report: Re
         tools={
           others.length > 1 ? (
             <div className="w-64">
-              <SelectField label="Edition" labelHidden value={edition.uuid} options={others.map((one) => ({ value: one.uuid, label: editionName(one) }))} onChange={(uuid) => navigate(reportsPath(org, report.uuid, uuid))} />
+              <EditionField value={edition} editions={others} onChange={(uuid) => navigate(reportsPath(org, report.uuid, uuid))} />
             </div>
           ) : (
             <span className="text-body text-muted-foreground">{editionName(edition)}</span>
@@ -196,6 +205,7 @@ export function ReportReader({ org, report, edition }: { org: string; report: Re
           }}
         />
       )}
+      {scheduling && <ScheduleDialog org={org} report={report} onClose={() => setScheduling(false)} />}
       {sharing && <ShareReport org={org} report={report} onClose={() => setSharing(false)} />}
       {choosing && mayEdit(report) && <PrepareDialog org={org} report={report} onClose={() => setChoosing(false)} />}
       <Confirm
@@ -231,3 +241,24 @@ export const HiddenFigures = () => (
     <EmptyState inset icon={<FileTextIcon />} title="You cannot see the figures of this draft" description="They come from devices you may not see. Once the edition is issued, you can read it here." />
   </Panel>
 )
+
+/** Another edition of the report. A daily one has hundreds, which are found by typing. */
+function EditionField({ value, editions, onChange }: { value: ReportEdition; editions: ReportEdition[]; onChange: (uuid: string) => void }) {
+  const [search, setSearch] = useState("")
+  const options = editions.map((one) => ({ value: one.uuid, label: editionName(one) }))
+  if (options.length <= 24) return <SelectField label="Edition" labelHidden value={value.uuid} options={options} onChange={onChange} />
+  const wanted = search.trim().toLowerCase()
+  return (
+    <SearchableSelect
+      label="Edition"
+      labelHidden
+      value={value.uuid}
+      selectedLabel={editionName(value)}
+      options={options.filter((one) => one.label.toLowerCase().includes(wanted))}
+      search={search}
+      onSearchChange={setSearch}
+      emptyText="No edition with that date."
+      onChange={onChange}
+    />
+  )
+}

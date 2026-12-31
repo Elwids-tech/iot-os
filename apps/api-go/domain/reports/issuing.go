@@ -170,7 +170,7 @@ func issue(ctx context.Context, in *access.Context, reportID, draftID int64, rev
 
 // mostIssued is how many issued editions a report keeps: five years of weeks, or two of days.
 func mostIssued(unit string) int {
-	if unit == "day" {
+	if unit == oneDay {
 		return maxIssuedDays
 	}
 

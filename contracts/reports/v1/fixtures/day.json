@@ -29,7 +29,7 @@
     "by": "platform"
    },
    "body": {
-    "text": "This report covers 1 device on 29 March 2026, compared with the Sunday before. Energy was 294.4 kWh, 1.9% less than the Sunday before, which is better. Energy on its highest day was 294.4 kWh, 1.9% less than the Sunday before.",
+    "text": "This report covers 1 device on 29 March 2026, compared with the Sunday before. Energy was 294.4 kWh, 1.9% less than the Sunday before, which is better.",
     "by": "platform"
    },
    "figures": [
@@ -54,35 +54,6 @@
      "per_day": null,
      "target": null,
      "verdict": "better",
-     "limit": null,
-     "price": null,
-     "covered_percent": 100,
-     "compared_covered_percent": 100,
-     "marks": [],
-     "from_edition": null,
-     "problem": null
-    },
-    {
-     "id": "f2",
-     "measure": "energy",
-     "label": "Energy, highest day",
-     "of": {
-      "name": "Bakery",
-      "devices": 1,
-      "device_uuid": "00000000-0000-4000-8000-004100000001",
-      "reading": "Energy"
-     },
-     "figure": "highest_bucket",
-     "unit": "kWh",
-     "text": "294.4 kWh",
-     "value": 294.4,
-     "compared_text": "300.0 kWh the Sunday before",
-     "compared_value": 300,
-     "difference_text": "1.9% less than the Sunday before",
-     "difference_percent": -1.9,
-     "per_day": null,
-     "target": null,
-     "verdict": null,
      "limit": null,
      "price": null,
      "covered_percent": 100,

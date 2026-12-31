@@ -160,7 +160,7 @@ const labelOf = (words: string) => (words.trim() ? words : null)
 /** The figure a measure can give that is nearest to the one it had. */
 function fitting(definition: ReportDefinition, facts: Facts, measureId: string, figure: string, several: boolean, only: (figure: string) => boolean = () => true) {
   const measure = definition.measures.find((one) => one.id === measureId)!
-  const choices = figuresFor(measure, facts.of(measure), several).filter((one) => !one.disabled && only(one.value))
+  const choices = figuresFor(measure, facts.of(measure), several, definition.period.unit).filter((one) => !one.disabled && only(one.value))
   return choices.some((one) => one.value === figure) ? figure : (choices[0]?.value ?? figure)
 }
 
@@ -180,7 +180,7 @@ function FiguresSettings({ page, definition, facts, onPage, error }: Shared<Of<"
               error={error(`items.${i}.measure`)}
               onChange={(id) => change(i, { measure: id, of: null, label: null, figure: fitting(definition, facts, id, item.figure, (definition.measures.find((one) => one.id === id)?.readings.length ?? 0) > 1) })}
             />
-            <SelectField label="Figure" value={item.figure} options={measure ? figuresFor(measure, facts.of(measure), several) : []} error={error(`items.${i}.figure`)} onChange={(figure) => change(i, { figure })} />
+            <SelectField label="Figure" value={item.figure} options={measure ? figuresFor(measure, facts.of(measure), several, definition.period.unit) : []} error={error(`items.${i}.figure`)} onChange={(figure) => change(i, { figure })} />
             <SelectField
               label="Of"
               value={ofKey(item.of)}
@@ -262,7 +262,7 @@ function ComparisonSettings({ page, definition, facts, onPage, error }: Shared<O
             <SelectField
               label="Figure"
               value={column.figure}
-              options={measure ? figuresFor(measure, facts.of(measure), page.rows === "groups").filter((one) => !only || only(one.value)) : []}
+              options={measure ? figuresFor(measure, facts.of(measure), page.rows === "groups", definition.period.unit).filter((one) => !only || only(one.value)) : []}
               error={error(`columns.${i}.figure`)}
               onChange={(figure) => change(i, { figure })}
             />
@@ -333,7 +333,7 @@ function TrendSettings({ page, definition, facts, onPage, error, period, markedD
         value={page.bucket}
         options={[
           { value: "1h", label: "Hour", disabled: !steps(definition.period.unit)["1h"] },
-          { value: "1d", label: "Day" },
+          { value: "1d", label: "Day", disabled: !steps(definition.period.unit)["1d"] },
           { value: "1w", label: "Week", disabled: !steps(definition.period.unit)["1w"] },
         ]}
         help={error("bucket")}
@@ -379,7 +379,7 @@ function TimesSettings({ page, definition, facts, onPage, error }: Shared<Of<"ti
   return (
     <FormSection title={COMPONENTS.times.name} level={3}>
       <SelectField label="Measure" value={page.measure} options={timed.map((one) => ({ value: one.id, label: one.name }))} error={error("measure")} onChange={(id) => change({ measure: id, of: null, figure: fitting(definition, facts, id, page.figure, true, isTime) })} />
-      <SelectField label="Time" value={page.figure} options={measure ? figuresFor(measure, facts.of(measure), true).filter((one) => isTime(one.value)) : []} error={error("figure")} onChange={(figure) => change({ figure })} />
+      <SelectField label="Time" value={page.figure} options={measure ? figuresFor(measure, facts.of(measure), true, definition.period.unit).filter((one) => isTime(one.value)) : []} error={error("figure")} onChange={(figure) => change({ figure })} />
       <Choice label="Rows" value={page.rows} options={rowChoices(definition)} help={error("rows")} onChange={(rows) => change({ rows })} />
       {page.rows === "devices" && <SelectField label="Of" value={ofKey(page.of)} options={ofOptions(definition, page.measure, facts)} error={error("of")} onChange={(key) => change({ of: ofFrom(key) })} />}
       <SwitchField

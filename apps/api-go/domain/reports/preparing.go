@@ -243,6 +243,11 @@ func lockedReport(ctx context.Context, id int64) (*heldReport, error) {
 	if len(locked) == 0 {
 		return nil, input.Refuse(api.Message(http.StatusNotFound, ""))
 	}
+
+	return loadedReport(ctx, id)
+}
+
+func loadedReport(ctx context.Context, id int64) (*heldReport, error) {
 	report, err := db.SelectOne[reportRow](ctx, selectReports+` where r.id = ?`, id)
 	if err != nil {
 		return nil, err
@@ -321,16 +326,22 @@ func (h *heldReport) correct(ctx context.Context, in *access.Context, id int64) 
 	return h.begin(ctx, in, one.period(), zone, one.Version+1, texts.fit(h.definition, one.period()), nil)
 }
 
+// drafts is how many editions wait to be issued.
+func (h *heldReport) drafts() int {
+	waiting := 0
+	for _, one := range h.editions {
+		if one.State == draft {
+			waiting++
+		}
+	}
+
+	return waiting
+}
+
 // begin writes a draft and asks for its figures. The report itself does not change, so whoever is
 // editing another draft of it goes on.
 func (h *heldReport) begin(ctx context.Context, in *access.Context, period span, zone string, version int, texts Texts, origin *string) (int64, error) {
-	drafts := 0
-	for _, one := range h.editions {
-		if one.State == draft {
-			drafts++
-		}
-	}
-	if drafts >= maxDrafts {
+	if drafts := h.drafts(); drafts >= maxDrafts {
 		return 0, input.Refuse(api.Refused("starts_on", "This report has "+counted(drafts, "draft")+". Issue or delete one first."))
 	}
 	said, err := json.Marshal(texts)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { DeviceProfileParameter, ReportDefinition, ReportMeasure } from "@iot-os/api-client"
-import { comparisons, covered, datesProblem, daysIn, forAnother, forPeriods, lengthOf, figuresFor, fitted, freshId, kindOf, moved, newPage, notesOn, pagesLost, periodLabel, periodOf, periodsUntil, questionsIn, statesOf, textsToSend, today, unconfirmed, type MeasureFacts } from "./model"
+import { comparisons, covered, datesProblem, daysIn, forAnother, forPeriods, lengthOf, figuresFor, fitted, freshId, kindOf, moved, newPage, notesOn, pagesLost, periodLabel, periodOf, periodsUntil, questionsIn, statesOf, textsToSend, today, unconfirmed, type MeasureFacts, momentIn, scheduleDays, shortMomentIn } from "./model"
 
 const reading = (device: string) => ({ device_uuid: device, parameter_uuid: "p" })
 const energy: ReportMeasure = { id: "m1", name: "Energy", readings: [reading("a"), reading("b")], limit: null, price: null }
@@ -43,10 +43,39 @@ describe("longer periods", () => {
   })
 
   it("keeps a step that can be read, and a year has no other year before", () => {
-    const report = { period: { unit: "month", comparison: "year_before" }, pages: [{ id: "p1", component: "trend", bucket: "1d" }, { id: "about", component: "about" }] } as unknown as ReportDefinition
+    const report = { period: { unit: "month", comparison: "year_before" }, targets: [], pages: [{ id: "p1", component: "trend", bucket: "1d" }, { id: "about", component: "about" }] } as unknown as ReportDefinition
     expect(forPeriods(report, "year")).toMatchObject({ period: { unit: "year", comparison: "previous" }, pages: [{ bucket: "1w" }, { id: "about" }] })
     expect(forPeriods(report, "quarter")).toMatchObject({ period: { comparison: "year_before" }, pages: [{ bucket: "1d" }, {}] })
     expect(comparisons("year").map((one) => one.value)).toEqual(["previous", "none"])
+  })
+})
+
+describe("a report of one day", () => {
+  const month = {
+    period: { unit: "month", comparison: "previous" },
+    targets: [
+      { measure: "energy", figure: "total", group: null, value: 45000, better: "lower", for: "month" },
+      { measure: "energy", figure: "per_day", group: null, value: 1500, better: "lower", for: "month" },
+      { measure: "energy", figure: "highest_bucket", group: null, value: 2000, better: "lower", for: "month" },
+    ],
+    pages: [
+      { id: "p1", component: "figures", items: ["total", "per_day", "cost"].map((figure) => ({ measure: "energy", figure, of: null, label: null })) },
+      { id: "p2", component: "comparison", order_by: 0, columns: [{ measure: "energy", figure: "highest_bucket", label: null }] },
+      { id: "p3", component: "trend", bucket: "1d" },
+    ],
+  } as unknown as ReportDefinition
+  it("has no figure for each day, and is drawn by the hour", () => {
+    expect(forPeriods(month, "day")).toMatchObject({
+      period: { unit: "day", comparison: "week_before" },
+      targets: [{ figure: "total", value: 1500, for: "day" }],
+      pages: [{ items: [{ figure: "total" }, { figure: "cost" }] }, { order_by: null, columns: [{ figure: "total" }] }, { bucket: "1h" }],
+    })
+    expect(figuresFor(energy, counter, false, "day").map((one) => one.value)).toEqual(["total", "cost"])
+  })
+  it("stands beside the same weekday, and a month beside the month before", () => {
+    expect(comparisons("day").map((one) => one.label)).toEqual(["The same weekday a week earlier", "The day before", "The same weekday a year earlier", "Nothing"])
+    expect(forPeriods({ ...month, period: { unit: "day", comparison: "week_before" } }, "month").period).toEqual({ unit: "month", comparison: "previous" })
+    expect(periodOf("day", "2026-11-30")).toEqual({ starts_on: "2026-11-30", ends_on: "2026-11-30" })
   })
 })
 
@@ -177,5 +206,18 @@ describe("what an AI prepared", () => {
     const texts = { p: { message: null, body: null, actions: [], decision: "Buy it", decision_by: "agent" as const } }
     expect(textsToSend(texts, definition({ pages })).p).toMatchObject({ decision: "Buy it", decision_by: "agent" })
     expect(textsToSend({ p: { ...texts.p, decision: " " } }, definition({ pages })).p).toEqual({ message: null, body: null, actions: [] })
+  })
+})
+
+describe("when a report is prepared", () => {
+  it("offers the days that fit its periods", () => {
+    expect(scheduleDays("week").map((one) => one.value)).toEqual(["first_day"])
+    expect(scheduleDays("quarter").map((one) => one.label)).toEqual(["On the first working day after the quarter", "On the first day after the quarter", "Before a meeting"])
+    expect(scheduleDays("dates").map((one) => one.value)).toEqual(["first_working_day", "first_day"])
+    expect(scheduleDays("day").map((one) => one.value)).toEqual(["every_day", "monday_to_friday"])
+  })
+  it("says a moment on the clock of the report", () => {
+    expect(momentIn("2027-01-11T22:30:00+00:00", "Asia/Colombo")).toBe("Tuesday 12 January 2027 at 04:00")
+    expect(shortMomentIn("2027-01-12T00:00:00+00:00", "Europe/London")).toBe("Tue 12 Jan, 00:00")
   })
 })

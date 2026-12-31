@@ -34,7 +34,9 @@ type Abilities struct {
 	Edit   bool `json:"edit"`
 	Share  bool `json:"share"`
 	Delete bool `json:"delete"`
-	view   bool
+	// Schedule is whether they may have it prepared by itself: that is done as them.
+	Schedule bool `json:"schedule"`
+	view     bool
 }
 
 // abilitiesOf are the person's for a report: everything for their own while they may make reports,
@@ -62,7 +64,7 @@ func MayChange(ctx context.Context, in *access.Context) (bool, error) {
 
 func abilitiesWith(in *access.Context, report *reportRow, shared string) Abilities {
 	if in.Can(authorization.ReportManage) || report.CreatedBy != nil && *report.CreatedBy == in.User.ID && in.Can(authorization.ReportCreate) {
-		return Abilities{Edit: true, Share: true, Delete: true, view: true}
+		return Abilities{Edit: true, Share: true, Delete: true, Schedule: in.Can(authorization.DeviceView), view: true}
 	}
 	if !in.Can(authorization.ReportView) {
 		return Abilities{}

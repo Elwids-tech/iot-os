@@ -276,10 +276,6 @@ type scene struct {
 
 func (w *world) document(s scene) *Content {
 	w.t.Helper()
-	if s.unit == "day" {
-		// Daily reports come with the schedule; their documents are drawn before.
-		s.definition["period"] = map[string]any{"unit": "week"}
-	}
 	definition := parsed(w.t, s.definition)
 	if s.unit != "" {
 		definition.Period.Unit = s.unit
@@ -533,16 +529,16 @@ func quarterAgainstLastYear(t *testing.T) *Content {
 			map[string]any{"id": "p2", "component": "trend", "measure": "energy", "bucket": "1w", "compared": true}}}})
 }
 
-// oneDay is the Sunday the clocks go forward, of 23 hours, beside the Sunday before.
-func oneDay(t *testing.T) *Content {
+// daylight is the Sunday the clocks go forward, of 23 hours, beside the Sunday before.
+func daylight(t *testing.T) *Content {
 	w := newWorld(t)
 	meter := w.add("0041", 1, "Bakery", "Energy", kindCounter, "kWh", func(at time.Time) float64 { return swing(at, 300, 180) / 288 })
 
-	return w.document(scene{unit: "day", first: "2026-03-29", last: "2026-03-29", definition: map[string]any{"title": "Yesterday", "timezone": "Europe/London",
+	return w.document(scene{unit: "day", first: "2026-03-29", last: "2026-03-29", definition: map[string]any{"title": "Yesterday", "timezone": "Europe/London", "period": map[string]any{"unit": "day"},
 		"measures": []any{measureFor("energy", "Energy", []string{meter}, nil)},
 		"targets":  []any{map[string]any{"measure": "energy", "figure": "total", "group": nil, "value": nil, "better": "lower", "for": "week"}},
-		"pages": []any{map[string]any{"id": "p1", "component": "figures", "items": []any{figureFor("energy", "total", nil), figureFor("energy", "highest_bucket", nil)}},
-			map[string]any{"id": "p2", "component": "trend", "measure": "energy", "bucket": "1h", "compared": true}}}})
+		"pages": []any{map[string]any{"id": "p1", "component": "figures", "items": []any{figureFor("energy", "total", nil)}},
+			map[string]any{"id": "p2", "component": "trend", "measure": "energy", "compared": true}}}})
 }
 
 // noReadings is a report of devices that reported nothing.
@@ -594,7 +590,7 @@ func long(t *testing.T) *Content {
 
 func TestTheSharedDocumentsAreWhatThePlatformWrites(t *testing.T) {
 	made := map[string]*Content{"management-month": managementMonth(t), "cold-chain-month": coldChainMonth(t), "maintenance-week": maintenanceWeek(t),
-		"shares-month": sharesMonth(t), "day": oneDay(t), "quarter": quarterAgainstLastYear(t), "no-readings": noReadings(t), "long": long(t)}
+		"shares-month": sharesMonth(t), "day": daylight(t), "quarter": quarterAgainstLastYear(t), "no-readings": noReadings(t), "long": long(t)}
 	for name, content := range made {
 		for i := range content.Pages {
 			for _, problem := range content.Pages[i].problems() {

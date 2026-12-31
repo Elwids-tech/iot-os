@@ -252,6 +252,24 @@ func longDuration(d time.Duration) string {
 
 func count(n int64) string { return strconv.FormatInt(n, 10) }
 
+// PrepareReports is `reports:prepare` (spec 046 US6).
+type PrepareReports struct{}
+
+func (*PrepareReports) Name() string { return "reports:prepare" }
+func (*PrepareReports) Description() string {
+	return "Prepare the reports whose day and time have come, and remind of drafts that wait"
+}
+
+func (*PrepareReports) Run(ctx context.Context, c *console.Console) error {
+	prepared, err := reports.PrepareDue(ctx)
+	if err != nil {
+		return err
+	}
+	c.Info("Prepared " + count(int64(prepared)) + " editions of reports.")
+
+	return nil
+}
+
 // PruneReports is `reports:prune` (spec 046).
 type PruneReports struct{}
 

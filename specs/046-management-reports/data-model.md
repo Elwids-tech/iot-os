@@ -263,14 +263,18 @@ target. As `dashboard_shares`.
 
 **`report_schedules`**: `report_id` (unique), `day` (`first_day`, `first_working_day`,
 `before_meeting`; for a daily report `every_day`, `monday_to_friday`: the days reported on),
-`meeting` (for `before_meeting`: `week` 1 to 4 or `last`, `weekday`, and `working_days_before` 1 to 10),
-`at_time`, `owner_id` (as whom it prepares), `next_run_at` (indexed), `last_period_start`,
-`paused_reason`, `remind_after_days` (3), `automatic` (default false). `automatic` is refused while
-no edition of the report was issued by a person. A day before a meeting is never earlier than the
-first day after the period.
+`meeting` (for `before_meeting`: `week` first to fourth or `last`, `weekday`, and
+`working_days_before` 1 to 10), `at_time` and `timezone` (the report's, kept to show the next time),
+`owner_id` (as whom it prepares), `next_starts_on`, `next_ends_on` and `next_run_at` (indexed): the
+period that comes next, and when, and `paused_reason` (`drafts`, `owner`). A day before a meeting is
+never earlier than the first day after the period. PR 13 adds `automatic` (default false), which is
+refused while no edition of the report was issued by a person.
 
-`report_editions` gains `prepared_by_schedule`, `reminded_at`, `issued_automatically` (default
-false) and `held_reason`: why an automatic edition waits for a person. Its codes are those that
+`notification_preferences` gains `report_email` (default true).
+
+`report_editions` gains `prepared_by_schedule`, `told_at` and `reminded_at`: when its owner was told
+that it is ready, and that it still waits after three days. PR 13 adds `issued_automatically`
+(default false) and `held_reason`: why an automatic edition waits for a person. Its codes are those that
 refuse or warn when a person issues, and `low_coverage`, `changed_by_ai`, `draft_existed` and
 `earlier_period`. An edition with one is a draft; issuing clears it.
 

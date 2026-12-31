@@ -23,16 +23,22 @@ func dayOf(text string) (time.Time, bool) {
 	return at, err == nil && at.Year() >= 2000
 }
 
-// chosen is the unit of a report whose author chooses the first and the last day.
-const chosenDates = "dates"
+const (
+	// chosenDates is the unit of a report whose author chooses the first and the last day.
+	chosenDates = "dates"
+	// oneDay is the unit of a daily report.
+	oneDay = "day"
+)
 
 // monthsIn are how many calendar months a period of a unit has.
 var monthsIn = map[string]int{"month": 1, "quarter": 3, "year": 12}
 
-// whole is whether the span is one period of the unit: a week from Monday to Sunday, a calendar
+// whole is whether the span is one period of the unit: a day, a week from Monday to Sunday, a calendar
 // month, quarter or year, or any days that are not longer than a year.
 func (s span) whole(unit string) bool {
 	switch unit {
+	case oneDay:
+		return s.first.Equal(s.last)
 	case "week":
 		return s.first.Weekday() == time.Monday && s.last.Equal(s.first.AddDate(0, 0, 6))
 	case chosenDates:
@@ -44,6 +50,9 @@ func (s span) whole(unit string) bool {
 
 // around is the period of a unit that a day is in.
 func around(on time.Time, unit string) span {
+	if unit == oneDay {
+		return span{on, on}
+	}
 	if unit == "week" {
 		first := on.AddDate(0, 0, -(int(on.Weekday())+6)%7)
 
@@ -69,13 +78,12 @@ func (s span) after(unit string) span {
 func (s span) days() int { return int(math.Round(s.last.Sub(s.first).Hours()/24)) + 1 }
 
 // before is the period this one is compared with: the one before it, whatever its length, or the
-// same one a year earlier. A day is compared with the same weekday a week earlier, since a Sunday
-// is no Monday.
+// same one a year earlier, or for a day the same weekday a week earlier.
 func (s span) before(unit, comparison string) span {
 	switch {
 	case comparison == yearBefore:
 		return s.yearEarlier(unit)
-	case unit == "day":
+	case comparison == weekBefore:
 		return span{s.first.AddDate(0, 0, -7), s.last.AddDate(0, 0, -7)}
 	case monthsIn[unit] > 0:
 		return around(s.first.AddDate(0, 0, -1), unit)
@@ -84,11 +92,11 @@ func (s span) before(unit, comparison string) span {
 	return span{s.first.AddDate(0, 0, -s.days()), s.first.AddDate(0, 0, -1)}
 }
 
-// yearEarlier is the same period a year earlier. A week begins on a Monday, so it is the one 52
-// weeks earlier; 29 February is compared with the 28th.
+// yearEarlier is the same period a year earlier. For a week and a day it is the one 52 weeks
+// earlier, which has the same weekdays; 29 February is compared with the 28th.
 func (s span) yearEarlier(unit string) span {
 	switch {
-	case unit == "week":
+	case unit == "week" || unit == oneDay:
 		return span{s.first.AddDate(0, 0, -52*7), s.last.AddDate(0, 0, -52*7)}
 	case monthsIn[unit] > 0:
 		return around(s.first.AddDate(-1, 0, 0), unit)

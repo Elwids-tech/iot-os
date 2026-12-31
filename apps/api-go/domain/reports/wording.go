@@ -275,10 +275,14 @@ func (s span) label(unit string) string {
 }
 
 // spoken is the compared period inside a sentence: `October`, `the week before`,
-// `the Sunday before`, `the same quarter a year earlier`.
+// `the Sunday before`, `the day before`, `the same quarter a year earlier`.
 func (s span) spoken(unit, comparison string, beside span) string {
 	switch {
-	case unit == "day":
+	case unit == oneDay && comparison == yearBefore:
+		return "the " + s.first.Format("Monday") + " a year earlier"
+	case unit == oneDay && comparison == "previous":
+		return "the day before"
+	case unit == oneDay:
 		return "the " + s.first.Format("Monday") + " before"
 	case unit == "year":
 		return s.first.Format("2006")

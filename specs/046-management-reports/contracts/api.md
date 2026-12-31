@@ -112,12 +112,16 @@ null, and a draft answers 404.
 
 | Operation | Does | Who |
 | --- | --- | --- |
-| `GET`, `PUT`, `DELETE reports/{report}/schedule` | When the next period is prepared, with `next_run_at` in the report's zone, the day or the meeting it goes by, and `automatic`. Turning that on is 422 until a person has issued an edition | author, manage |
+| `GET`, `PUT`, `DELETE reports/{report}/schedule` | When drafts are prepared by themselves: `day`, `meeting`, `at_time`, `timezone`, `owner`, the three `upcoming` periods with their moments, and why it is `paused`. PUT makes the person its owner and starts a paused one again. PR 13 adds `automatic`: turning that on is 422 until a person has issued an edition | author, manage, with `Device.view` |
+| `POST reports/{report}/schedule/preview` | The next three runs of a schedule that is not saved | the same |
 | `GET`, `PUT reports/{report}/recipients` | Members and, where allowed, email addresses | author, manage |
 | `POST …/editions/{edition}/deliveries` | Sends an issued version to those who have not had it. 202 | who may issue |
 | `GET …/editions/{edition}/deliveries` | To whom, when and the result | who may edit |
 | `POST reports/{report}/unsubscribe` | The member stops getting it | the member |
 | `PUT settings/report-email` `{outside: bool}` | People without an account may get PDFs | `Organization.update` |
+
+A report and its row in the list have `schedule` (`at`, `timezone`, `paused`), null for somebody who
+may not change it, and `abilities` gains `schedule`.
 
 An address outside the organization gets a signed link in the email that does one thing: stop
 these emails. It opens no report.

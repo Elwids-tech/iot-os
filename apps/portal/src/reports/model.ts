@@ -9,6 +9,7 @@ import type {
   ReportOf,
   ReportPage,
   ReportPeriodUnit,
+  ReportScheduleDay,
   ReportTarget,
   ReportTexts,
   ReportTextsInput,
@@ -43,6 +44,7 @@ export type Period = { starts_on: string; ends_on: string }
 /** Chosen dates are at most this long. */
 const LONGEST = 366
 export const PERIODS: { value: ReportPeriodUnit; label: string; /** How many can be chosen from. */ listed: number }[] = [
+  { value: "day", label: "A day", listed: 0 },
   { value: "week", label: "A week, Monday to Sunday", listed: 26 },
   { value: "month", label: "A month", listed: 24 },
   { value: "quarter", label: "A quarter", listed: 8 },
@@ -52,8 +54,9 @@ export const PERIODS: { value: ReportPeriodUnit; label: string; /** How many can
 
 export const daysIn = ({ starts_on, ends_on }: Period) => Math.round((asDate(ends_on).getTime() - asDate(starts_on).getTime()) / DAY) + 1
 
-/** The whole week, Monday to Sunday, month, quarter or year that has the day. Chosen dates are two weeks up to it. */
+/** The day itself, or the whole week, Monday to Sunday, month, quarter or year that has it. Chosen dates are two weeks up to it. */
 export function periodOf(unit: ReportPeriodUnit, day: string): Period {
+  if (unit === "day") return { starts_on: day, ends_on: day }
   const at = asDate(day)
   const months = { month: 1, quarter: 3, year: 12 }[unit as string]
   if (months) {
@@ -101,9 +104,11 @@ export function periodLabel({ starts_on, ends_on }: Period): string {
 
 /** What the figures can stand beside. */
 export function comparisons(unit: ReportPeriodUnit): { value: ReportComparison; label: string }[] {
-  const what = unit === "dates" ? "dates" : unit
+  const what = unit === "dates" ? "dates" : unit === "day" ? "weekday" : unit
   return [
-    { value: "previous", label: unit === "dates" ? "As many days before" : `The ${what} before` },
+    // A Monday beside a Sunday mostly shows the weekend.
+    ...(unit === "day" ? [{ value: "week_before" as const, label: "The same weekday a week earlier" }] : []),
+    { value: "previous", label: unit === "dates" ? "As many days before" : `The ${unit} before` },
     // The year before is the same year.
     ...(unit === "year" ? [] : [{ value: "year_before" as const, label: `The same ${what} a year earlier` }]),
     { value: "none", label: "Nothing" },
@@ -111,15 +116,45 @@ export function comparisons(unit: ReportPeriodUnit): { value: ReportComparison; 
 }
 
 /** The smallest and the largest step of a line that a period has room for. */
-export const steps = (unit: ReportPeriodUnit) => ({ "1h": unit === "week", "1d": true, "1w": unit !== "week" })
+export const steps = (unit: ReportPeriodUnit) => ({ "1h": unit === "week" || unit === "day", "1d": unit !== "day", "1w": unit !== "week" && unit !== "day" })
+
+/** Figures that compare or average the days of a period, which one day does not have. */
+const byDay = (figure: string) => ["per_day", "highest_bucket", "lowest_bucket"].includes(figure)
+
+/** The figures of a page of one day: a total in place of one by the day, unless it is there. */
+const withoutDays = <T extends { measure: string; figure: string }>(items: T[]) =>
+  items.reduce<T[]>((kept, item) => {
+    if (!byDay(item.figure)) return [...kept, item]
+    const total = { ...item, figure: "total" }
+    return [...items, ...kept].some((one) => one.figure === "total" && one.measure === item.measure) ? kept : [...kept, total]
+  }, [])
+
+function forOneDay(page: ReportPage): ReportPage {
+  if (page.component === "figures") return { ...page, items: withoutDays(page.items) }
+  return page.component === "comparison" ? { ...page, columns: withoutDays(page.columns), order_by: page.columns.some((column) => byDay(column.figure)) ? null : page.order_by } : page
+}
+
+/** What each day should be is what one day should be, and comes before a total typed for a longer period. */
+function targetsOfOneDay(targets: ReportTarget[]): ReportTarget[] {
+  const days = targets.filter((one) => one.figure === "per_day").map((one) => ({ ...one, figure: "total", for: "day" as const }))
+  const known = (target: ReportTarget) => target.figure === "total" && days.some((one) => one.measure === target.measure && one.group === target.group)
+  return [...targets.filter((one) => !byDay(one.figure) && !known(one)), ...days]
+}
+
+/** The step of a line that can be read without choosing one. */
+const usualStep = (unit: ReportPeriodUnit) => (unit === "year" ? "1w" : unit === "day" ? "1h" : "1d")
 
 /** The definition for periods of another length: lines keep a step that can be read. */
 export function forPeriods(definition: ReportDefinition, unit: ReportPeriodUnit): ReportDefinition {
-  const { comparison } = definition.period
+  const known = comparisons(unit)
+  const { unit: before, comparison } = definition.period
+  const beside = unit === "day" && before !== "day" && comparison === "previous" ? "week_before" : comparison
+  const pages = definition.pages.map((page): ReportPage => (page.component === "trend" ? { ...page, bucket: usualStep(unit) } : page))
   return {
     ...definition,
-    period: { unit, comparison: unit === "year" && comparison === "year_before" ? "previous" : comparison },
-    pages: definition.pages.map((page) => (page.component === "trend" ? { ...page, bucket: unit === "year" ? "1w" : "1d" } : page)),
+    period: { unit, comparison: known.some((one) => one.value === beside) ? beside : known[0].value },
+    pages: unit === "day" ? pages.map(forOneDay) : pages,
+    targets: unit === "day" ? targetsOfOneDay(definition.targets) : definition.targets,
   }
 }
 
@@ -193,10 +228,10 @@ export function figureName(figure: string, states: NamedState[] = []): string {
 }
 
 /** The figures a measure can give: one that needs a limit or a price is offered, but says so. */
-export function figuresFor(measure: ReportMeasure, facts: MeasureFacts, several: boolean): FigureChoice[] {
+export function figuresFor(measure: ReportMeasure, facts: MeasureFacts, several: boolean, unit?: ReportPeriodUnit): FigureChoice[] {
   if (!facts.kind) return []
   const plain = Object.entries(FIGURES[facts.kind])
-    .filter(([value]) => !several || !ofOneDevice(value))
+    .filter(([value]) => (!several || !ofOneDevice(value)) && (unit !== "day" || !byDay(value)))
     .map(([value, label]) => {
       const lacks = needsLimit(value) && !measure.limit ? "set a limit first" : value === "cost" && !measure.price ? "set a price first" : null
       return { value, label: lacks ? `${label} (${lacks})` : label, disabled: lacks !== null }
@@ -273,7 +308,7 @@ export function newPage(component: Exclude<ReportComponent["component"], "about"
       if (!drawn) return null
       // A number has a line for each device; a counter's use adds up.
       const one = factsOf(drawn).kind === "number" && drawn.readings.length > 1 ? { device: drawn.readings[0].device_uuid } : null
-      return { id, component, measure: drawn.id, series: [one], bucket: "1d", compared: definition.period.comparison !== "none" }
+      return { id, component, measure: drawn.id, series: [one], bucket: usualStep(definition.period.unit), compared: definition.period.comparison !== "none" }
     }
     case "times": {
       const timed = known.find((one) => (factsOf(one).kind === "state" && factsOf(one).states.length) || one.limit)
@@ -382,3 +417,24 @@ export const notesOn = (notes: ReportNote[], marks: string[], measures: string[]
 
 /** Somebody who may change a report is given what it shows. */
 export const mayEdit = (report: Report): report is EditableReport => report.abilities.edit && report.definition !== null
+
+/** The days a report's draft can be prepared on, the usual one first. A weekly one has Mondays only. */
+export function scheduleDays(unit: ReportPeriodUnit): { value: ReportScheduleDay; label: string }[] {
+  const over = unit === "dates" ? "after the dates" : `after the ${unit}`
+  if (unit === "day") return [{ value: "every_day", label: "For every day, on the day after" }, { value: "monday_to_friday", label: "For Monday to Friday, on the day after" }]
+  if (unit === "week") return [{ value: "first_day", label: "On Monday, after the week" }]
+  const days: { value: ReportScheduleDay; label: string }[] = [{ value: "first_working_day", label: `On the first working day ${over}` }, { value: "first_day", label: `On the first day ${over}` }]
+  return unit === "dates" ? days : [...days, { value: "before_meeting", label: "Before a meeting" }]
+}
+
+/** `Tue 12 Jan, 08:00`, for a list. */
+export const shortMomentIn = (at: string, timeZone: string) => {
+  const [weekday, day, month, , , time] = momentIn(at, timeZone).split(" ")
+  return `${weekday.slice(0, 3)} ${day} ${month.slice(0, 3)}, ${time}`
+}
+
+/** `Tuesday 12 January 2027 at 08:00`, on the clock of a place. */
+export function momentIn(at: string, timeZone: string): string {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone }).formatToParts(new Date(at)).map((part) => [part.type, part.value]))
+  return `${parts.weekday} ${parts.day} ${parts.month} ${parts.year} at ${parts.hour}:${parts.minute}`
+}

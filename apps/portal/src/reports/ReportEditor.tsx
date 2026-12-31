@@ -15,7 +15,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@iot-os/ui/components/
 import { useIsMobile } from "@iot-os/ui/hooks/use-mobile"
 import { cn } from "@iot-os/ui/lib/utils"
 import { WorkspacePage } from "@iot-os/ui/templates/workspace-page"
-import { ArrowDownIcon, ArrowUpIcon, CalendarPlusIcon, CpuIcon, EllipsisIcon, EyeIcon, HistoryIcon, Loader2Icon, PlayIcon, PlusIcon, RefreshCwIcon, Trash2Icon, UsersRoundIcon } from "lucide-react"
+import { ArrowDownIcon, ArrowUpIcon, CalendarClockIcon, CalendarPlusIcon, CpuIcon, EllipsisIcon, EyeIcon, HistoryIcon, Loader2Icon, PlayIcon, PlusIcon, RefreshCwIcon, Trash2Icon, UsersRoundIcon } from "lucide-react"
 import { Confirm, RequestError, errorMessage } from "../components/forms"
 import { usePageContext } from "../assistant/pageContext"
 import { TimezoneField } from "../devices/TimezoneField"
@@ -29,12 +29,13 @@ import { PdfPreview } from "./PdfPreview"
 import { PeriodField } from "./PeriodFields"
 import { PresentView } from "./PresentView"
 import { HiddenFigures, editionName } from "./ReportReader"
+import { ScheduleDialog, nextRunText } from "./ScheduleDialog"
 import { ShareReport } from "./ShareReport"
 import { VersionsDialog } from "./VersionsDialog"
 import { useFacts } from "./facts"
 import { COMPONENTS, LIMITS, PERIODS, comparisons, fitted, forPeriods, mayEdit, moved, newPage, periodLabel, periodOf, reportsPath, today, unconfirmed } from "./model"
 import { FittedPage, ReportPageView } from "./pages/ReportPageView"
-import { editionKey, isCalculating, reportKey, useEdition, useEditionLogo } from "./requests"
+import { editionKey, isCalculating, reportKey, useEdition, useEditionLogo, useReport } from "./requests"
 import { UNSAVED, refusals, useDraft } from "./useDraft"
 
 type Addable = Exclude<ReportComponent["component"], "about">
@@ -81,6 +82,8 @@ function Editor({ org, report, latest, shown: kept, draft, onReload, onRestored 
   useEffect(() => {
     if (behind) void onReload().catch(() => null)
   }, [behind, latest])
+  // The report as it was opened, but for its schedule: that is saved beside the draft.
+  const schedule = (useReport(org, report.uuid).data ?? report).schedule
   const query = useEdition(org, report.uuid, draft.uuid)
   const edition = query.data ?? draft
   const content = edition.content
@@ -91,7 +94,7 @@ function Editor({ org, report, latest, shown: kept, draft, onReload, onRestored 
   const [asked, setAsked] = useSearchParams()
   const [selected, setSelected] = useState(kept.current ?? definition.pages[0]?.id)
   kept.current = selected
-  const [open, setOpen] = useState<"devices" | "issue" | "present" | "preview" | "versions" | "prepare" | "share" | "delete" | null>(() => (asked.has("pdf") ? "preview" : null))
+  const [open, setOpen] = useState<"devices" | "issue" | "present" | "preview" | "versions" | "prepare" | "share" | "schedule" | "delete" | null>(() => (asked.has("pdf") ? "preview" : null))
   const [detail, setDetail] = useState<FigureDetail | null>(null)
   const [tab, setTab] = useState("page")
   const at = Math.max(0, definition.pages.findIndex((page) => page.id === selected))
@@ -108,7 +111,7 @@ function Editor({ org, report, latest, shown: kept, draft, onReload, onRestored 
     onSuccess: (answer) => answer.draft && cache.setQueryData(editionKey(org, report.uuid, draft.uuid), answer.draft),
     onError: (reason) => toast.error(errorMessage(reason)),
   })
-  const openSaved = async (what: "present" | "preview" | "versions" | "prepare") => {
+  const openSaved = async (what: "present" | "preview" | "versions" | "prepare" | "schedule") => {
     if (await editor.settle()) setOpen(what)
     else toast.error(UNSAVED)
   }
@@ -205,6 +208,12 @@ function Editor({ org, report, latest, shown: kept, draft, onReload, onRestored 
                   <DropdownMenuItem onSelect={() => setOpen("share")}>
                     <UsersRoundIcon />
                     Share…
+                  </DropdownMenuItem>
+                )}
+                {report.abilities.schedule && (
+                  <DropdownMenuItem onSelect={() => void openSaved("schedule")}>
+                    <CalendarClockIcon />
+                    Schedule…
                   </DropdownMenuItem>
                 )}
                 <DropdownMenuItem disabled={calculating || refresh.isPending} onSelect={() => refresh.mutate()}>
@@ -411,6 +420,17 @@ function Editor({ org, report, latest, shown: kept, draft, onReload, onRestored 
                   noneLabel={`From its devices${definition.timezone ? "" : ` (${edition.timezone})`}`}
                   onChange={(timezone) => setDefinition({ ...definition, timezone: timezone || null })}
                 />
+                {report.abilities.schedule && (
+                  <div className="flex items-center justify-between gap-3 text-body">
+                    <div className="min-w-0">
+                      <p className="font-medium">Next draft</p>
+                      <p className="text-muted-foreground">{schedule ? nextRunText(schedule) : "Prepared by hand"}</p>
+                    </div>
+                    <Button variant="outline" size="sm" onClick={() => void openSaved("schedule")}>
+                      Schedule…
+                    </Button>
+                  </div>
+                )}
               </TabsContent>
             </Tabs>
           </Panel>
@@ -456,6 +476,7 @@ function Editor({ org, report, latest, shown: kept, draft, onReload, onRestored 
         />
       )}
       {content && <FigureDetails content={content} detail={detail} onClose={() => setDetail(null)} />}
+      {open === "schedule" && <ScheduleDialog org={org} report={{ uuid: report.uuid, title: definition.title || report.title }} onClose={() => setOpen(null)} />}
       {open === "share" && <ShareReport org={org} report={report} onClose={() => setOpen(null)} />}
       <Confirm
         open={open === "delete"}

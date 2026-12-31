@@ -16727,6 +16727,9 @@
                   "ticket_email": {
                     "type": "boolean"
                   },
+                  "report_email": {
+                    "type": "boolean"
+                  },
                   "grid": {
                     "type": "object",
                     "properties": {
@@ -47780,6 +47783,351 @@
         }
       }
     },
+    "/v1/organizations/{organization}/reports/{report}/schedule": {
+      "get": {
+        "operationId": "report.schedule.show",
+        "summary": "When a report is prepared by itself",
+        "description": "For the author and people who manage reports, who may also see devices. `data` is null without a schedule.",
+        "tags": [
+          "Report"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "report",
+            "in": "path",
+            "required": true,
+            "description": "The report's UUID. One the person may not open returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ReportSchedule"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true
+      },
+      "put": {
+        "operationId": "report.schedule.update",
+        "summary": "Has a report prepared by itself",
+        "description": "After each period a draft is prepared, on the chosen day and time in the report's time zone, and its owner is told by email. Nobody is sent the report. Whoever saves the schedule is its owner from then on. It begins with the next day that comes, also when it was paused.",
+        "tags": [
+          "Report"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "report",
+            "in": "path",
+            "required": true,
+            "description": "The report's UUID. One the person may not open returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportScheduleInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule with its next runs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ReportSchedule"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "x-rate-limits": [
+          {
+            "limit": 60,
+            "per": "minute",
+            "key": "user"
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "report.schedule.delete",
+        "summary": "Stops preparing a report by itself",
+        "description": "The drafts it prepared stay.",
+        "tags": [
+          "Report"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "report",
+            "in": "path",
+            "required": true,
+            "description": "The report's UUID. One the person may not open returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true
+      }
+    },
+    "/v1/organizations/{organization}/reports/{report}/schedule/preview": {
+      "post": {
+        "operationId": "report.schedule.preview",
+        "summary": "The next runs of a schedule before it is saved",
+        "description": "Nothing is saved.",
+        "tags": [
+          "Report"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "report",
+            "in": "path",
+            "required": true,
+            "description": "The report's UUID. One the person may not open returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportScheduleInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "timezone",
+                        "upcoming"
+                      ],
+                      "properties": {
+                        "timezone": {
+                          "type": "string"
+                        },
+                        "upcoming": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/ReportUpcoming"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "x-rate-limits": [
+          {
+            "limit": 60,
+            "per": "minute",
+            "key": "user"
+          }
+        ]
+      }
+    },
     "/v1/organizations/{organization}/role-permissions": {
       "get": {
         "operationId": "v1.organizations.roles.permissions",
@@ -68667,6 +69015,7 @@
           "definition",
           "editions",
           "next_period",
+          "schedule",
           "abilities",
           "author",
           "updated_by",
@@ -68718,13 +69067,25 @@
               }
             ]
           },
+          "schedule": {
+            "description": "For somebody who may change it; else null, as without a schedule.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportNextRun"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "abilities": {
             "type": "object",
             "description": "What the person may do with the report.",
             "required": [
               "edit",
               "share",
-              "delete"
+              "delete",
+              "schedule"
             ],
             "properties": {
               "edit": {
@@ -68735,6 +69096,10 @@
               },
               "delete": {
                 "type": "boolean"
+              },
+              "schedule": {
+                "type": "boolean",
+                "description": "Whether the person may have it prepared by itself, which is done as them."
               }
             }
           },
@@ -69233,6 +69598,7 @@
               "unit": {
                 "type": "string",
                 "enum": [
+                  "day",
                   "week",
                   "month",
                   "quarter",
@@ -69245,10 +69611,11 @@
                 "type": "string",
                 "enum": [
                   "previous",
+                  "week_before",
                   "year_before",
                   "none"
                 ],
-                "description": "The period before, or the same period a year earlier. A week is compared with the one 52 weeks earlier. `previous` when not given."
+                "description": "The period before, or the same period a year earlier. A week or a day is compared with the one 52 weeks earlier. `week_before` is for a day only: the same weekday a week earlier. When not given it is `week_before` for a day, else `previous`."
               }
             }
           },
@@ -69484,6 +69851,7 @@
           "author",
           "latest_issued",
           "drafts",
+          "schedule",
           "abilities",
           "updated_at"
         ],
@@ -69560,13 +69928,25 @@
             },
             "description": "The open drafts, the latest period first."
           },
+          "schedule": {
+            "description": "For somebody who may change it; else null, as without a schedule.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportNextRun"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "abilities": {
             "type": "object",
             "description": "What the person may do with the report.",
             "required": [
               "edit",
               "share",
-              "delete"
+              "delete",
+              "schedule"
             ],
             "properties": {
               "edit": {
@@ -69577,6 +69957,10 @@
               },
               "delete": {
                 "type": "boolean"
+              },
+              "schedule": {
+                "type": "boolean",
+                "description": "Whether the person may have it prepared by itself, which is done as them."
               }
             }
           },
@@ -69700,6 +70084,31 @@
           "over": {
             "type": "boolean",
             "description": "Whether it has ended, so that its figures are final."
+          }
+        }
+      },
+      "ReportNextRun": {
+        "type": "object",
+        "description": "When a report is prepared by itself next.",
+        "required": [
+          "at",
+          "timezone",
+          "paused"
+        ],
+        "properties": {
+          "at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null while the schedule is paused."
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "paused": {
+            "type": "boolean"
           }
         }
       },
@@ -70152,6 +70561,157 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "ReportSchedule": {
+        "type": "object",
+        "required": [
+          "day",
+          "meeting",
+          "at_time",
+          "timezone",
+          "owner",
+          "upcoming",
+          "paused"
+        ],
+        "properties": {
+          "day": {
+            "type": "string",
+            "enum": [
+              "first_day",
+              "first_working_day",
+              "before_meeting",
+              "every_day",
+              "monday_to_friday"
+            ],
+            "description": "The day after the period has ended. `before_meeting` is for months, quarters and years. A daily report has `every_day` or `monday_to_friday`: the days it is about, each prepared on the day after it."
+          },
+          "meeting": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportScheduleMeeting"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "at_time": {
+            "type": "string",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "description": "In the report's time zone."
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "owner": {
+            "description": "It is prepared as this person, who gets the emails. Null when their account is gone.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportPerson"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "upcoming": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportUpcoming"
+            },
+            "description": "The next three. Empty while paused."
+          },
+          "paused": {
+            "description": "Why nothing is prepared until somebody saves the schedule again.",
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "drafts",
+                  "owner"
+                ]
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "ReportScheduleInput": {
+        "type": "object",
+        "required": [
+          "day",
+          "at_time"
+        ],
+        "properties": {
+          "day": {
+            "type": "string",
+            "enum": [
+              "first_day",
+              "first_working_day",
+              "before_meeting",
+              "every_day",
+              "monday_to_friday"
+            ],
+            "description": "The day after the period has ended. `before_meeting` is for months, quarters and years. A daily report has `every_day` or `monday_to_friday`: the days it is about, each prepared on the day after it."
+          },
+          "at_time": {
+            "type": "string",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "description": "In the report's time zone."
+          },
+          "meeting": {
+            "$ref": "#/components/schemas/ReportScheduleMeeting"
+          }
+        }
+      },
+      "ReportScheduleMeeting": {
+        "type": "object",
+        "description": "A day of every month, such as the second Thursday, and how long before it the report is prepared.",
+        "required": [
+          "week",
+          "weekday",
+          "working_days_before"
+        ],
+        "properties": {
+          "week": {
+            "type": "string",
+            "enum": [
+              "first",
+              "second",
+              "third",
+              "fourth",
+              "last"
+            ]
+          },
+          "weekday": {
+            "type": "string",
+            "enum": [
+              "monday",
+              "tuesday",
+              "wednesday",
+              "thursday",
+              "friday",
+              "saturday",
+              "sunday"
+            ]
+          },
+          "working_days_before": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "description": "Monday to Friday are working days. Public holidays are not known."
           }
         }
       },
@@ -72214,6 +72774,7 @@
           "for": {
             "type": "string",
             "enum": [
+              "day",
               "week",
               "month",
               "quarter",
@@ -72403,6 +72964,35 @@
           "compared": {
             "type": "boolean",
             "description": "Draws the period before beside its one line."
+          }
+        }
+      },
+      "ReportUpcoming": {
+        "type": "object",
+        "description": "A period that will be prepared.",
+        "required": [
+          "starts_on",
+          "ends_on",
+          "at",
+          "early"
+        ],
+        "properties": {
+          "starts_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "ends_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it is prepared. Its figures follow within minutes."
+          },
+          "early": {
+            "type": "boolean",
+            "description": "Whether the day before the meeting comes before the period is over, so that it is prepared on the first day after it."
           }
         }
       },

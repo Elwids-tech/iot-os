@@ -82,6 +82,17 @@ func TestAPeriodBeginsAndEndsInItsZone(t *testing.T) {
 	}
 }
 
+// A day is compared with the same weekday, in the words of a sentence.
+func TestADayBesideAnother(t *testing.T) {
+	sunday := span{on(t, "2026-03-29"), on(t, "2026-03-29")}
+	for comparison, want := range map[string][2]string{weekBefore: {"2026-03-22", "the Sunday before"}, "previous": {"2026-03-28", "the day before"}, yearBefore: {"2025-03-30", "the Sunday a year earlier"}} {
+		before := sunday.before(oneDay, comparison)
+		if before.first.Format(day) != want[0] || before.first != before.last || before.spoken(oneDay, comparison, sunday) != want[1] {
+			t.Errorf("%s is %s, %q", comparison, before.first.Format(day), before.spoken(oneDay, comparison, sunday))
+		}
+	}
+}
+
 func TestThePeriodsBeforeAndAfter(t *testing.T) {
 	for _, test := range []struct{ unit, first, last, before, yearBefore, after string }{
 		{"month", "2028-02-01", "2028-02-29", "2028-01-01 2028-01-31", "2027-02-01 2027-02-28", "2028-03-01 2028-03-31"},
@@ -89,6 +100,7 @@ func TestThePeriodsBeforeAndAfter(t *testing.T) {
 		{"quarter", "2026-01-01", "2026-03-31", "2025-10-01 2025-12-31", "2025-01-01 2025-03-31", "2026-04-01 2026-06-30"},
 		{"year", "2024-01-01", "2024-12-31", "2023-01-01 2023-12-31", "2023-01-01 2023-12-31", "2025-01-01 2025-12-31"},
 		{"dates", "2026-11-03", "2026-11-16", "2026-10-20 2026-11-02", "2025-11-03 2025-11-16", "2026-11-17 2026-11-30"},
+		{"day", "2026-11-01", "2026-11-01", "2026-10-31 2026-10-31", "2025-11-02 2025-11-02", "2026-11-02 2026-11-02"},
 		{"dates", "2028-02-15", "2028-02-29", "2028-01-31 2028-02-14", "2027-02-15 2027-02-28", "2028-03-01 2028-03-15"},
 	} {
 		period := span{on(t, test.first), on(t, test.last)}
@@ -104,7 +116,7 @@ func TestThePeriodsBeforeAndAfter(t *testing.T) {
 			}
 		}
 	}
-	for _, test := range []struct{ unit, first, last string }{{"quarter", "2026-02-01", "2026-04-30"}, {"quarter", "2026-01-01", "2026-06-30"}, {"year", "2026-04-01", "2027-03-31"}, {"dates", "2025-01-01", "2026-01-01"}, {"dates", "2026-01-02", "2026-01-01"}} {
+	for _, test := range []struct{ unit, first, last string }{{"quarter", "2026-02-01", "2026-04-30"}, {"quarter", "2026-01-01", "2026-06-30"}, {"year", "2026-04-01", "2027-03-31"}, {"dates", "2025-01-01", "2026-01-01"}, {"dates", "2026-01-02", "2026-01-01"}, {"day", "2026-01-01", "2026-01-02"}} {
 		if (span{on(t, test.first), on(t, test.last)}).whole(test.unit) {
 			t.Errorf("%s to %s is taken for a %s", test.first, test.last, test.unit)
 		}
