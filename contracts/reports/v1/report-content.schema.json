@@ -344,7 +344,8 @@
               "range_shortened",
               "averages_differ",
               "other_day_start",
-              "limit_not_confirmed"
+              "limit_not_confirmed",
+              "from_edition"
             ]
           }
         },
@@ -605,6 +606,7 @@
             "averages_differ",
             "other_day_start",
             "limit_not_confirmed",
+            "from_edition",
             "alerts_muted",
             "period_open",
             "compared_missing",
@@ -1236,7 +1238,8 @@
               "range_shortened",
               "averages_differ",
               "other_day_start",
-              "limit_not_confirmed"
+              "limit_not_confirmed",
+              "from_edition"
             ]
           }
         },
@@ -1650,7 +1653,8 @@
               "range_shortened",
               "averages_differ",
               "other_day_start",
-              "limit_not_confirmed"
+              "limit_not_confirmed",
+              "from_edition"
             ]
           }
         },
@@ -1827,7 +1831,8 @@
               "range_shortened",
               "averages_differ",
               "other_day_start",
-              "limit_not_confirmed"
+              "limit_not_confirmed",
+              "from_edition"
             ]
           }
         },

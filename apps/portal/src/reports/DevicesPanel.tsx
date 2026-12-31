@@ -13,7 +13,7 @@ import { DevicePicker } from "./DevicePicker"
 import { FromAi } from "./Drafted"
 import { NumberField } from "./NumberField"
 import { readingOptions, readingsLike, type Facts } from "./facts"
-import { COMPONENTS, LIMITS, covered, devicesOf, figuresFor, fitted, freshId, pagesLost } from "./model"
+import { COMPONENTS, LIMITS, covered, daysIn, devicesOf, figuresFor, fitted, forAnother, freshId, lengthOf, pagesLost, type Period } from "./model"
 
 const Remove = ({ what, onClick }: { what: string; onClick: () => void }) => (
   <Button size="icon-sm" variant="ghost" aria-label={`Remove ${what}`} onClick={onClick}>
@@ -35,12 +35,15 @@ export function DevicesPanel({
   org,
   definition,
   facts,
+  period,
   onChange,
   error,
   onClose,
 }: {
   org: string
   definition: ReportDefinition
+  /** The draft's, which a target for chosen dates is typed for. */
+  period: Period
   facts: Facts
   onChange: (definition: ReportDefinition) => void
   error: (field: string) => string | undefined
@@ -59,6 +62,7 @@ export function DevicesPanel({
   const group = (i: number, next: Partial<ReportDefinition["groups"][number]>) => change({ groups: groups.map((one, at) => (at === i ? { ...one, ...next } : one)) })
   /** What a person changes or confirms is theirs. */
   const target = (i: number, next: Partial<ReportTarget>) => onChange({ ...definition, targets: targets.map((one, at) => (at === i ? { ...one, ...next, set_by: undefined } : one)) })
+  const length = { for: definition.period.unit, for_days: definition.period.unit === "dates" ? daysIn(period) : undefined }
   const devices = devicesOf(definition)
   const free = devices.filter((device) => !groups.some((one) => one.device_uuids.includes(device)))
   const lost = asking ? pagesLost(definition, asking) : []
@@ -246,7 +250,7 @@ export function DevicesPanel({
 
           <FormSection
             title="Targets"
-            description={`What a figure should be for a ${definition.period.unit}. Pages say by how much it was met or missed.`}
+            description={`What a figure should be for ${lengthOf(length.for, length.for_days)}. Pages say by how much it was met or missed.`}
             level={3}
             actions={
               <Add
@@ -255,7 +259,7 @@ export function DevicesPanel({
                   const next = measures.find((one) => facts.of(one).kind && !targets.some((each) => each.measure === one.id && each.group === null)) ?? measures.find((one) => facts.of(one).kind)!
                   const taken = targets.filter((each) => each.measure === next.id && each.group === null).map((each) => each.figure)
                   const figure = figuresFor(next, facts.of(next), next.readings.length > 1).find((one) => !one.disabled && !taken.includes(one.value))
-                  if (figure) onChange({ ...definition, targets: [...targets, { measure: next.id, figure: figure.value, group: null, value: null, better: "lower", for: definition.period.unit }] })
+                  if (figure) onChange({ ...definition, targets: [...targets, { measure: next.id, figure: figure.value, group: null, value: null, better: "lower", ...length }] })
                 }}
               >
                 Add a target
@@ -267,7 +271,7 @@ export function DevicesPanel({
               const of = measures.find((each) => each.id === one.measure)
               const about = facts.of(of)
               const several = covered(definition, of, one.group ? { group: one.group } : null).length > 1
-              const otherPeriod = one.for !== definition.period.unit
+              const otherPeriod = forAnother(one, definition.period.unit, period)
               return (
                 <div key={i} role="group" aria-label={`Target ${i + 1}`} className="flex flex-col gap-3 rounded-box border p-3">
                   <div className="grid gap-3 sm:grid-cols-2">
@@ -300,12 +304,12 @@ export function DevicesPanel({
                       onChange={(better) => target(i, { better: better as ReportTarget["better"] })}
                     />
                     <NumberField
-                      label={`Target for a ${one.for}`}
+                      label={`Target for ${lengthOf(one.for, one.for_days)}`}
                       value={one.value === null ? null : one.value / targetScale(one.figure)}
                       unit={targetUnit(one.figure, about.unit, of?.price?.currency)}
-                      help={otherPeriod ? `The report is for a ${definition.period.unit} now: enter it again for that.` : "Leave it empty to say only which way is better."}
+                      help={otherPeriod ? `The report is for ${lengthOf(length.for, length.for_days)} now: enter it again for that.` : "Leave it empty to say only which way is better."}
                       error={error(`targets.${i}.value`)}
-                      onChange={(value) => target(i, { value: value === null ? null : value * targetScale(one.figure), for: definition.period.unit })}
+                      onChange={(value) => target(i, { value: value === null ? null : value * targetScale(one.figure), ...length })}
                     />
                   </div>
                   {one.set_by && (

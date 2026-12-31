@@ -39,7 +39,7 @@ func TestAPeriodIsAWholeWeekOrMonth(t *testing.T) {
 			t.Errorf("%s %s to %s: whole %v, %d days", test.unit, test.first, test.last, period.whole(test.unit), period.days())
 		}
 		if test.before != "" {
-			if before := period.before(test.unit); before.first.Format(day)+" "+before.last.Format(day) != test.before {
+			if before := period.before(test.unit, "previous"); before.first.Format(day)+" "+before.last.Format(day) != test.before {
 				t.Errorf("%s before %s: %v", test.unit, test.first, before)
 			}
 		}
@@ -79,5 +79,34 @@ func TestAPeriodBeginsAndEndsInItsZone(t *testing.T) {
 	december := span{on(t, "2026-12-01"), on(t, "2026-12-31")}
 	if december.begun(time.Date(2026, 11, 30, 18, 29, 0, 0, time.UTC), zone) || !december.begun(time.Date(2026, 11, 30, 18, 30, 0, 0, time.UTC), zone) {
 		t.Error("December begins at midnight in Colombo")
+	}
+}
+
+func TestThePeriodsBeforeAndAfter(t *testing.T) {
+	for _, test := range []struct{ unit, first, last, before, yearBefore, after string }{
+		{"month", "2028-02-01", "2028-02-29", "2028-01-01 2028-01-31", "2027-02-01 2027-02-28", "2028-03-01 2028-03-31"},
+		{"week", "2026-12-28", "2027-01-03", "2026-12-21 2026-12-27", "2025-12-29 2026-01-04", "2027-01-04 2027-01-10"},
+		{"quarter", "2026-01-01", "2026-03-31", "2025-10-01 2025-12-31", "2025-01-01 2025-03-31", "2026-04-01 2026-06-30"},
+		{"year", "2024-01-01", "2024-12-31", "2023-01-01 2023-12-31", "2023-01-01 2023-12-31", "2025-01-01 2025-12-31"},
+		{"dates", "2026-11-03", "2026-11-16", "2026-10-20 2026-11-02", "2025-11-03 2025-11-16", "2026-11-17 2026-11-30"},
+		{"dates", "2028-02-15", "2028-02-29", "2028-01-31 2028-02-14", "2027-02-15 2027-02-28", "2028-03-01 2028-03-15"},
+	} {
+		period := span{on(t, test.first), on(t, test.last)}
+		if !period.whole(test.unit) {
+			t.Errorf("%s %s is not whole", test.unit, test.first)
+		}
+		written := func(s span) string { return s.first.Format(day) + " " + s.last.Format(day) }
+		for name, pair := range map[string][2]string{
+			"before": {written(period.before(test.unit, "previous")), test.before}, "a year before": {written(period.before(test.unit, yearBefore)), test.yearBefore}, "after": {written(period.after(test.unit)), test.after},
+		} {
+			if pair[0] != pair[1] {
+				t.Errorf("%s of %s %s is %s, not %s", name, test.unit, test.first, pair[0], pair[1])
+			}
+		}
+	}
+	for _, test := range []struct{ unit, first, last string }{{"quarter", "2026-02-01", "2026-04-30"}, {"quarter", "2026-01-01", "2026-06-30"}, {"year", "2026-04-01", "2027-03-31"}, {"dates", "2025-01-01", "2026-01-01"}, {"dates", "2026-01-02", "2026-01-01"}} {
+		if (span{on(t, test.first), on(t, test.last)}).whole(test.unit) {
+			t.Errorf("%s to %s is taken for a %s", test.first, test.last, test.unit)
+		}
 	}
 }

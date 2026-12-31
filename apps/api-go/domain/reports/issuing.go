@@ -151,10 +151,14 @@ func issue(ctx context.Context, in *access.Context, reportID, draftID int64, rev
 	if err := disk.Put(ctx, at+"/"+pdfName, drawn); err != nil {
 		return err
 	}
+	kept, err := json.Marshal(c.kept())
+	if err != nil {
+		return err
+	}
 	hash := sha256.Sum256(drawn)
-	if _, err := db.Exec(ctx, `update public.report_editions set state = 'issued', content = ?::jsonb, calculation_id = null, pdf_path = ?, pdf_sha256 = ?, pdf_bytes = ?,
+	if _, err := db.Exec(ctx, `update public.report_editions set state = 'issued', content = ?::jsonb, calculation_id = null, pdf_path = ?, pdf_sha256 = ?, pdf_bytes = ?, answers = ?::jsonb,
 			issued_by = ?, issued_at = ?, updated_at = ? where id = ?`,
-		string(written), at+"/"+pdfName, hex.EncodeToString(hash[:]), len(drawn), in.User.ID, now, now, one.ID); err != nil {
+		string(written), at+"/"+pdfName, hex.EncodeToString(hash[:]), len(drawn), string(kept), in.User.ID, now, now, one.ID); err != nil {
 		return err
 	}
 	if _, err := db.Exec(ctx, `update public.reports set updated_at = ? where id = ?`, now, reportID); err != nil {

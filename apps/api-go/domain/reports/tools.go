@@ -3,6 +3,7 @@ package reports
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"math"
 	"net/http"
 	"slices"
@@ -224,6 +225,15 @@ func AgentGet(ctx context.Context, in *access.Context, portal string, arguments 
 	}
 	data := ordered("report", ordered("uuid", report.UUID, "title", report.Title, "revision", php.Int(report.Revision), "private", true, "may_edit", can.Edit),
 		"definition", written, "editions", listed)
+	if can.Edit {
+		next, err := nextOf(ctx, editions, definition.Period.Unit)
+		if err != nil {
+			return nil, nil, err
+		}
+		if next != nil {
+			data.Set("next_period", ordered("starts_on", next.StartsOn, "ends_on", next.EndsOn, "over", next.Over))
+		}
+	}
 
 	return shownFor(ctx, in, portal, report, one, can, rules.String(arguments.Values["page_id"]), data)
 }
@@ -526,6 +536,8 @@ func refusedBy(answer *web.Response) *devices.AgentRefusal {
 	}{}
 	_ = json.Unmarshal(answer.Body, &said)
 	switch {
+	case answer.Status == http.StatusConflict && said.Message == periodTaken:
+		return refusal(http.StatusConflict, "period_exists", "This report already has an edition for this period. Leave period out and name that edition with edition_uuid, or name another period.")
 	case answer.Status == http.StatusConflict && said.Message == alreadyIssued:
 		return refusal(http.StatusConflict, "issued", "This edition is issued and does not change. The person can correct it in the portal.")
 	case answer.Status == http.StatusConflict:
@@ -653,7 +665,7 @@ func changeFor(ctx context.Context, in *access.Context, arguments *php.Object) (
 	case !can.Edit:
 		return 0, 0, nil, &devices.AgentRefusal{Denied: true}, nil
 	case arguments.Values["period"] != nil:
-		return 0, 0, nil, invalidAt("period", "This is for a new report. The person can change a draft's period in the portal."), nil
+		return prepareFor(ctx, in, report.ID, arguments)
 	}
 	editions, err := db.Select[editionRow](ctx, selectEditions+` where e.report_id = ?`+latestFirst, report.ID)
 	if err != nil {
@@ -693,6 +705,62 @@ func changeFor(ctx context.Context, in *access.Context, arguments *php.Object) (
 	return report.ID, *saved, asked, nil, nil
 }
 
+// prepareFor makes the draft of another period of a report, with what else the save changes.
+func prepareFor(ctx context.Context, in *access.Context, id int64, arguments *php.Object) (report, draftID int64, asked *change, refused *devices.AgentRefusal, err error) {
+	period, isPeriod := php.ObjectOf(arguments.Values["period"])
+	switch {
+	case !isPeriod:
+		return 0, 0, nil, invalidAt("period", "Name the period with starts_on and ends_on."), nil
+	case arguments.Values["edition_uuid"] != nil:
+		return 0, 0, nil, invalidAt("edition_uuid", "Leave this out with period, which makes a new draft."), nil
+	}
+	origin, fields := AgentOrigin, php.NewObject()
+	fields.Set("texts", arguments.Values["texts"])
+	asked = &change{revision: int(rules.Whole(arguments.Values["revision"])), document: arguments.Values["definition"], fields: fields, origin: &origin}
+	err = db.Transaction(ctx, func(ctx context.Context) error {
+		held, err := lockedReport(ctx, id)
+		if err != nil {
+			return err
+		}
+		if held.Revision != asked.revision {
+			return input.Refuse(api.Message(http.StatusConflict, stale))
+		}
+		if asked.document != nil {
+			definition, invalid := parse(asked.document, "definition")
+			if invalid.Any() {
+				return input.Refuse(invalid.Response())
+			}
+			if refused = claims(definition, held.definition); refused != nil {
+				return errRefused
+			}
+			// The period is one of the report as it will be.
+			held.definition = definition
+		}
+		if draftID, err = held.prepare(ctx, in, period, &origin); err != nil || asked.document == nil && fields.Values["texts"] == nil {
+			return err
+		}
+		made, err := edition(ctx, id, `e.id = ?`, draftID)
+		if err != nil {
+			return err
+		}
+		asked.edition = &made.UUID
+		_, err = save(ctx, in, id, asked)
+
+		return err
+	})
+	if refused != nil {
+		return 0, 0, nil, refused, nil
+	}
+	if answer := input.AnswerOf(err); answer != nil {
+		return 0, 0, nil, refusedBy(answer), nil
+	}
+
+	return id, draftID, asked, nil, err
+}
+
+// errRefused undoes a transaction whose refusal is already known.
+var errRefused = errors.New("refused")
+
 // draftFor is the draft an AI changes: the one it names, or the only one there is.
 func draftFor(editions []editionRow, arguments *php.Object) (string, *devices.AgentRefusal) {
 	drafts := slices.DeleteFunc(slices.Clone(editions), func(one editionRow) bool { return one.State != draft })
@@ -703,7 +771,7 @@ func draftFor(editions []editionRow, arguments *php.Object) (string, *devices.Ag
 			return "", invalidAt("edition_uuid", "This report has no such edition.")
 		}
 	case len(drafts) == 0:
-		return "", refusal(http.StatusConflict, "issued", "Every edition of this report is issued, and an issued edition does not change. The person can correct one in the portal.")
+		return "", refusal(http.StatusConflict, "issued", "Every edition of this report is issued, and an issued edition does not change. Give period to prepare another one. The person can correct an issued edition in the portal.")
 	case len(drafts) > 1:
 		listed := php.List{}
 		for i := range drafts {

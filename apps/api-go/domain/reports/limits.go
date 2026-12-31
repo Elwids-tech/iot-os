@@ -28,7 +28,7 @@ const (
 
 	maxMessage, maxBody                       = 160, 1200
 	maxWhat, maxWho, maxNote, maxDecision     = 200, 80, 80, 500
-	maxReports                                = 200
+	maxReports, maxDrafts                     = 200, 12
 	maxIssued, maxIssuedDays                  = 260, 800
 	keptRevisions                             = 50
 	oneVersion                                = 10 * time.Minute

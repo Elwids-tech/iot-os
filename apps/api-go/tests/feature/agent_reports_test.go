@@ -222,7 +222,7 @@ func Test_agent_changes_a_draft(t *testing.T) {
 	// Read before that save, it is out of date and saves nothing.
 	agent.refuses("save_report", changing(saved, map[string]any{"texts": map[string]any{"total": map[string]any{"message": "Mine"}}}), "outdated", "")
 	agent.refuses("save_report", map[string]any{"report_uuid": report["uuid"], "texts": map[string]any{}}, "invalid_input", "revision")
-	agent.refuses("save_report", changing(saved, inNovemberOnly(map[string]any{})), "invalid_input", "period")
+	agent.refuses("save_report", changing(saved, inNovemberOnly(map[string]any{})), "outdated", "")
 	// Removing a page tells which of the person's words went with it.
 	read = agent.call("get_report", map[string]any{"report_uuid": report["uuid"]}).Data
 	definition := object(t, read["definition"])
@@ -399,4 +399,49 @@ func Test_agent_lists_alerts_by_when_they_were_raised(t *testing.T) {
 		t.Errorf("it finds %v", got)
 	}
 	agent.refuses("list_alerts", map[string]any{"raised_from": "last month"}, "invalid_input", "raised_from")
+}
+
+// Another period of a report, through the person's agent (US4).
+func Test_agent_prepares_the_next_period(t *testing.T) {
+	m, agent := reportAgent(t, "draft")
+	report, october := m.inOctober(nil)
+	read := agent.call("get_report", map[string]any{"report_uuid": report["uuid"]})
+	if next := object(t, read.Data["next_period"]); next["starts_on"] != "2026-11-01" || next["ends_on"] != "2026-11-30" {
+		t.Fatalf("it is told of %v", read.Data["next_period"])
+	}
+	ask := func(first, last string, more map[string]any) map[string]any {
+		more["period"] = inPeriod(first, last)
+
+		return changing(map[string]any{"report": map[string]any(report)}, more)
+	}
+	// Nothing to change, with every edition issued: it is told how to prepare one.
+	if told := agent.refuses("save_report", changing(map[string]any{"report": map[string]any(report)}, map[string]any{"texts": map[string]any{}}), "issued", ""); !strings.Contains(told.Error.Message, "Give period") {
+		t.Errorf("it is told %+v", told.Error)
+	}
+	agent.refuses("save_report", ask("2026-10-01", "2026-10-31", map[string]any{}), "period_exists", "")
+	agent.refuses("save_report", ask("2026-11-01", "2026-11-20", map[string]any{}), "invalid", "period.starts_on")
+	agent.refuses("save_report", ask("2026-11-01", "2026-11-30", map[string]any{"edition_uuid": october["uuid"]}), "invalid_input", "edition_uuid")
+	stale := ask("2026-11-01", "2026-11-30", map[string]any{})
+	stale["revision"] = 99
+	agent.refuses("save_report", stale, "outdated", "")
+
+	saved := agent.saves(ask("2026-11-01", "2026-11-30", map[string]any{"texts": map[string]any{"total": map[string]any{"message": "The rooms used 4,500 kWh in November"}}}))
+	edition := object(t, saved["edition"])
+	if edition["starts_on"] != "2026-11-01" || edition["state"] != "draft" || firstFigure(t, saved, "total")["value"] != 4500.0 {
+		t.Errorf("it saves %v", saved)
+	}
+	opened := m.opened(m.asha, report, edition)
+	if texts := asText(t, opened["texts"]); !strings.Contains(texts, "Fit the curtain") || !strings.Contains(texts, "4,500 kWh in November") || strings.Contains(texts, "A warm month") {
+		t.Errorf("the draft says %s", texts)
+	}
+	// Without anything else the period is prepared too, and a refused change prepares none.
+	report = object(t, m.send(m.asha, http.MethodGet, m.at(report), nil, http.StatusOK)["data"])
+	agent.refuses("save_report", ask("2026-09-01", "2026-09-30", map[string]any{"texts": map[string]any{"gone": map[string]any{"message": "x"}}}), "invalid", "")
+	if n := value[int64](t, m.client, `select count(*) from public.report_editions`); n != 2 {
+		t.Errorf("a refused change left %d editions", n)
+	}
+	agent.saves(ask("2026-09-01", "2026-09-30", map[string]any{}))
+	if n := value[int64](t, m.client, `select count(*) from public.report_editions`); n != 3 {
+		t.Errorf("there are %d editions", n)
+	}
 }

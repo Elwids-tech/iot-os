@@ -405,7 +405,7 @@ func Test_v1_reports_messages_the_platform_writes(t *testing.T) {
 // The documents the drawings are tested with are ones the schema allows.
 func Test_report_documents_conform(t *testing.T) {
 	kept, err := filepath.Glob(filepath.Join(tests.Root(), "contracts", "reports", "v1", "fixtures", "*.json"))
-	if err != nil || len(kept) != 7 {
+	if err != nil || len(kept) != 8 {
 		t.Fatalf("there are %d documents: %v", len(kept), err)
 	}
 	for _, path := range kept {

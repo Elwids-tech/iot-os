@@ -22,7 +22,7 @@ import (
 // The presentation of an issued edition (spec 046, story 7). The files here also pass the format's
 // own schemas; which programs opened them stands in research R14.
 
-var presented = []string{"management-month", "cold-chain-month", "maintenance-week", "shares-month", "day", "no-readings", "long"}
+var presented = []string{"management-month", "cold-chain-month", "maintenance-week", "shares-month", "day", "quarter", "no-readings", "long"}
 
 // slideFile is a presentation taken apart.
 type slideFile struct {

@@ -164,7 +164,7 @@ func TestTheMessagesAndTheSummary(t *testing.T) {
 			t.Errorf("the message of %s is %+v, not %q", page, message, want)
 		}
 	}
-	same(t, "the summary", content.Pages[0].Body.Text, "This report covers 2 devices in November 2026, compared with October. Energy was 4,500 kWh, 9.3% less than October. "+
+	same(t, "the summary", content.Pages[0].Body.Text, "This report covers 2 devices in November 2026, compared with October, which is 1 day longer. Energy was 4,500 kWh, 9.3% less than October. "+
 		"14 alerts were raised, 8 fewer than in October.")
 	if strings.Contains(content.Pages[0].Body.Text, "better") {
 		t.Error("the platform calls it better")

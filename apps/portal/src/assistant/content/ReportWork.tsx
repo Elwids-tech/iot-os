@@ -16,7 +16,7 @@ import { editionKey, reportKey, useReport } from "../../reports/requests"
 import { useAssistant } from "../session"
 import { BesideContext, LeftOut, useDecide, whyNot } from "./DashboardDraft"
 import { Decided } from "./Decided"
-import { pagesInWords, reportChangeInWords, reportWaits, type ReportDraft } from "./reportWords"
+import { pagesInWords, prepares, reportChangeInWords, reportWaits, type ReportDraft } from "./reportWords"
 import { WorkLink } from "./WorkLink"
 
 /*
@@ -68,7 +68,7 @@ export function ReportDecision({ draft, primary = true, className, onDone }: { d
   return (
     <div className={cn("flex flex-wrap items-center gap-2", className)}>
       <Button size="sm" variant={primary ? "default" : "outline"} disabled={locked} onClick={save}>
-        {uuid === null ? "Save report" : "Save changes"}
+        {uuid === null ? "Save report" : prepares(draft.changes) ? "Save draft" : "Save changes"}
       </Button>
       <Button size="sm" variant="outline" disabled={locked} onClick={() => void decide("reject", onDone)}>
         Discard
@@ -125,8 +125,8 @@ function DraftCard({ draft }: { draft: ReportDraft }) {
       aria-label={`Draft of ${changes.report.title}`}
       icon={FileChartColumnIcon}
       label="Draft, not saved yet"
-      title={created ? changes.report.title : `Changes to ${changes.report.title}`}
-      description={`${periodLabel(changes)}. ${created ? `Once saved, ${people}` : ONLY_YOU}`}
+      title={created ? changes.report.title : prepares(changes) ? `${changes.report.title}, ${periodLabel(changes)}` : `Changes to ${changes.report.title}`}
+      description={`${prepares(changes) ? "" : `${periodLabel(changes)}. `}${created ? `Once saved, ${people}` : ONLY_YOU}`}
     >
       <What change={changes} created={created} />
       <Button size="sm" className={cn(elsewhere && "xl:hidden")} onClick={() => setOpen(true)}>
@@ -162,7 +162,8 @@ export function UndoReport({ report, saved }: { report: Report; saved: Assistant
       await cache.invalidateQueries({ queryKey: reportKey(org, report.uuid) })
     },
   })
-  if (saved.created || saved.revision !== report.revision || !report.abilities.edit) return null
+  // A new period is a draft of its own, which can be deleted.
+  if (saved.created || saved.prepared || saved.revision !== report.revision || !report.abilities.edit) return null
   return (
     <Button size="sm" variant="outline" disabled={undo.isPending} onClick={() => undo.mutate()}>
       Undo this change
@@ -195,7 +196,7 @@ export function IssueReport({ report, edition: uuid }: { report: Report; edition
           }}
           onPage={() => {
             leave()
-            navigate(reportsPath(org, report.uuid))
+            navigate(reportsPath(org, report.uuid, uuid))
           }}
           onIssued={() => {
             setOpen(false)
@@ -216,7 +217,7 @@ export function SavedActions({ report, saved, primary }: { report: Report; saved
   return (
     <>
       <Button size="sm" variant={primary ? "default" : "outline"} asChild>
-        <WorkLink to={reportsPath(org, report.uuid, issued ? saved.edition_uuid : undefined)} aria-label={`Open ${report.title}`}>
+        <WorkLink to={reportsPath(org, report.uuid, issued || saved.prepared ? saved.edition_uuid : undefined)} aria-label={`Open ${report.title}`}>
           Open
         </WorkLink>
       </Button>
@@ -237,7 +238,7 @@ function SavedReport({ change, saved }: { change: AssistantReportChange; saved: 
       role="group"
       aria-label={`${saved.created ? "Saved" : "Changed"} ${saved.name}`}
       icon={FileChartColumnIcon}
-      label={saved.created ? "Report saved" : `Report changed · version ${saved.revision}`}
+      label={saved.created ? "Report saved" : saved.prepared ? "New period saved" : `Report changed · version ${saved.revision}`}
       title={saved.name}
       description={
         query.error
@@ -250,7 +251,7 @@ function SavedReport({ change, saved }: { change: AssistantReportChange; saved: 
                 ? `${periodLabel(edition)} is issued.`
                 : report.revision !== saved.revision
                   ? "A later version is saved."
-                  : `A draft until you issue it. ${ONLY_YOU}`
+                  : `${saved.prepared ? `${periodLabel(edition)}. ` : ""}A draft until you issue it. ${ONLY_YOU}`
       }
     >
       <What change={change} created={saved.created} tense="did" />

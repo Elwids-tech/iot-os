@@ -419,9 +419,15 @@ func (p *printer) card(place pdf.Box, figure ShownFigure) {
 	p.Text(x, y, text, value)
 	y += value.Tall(1) + 2
 	if figure.DifferenceText != nil {
-		p.Text(x, y, upper(*figure.DifferenceText), cellText)
+		lines := p.Wrap(upper(*figure.DifferenceText), cellText, width)
+		for i, line := range lines {
+			if i > 0 {
+				y += cellText.Tall(1)
+			}
+			p.Text(x, y, line, cellText)
+		}
 		if verdict, said := verdictOf(figure.Verdict); said {
-			if wide := p.Wide(*figure.DifferenceText, cellText) + 10; wide+p.Wide(verdict.Text, verdict.Style) <= width {
+			if wide := p.Wide(lines[len(lines)-1], cellText) + 10; wide+p.Wide(verdict.Text, verdict.Style) <= width {
 				p.Text(x+wide, y+0.6, verdict.Text, verdict.Style)
 			} else {
 				y += cellText.Tall(1)
@@ -897,7 +903,7 @@ func (p *printer) lineChart(shown *ShownTrend, axis pdf.Scale, rules []pdf.Rule,
 	return chart
 }
 
-// slot is the place of a use in its period: its day, counted from the first, and its hour. The
+// slot is the place of a use in its period: its day or week, counted from the first, and its hour. The
 // hour a clock change repeats has a place of its own.
 type slot struct{ day, hour, again int }
 
@@ -916,6 +922,10 @@ func (p *printer) useChart(shown *ShownTrend, axis pdf.Scale, rules []pdf.Rule, 
 		for _, point := range series.Points {
 			at := point.At.In(p.zone)
 			place := slot{day: int(asDay(at).Sub(began).Hours() / 24), hour: at.Hour()}
+			if shown.Bucket != nil && *shown.Bucket == weekly {
+				// Weeks begin on Monday, whatever day the period begins on.
+				place.day = (place.day + int(began.Weekday()+6)%7) / 7
+			}
 			seen[place]++
 			place.again = seen[place]
 			places[i] = append(places[i], place)
@@ -1022,9 +1032,12 @@ func (p *printer) ticks(from, to time.Time) []pdf.Tick {
 			if !at.Before(to) {
 				return
 			}
+			if at.Before(from) {
+				continue
+			}
 			text := p.tickText(at, hourly)
 			if !hourly && days > 200 {
-				text = at.Format("Jan 2006")
+				text = at.Format("Jan")
 			}
 			ticks = append(ticks, pdf.Tick{At: pdf.Part(at, from, to), Text: text})
 		}

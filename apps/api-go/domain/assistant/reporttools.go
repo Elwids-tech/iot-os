@@ -46,7 +46,7 @@ const (
 	listReportsText = "List the management reports the person may open, the ones changed last first: title, author, may_edit and its editions, one for each period, a draft or issued. For questions about readings use the measuring tools: a report is what people made for their managers."
 	getReportText   = "Read one management report, or a draft of this conversation, by its uuid: what it shows (definition), its revision, and one edition with its words and figures. When a draft of this conversation waits, it is that one. content is all you need to talk about the report: take figures from it as they are written. Read it before you change it."
 	draftReportText = `Draft a new management report, or a change to one or to a draft. Nothing is saved: the person sees the pages with their figures, and saves or discards them. A further change goes onto the draft that waits.
-New: give definition, period, reasons and left_out. Change: give report_uuid (of the report or the draft) and only what changes: the whole definition with your change, texts, or both. For a saved report give the revision you read; a draft that waits needs none. What you leave out stays.
+New: give definition, period, reasons and left_out. Change: give report_uuid (of the report or the draft) and only what changes: the whole definition with your change, texts, or both. For a saved report give the revision you read; a draft that waits needs none. What you leave out stays. Another period of a saved report, such as next month: give report_uuid, revision and period.
 It answers with what changed, the calculated figures in content and what is left to do.`
 	decideReportText = "Save or discard a report draft of this conversation, only when the person's latest message tells you to, such as \"save it\" or \"discard that\". It must be a draft they have seen, from an earlier answer."
 	reportMovedOn    = "This report changed after the draft was made, so the draft was not saved. Ask for the change again."
@@ -418,7 +418,7 @@ func applyReport(ctx context.Context, in *access.Context, c *conversation, propo
 		return nil, err
 	}
 
-	return object("report_uuid", saved.Report, "edition_uuid", saved.Edition, "name", saved.Title, "revision", php.Int(saved.Revision), "created", saved.Created), nil
+	return object("report_uuid", saved.Report, "edition_uuid", saved.Edition, "name", saved.Title, "revision", php.Int(saved.Revision), "created", saved.Created, "prepared", saved.Prepared), nil
 }
 
 // refusedWords are the first thing that is wrong, for the person.

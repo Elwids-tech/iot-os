@@ -143,7 +143,15 @@ export type AssistantReportChange = {
     calculation_uuid: string
   }
 }
-export type AssistantReportSaved = { report_uuid: string; edition_uuid: string; name: string; revision: number; created: boolean }
+export type AssistantReportSaved = {
+  report_uuid: string
+  edition_uuid: string
+  name: string
+  revision: number
+  created: boolean
+  /** Whether it is a new period of a report that was there. */
+  prepared?: boolean
+}
 /** A management report drafted in the conversation, or a change to one, which the person saves or discards (spec 046). */
 export type AssistantReportProposal = Omit<AssistantProposal, "section" | "changes" | "before" | "evidence" | "diagnostics" | "result"> & {
   section: "report_change"

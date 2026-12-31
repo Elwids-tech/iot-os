@@ -561,3 +561,53 @@ func Test_v1_reports_preview(t *testing.T) {
 	own := object(t, m.opened(m.asha, report, draft)["calculation"])["uuid"]
 	m.send(m.asha, http.MethodGet, m.previews()+"/"+own.(string), nil, http.StatusNotFound)
 }
+
+// "Prepare November" in a conversation: a draft of the next period, saved when the person says so.
+func Test_assistant_prepares_the_next_period(t *testing.T) {
+	r := reportTalk(t, true)
+	report, october := r.inOctober(nil)
+	uuid := report["uuid"].(string)
+	read := r.calls("What does it show?", called{"get_report", map[string]any{"report_uuid": uuid}})
+	if next := object(t, read.Data["next_period"]); next["starts_on"] != "2026-11-01" {
+		t.Fatalf("it is told of %v", read.Data["next_period"])
+	}
+	of := func(first, last string, more map[string]any) map[string]any {
+		more["report_uuid"], more["revision"], more["period"] = uuid, report["revision"], inPeriod(first, last)
+
+		return more
+	}
+	r.declines("Prepare October", of("2026-10-01", "2026-10-31", map[string]any{}), "period_exists", "")
+	made := r.calls("Prepare November", called{"draft_report", of("2026-11-01", "2026-11-30", map[string]any{})})
+	if made.failed || made.Data["draft_waits"] != true || changed(t, made.Data["changes"]) != "added period" || firstFigure(t, made.Data, "total")["value"] != 4500.0 {
+		t.Fatalf("it answers %+v", made)
+	}
+	if n := value[int64](t, r.client, `select count(*) from public.report_editions`); n != 1 {
+		t.Errorf("%d editions are saved before they say so", n)
+	}
+	kept := object(t, r.latest().Changes["document"])
+	if kept["edition_uuid"] != nil || kept["report_uuid"] != uuid || !strings.Contains(asText(t, kept["texts"]), "Fit the curtain") || strings.Contains(asText(t, kept["texts"]), "A warm month") {
+		t.Errorf("the draft is %v", kept)
+	}
+	// A further change goes onto it, with the period it has.
+	next := r.calls("Say how much", called{"draft_report", map[string]any{"report_uuid": uuid, "texts": map[string]any{"total": map[string]any{"message": "The rooms used 4,500 kWh in November"}}}})
+	if next.failed || changed(t, next.Data["changes"]) != `changed words total ("message")` {
+		t.Fatalf("the change answers %+v", next)
+	}
+	if whole := changed(t, r.latest().Changes["changes"]); whole != `added period, changed words total ("message")` {
+		t.Errorf("they are told that %s", whole)
+	}
+	done := r.calls("Save it", called{"decide_report", map[string]any{"report_uuid": uuid, "decision": "save"}})
+	if done.failed || done.Data["saved"] != true {
+		t.Fatalf("saving answers %+v", done)
+	}
+	after := object(t, r.send(r.asha, http.MethodGet, r.at(report), nil, http.StatusOK)["data"])
+	editions := list(t, after["editions"])
+	newest := object(t, editions[0])
+	if len(editions) != 2 || newest["starts_on"] != "2026-11-01" || newest["state"] != "draft" || object(t, editions[1])["uuid"] != october["uuid"] {
+		t.Fatalf("the editions are %v", editions)
+	}
+	opened := r.opened(r.asha, report, newest)
+	if texts := asText(t, opened["texts"]); !strings.Contains(texts, "4,500 kWh in November") || !strings.Contains(texts, "Fit the curtain") || firstFigure(t, opened, "total")["value"] != 4500.0 {
+		t.Errorf("November opens as %v", opened["texts"])
+	}
+}

@@ -36,12 +36,12 @@ func answerFrom(t *testing.T, about made) *devices.PeriodReading {
 	return answer
 }
 
-// use is the answer of a meter with one value for each day.
+// use is the answer of a meter with one value for each day, or week where it is asked by the week.
 func use(t *testing.T, q devices.Question, name string, covered float64, days ...float64) *devices.PeriodReading {
 	t.Helper()
 	zone, _ := time.LoadLocation(q.Timezone)
 	buckets, first, last := []made{}, time.Time{}, time.Time{}
-	starts := devices.BucketStarts("1d", q.From, q.Until, zone)
+	starts := devices.BucketStarts(q.Bucket, q.From, q.Until, zone)
 	for i, value := range days {
 		if i >= len(starts) || math.IsNaN(value) {
 			continue
@@ -61,7 +61,7 @@ func use(t *testing.T, q devices.Question, name string, covered float64, days ..
 	}
 
 	return answerFrom(t, made{"device_uuid": q.Device, "device": name, "reading": "Energy", "kind": "counter", "unit": "kWh", "own_timezone": colombo, "from": q.From, "until": q.Until,
-		"started_at": q.From, "covered": covered, "numbers": numbers, "buckets": buckets})
+		"started_at": q.From, "covered": covered, "numbers": numbers, "bucket": q.Bucket, "buckets": buckets})
 }
 
 func every(day float64, days int) []float64 {
@@ -270,6 +270,25 @@ func TestAnOutageInsideThePeriodIsMarkedAndChangesNoTotal(t *testing.T) {
 	}
 	if !c.complete() {
 		t.Error("the document asks for more")
+	}
+}
+
+// A trend by the week says of whole weeks that nothing came, and nothing of the days between two
+// Mondays.
+func TestWeeksOfSilence(t *testing.T) {
+	d := newDesk(t, map[string]any{"id": "weeks", "component": "trend", "measure": "energy", "bucket": "1w", "series": []any{map[string]any{"device": lineOne}}})
+	var week float64
+	d.answer = func(q devices.Question) *devices.PeriodReading {
+		return use(t, q, "Line 1", 100, 700, 700, week, 1400, 700, 100)
+	}
+	for _, week = range []float64{700, math.NaN()} {
+		_, content := d.write()
+		about, marks := pageOf(t, content, "about"), pageOf(t, content, "weeks").Trend.Marks
+		if silent := math.IsNaN(week); silent != slices.Contains(marks, markAfterGap) || silent != slices.ContainsFunc(about.Notes, func(one Note) bool {
+			return one.Message == "Line 1 sent nothing from 9 November to 15 November, and what it used then counts in the week from 16 November."
+		}) {
+			t.Errorf("silent %v: the marks are %v and the notes %v", silent, marks, about.Notes)
+		}
 	}
 }
 

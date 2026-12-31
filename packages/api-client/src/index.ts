@@ -1010,6 +1010,14 @@ export class ApiClient {
   reportEdition(org: string, report: string, edition: string) {
     return this.data<import("./reports").ReportOpenEdition>(`${this.reportsPath(org, report)}/editions/${encodeURIComponent(edition)}`)
   }
+  /** The draft of another period, by default the one after the latest. */
+  prepareReportEdition(org: string, report: string, period: { starts_on: string; ends_on: string } | null = null) {
+    return this.data<import("./reports").ReportSaved>(`${this.reportsPath(org, report)}/editions`, "POST", period ?? {})
+  }
+  /** A draft of the next version of an issued edition, which stays as it is. */
+  correctReportEdition(org: string, report: string, edition: string) {
+    return this.data<import("./reports").ReportSaved>(`${this.reportsPath(org, report)}/editions/${encodeURIComponent(edition)}/correction`, "POST")
+  }
   /** Reads the figures of a draft again. */
   calculateReportEdition(org: string, report: string, edition: string) {
     return this.data<import("./reports").ReportSaved>(`${this.reportsPath(org, report)}/editions/${encodeURIComponent(edition)}/calculation`, "POST")

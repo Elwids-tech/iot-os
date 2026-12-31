@@ -17,6 +17,7 @@ import (
 	"app/domain/access"
 	"app/domain/authorization"
 	"app/domain/devices"
+	"app/support/api"
 	"app/support/figures"
 	"app/support/input"
 	"app/support/php"
@@ -48,6 +49,7 @@ type Proposal struct {
 	// LeftOut is what the person asked for that no page shows.
 	LeftOut []string `json:"left_out"`
 	// Report, Edition and Revision are the saved draft that this changes, null for a new report.
+	// A report without an edition is one whose next period this prepares.
 	Report   *string `json:"report_uuid"`
 	Edition  *string `json:"edition_uuid"`
 	Revision int     `json:"revision"`
@@ -94,7 +96,11 @@ func (p *Proposal) period() span {
 	return span{first, last}
 }
 
-// savedDraft is a saved draft as a proposal to change, with the calculation it shows.
+// prepares is whether the proposal is a new period of a saved report.
+func (p *Proposal) prepares() bool { return p.Report != nil && p.Edition == nil }
+
+// savedDraft is a saved draft as a proposal to change, with the calculation it shows. With a period
+// it is the draft that preparing that period would make.
 func savedDraft(ctx context.Context, in *access.Context, arguments *php.Object) (*Proposal, *string, *devices.AgentRefusal, error) {
 	report, can, err := reportFor(ctx, in, strings.ToLower(rules.String(arguments.Values["report_uuid"])))
 	switch {
@@ -110,6 +116,11 @@ func savedDraft(ctx context.Context, in *access.Context, arguments *php.Object) 
 	editions, err := db.Select[editionRow](ctx, selectEditions+` where e.report_id = ?`+latestFirst, report.ID)
 	if err != nil {
 		return nil, nil, nil, err
+	}
+	if arguments.Values["period"] != nil {
+		next, refused, err := preparedFor(report, editions, arguments)
+
+		return next, nil, refused, err
 	}
 	named, refused := draftFor(editions, arguments)
 	if refused != nil {
@@ -132,6 +143,33 @@ func savedDraft(ctx context.Context, in *access.Context, arguments *php.Object) 
 		Report: &report.UUID, Edition: &one.UUID, Revision: report.Revision}, one.CalculationID, nil, nil
 }
 
+// preparedFor is a report as preparing the asked period makes it. Whether that is a period of the
+// report is checked with what the report will show.
+func preparedFor(report *reportRow, editions []editionRow, arguments *php.Object) (*Proposal, *devices.AgentRefusal, error) {
+	first, hasFirst := dayOf(rules.String(at(arguments.Values["period"], "starts_on")))
+	last, hasLast := dayOf(rules.String(at(arguments.Values["period"], "ends_on")))
+	period := span{first, last}
+	switch {
+	case !hasFirst || !hasLast:
+		return nil, invalidAt("period", "Name the period with starts_on and ends_on."), nil
+	case arguments.Values["edition_uuid"] != nil:
+		return nil, invalidAt("edition_uuid", "Leave this out with period, which makes a new draft."), nil
+	case editionOver(editions, period) != nil:
+		return nil, refusal(http.StatusConflict, "period_exists", "This report already has an edition for this period. Leave period out and name that edition with edition_uuid, or name another period."), nil
+	}
+	definition, err := report.definition()
+	if err != nil {
+		return nil, nil, err
+	}
+	texts, err := editionBefore(editions, period).carried(definition)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return &Proposal{Definition: definition, Texts: texts, StartsOn: first.Format(day), EndsOn: last.Format(day), Reasons: map[string]string{}, LeftOut: []string{},
+		Report: &report.UUID, Revision: report.Revision}, nil, nil
+}
+
 // Draft drafts a new report, or a change to a saved draft or to the draft that waits.
 func Draft(ctx context.Context, in *access.Context, asked *Asked) (*Drafted, *devices.AgentRefusal, error) {
 	arguments := asked.Arguments
@@ -150,7 +188,15 @@ func Draft(ctx context.Context, in *access.Context, asked *Asked) (*Drafted, *de
 	switch {
 	case before != nil && before.Report != nil || before == nil && arguments.Values["report_uuid"] != nil:
 		look := arguments
-		if before != nil {
+		if before != nil && before.prepares() {
+			look = ordered("report_uuid", *before.Report, "revision", php.Int(before.Revision), "period", ordered("starts_on", before.StartsOn, "ends_on", before.EndsOn))
+			if arguments.Values["period"] != nil {
+				look.Set("period", arguments.Values["period"])
+			}
+		} else if before != nil {
+			if arguments.Values["period"] != nil {
+				return nil, invalidAt("period", "A change of a saved draft waits, and it keeps its period. Another period can be prepared once the person has saved or discarded that change."), nil
+			}
 			look = ordered("report_uuid", *before.Report, "revision", php.Int(before.Revision), "edition_uuid", *before.Edition)
 		} else if arguments.Values["revision"] == nil {
 			return nil, invalidAt("revision", "Read the report with get_report first and give its revision."), nil
@@ -164,9 +210,6 @@ func Draft(ctx context.Context, in *access.Context, asked *Asked) (*Drafted, *de
 		}
 		if before == nil {
 			before = saved
-		}
-		if arguments.Values["period"] != nil {
-			return nil, invalidAt("period", "A saved draft keeps its period here. The person can change it in the portal."), nil
 		}
 	case before == nil && !in.Can(authorization.ReportCreate):
 		return nil, &devices.AgentRefusal{Denied: true}, nil
@@ -195,6 +238,14 @@ func Draft(ctx context.Context, in *access.Context, asked *Asked) (*Drafted, *de
 	next.Whole = next.Step
 	if saved != nil {
 		next.Whole = differences(saved, &next.Proposal)
+	}
+	if next.Proposal.prepares() {
+		// The new period is a change by itself, also when nothing else is.
+		prepared := Difference{Change: "added", What: "period"}
+		next.Whole = append([]Difference{prepared}, slices.DeleteFunc(next.Whole, func(one Difference) bool { return one.What == "period" })...)
+		if before == saved {
+			next.Step = next.Whole
+		}
 	}
 
 	return next, nil, nil
@@ -588,6 +639,8 @@ type Saved struct {
 	Report, Edition, Title string
 	Revision               int
 	Created                bool
+	// Prepared is whether it is a new period of a report that was there.
+	Prepared bool
 }
 
 // ErrMoved is a proposal for a report that has changed since.
@@ -632,7 +685,14 @@ func (p *Proposal) Save(ctx context.Context, in *access.Context) (*Saved, *devic
 		case !can.Edit:
 			return nil, &devices.AgentRefusal{Denied: true}, nil
 		}
-		saved, err := save(ctx, in, row.ID, &change{revision: p.Revision, document: document, edition: p.Edition, fields: php.NewObject(), origin: &origin, ready: &p.Texts})
+		change := &change{revision: p.Revision, document: document, edition: p.Edition, fields: php.NewObject(), origin: &origin, ready: &p.Texts}
+		if p.prepares() {
+			change.edition, err = p.prepare(ctx, in, row.ID)
+		}
+		var saved *int64
+		if err == nil {
+			saved, err = save(ctx, in, row.ID, change)
+		}
 		if answer := input.AnswerOf(err); answer != nil {
 			if answer.Status == http.StatusConflict {
 				return nil, errMovedOn, nil
@@ -646,9 +706,32 @@ func (p *Proposal) Save(ctx context.Context, in *access.Context) (*Saved, *devic
 	}
 	made, err := db.SelectOne[Saved](ctx, `select r.uuid::text as report, e.uuid::text as edition, r.title, r.revision from public.reports r
 		join public.report_editions e on e.report_id = r.id where r.id = ? and e.id = ?`, report, one)
-	made.Created = p.Report == nil
+	made.Created, made.Prepared = p.Report == nil, p.prepares()
 
 	return &made, nil, err
+}
+
+// prepare makes the draft of the period the proposal is for, and is its uuid.
+func (p *Proposal) prepare(ctx context.Context, in *access.Context, report int64) (*string, error) {
+	held, err := lockedReport(ctx, report)
+	if err != nil {
+		return nil, err
+	}
+	if held.Revision != p.Revision {
+		return nil, input.Refuse(api.Message(http.StatusConflict, stale))
+	}
+	held.definition = p.Definition
+	origin := AssistantOrigin
+	made, err := held.prepare(ctx, in, ordered("starts_on", p.StartsOn, "ends_on", p.EndsOn), &origin)
+	if err != nil {
+		return nil, err
+	}
+	one, err := edition(ctx, report, `e.id = ?`, made)
+	if err != nil {
+		return nil, err
+	}
+
+	return &one.UUID, nil
 }
 
 /* ------------------------------------------- what the assistant is told of it */

@@ -115,12 +115,14 @@ type PeriodReading struct {
 	StartedAt time.Time       `json:"started_at"`
 	Covered   float64         `json:"covered"`
 	Numbers   *readingSummary `json:"numbers,omitempty"`
-	Buckets   []counterBucket `json:"buckets,omitempty"`
-	States    []PeriodState   `json:"states,omitempty"`
-	Changes   *int            `json:"changes,omitempty"`
-	Spans     []PeriodState   `json:"spans,omitempty"`
-	Points    []LinePoint     `json:"points,omitempty"`
-	Problem   *ReadingProblem `json:"problem,omitempty"`
+	// Bucket is what the use of a counter is cut into.
+	Bucket  string          `json:"bucket,omitempty"`
+	Buckets []counterBucket `json:"buckets,omitempty"`
+	States  []PeriodState   `json:"states,omitempty"`
+	Changes *int            `json:"changes,omitempty"`
+	Spans   []PeriodState   `json:"spans,omitempty"`
+	Points  []LinePoint     `json:"points,omitempty"`
+	Problem *ReadingProblem `json:"problem,omitempty"`
 }
 
 // ReadPeriod answers a question. What keeps it from an answer is in the answer; an error is one
@@ -211,6 +213,9 @@ func unitChanged(device string) string {
 func (p *PeriodReading) take(c *comparison, s *comparedSeries, spans bool) {
 	p.Unit, p.StartedAt, p.Covered = s.unit, s.startedAt, s.covered
 	p.Numbers, p.Buckets, p.Changes = s.numbers, s.buckets, s.changes
+	if len(p.Buckets) > 0 {
+		p.Bucket = c.bucket
+	}
 	named := func(one stateTime) PeriodState {
 		if !one.Known {
 			return PeriodState{}

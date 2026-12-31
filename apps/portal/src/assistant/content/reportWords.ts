@@ -47,8 +47,8 @@ const parts: Record<string, string> = {
 const named = (fields: string[] | undefined) => (fields?.length ? list([...new Set(fields.map((one) => parts[one] ?? "settings"))]) : "")
 
 const verbs = {
-  will: { added: "Add", changed: "Change", removed: "Remove", cover: "Cover" },
-  did: { added: "Added", changed: "Changed", removed: "Removed", cover: "Covers" },
+  will: { added: "Add", changed: "Change", removed: "Remove", cover: "Cover", prepare: "Prepare" },
+  did: { added: "Added", changed: "Changed", removed: "Removed", cover: "Covers", prepare: "Prepared" },
 }
 
 /** Each thing a change does, one line each: a page's words and settings are one thing. */
@@ -70,7 +70,7 @@ export function reportChangeInWords(change: AssistantReportChange, tense: keyof 
       const whole = same.find((other) => other.change !== "changed")
       const what = whole ? "" : named(same.flatMap((other) => other.fields ?? []))
       lines.push({ key, text: `${say[whole?.change ?? "changed"]} ${pageName(one)}${what && `: ${what}`}` })
-    } else if (one.what === "period") lines.push({ key, text: `${say.cover} ${periodLabel(change)}` })
+    } else if (one.what === "period") lines.push({ key, text: `${one.change === "added" ? say.prepare : say.cover} ${periodLabel(change)}` })
     else if (one.what === "report") {
       if (one.change === "changed") lines.push({ key: `${key}${one.fields}`, text: `${say.changed} ${named(one.fields)}` })
     } else {
@@ -80,6 +80,9 @@ export function reportChangeInWords(change: AssistantReportChange, tense: keyof 
   }
   return lines
 }
+
+/** Whether it is a new period of a saved report. */
+export const prepares = (change: AssistantReportChange) => change.report.uuid !== null && change.changes.some((one) => one.what === "period" && one.change === "added")
 
 /** The pages of a new report: what each says, or what it is. */
 export const pagesInWords = ({ document }: AssistantReportChange) =>

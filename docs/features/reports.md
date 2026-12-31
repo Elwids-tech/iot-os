@@ -1,7 +1,7 @@
 # Reports
 
-A management report shows one week or one month of an organization's devices as finished
-pages, for people who decide: figures against the period before and the targets, groups side
+A management report shows a period of an organization's devices as finished
+pages, for people who decide: figures against an earlier period and the targets, groups side
 by side, alerts, actions and the decision that is asked for
 ([spec 046](../../specs/046-management-reports/spec.md),
 [ADR-083](../adr/ADR-083-reports-are-pages-of-components.md)).
@@ -22,7 +22,8 @@ Code: API [`domain/reports`](../../apps/api-go/domain/reports) (definition:
 
 - A **report** keeps what lasts from one period to the next: its measures (one reading of
   each of up to 30 devices, of one kind and unit), groups, targets and pages.
-- An **edition** is one period of it, with its words, actions and chosen alerts. A **draft**
+- An **edition** is one period of it, a week, month, quarter, year or chosen dates of up to 366
+  days, with its words, actions and chosen alerts. A **draft**
   follows the readings; an **issued** edition never changes.
 - A **page** is one component: key figures, comparison (bars, doughnut or pie), trend, time in
   a state, alerts, text, actions and decision. The last page always says how complete the
@@ -46,6 +47,34 @@ show.
 
 A doughnut or a pie needs one figure that adds up and 2 to 12 parts. Each part has its
 percentage; small ones are drawn together as "Others" and keep their rows beside the chart.
+
+## The next period
+
+**Prepare November 2026** stands on a report whose latest edition is issued and whose next period
+is over; the menu prepares any other period, once
+([`preparing.go`](../../apps/api-go/domain/reports/preparing.go),
+[`NextEdition.tsx`](../../apps/portal/src/reports/NextEdition.tsx)). The new draft has the report's
+pages, groups and targets, and the actions that are not done. Other words are never copied: what was
+written for the period before stands beside each empty field. The assistant and agents prepare a
+period too, by saving the report with its dates.
+
+A report is compared with the period before, the same period a year earlier, or nothing. Totals of
+periods of different lengths also show their use a day, and the summary says which is longer. A
+target holds for the length it was typed for and is asked again for another. Lines of use by the
+week stand side by side by their week in the period, since weeks begin on Monday.
+
+Readings of the period before may no longer be kept. Each issued edition keeps the answers its own
+figures were made from, so the next one compares with those, marked, as long as the reading, limit,
+period, zone and way of calculating are the same
+([`earlier.go`](../../apps/api-go/domain/reports/earlier.go)). Otherwise the comparison is left out
+and the last page says why.
+
+## Corrections
+
+**Correct this edition…** opens a draft of the same period as version 2, with the same words. Its
+figures are read again. The earlier version keeps its figures and its PDF, and says that it was
+replaced once version 2 is issued. An edition whose own readings are no longer kept cannot be
+corrected: its new figures would have nothing to be read from.
 
 ## Drafted by the assistant
 
@@ -131,4 +160,4 @@ edition shows its figures to everyone who may open it.
 
 ## Later
 
-Sharing a report with people, the next edition, schedules and email: the [tasks](../../specs/046-management-reports/tasks.md) have the order.
+Sharing a report with people, schedules and email: the [tasks](../../specs/046-management-reports/tasks.md) have the order.

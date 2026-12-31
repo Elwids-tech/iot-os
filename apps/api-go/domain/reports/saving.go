@@ -82,7 +82,7 @@ func checked(ctx context.Context, in *access.Context, value php.Value, before *D
 	return definition, nil, nil
 }
 
-// periodOf reads a period, which is a whole week or month that has begun.
+// periodOf reads a period, which is a whole one of the unit and has begun.
 func periodOf(ctx context.Context, fields *php.Object, unit, zone string) (span, *web.Response) {
 	invalid, days := &api.Invalid{}, [2]time.Time{}
 	for i, name := range []string{"starts_on", "ends_on"} {
@@ -103,11 +103,18 @@ func periodOf(ctx context.Context, fields *php.Object, unit, zone string) (span,
 // within refuses a period that is not one of the unit, or has not begun in the zone.
 func within(ctx context.Context, period span, unit, zone string) (span, *web.Response) {
 	if !period.whole(unit) {
-		if unit == "week" {
+		switch {
+		case unit == "week":
 			return period, api.Refused("starts_on", "Choose a whole week, from Monday to Sunday.")
+		case unit == chosenDates && period.last.Before(period.first):
+			return period, api.Refused("ends_on", "Choose a last day that is not before the first.")
+		case unit == chosenDates:
+			return period, api.Refused("ends_on", "Choose at most a year.")
+		case unit == "quarter":
+			return period, api.Refused("starts_on", "Choose a whole quarter, such as January to March.")
 		}
 
-		return period, api.Refused("starts_on", "Choose a whole month, from its first to its last day.")
+		return period, api.Refused("starts_on", "Choose a whole "+unit+", from its first to its last day.")
 	}
 	at, err := time.LoadLocation(zone)
 	if err != nil {
@@ -398,7 +405,7 @@ func save(ctx context.Context, in *access.Context, id int64, asked *change) (*in
 		}
 		target = &drafts[at]
 	} else if len(drafts) > 0 && definition.Period.Unit != before.Period.Unit {
-		return nil, input.Refuse(api.Refused("edition_uuid", "Name the draft, and choose its "+definition.Period.Unit+"."))
+		return nil, input.Refuse(api.Refused("edition_uuid", "Name the draft, and choose its "+periodWord(definition.Period.Unit)+"."))
 	}
 
 	written, err := json.Marshal(definition)
@@ -519,6 +526,9 @@ func drafted(ctx context.Context, in *access.Context, definition *Definition, on
 		return period, nil, refused, nil
 	}
 	if period != one.period() {
+		if one.Version > 1 {
+			return period, nil, api.Refused("starts_on", "A correction keeps the period of the edition it corrects."), nil
+		}
 		taken, err := edition(ctx, one.ReportID, `e.id <> ? and e.starts_on = ?::date and e.ends_on = ?::date`, one.ID, period.first.Format(day), period.last.Format(day))
 		if err != nil {
 			return period, nil, nil, err

@@ -237,6 +237,9 @@ connection prepares them ([spec 046](../../specs/046-management-reports/contract
   names each under `replaced`.
 - `to_do` lists what keeps the draft from being issued or waits to be confirmed
   ([what is marked](reports.md#written-by-an-ai-agent)).
+- With the `period` of another month, week or other length, `save_report` prepares that period: a
+  draft with the open actions and none of the earlier words. A period that has an edition is
+  refused with `period_exists`.
 - A save waits up to 20 seconds for the figures. With `calculating: true` the agent asks again.
 - No tool issues, sends, shares, schedules or deletes a report; a test of the catalogue holds that.
 

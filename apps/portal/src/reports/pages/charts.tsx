@@ -21,19 +21,25 @@ const steps = (values: number[]) => {
 const number = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 2 })
 const valueIn = (unit: string | null) => (value: number) => `${number.format(value).replace("-", "−")}${unit ? ` ${unit}` : ""}`
 
+/** The first day of the month of a day, and of the twelve after it. */
+const monthsFrom = (day: string) => Array.from({ length: 13 }, (_, i) => new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1 + i, 1)).toISOString().slice(0, 10))
+
 type Slot = { key: string; order: number; day: number; hour: number; at: number | null }
 
-/** Each use at its place in its period: the day, counted from the first, and the hour. */
+/** Each use at its place in its period: the day or week, counted from the first, and the hour. */
 function slotted(content: ReportContent, trend: ReportShownTrend) {
   const clock = new Intl.DateTimeFormat("en-CA", { timeZone: content.timezone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit" })
   const slots = new Map<string, Slot>()
   const placed = trend.series.map((series) => {
     const first = Date.parse(`${(series.period === "compared" ? content.compared : content.period)?.starts_on ?? content.period.starts_on}T00:00:00Z`)
+    // Weeks begin on Monday, whatever day the period begins on.
+    const weekday = (new Date(first).getUTCDay() + 6) % 7
     const seen = new Map<string, number>()
     const bars = new Map<string, { value: number; cut: boolean }>()
     for (const [time, value, cut] of series.points as [string, number | null, boolean][]) {
       const parts = Object.fromEntries(clock.formatToParts(new Date(time)).map((part) => [part.type, part.value]))
-      const day = Math.round((Date.parse(`${parts.year}-${parts.month}-${parts.day}T00:00:00Z`) - first) / DAY)
+      const days = Math.round((Date.parse(`${parts.year}-${parts.month}-${parts.day}T00:00:00Z`) - first) / DAY)
+      const day = trend.bucket === "1w" ? Math.floor((days + weekday) / 7) : days
       const hour = Number(parts.hour)
       // The hour that a clock change repeats has a place of its own.
       const again = (seen.get(`${day} ${hour}`) ?? 0) + 1
@@ -72,7 +78,7 @@ export function TrendChart({ content, trend, className }: { content: ReportConte
       const from = since ? slots.findIndex((slot) => slot.at !== null && slot.at >= since.at) : -1
       return reportBarsOption(theme, {
         ...common,
-        slots: slots.map((slot) => ({ label: slot.at === null ? "" : label.format(slot.at), name: slot.at === null ? `Day ${slot.day + 1}` : moment(hourly)(slot.at) })),
+        slots: slots.map((slot) => ({ label: slot.at === null ? "" : label.format(slot.at), name: slot.at === null ? `${trend.bucket === "1w" ? "Week" : "Day"} ${slot.day + 1}` : moment(hourly)(slot.at) })),
         every: everyth(slots.length),
         series: trend.series.map((series, i) => ({ name: nameOf(series.name, series.period), color: SERIES[i % SERIES.length], compared: series.period === "compared", bars: bars[i] })),
         since: since && from >= 0 ? { slot: from, label: since.label } : null,
@@ -82,8 +88,8 @@ export function TrendChart({ content, trend, className }: { content: ReportConte
     const before = compared ? dayStart(compared.starts_on, zone) : start
     const length = Math.max(dayStart(content.period.ends_on, zone, 1) - start, compared ? dayStart(compared.ends_on, zone, 1) - before : 0)
     const days = Math.round(length / DAY)
-    const short = new Intl.DateTimeFormat("en-GB", { timeZone: zone, ...(days <= 1 ? { hour: "2-digit", minute: "2-digit" } : { day: "numeric", month: "short" }) })
-    const ticks = days <= 1 ? Array.from({ length: 8 }, (_, i) => i * 3 * 3_600_000) : Array.from({ length: Math.ceil(days / everyth(days)) }, (_, i) => dayStart(content.period.starts_on, zone, i * everyth(days)) - start)
+    const short = new Intl.DateTimeFormat("en-GB", { timeZone: zone, ...(days <= 1 ? { hour: "2-digit", minute: "2-digit" } : days > 200 ? { month: "short" } : { day: "numeric", month: "short" }) })
+    const ticks = days > 200 ? monthsFrom(content.period.starts_on).map((day) => dayStart(day, zone) - start) : days <= 1 ? Array.from({ length: 8 }, (_, i) => i * 3 * 3_600_000) : Array.from({ length: Math.ceil(days / everyth(days)) }, (_, i) => dayStart(content.period.starts_on, zone, i * everyth(days)) - start)
     const current = trend.series.filter((series) => series.period === "current").length
     let look = -1
     const lines = trend.series.map((series) => {
@@ -101,7 +107,7 @@ export function TrendChart({ content, trend, className }: { content: ReportConte
     return reportLinesOption(theme, {
       ...common,
       length,
-      ticks: ticks.filter((at) => at < length).map((at) => ({ at, label: short.format(start + at) })),
+      ticks: ticks.filter((at) => at >= 0 && at < length).map((at) => ({ at, label: short.format(start + at) })),
       // The period before is drawn first, under this one.
       lines: lines.sort((a, b) => Number(b.compared) - Number(a.compared)),
       since: since ? { at: since.at - start, label: since.label } : null,
