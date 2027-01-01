@@ -55,7 +55,7 @@ type AlertBase = {
   poll_interval_seconds: number | null;
   grace_seconds: number | null;
   stopped_reason: ConnectivityStopReason | null;
-  /** Opened while its subject was muted (spec 018 pull request 3). */
+  /** Kept aside: it opened while its subject was muted, and is left out of lists unless asked for. */
   muted: boolean;
   /** Opened while its subject was flapping, so nobody was notified. */
   held: boolean;

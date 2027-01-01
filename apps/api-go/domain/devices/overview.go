@@ -102,7 +102,8 @@ func OverviewSummary(ctx context.Context, organization int64) (*php.Object, erro
 		"discovery", pairs("pending", php.Int(pending[0])), "commands", commands), nil
 }
 
-// overviewAlerts are the alert counts and the five latest active alerts. Alerts
+// overviewAlerts are the alert counts and the five latest active alerts, without the
+// offline alerts a mute holds back, as the inbox leaves them out. Alerts
 // activated in the same instant come newest first.
 func overviewAlerts(ctx context.Context, organization int64, now time.Time) (*php.Object, error) {
 	counts, err := db.Select[struct {
@@ -112,11 +113,11 @@ func overviewAlerts(ctx context.Context, organization int64, now time.Time) (*ph
 		count(*) filter (where cleared_at is null and acknowledged_at is null) as active_unacknowledged,
 		count(*) filter (where acknowledged_at is null) as unacknowledged,
 		count(*) filter (where activated_at >= ?) as last24_hours
-		from public.automation_alerts where organization_id = ?`, now.Add(-24*time.Hour), organization)
+		from public.automation_alerts where organization_id = ? and suppressed_at is null`, now.Add(-24*time.Hour), organization)
 	if err != nil {
 		return nil, err
 	}
-	latest, err := db.Select[alertRecord](ctx, alertRecordQuery+` where a.organization_id = ? and a.cleared_at is null
+	latest, err := db.Select[alertRecord](ctx, alertRecordQuery+` where a.organization_id = ? and a.cleared_at is null and a.suppressed_at is null
 		order by a.activated_at desc, a.id desc limit 5`, organization)
 	if err != nil {
 		return nil, err

@@ -35,8 +35,9 @@ import { EntityPage as EntityTemplate, PropertyList } from "@iot-os/ui/templates
 import { CpuIcon, EllipsisIcon, MoveRightIcon, NetworkIcon, PlusIcon, UnplugIcon } from "lucide-react"
 import { api } from "../lib/api"
 import { Confirm, LoadError, RequestError } from "../components/forms"
+import { MuteDialog, TargetMuteNotice } from "../connectivity/Mutes"
 import { useDashboardCapabilities } from "../dashboards/access"
-import { devicePath, formatValue } from "../devices/shared"
+import { devicePath, formatValue, useDeviceOrganization } from "../devices/shared"
 import { utcOffset } from "../devices/TimezoneField"
 import { AddDevicesDialog } from "./AddDevicesDialog"
 import { EntityForm } from "./EntityForm"
@@ -57,6 +58,7 @@ type Tab = keyof typeof tabs
 export default function EntityRecord() {
   const { entityUuid = "", tab = "points" } = useParams()
   const { org, capabilities } = useHierarchyOrganization()
+  const { manage: canMute, view: canViewDevices } = useDeviceOrganization().capabilities
   const navigate = useNavigate()
   const client = useQueryClient()
   const canOpenDashboards = useDashboardCapabilities(org).view
@@ -66,6 +68,7 @@ export default function EntityRecord() {
   const types = useEntityTypes(org)
   const [editing, setEditing] = useState(false)
   const [adding, setAdding] = useState(false)
+  const [muting, setMuting] = useState(false)
   const [moving, setMoving] = useState(false)
   const [removing, setRemoving] = useState<"archive" | "delete" | null>(null)
   const entity = query.data
@@ -89,6 +92,7 @@ export default function EntityRecord() {
     )
 
   const type = types.data?.data.find((candidate) => candidate.key === entity.type.key)
+  const muteTarget = { type: "place", uuid: entity.uuid, name: entity.name } as const
   const canAdd = capabilities.manage && !entity.archived_at && allowedTypes(types.data?.data ?? [], entity).length > 0
   return (
     <Tabs
@@ -103,7 +107,7 @@ export default function EntityRecord() {
         code={entity.path_name}
         back={{ to: hierarchyPath(org), label: "Hierarchy" }}
         actions={
-          capabilities.manage && (
+          (capabilities.manage || canMute) && (
             <>
               {canAdd && (
                 <Button size="sm" onClick={() => setAdding(true)}>
@@ -112,9 +116,11 @@ export default function EntityRecord() {
                 </Button>
               )}
               {entity.archived_at ? (
-                <Button size="sm" variant="outline" disabled={restore.isPending} onClick={() => restore.mutate()}>
-                  Restore
-                </Button>
+                capabilities.manage && (
+                  <Button size="sm" variant="outline" disabled={restore.isPending} onClick={() => restore.mutate()}>
+                    Restore
+                  </Button>
+                )
               ) : (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
@@ -123,13 +129,22 @@ export default function EntityRecord() {
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
-                    <DropdownMenuItem onSelect={() => setEditing(true)}>Edit</DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => setMoving(true)}>Move…</DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem onSelect={() => setRemoving("archive")}>Archive</DropdownMenuItem>
-                    <DropdownMenuItem variant="destructive" onSelect={() => setRemoving("delete")}>
-                      Delete
-                    </DropdownMenuItem>
+                    {capabilities.manage && (
+                      <>
+                        <DropdownMenuItem onSelect={() => setEditing(true)}>Edit</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => setMoving(true)}>Move…</DropdownMenuItem>
+                      </>
+                    )}
+                    {canMute && <DropdownMenuItem onSelect={() => setMuting(true)}>Mute offline alerts…</DropdownMenuItem>}
+                    {capabilities.manage && (
+                      <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem onSelect={() => setRemoving("archive")}>Archive</DropdownMenuItem>
+                        <DropdownMenuItem variant="destructive" onSelect={() => setRemoving("delete")}>
+                          Delete
+                        </DropdownMenuItem>
+                      </>
+                    )}
                   </DropdownMenuContent>
                 </DropdownMenu>
               )}
@@ -156,6 +171,7 @@ export default function EntityRecord() {
         notices={
           <>
             {loadError}
+            {canViewDevices && !entity.archived_at && <TargetMuteNotice org={org} target={muteTarget} canManage={canMute} />}
             {entity.ancestors.length > 0 && <Trail org={org} entity={entity} />}
             {entity.outside_rules.length > 0 && (
               <Alert>
@@ -205,6 +221,7 @@ export default function EntityRecord() {
           }}
         />
       )}
+      {muting && <MuteDialog org={org} target={muteTarget} onClose={() => setMuting(false)} />}
       {moving && (
         <MoveDialog
           org={org}

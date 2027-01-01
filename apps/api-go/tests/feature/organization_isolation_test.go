@@ -110,6 +110,7 @@ var isolationRecords = map[string]string{
 	"sites/{site}":                                                               "site",
 	"sparkplug-connections/{connection}":                                         "connection",
 	"telemetry-captures/{capture}":                                               "capture",
+	"connectivity/mutes/{mute}":                                                  "mute",
 	"thresholds/{set}":                                                           "set",
 	"tickets/{ticket}":                                                           "ticket",
 	"tickets/{ticket}/attachments/{attachment}":                                  "attachment",

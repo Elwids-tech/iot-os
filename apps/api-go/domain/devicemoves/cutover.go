@@ -433,8 +433,8 @@ func makeSuccessor(ctx context.Context, row moveDevice, device predecessor, targ
 		return nil, nil, err
 	}
 	successor, err := db.SelectOne[successorRow](ctx, `insert into public.devices (uuid, organization_id, name, code, serial_number, description, tags,
-		custom_attributes, device_discovery_candidate_id, reserved_source_uuid, draft, created_by, updated_by, created_at, updated_at)
-		select ?, ?, ?, ?, serial_number, description, tags, custom_attributes, ?, ?::uuid, ?::jsonb, ?, ?, ?, ? from public.devices where id = ?
+		custom_attributes, device_discovery_candidate_id, reserved_source_uuid, draft, connectivity_overrides, created_by, updated_by, created_at, updated_at)
+		select ?, ?, ?, ?, serial_number, description, tags, custom_attributes, ?, ?::uuid, ?::jsonb, connectivity_overrides, ?, ?, ?, ? from public.devices where id = ?
 		returning id, uuid::text as uuid, desired_configuration_uuid::text as desired_configuration_uuid, deployment_generation`,
 		uuid.NewString(), target.ID, row.Name, row.Code, device.CandidateID, device.ReservedSourceUUID, draft, mover, mover, now, now, device.ID)
 	if err != nil {

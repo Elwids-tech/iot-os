@@ -35,6 +35,8 @@
     "missed check-in",
     "death certificate",
     "offline after",
+    "mute offline alerts",
+    "maintenance",
     "kind",
     "add an alert",
     "create alert",
@@ -43,7 +45,7 @@
   "required_capabilities": [
     "devices.view"
   ],
-  "revision": 8,
+  "revision": 9,
   "summary": "**Alerts** records live conditions and the team’s response, including acknowledgment, assignment, and comments. It lists automation alerts and the offline alerts the platform raises by itself. Its Event log tab and **My notifications** replace the notification center.",
   "questions": [
     "How do I add an alert?",
@@ -52,7 +54,8 @@
     "How do I acknowledge repeated alerts at once?",
     "Why did the alert bell not play a sound?",
     "Why did a device offline alert open?",
-    "Why did nobody get an email for an offline alert?"
+    "Why did nobody get an email for an offline alert?",
+    "How do I mute offline alerts during maintenance?"
   ],
   "tours": [
     {
@@ -117,17 +120,30 @@ To add an alert of your own, build an automation that raises it (this needs perm
 Or describe the alert to the **Assistant**, which prepares the automation for your review.
 
 ## Offline alerts
-Every active device is watched for going offline. An offline alert opens after the device has been offline for 2 minutes without a break, and clears by itself once it has been back for 2 minutes. A device that drops and returns within 2 minutes raises no alert.
+Every active device is watched for going offline. An offline alert opens after the device has been offline for its grace period without a break, and clears by itself once it has been back as long. The grace period is 2 minutes unless it is set, and a device that drops and returns within it raises no alert.
 
 - **Death certificate**: the device announced that it was going offline.
 - **Missed check-in**: the device has been silent for longer than its **Offline after**. The alert shows when the platform last heard from it and, for a device whose readings carry their own time, when its last reading was taken.
 - **Gateway offline**: one alert for a gateway lists every device behind it, instead of one alert per device. When the gateway returns, a device that still does not report gets its own alert once its own Offline after has passed.
 
-**Offline after** is automatic: three times how often the device usually reports, plus the polling interval for a device whose readings are fetched from a vendor’s service, at least 15 minutes and at most 7 days. A device reporting every 2 minutes through a 5-minute poll is offline after 15 minutes; one reporting once a day, after 3 days. Messages a device sends together, a few seconds apart, count as one report, so a sensor that sends two messages every two hours reports every two hours. Until a device has sent three reports it is still learning and is judged only by a death certificate. The alert shows the threshold it used and the intervals it came from.
+**Offline after** is automatic unless the device or its profile sets it: three times how often the device usually reports, plus the polling interval for a device whose readings are fetched from a vendor’s service, at least 15 minutes and at most 7 days. A device reporting every 2 minutes through a 5-minute poll is offline after 15 minutes; one reporting once a day, after 3 days. Messages a device sends together, a few seconds apart, count as one report, so a sensor that sends two messages every two hours reports every two hours. Until a device has sent three reports it is still learning and is judged only by a death certificate. The alert shows the threshold it used and the intervals it came from.
 
 Platform maintenance never raises an offline alert: restarts, deploys, a lost broker connection, and an adapter being redeployed, restarted or paused show the device as unknown instead, and the time the platform could not hear it does not count as silence. Deactivating a device ends its open alert with the reason instead of clearing it.
 
+To change when a device counts as offline, how long an alert waits, or its severity, or to turn its offline alerts off, open the profile’s **Offline alerts** tab, or the device’s **Connectivity** tab for one device. [Read the devices guide](/help/devices#offline-settings).
+
 Offline alerts send nothing yet: no email and no bell notification. They appear on this page, in the sidebar’s **Alerts** count, in the Event log, on the device page, and in the device list.
+
+## Mute offline alerts
+Mute offline alerts before planned work, so that it opens nothing in the inbox. This needs permission to manage devices.
+
+1. Open the device, gateway, or place, open its **⋯** menu, and choose **Mute offline alerts…**. For every device of a profile, open the profile’s **Offline alerts** tab and choose **Mute…**.
+2. Choose how long: 1 hour, 8 hours, 1 day, or **Until a date and time**, at most 30 days ahead.
+3. Give a reason if it helps others, and choose **Mute**.
+
+A gateway’s mute covers the devices behind it, and a place’s covers every device in it and below it. An alert that opens meanwhile is kept out of the inbox, the counts, and the Event log; choose **Filters**, then **Muted**, to see it. When the mute ends, an alert that is still open appears. An alert that was open before the mute stays in the inbox, and automations keep running.
+
+The mutes in effect are listed at the top of **Alerts**, with who set each one, why, and until when. Choose **End mute** there or on the muted page to end one early.
 
 ## Expected result
 Acknowledgment records that someone saw the alert; assignment records responsibility. Neither automatically clears its underlying condition. Acknowledging in bulk skips alerts that are already acknowledged.

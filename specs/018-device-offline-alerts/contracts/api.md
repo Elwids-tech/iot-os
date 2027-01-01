@@ -17,7 +17,7 @@ cross-organization test (principle III). User references are integer `user_id`s
 | `PUT devices/{device}/connectivity` | `{revision, overrides}` | `Device.manage` |
 
 `inherited_from` names, per field, `device`, `profile`, `automatic` (only
-`offline_after_seconds`) or `default`. `style_locked` is `{reason: "adapter"}` for a
+`offline_after_seconds`), `adapter` (only `style`) or `default`. `style_locked` is `{reason: "adapter"}` for a
 device fed by a device adapter, whose style is always `connects_to_report` (a `style`
 in its overrides returns 422), otherwise null. `poll_interval_seconds` comes from the
 adapter's running revision, as on `GET workflows/dag/resources`.
@@ -35,6 +35,10 @@ their reporting interval plus their poll interval; at most 20, slowest first, wi
 | `GET connectivity/mutes` | Active mutes (`?target_type=&target_uuid=`, `include_ended=1`) | `Device.view` |
 | `POST connectivity/mutes` | `{uuid, target_type, target_uuid, until, reason}`; client `uuid` makes retries safe | `Device.manage` |
 | `POST connectivity/mutes/{mute}/end` | End early | `Device.manage` |
+
+`target_type` is `device`, `gateway`, `place` or `profile`. A place is any entity of the
+hierarchy ([spec 009](../../009-entity-hierarchy/spec.md)): its mute covers the devices in
+it and below it, and the members of a group.
 
 ## Routes (administrator-configured)
 

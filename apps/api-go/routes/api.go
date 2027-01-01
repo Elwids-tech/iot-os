@@ -471,6 +471,12 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/measurements/states", Handler: devices.MeasurementStates, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/overview", Handler: devices.Overview, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}/connectivity", Handler: devices.DeviceConnectivity, SignedIn: true, Organization: true},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/devices/{device}/connectivity", Handler: devices.UpdateDeviceConnectivity, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-profiles/{profile}/connectivity", Handler: devices.ProfileConnectivity, SignedIn: true, Organization: true},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/device-profiles/{profile}/connectivity", Handler: devices.UpdateProfileConnectivity, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/connectivity/mutes", Handler: devices.ConnectivityMutes, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/connectivity/mutes", Handler: devices.CreateConnectivityMute, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/connectivity/mutes/{mute}/end", Handler: devices.EndConnectivityMute, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/devices", Handler: devices.StoreDevice, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}", Handler: devices.ShowDevice, SignedIn: true, Organization: true},
 	{Method: http.MethodPatch, Path: "/v1/organizations/{organization}/devices/{device}", Handler: devices.UpdateDevice, SignedIn: true, Organization: true},
@@ -1075,7 +1081,7 @@ var uuids = map[string]bool{
 	"{ticket}": true, "{attachment}": true, "{geofence}": true, "{type}": true, "{entity}": true, "{taxRate}": true, "{billingPlan}": true, "{billingAccount}": true,
 	"{adapter}": true, "{adapterProposal}": true, "{credential}": true, "{proposal}": true, "{secret}": true, "{conversation}": true, "{source}": true,
 	"{profile}": true, "{group}": true, "{parameter}": true, "{address}": true, "{invoice}": true, "{creditNote}": true,
-	"{binding}": true, "{scenario}": true, "{migration}": true, "{set}": true, "{signInApplication}": true, "{approval}": true, "{report}": true, "{edition}": true, "{calculation}": true,
+	"{binding}": true, "{scenario}": true, "{migration}": true, "{set}": true, "{signInApplication}": true, "{approval}": true, "{report}": true, "{edition}": true, "{calculation}": true, "{mute}": true,
 }
 
 // numbers are the path parameters the PHP routes constrained to numbers (`whereNumber`),

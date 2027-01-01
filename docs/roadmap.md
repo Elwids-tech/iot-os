@@ -108,10 +108,9 @@ Grouped by area. Links point at the decision or doc that explains the item.
   exists), move the remaining v1 endpoints from `Device.*` to `Workflow.*`, and let
   the dashboard alert picker list DAG workflows (the Alerts workflow filter and
   Settings → Notifications already do) ([ADR-011](adr/ADR-011-dag-automation-in-go.md)).
-- **Device offline alerts** ([spec 018](../specs/018-device-offline-alerts/spec.md)):
-  built-in offline, gateway and connection alerts for every device, with an automatic
-  or per-profile and per-device offline time that accounts for polled sources, notified
-  (bell, email) only through personal subscriptions and administrator routes.
+- **Offline alerts that notify** ([spec 018](../specs/018-device-offline-alerts/spec.md)):
+  offline alerts, their settings and mutes are built; next, telling people (bell, email)
+  through personal subscriptions and administrator routes, then integrations.
 - **Alert escalation** ([spec 053](../specs/053-alert-escalation/spec.md)): when nobody
   acknowledges an alert, a policy tells the next people step by step, until somebody does
   or the alert clears. It also connects Telegram, Slack, Microsoft Teams, Google Chat,

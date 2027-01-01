@@ -3137,6 +3137,31 @@ export class ApiClient {
   deviceConnectivity(org: string, id: string, signal?: AbortSignal) {
     return this.data<import("./connectivity").DeviceConnectivity>(this.devicePath(org, id) + "/connectivity", "GET", undefined, signal)
   }
+  /** Replaces the device's own offline-alert settings; null follows its profile. Device.manage. */
+  saveDeviceConnectivity(org: string, id: string, input: { revision: number; overrides: import("./connectivity").OfflineSettings }) {
+    return this.data<import("./connectivity").DeviceConnectivity>(this.devicePath(org, id) + "/connectivity", "PUT", input)
+  }
+  /** A profile's offline-alert settings, and its devices that report less often than those allow. */
+  profileConnectivity(org: string, profile: string, signal?: AbortSignal) {
+    return this.data<import("./connectivity").ProfileConnectivity>(`/api/v1/organizations/${encodeURIComponent(org)}/device-profiles/${encodeURIComponent(profile)}/connectivity`, "GET", undefined, signal)
+  }
+  /** Replaces a profile's offline-alert settings at once, without publishing; null follows the default. Device.manage. */
+  saveProfileConnectivity(org: string, profile: string, input: { revision: number } & import("./connectivity").OfflineSettings) {
+    return this.data<import("./connectivity").ProfileConnectivity>(`/api/v1/organizations/${encodeURIComponent(org)}/device-profiles/${encodeURIComponent(profile)}/connectivity`, "PUT", input)
+  }
+  /** The mutes of offline alerts that are active, all of them or those set on one thing. */
+  connectivityMutes(org: string, target?: { type: import("./connectivity").MuteTargetType; uuid: string }, signal?: AbortSignal) {
+    const query = target ? `?${new URLSearchParams({ target_type: target.type, target_uuid: target.uuid })}` : ""
+    return this.data<import("./connectivity").ConnectivityMute[]>(`/api/v1/organizations/${encodeURIComponent(org)}/connectivity/mutes${query}`, "GET", undefined, signal)
+  }
+  /** Device.manage. */
+  muteConnectivity(org: string, input: import("./connectivity").ConnectivityMuteInput) {
+    return this.data<import("./connectivity").ConnectivityMute>(`/api/v1/organizations/${encodeURIComponent(org)}/connectivity/mutes`, "POST", input)
+  }
+  /** Ends a mute early: what is still offline appears under Alerts at once. Device.manage. */
+  endConnectivityMute(org: string, mute: string) {
+    return this.data<import("./connectivity").ConnectivityMute>(`/api/v1/organizations/${encodeURIComponent(org)}/connectivity/mutes/${encodeURIComponent(mute)}/end`, "POST")
+  }
   deviceCommands(org: string, id: string, signal?: AbortSignal) {
     return this.data<DeviceCommand[]>(this.devicePath(org, id) + "/commands", "GET", undefined, signal)
   }

@@ -89,7 +89,7 @@ rtk pnpm --filter @iot-os/portal lint
 5. Mute the box for 10 minutes and power it off: no alert in the default inbox (the
    **Muted** filter shows it); end the mute early: the alert appears and, after pull
    request 4, notifies.
-6. Mute the Acme site and stop the simulator: the gateway alert is muted.
+6. Mute the place the simulator's devices stand in and stop the simulator: the gateway alert is muted.
 
 ## Pull request 4: notifications
 

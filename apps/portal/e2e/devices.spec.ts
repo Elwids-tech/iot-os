@@ -188,6 +188,10 @@ const panel = (within: Locator, title: string) =>
 
 /** What the runtime reports for a device reporting every minute (spec 018). */
 const monitored = {
+  revision: 0,
+  overrides: { enabled: null, style: null, offline_after_seconds: null, grace_seconds: null, severity: null },
+  warning: null,
+  mute: null,
   effective: { enabled: true, style: "stays_connected", offline_after_seconds: null, grace_seconds: 120, severity: "warning", poll_interval_seconds: null },
   inherited_from: { enabled: "default", style: "default", offline_after_seconds: "automatic", grace_seconds: "default", severity: "default" },
   style_locked: null,
@@ -1697,7 +1701,7 @@ test("an adapter device's connectivity is locked to connects to report and shows
   await expect(connectivity.getByText("Adapter restarting")).toBeVisible()
   await expect(connectivity.getByText(/Its adapter is not running/)).toBeVisible()
   await expect(connectivity.getByText("Connects to report")).toBeVisible()
-  await expect(connectivity.getByText("Locked: a device adapter feeds this device, so only silence counts.")).toBeVisible()
+  await expect(connectivity.getByText("A data source feeds this device, so only silence counts")).toBeVisible()
   await expect(connectivity.getByText("5 min", { exact: true })).toBeVisible()
   await axe(page)
   expect(state.errors).toEqual([])

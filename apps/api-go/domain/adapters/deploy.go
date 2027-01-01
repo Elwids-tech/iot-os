@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"reflect"
 	"strconv"
 	"time"
 
@@ -20,6 +21,7 @@ import (
 	"app/domain/authentication"
 	"app/domain/authorization"
 	"app/domain/broker"
+	"app/domain/devices"
 	"app/support/api"
 	"app/support/input"
 	"app/support/manager"
@@ -758,10 +760,24 @@ func deploy(ctx context.Context, op *operationRow, a *adapterRow) error {
 		if op.Action == "pause" {
 			status = "paused"
 		}
+		polled, err := devices.AdapterPollInterval(ctx, a.ID)
+		if err != nil {
+			return err
+		}
 		now := wall(nowIn(ctx))
 		if _, err := db.Exec(ctx, `update public.device_adapters set applied_revision_uuid = ?::uuid, status = ?, diagnostic = null, updated_at = ? where id = ?`,
 			revision.UUID, status, now, a.ID); err != nil {
 			return err
+		}
+		// How long its devices may be silent counts its poll interval (spec 018, D16).
+		polls, err := devices.AdapterPollInterval(ctx, a.ID)
+		if err != nil {
+			return err
+		}
+		if !reflect.DeepEqual(polled, polls) {
+			if err := devices.SendAdapterConnectivity(ctx, a.ID, nowIn(ctx)); err != nil {
+				return err
+			}
 		}
 		if _, err := db.Exec(ctx, `update public.device_adapter_tenants set status = 'ready', ca_certificate = ?, broker_url = ?, diagnostic = null, updated_at = ? where id = ?`,
 			bind0(get(result, "ca_certificate")), bind0(get(result, "broker_url")), now, found.ID); err != nil {

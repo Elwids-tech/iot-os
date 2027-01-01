@@ -25231,6 +25231,285 @@
         "description": "Re-queues the run's failed items. Skipped sources do not match the profile and need a new run."
       }
     },
+    "/v1/organizations/{organization}/connectivity/mutes": {
+      "get": {
+        "operationId": "connectivityMute.index",
+        "summary": "The mutes of offline alerts",
+        "description": "The mutes in effect, the first to end first; with `include_ended` the past ones too, newest first. At most 200. Needs `Device.view`.",
+        "tags": [
+          "DeviceConnectivity"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "target_type",
+            "in": "query",
+            "required": false,
+            "description": "With `target_uuid`, only this target's own mutes.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "device",
+                "gateway",
+                "place",
+                "profile"
+              ]
+            }
+          },
+          {
+            "name": "target_uuid",
+            "in": "query",
+            "required": false,
+            "description": "The target's UUID; one that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "include_ended",
+            "in": "query",
+            "required": false,
+            "description": "1 to list the mutes that have ended too.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                0,
+                1
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The mutes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ConnectivityMute"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true
+      },
+      "post": {
+        "operationId": "connectivityMute.store",
+        "summary": "Mutes offline alerts until a time",
+        "description": "Mutes a device, what reports through a gateway, a place with everything below it, or a profile's devices. An alert that opens while muted is kept out of the inbox, and shown when the mute ends if it is still open; one that was open stays. The client chooses `uuid`, so sending the request again makes no second mute. Needs `Device.manage`.",
+        "tags": [
+          "DeviceConnectivity"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The mute this UUID already made.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectivityMuteResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The new mute.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectivityMuteResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "uuid",
+                  "target_type",
+                  "target_uuid",
+                  "until"
+                ],
+                "properties": {
+                  "uuid": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "target_type": {
+                    "type": "string",
+                    "enum": [
+                      "device",
+                      "gateway",
+                      "place",
+                      "profile"
+                    ]
+                  },
+                  "target_uuid": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "until": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "In the future, at most 30 days ahead."
+                  },
+                  "reason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/organizations/{organization}/connectivity/mutes/{mute}/end": {
+      "post": {
+        "operationId": "connectivityMute.end",
+        "summary": "Ends a mute early",
+        "description": "Offline alerts it kept aside that are still open are shown at once. One that has ended already is left as it is. Needs `Device.manage`.",
+        "tags": [
+          "DeviceConnectivity"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "mute",
+            "in": "path",
+            "required": true,
+            "description": "The mute's UUID.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The mute.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectivityMuteResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true
+      }
+    },
     "/v1/organizations/{organization}/context": {
       "get": {
         "operationId": "v1.organizations.context",
@@ -31409,6 +31688,199 @@
         "x-schema-status": "pending"
       }
     },
+    "/v1/organizations/{organization}/device-profiles/{profile}/connectivity": {
+      "get": {
+        "operationId": "profileConnectivity.show",
+        "summary": "A profile's offline alert settings",
+        "description": "The profile's settings, the defaults they fill, and the devices whose *Offline after* is shorter than they go without reporting. Needs `Device.view`.",
+        "tags": [
+          "DeviceConnectivity"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "profile",
+            "in": "path",
+            "required": true,
+            "description": "The device profile UUID.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileConnectivityResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true
+      },
+      "put": {
+        "operationId": "profileConnectivity.update",
+        "summary": "Saves a profile's offline alert settings",
+        "description": "Replaces every setting at once; null, or a setting left out, takes the default. The profile's draft is not touched and nothing is published: the runtime is told at once what applies to each device. A save from another revision is refused with 409. Needs `Device.manage`.",
+        "tags": [
+          "DeviceConnectivity"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "profile",
+            "in": "path",
+            "required": true,
+            "description": "The device profile UUID.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The saved settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileConnectivityResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "revision"
+                ],
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "The revision the settings were read at."
+                  },
+                  "enabled": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "style": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "stays_connected",
+                      "connects_to_report",
+                      null
+                    ]
+                  },
+                  "offline_after_seconds": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 60,
+                    "maximum": 604800,
+                    "description": "How long a device may be silent."
+                  },
+                  "grace_seconds": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "maximum": 3600
+                  },
+                  "severity": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "critical",
+                      "warning",
+                      "info",
+                      null
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/organizations/{organization}/device-profiles/{profile}/group-order": {
       "put": {
         "operationId": "profileParameterGroup.reorder",
@@ -35093,7 +35565,146 @@
         ],
         "x-audience": "organization",
         "x-organization-scoped": true,
-        "description": "A device's offline-alert settings in effect (spec 018), where each comes from, and the runtime's monitoring state. Pull request 2 has only the platform defaults; a device fed by a device adapter always connects to report."
+        "description": "What applies to the device, where each setting comes from, what the runtime knows of it, a warning when *Offline after* is shorter than the device goes without reporting, and the mute that covers it. Needs `Device.view`."
+      },
+      "put": {
+        "operationId": "deviceConnectivity.update",
+        "summary": "Saves a device's own offline alert settings",
+        "description": "Replaces every override at once; null, or a setting left out, follows the profile. Nothing is published and the device is not reconfigured: the runtime is told at once. A save from another revision is refused with 409, and a `style` for a device a data source feeds with 422. Needs `Device.manage`.",
+        "tags": [
+          "DeviceConnectivity"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "device",
+            "in": "path",
+            "required": true,
+            "description": "The device UUID.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The device's settings and state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceConnectivityResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "revision",
+                  "overrides"
+                ],
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "The revision the settings were read at."
+                  },
+                  "overrides": {
+                    "type": "object",
+                    "properties": {
+                      "enabled": {
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "style": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "enum": [
+                          "stays_connected",
+                          "connects_to_report",
+                          null
+                        ]
+                      },
+                      "offline_after_seconds": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 60,
+                        "maximum": 604800,
+                        "description": "How long a device may be silent."
+                      },
+                      "grace_seconds": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 0,
+                        "maximum": 3600
+                      },
+                      "severity": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "enum": [
+                          "critical",
+                          "warning",
+                          "info",
+                          null
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/v1/organizations/{organization}/devices/{device}/deactivate": {
@@ -61853,6 +62464,216 @@
           }
         }
       },
+      "ConnectivityMute": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "uuid",
+          "target",
+          "until",
+          "reason",
+          "created_by",
+          "created_at",
+          "ended_at"
+        ],
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "uuid",
+              "name"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "device",
+                  "gateway",
+                  "place",
+                  "profile"
+                ]
+              },
+              "uuid": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid"
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_by": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "user_id",
+                  "name"
+                ],
+                "properties": {
+                  "user_id": {
+                    "type": "integer"
+                  },
+                  "name": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ended_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When somebody ended it early."
+          }
+        },
+        "description": "A mute of offline alerts until a time. A place is muted with everything below it."
+      },
+      "ConnectivityMuteResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ConnectivityMute"
+          }
+        }
+      },
+      "ConnectivityReportingCheckEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device_uuid",
+          "name",
+          "reporting_interval_seconds",
+          "poll_interval_seconds",
+          "offline_after_seconds",
+          "suggested_offline_after_seconds"
+        ],
+        "properties": {
+          "device_uuid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reporting_interval_seconds": {
+            "type": "integer"
+          },
+          "poll_interval_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "offline_after_seconds": {
+            "type": "integer"
+          },
+          "suggested_offline_after_seconds": {
+            "type": "integer",
+            "description": "The value the device would have if it were automatic."
+          }
+        },
+        "description": "A device that goes longer without reporting than its *Offline after* allows, so it would be called offline between two readings."
+      },
+      "ConnectivitySettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "enabled",
+          "style",
+          "offline_after_seconds",
+          "grace_seconds",
+          "severity"
+        ],
+        "properties": {
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "style": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "stays_connected",
+              "connects_to_report",
+              null
+            ]
+          },
+          "offline_after_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 60,
+            "maximum": 604800,
+            "description": "How long a device may be silent."
+          },
+          "grace_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 3600
+          },
+          "severity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "critical",
+              "warning",
+              "info",
+              null
+            ]
+          }
+        },
+        "description": "Offline alert settings as somebody set them. Null is inherited: a device's from its profile, a profile's from the defaults, where *Offline after* is automatic."
+      },
       "ConnectivitySettingsEffective": {
         "type": "object",
         "additionalProperties": false,
@@ -62293,13 +63114,23 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
+          "revision",
+          "overrides",
           "effective",
           "inherited_from",
           "style_locked",
           "state",
-          "alert"
+          "warning",
+          "alert",
+          "mute"
         ],
         "properties": {
+          "revision": {
+            "type": "integer"
+          },
+          "overrides": {
+            "$ref": "#/components/schemas/ConnectivitySettings"
+          },
           "effective": {
             "$ref": "#/components/schemas/ConnectivitySettingsEffective"
           },
@@ -62317,12 +63148,16 @@
               "enabled": {
                 "type": "string",
                 "enum": [
+                  "device",
+                  "profile",
                   "default"
                 ]
               },
               "style": {
                 "type": "string",
                 "enum": [
+                  "device",
+                  "profile",
                   "default",
                   "adapter"
                 ]
@@ -62330,18 +63165,24 @@
               "offline_after_seconds": {
                 "type": "string",
                 "enum": [
+                  "device",
+                  "profile",
                   "automatic"
                 ]
               },
               "grace_seconds": {
                 "type": "string",
                 "enum": [
+                  "device",
+                  "profile",
                   "default"
                 ]
               },
               "severity": {
                 "type": "string",
                 "enum": [
+                  "device",
+                  "profile",
                   "default"
                 ]
               }
@@ -62372,6 +63213,17 @@
           "state": {
             "$ref": "#/components/schemas/ConnectivityState"
           },
+          "warning": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ConnectivityReportingCheckEntry"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when *Offline after* is shorter than the device goes without reporting."
+          },
           "alert": {
             "oneOf": [
               {
@@ -62381,6 +63233,17 @@
                 "type": "null"
               }
             ]
+          },
+          "mute": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ConnectivityMute"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The mute that covers the device longest."
           }
         }
       },
@@ -69056,6 +69919,116 @@
             "type": "string",
             "format": "uri",
             "description": "The deployment's privacy notice."
+          }
+        }
+      },
+      "ProfileConnectivity": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "revision",
+          "settings",
+          "defaults",
+          "devices_total",
+          "devices_overriding",
+          "reporting_check"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/ConnectivitySettings"
+          },
+          "defaults": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "enabled",
+              "style",
+              "offline_after_seconds",
+              "grace_seconds",
+              "severity"
+            ],
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "style": {
+                "type": "string",
+                "enum": [
+                  "stays_connected",
+                  "connects_to_report"
+                ]
+              },
+              "offline_after_seconds": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 60,
+                "maximum": 604800,
+                "description": "Null is automatic, 3 × the reporting interval plus the poll interval, at least 15 minutes and at most 7 days."
+              },
+              "grace_seconds": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 3600
+              },
+              "severity": {
+                "type": "string",
+                "enum": [
+                  "critical",
+                  "warning",
+                  "info"
+                ]
+              }
+            }
+          },
+          "devices_total": {
+            "type": "integer",
+            "description": "The profile's devices that are not archived."
+          },
+          "devices_overriding": {
+            "type": "integer",
+            "description": "How many of them have settings of their own."
+          },
+          "reporting_check": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "available",
+              "total",
+              "devices"
+            ],
+            "properties": {
+              "available": {
+                "type": "boolean",
+                "description": "False when the runtime, which learns how often devices report, could not be asked."
+              },
+              "total": {
+                "type": "integer"
+              },
+              "devices": {
+                "type": "array",
+                "maxItems": 20,
+                "items": {
+                  "$ref": "#/components/schemas/ConnectivityReportingCheckEntry"
+                },
+                "description": "At most 20, the slowest first."
+              }
+            }
+          }
+        }
+      },
+      "ProfileConnectivityResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ProfileConnectivity"
           }
         }
       },

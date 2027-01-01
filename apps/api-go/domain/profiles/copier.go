@@ -89,10 +89,10 @@ func CopyInto(ctx context.Context, artifact, target, actor int64) (*Copy, error)
 			if err != nil {
 				return err
 			}
-			if profile, err = db.SelectOne[int64](ctx, `insert into public.device_profiles (organization_id, code, name, category, description, extensions,
+			if profile, err = db.SelectOne[int64](ctx, `insert into public.device_profiles (organization_id, code, name, category, description, extensions, connectivity_settings,
 				created_by, updated_by, uuid, status, revision, draft_revision, created_at, updated_at)
-				values (?, ?, ?, ?, ?, ?::jsonb, ?, ?, gen_random_uuid(), 'draft', 0, 1, ?, ?) returning id`,
-				target, code, rules.String(name), textOf(category), origin.Description, origin.Extensions, actor, actor, at, at); err != nil {
+				values (?, ?, ?, ?, ?, ?::jsonb, (select connectivity_settings from public.device_profiles where id = ?), ?, ?, gen_random_uuid(), 'draft', 0, 1, ?, ?) returning id`,
+				target, code, rules.String(name), textOf(category), origin.Description, origin.Extensions, origin.ID, actor, actor, at, at); err != nil {
 				return err
 			}
 		}

@@ -19,7 +19,7 @@
   "required_capabilities": [
     "profiles.view"
   ],
-  "revision": 3,
+  "revision": 4,
   "summary": "A device profile describes the meaning and behavior of a device’s parameters, calculations, and alarm templates.",
   "questions": [
     "How do I create a reusable device profile?",
@@ -41,6 +41,8 @@ You need profile viewing permission. Creating, editing, and publishing have sepa
 4. Save the draft. Each save is checked automatically.
 5. Choose **Publish version** in the profile header, or open **Review** first to see what the version contains.
 6. Apply the chosen published revision through each device’s configuration.
+
+To set when the profile’s devices count as offline and how severe the alert is, open **Offline alerts**. It is not part of a version: it takes effect when saved, for every device of the profile. [Read about offline settings](/help/devices#offline-settings).
 
 To write firmware for a published profile, open **Firmware**, choose the microcontroller or platform and how the device connects, and choose **Download starter**. The starter holds the SDK, this profile’s metrics and instructions for an AI coding agent, and no credentials. A device’s connection settings come from its own page. [Read the firmware guide](/help/firmware).
 

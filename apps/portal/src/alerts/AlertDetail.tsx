@@ -27,7 +27,7 @@ import { useIsMobile } from "@iot-os/ui/hooks/use-mobile";
 import { formatDateTime } from "@iot-os/ui/lib/format";
 import { statusOf } from "@iot-os/ui/lib/status";
 import { PropertyList } from "@iot-os/ui/templates/entity-page";
-import { ChevronDownIcon } from "lucide-react";
+import { BellOffIcon, ChevronDownIcon } from "lucide-react";
 import { Confirm, LoadError, RequestError } from "../components/forms";
 import { useDashboardCapabilities } from "../dashboards/access";
 import { formatDuration } from "../devices/model";
@@ -272,6 +272,17 @@ function OfflineDetails({ alert, Heading }: { alert: ConnectivityAlert; Heading:
     );
   return (
     <>
+      {alert.muted && (
+        <Alert>
+          <BellOffIcon />
+          <AlertTitle>Opened while muted</AlertTitle>
+          <AlertDescription>
+            {alert.condition === "active"
+              ? "It is left out of the list of alerts until the mute ends, and shows there then if it is still offline."
+              : "It cleared before the mute ended, so the list of alerts never showed it."}
+          </AlertDescription>
+        </Alert>
+      )}
       <Panel>
         <PanelContent className="flex flex-col gap-3">
           <p className="text-heading font-normal">
