@@ -47,7 +47,11 @@ var All = []db.Migration{
 	{Name: "2027_01_04_000100_report_shares", Run: script(reportShares)},
 	{Name: "2027_01_05_000100_report_schedules", Run: script(reportSchedules)},
 	{Name: "2027_01_06_000100_report_sending", Run: script(reportSending)},
+	{Name: "2027_01_07_000100_connectivity_settings_and_mutes", Run: script(connectivitySettings)},
 }
+
+//go:embed 2027_01_07_000100_connectivity_settings_and_mutes.sql
+var connectivitySettings string
 
 //go:embed 2027_01_06_000100_report_sending.sql
 var reportSending string

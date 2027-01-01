@@ -21,6 +21,7 @@ import { statusOf } from "@iot-os/ui/lib/status"
 import { EntityPage, PropertyList } from "@iot-os/ui/templates/entity-page"
 import { CpuIcon, EllipsisIcon, RouterIcon, ScanSearchIcon } from "lucide-react"
 import { usePageContext } from "../assistant/pageContext"
+import { MuteDialog, TargetMuteNotice } from "../connectivity/Mutes"
 import { api } from "../lib/api"
 import { Confirm, RequestError } from "../components/forms"
 import { TechnicalDetails } from "./GatewaysPage"
@@ -49,6 +50,7 @@ export function GatewayPage() {
   const tab: GatewayTab = params.get("tab") === "sources" ? "sources" : "devices"
   const [firmware, setFirmware] = useState(false)
   const [provisioning, setProvisioning] = useState(false)
+  const [muting, setMuting] = useState(false)
   const gateways = useQuery({
     queryKey: ["gateways", org, "all"],
     queryFn: () => everyPage((page) => api.gatewaysPage(org, { page, per_page: 100 })),
@@ -141,6 +143,7 @@ export function GatewayPage() {
   // A device adapter's publisher keeps its gateway record for the data plane; people manage the adapter.
   if (gateway.adapter) return <Navigate to={adapterPath(org, gateway.adapter.uuid)} replace />
 
+  const muteTarget = { type: "gateway", uuid: gateway.uuid, name: gateway.name } as const
   return (
     <Tabs value={tab} onValueChange={(value) => show(value as GatewayTab)} className="gap-0">
       <EntityPage
@@ -163,6 +166,9 @@ export function GatewayPage() {
               <DropdownMenuContent align="end" className="w-56">
                 {capabilities.connections && (
                   <DropdownMenuItem onSelect={() => setProvisioning(true)}>Apply gateway access</DropdownMenuItem>
+                )}
+                {capabilities.manage && (
+                  <DropdownMenuItem onSelect={() => setMuting(true)}>Mute offline alerts…</DropdownMenuItem>
                 )}
                 <DropdownMenuItem asChild>
                   <Link to={discoveryPath(org, gateway.uuid)}>Open in discovery</Link>
@@ -189,30 +195,33 @@ export function GatewayPage() {
           </TabsList>
         }
         notices={
-          gateway.offline_alert ? (
-            <Alert>
-              <AlertTitle>Gateway offline</AlertTitle>
-              <AlertDescription>
-                <p>
-                  {gateway.offline_alert.cause
-                    ? `${statusOf(gateway.offline_alert.cause, "offline_cause").label}. `
-                    : ""}
-                  Its devices are offline with it; they open no alerts of their own until it is back.
-                  {gateway.offline_alert.since && (
-                    <>
-                      {" "}Offline since <RelativeTime at={gateway.offline_alert.since} />.
-                    </>
-                  )}
-                </p>
-                <Link
-                  className="underline underline-offset-4"
-                  to={`/organizations/${encodeURIComponent(org)}/alerts/${encodeURIComponent(gateway.offline_alert.uuid)}`}
-                >
-                  Open the alert
-                </Link>
-              </AlertDescription>
-            </Alert>
-          ) : undefined
+          <>
+            <TargetMuteNotice org={org} target={muteTarget} canManage={capabilities.manage} />
+            {gateway.offline_alert && (
+              <Alert>
+                <AlertTitle>Gateway offline</AlertTitle>
+                <AlertDescription>
+                  <p>
+                    {gateway.offline_alert.cause
+                      ? `${statusOf(gateway.offline_alert.cause, "offline_cause").label}. `
+                      : ""}
+                    Its devices are offline with it; they open no alerts of their own until it is back.
+                    {gateway.offline_alert.since && (
+                      <>
+                        {" "}Offline since <RelativeTime at={gateway.offline_alert.since} />.
+                      </>
+                    )}
+                  </p>
+                  <Link
+                    className="underline underline-offset-4"
+                    to={`/organizations/${encodeURIComponent(org)}/alerts/${encodeURIComponent(gateway.offline_alert.uuid)}`}
+                  >
+                    Open the alert
+                  </Link>
+                </AlertDescription>
+              </Alert>
+            )}
+          </>
         }
         rail={
           <Panel>
@@ -282,6 +291,7 @@ export function GatewayPage() {
           onClose={() => setFirmware(false)}
         />
       )}
+      {muting && <MuteDialog org={org} target={muteTarget} onClose={() => setMuting(false)} />}
       <Confirm
         open={provisioning}
         title={`Apply access for ${gateway.name}?`}

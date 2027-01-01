@@ -85,7 +85,7 @@ applied, or set aside as a dead letter.
 | `workflow.deploy.v1` | Geofence rule deployment ([`workflowdeploy.go`](../../apps/api-go/domain/devices/workflowdeploy.go)) | Activate or disable a rule execution |
 | `workflow.deploy.v2` | DAG deployment ([`workflowdeploy.go`](../../apps/api-go/domain/devices/workflowdeploy.go)) | Activate or disable a DAG execution |
 | `connection.changed.v1` | Broker provisioning | Re-read `GET /api/internal/devices/state` |
-| `device.connectivity-settings.v1` | Not written yet; offline-alert settings changes will write it | Apply a device's offline-alert settings, ignoring a lower `generation` |
+| `device.connectivity-settings.v1` | A device starting a configuration, a change of its or its profile's [offline settings](../features/devices.md#offline-settings), a data source deployed with another poll interval | Apply a device's offline-alert settings, ignoring a lower `generation` |
 | `device.thresholds.v1` | Not written yet; threshold changes will write it (spec 048) | Take the device's thresholds, ignoring a revision not higher than the one held, judge open alerts again and answer `device.thresholds.applied.v1` |
 | `settings.retention.changed.v1` | Retention change | No-op; retention is read from state |
 

@@ -23,6 +23,7 @@ var All = []laravel.Command{
 	&PruneBrandAssets{},
 	&PrepareReports{},
 	&PruneReports{},
+	&RevealMutedAlerts{},
 	&ServingName{},
 	PruneBilling(),
 	EndTrials(),

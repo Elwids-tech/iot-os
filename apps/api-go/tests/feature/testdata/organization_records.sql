@@ -67,6 +67,7 @@ begin
 	insert into public.report_calculations (id, organization_id, user_id, definition, starts_on, ends_on, timezone, counted_until, status, texts, created_at)
 		select {calculation}, org, person, r.definition, '2026-11-01', '2026-11-30', 'UTC', now(), 'ready', e.texts, now() from public.reports r join public.report_editions e on e.report_id = r.id where r.uuid = {report};
 	insert into public.threshold_sets (uuid, organization_id, device_profile_id, parameter_uuid, kind, definition, created_at, updated_at) values ({set}, org, i_profile, {parameter}, 'numeric', '{"ranges":[{"from":10,"to":null,"label":"High","level":"warning","alert":false}]}', now(), now());
+	insert into public.connectivity_mutes (uuid, organization_id, target_type, target_id, until, reason, created_by, created_at, updated_at) values ({mute}, org, 'device', i_device, now() + interval '30 days', '{mark} mute', person, now(), now());
 
 	insert into public.oauth_clients (id, name, redirect_uris, grant_types, revoked, created_at, updated_at) values ({client}, '{mark} client', '[]', '[]', false, now(), now());
 	insert into public.oauth_clients (id, name, secret, redirect_uris, grant_types, revoked, created_at, updated_at) values ({signInClient}, '{mark} sign-in', 'x', '["https://app.example.test/callback"]', '["authorization_code"]', false, now(), now());

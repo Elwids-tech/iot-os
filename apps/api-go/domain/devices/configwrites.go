@@ -451,6 +451,9 @@ func activate(ctx context.Context, device, revision, actor int64, rollback strin
 	if err := enqueueDeviceMessage(ctx, "device.activate.v1", payload, now); err != nil {
 		return nil, err
 	}
+	if err := sendActivatedSettings(ctx, locked.ID, now); err != nil {
+		return nil, err
+	}
 	action := "device.activation.requested"
 	if rollback != "" {
 		action = "device.rollback.requested"

@@ -87,7 +87,8 @@ async function setup(page: Page, cards: ReturnType<typeof card>[]) {
       })
     if (path.endsWith("/measurements/increase")) {
       const from = url.searchParams.get("from")!
-      const month = now - Date.parse(from) > 26 * 60 * MINUTE || new Date(now).getUTCDate() === 1
+      // Today is read by the hour and the month by the day: on the 1st both start at the same time.
+      const month = url.searchParams.get("bucket") === "1d"
       return json({ data: { from, to: url.searchParams.get("to"), bucket: url.searchParams.get("bucket"), timezone: "UTC", unit: "kWh", points: meter.silent ? [] : [{ at: from, increase: month ? meter.month : meter.today, samples: meter.today ? 9 : 0, resets: 0, partial: true }] } })
     }
     if (path.endsWith("/measurements/history")) {

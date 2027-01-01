@@ -325,6 +325,11 @@ func requestLifecycle(ctx context.Context, device int64, actor *int64, operation
 		if err := enqueueDeviceMessage(ctx, message, payload, now); err != nil {
 			return err
 		}
+		if active {
+			if err := sendActivatedSettings(ctx, locked.ID, now); err != nil {
+				return err
+			}
+		}
 		organization := locked.OrganizationID
 		details := map[string]any{"operation_uuid": operation, "configuration_uuid": nil, "generation": generation}
 		if configuration != nil {

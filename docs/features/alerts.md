@@ -141,9 +141,10 @@ US3). The allowance **never stops an alert**.
 Every active device is watched for going offline without anyone building an
 automation. An offline alert opens and clears by itself and appears on the Alerts
 page, in the Event log, on the device page and in the device list. **Nothing is sent
-for it yet**: no email, no bell notification and no integration event, because nobody
-has opted in. Personal subscriptions, routes, per-profile settings and mutes are not
-built yet; until they are, every device uses the defaults below.
+for it yet**: no email, no bell notification and no integration event, because personal
+subscriptions and routes are not built yet. Device profiles and devices can
+[change the defaults](devices.md#offline-settings) below, and planned work can be
+[muted](#muting-offline-alerts).
 
 ### Detection
 
@@ -169,19 +170,21 @@ plane is down; episodes recorded meanwhile arrive later with their true times.
   deaths are ignored, only silence counts, and its next report clears an open episode
   at once. Devices fed by a [device adapter](adapters.md) always use connects to
   report: the adapter never sends a death of its own for them.
-- **Grace period.** An episode opens only after the device has been offline for 2
-  minutes without a break, and clears only after it has been back for 2 minutes.
-  A shorter drop leaves no alert, only the presence history.
+- **Grace period.** An episode opens only after the device has been offline for its grace
+  period without a break, 2 minutes unless set, and clears only after it has been back
+  as long. A shorter drop leaves no alert, only the presence history.
 - **Causes.** **Death certificate** (the device, or the direct device's edge node,
   sent one), **Missed check-in** (silence past *Offline after*) and **Gateway
   offline** (the gateway a device sits behind sent its death certificate). **Connection
   lost** is reserved for vendor connections.
-- **Severity** is `warning`.
+- **Severity** is the device's setting when the alert opens, `warning` unless set. An
+  alert of several devices takes the highest among them.
 
 ### Offline after
 
-*Offline after* is the silence after which a device counts as offline. Nobody sets it
-yet, so every device uses the **automatic** value:
+*Offline after* is the silence after which a device counts as offline. A profile or a
+device can [set it](devices.md#offline-settings), from 1 minute to 7 days; otherwise it is
+**automatic**:
 
 ```text
 offline after = clamp(ceil_to_minute(3 × reporting interval + poll interval), 15 minutes, 7 days)
@@ -213,6 +216,32 @@ A device reporting every 2 minutes behind a 5-minute poll gets 15 minutes (3 × 
 11, raised to the minimum); a device reporting hourly gets 3 hours; a daily one 3 days.
 Each alert keeps the threshold it used, whether it was automatic, and the intervals it
 came from.
+
+### Muting offline alerts
+
+A mute keeps new offline alerts out of sight during planned work. Someone with
+`Device.manage` sets one on a device, a gateway, a place or a device profile, for 1 or 8
+hours, 1 day or until a chosen time at most 30 days ahead, with an optional reason
+([`connectivitymutes.go`](../../apps/api-go/domain/devices/connectivitymutes.go)).
+
+- **What it covers.** A gateway's mute covers the devices behind it; a place's, every
+  device in it and below it, and the members of a group; a profile's, the devices that use
+  it. A gateway or connection alert is muted when its gateway is, or when every device it
+  lists is.
+- **The alert is kept.** Detection does not stop. An alert that opens while muted is
+  recorded with `suppressed_at`: it is left out of the inbox, the sidebar's count, the
+  Overview and the Event log, and **Filters → Muted** on the Alerts page shows it. The
+  device still shows as offline.
+- **When the mute ends**, by itself or early, an alert that is still open appears in the
+  inbox and the Event log. One that cleared meanwhile stays hidden. `connectivity:reveal-muted`
+  looks every minute; ending a mute early reveals at once.
+- **An alert that was open already** stays in the inbox.
+- **Automations are not affected**; an automation's alert has its own mute, the bell on its
+  Alert node.
+
+Active mutes are listed at the top of the Alerts page and shown on the device, gateway,
+place and profile they are set on; a device also shows one that covers it. They say until
+when, who set it and why. A mute does not follow a device to another organization.
 
 ### Interruptions
 
@@ -277,7 +306,7 @@ otherwise the event changes nothing.
   watched from its next packet.
 - **Stop reasons.** Deactivating a device, or removing what was monitored, ends an open
   episode with a stop reason (`device_deactivated`, `definition_removed`, and
-  `monitoring_disabled` once offline alerts can be turned off) instead of clearing it.
+  `monitoring_disabled` when its offline alerts are turned off) instead of clearing it.
   The alert is no longer active and shows the reason.
 - **Device moved.** When a device moves to another organization, the platform ends its
   open alerts in the source as `device_moved` (**Device moved**) at the cutover, and
@@ -519,11 +548,14 @@ Under `/api/v1/organizations/{organization}`:
 
 | Method and path | Purpose | Permission |
 | --- | --- | --- |
-| `GET alerts` | List; `condition=active\|cleared`, `acknowledged=0\|1`, `device`, `workflow`, `assignee`, `search` (automation, kind, device, gateway, adapter or place), `sort=activated\|-activated` (default newest first), repeatable `kind[]` (`workflow`, `device_offline`, `gateway_offline`, `connection_lost`, `override_unreleased`), `muted=0\|1` (default 0 hides muted alerts; nothing is muted yet), `per_page` 1–100 | `Device.view` |
+| `GET alerts` | List; `condition=active\|cleared`, `acknowledged=0\|1`, `device`, `workflow`, `assignee`, `search` (automation, kind, device, gateway, adapter or place), `sort=activated\|-activated` (default newest first), repeatable `kind[]` (`workflow`, `device_offline`, `gateway_offline`, `connection_lost`, `override_unreleased`), `muted=0\|1` (default 0 hides the alerts a [mute](#muting-offline-alerts) keeps out of sight, 1 lists only those), `per_page` 1–100 | `Device.view` |
 | `GET alerts/{uuid}`, `GET alerts/{uuid}/comments` | Detail (`kind`, `severity`, device, the devices it concerns as `devices` (at most 100, by name) with `devices_total`, acknowledgement, assignee, stop reason, and `trigger` for automation alerts ([what the detail shows](#what-the-detail-shows))), comments; the workflow fields are null for other kinds. `place` is `{uuid, name, path}` of where the device or gateway stands, or the one place all listed devices share, else null; list rows have it too. Offline alerts add `subject` (`{type, uuid, name}` of the device, gateway or adapter; `uuid` is null for another organization's gateway that serves hosted devices), `site`, `cause`, `offline_since`, `last_seen_at`, `last_observed_at`, `threshold_seconds`, `threshold_automatic`, `reporting_interval_seconds`, `poll_interval_seconds`, `grace_seconds`, `stopped_reason`, `muted`, `held` and `held_count`; these are null (or false and 0) for automation alerts | `Device.view` |
 | `POST alerts/{uuid}/acknowledge`, `POST alerts/acknowledge` | Acknowledge one, or several | `Device.manage` |
 | `PUT alerts/{uuid}/assignee`, `POST alerts/{uuid}/comments` | Assign, comment (max 5000 characters) | `Device.manage` |
 | `GET alerts/{uuid}/deliveries`, `POST .../deliveries/{d}/retry` | Delivery history by `channel` (`email` or `push`; push rows add `devices_total`, `devices_reached` and one history row per device with `device_label` and `response_status`), retry with `{retry_generation}` on the delivery's own channel | `Device.manage` |
+| `GET connectivity/mutes` | The [mutes](#muting-offline-alerts) in effect (`target_type` and `target_uuid` for one target, `include_ended=1` for past ones too) | `Device.view` |
+| `POST connectivity/mutes` | `{uuid, target_type, target_uuid, until, reason}`; `target_type` is `device`, `gateway`, `place` or `profile`, and the client's `uuid` makes a retry safe | `Device.manage` |
+| `POST connectivity/mutes/{uuid}/end` | End a mute early | `Device.manage` |
 | `GET workflows?kind=all` | Geofence workflows and DAG automations, each with `kind` (`geofence` or `automation`); without `kind=all`, geofence workflows only | `Device.view` |
 | `GET/PUT workflows/{uuid}/notifications`, `GET workflows/{uuid}/notification-recipients` | Recipients and options (`{revision, enabled, notify_on_clear, recipient_ids}`; reads also return `workflow_kind`) | `Device.manage` |
 | `GET alert-notifications` | Your own alert notifications here, newest first, 20 per `page`, with `meta.unread` and each alert's condition now; each has the alert's `kind`, a `subject` (`{type, uuid, name}`, null for workflow alerts) and a `workflow` (null for other kinds) | Member with `Device.view` |

@@ -982,7 +982,7 @@
       "ported_in": "431"
     },
     "deviceConnectivity.show": {
-      "contract": "sha256:a388fb87e2e5327b9cf15afc88e7410d865935e0f8d8503875ad78611aec232f",
+      "contract": "sha256:037f565c8df28b9200e53a7ff5fd611ec075a7bc6e85b7e94ecedf7e32b1a797",
       "ported_in": "431"
     },
     "v1.admin.sign-up-settings.show": {
@@ -2616,6 +2616,30 @@
     "report.emails.show": {
       "contract": "sha256:547f2568e744563171e0a7b88eeeb2d42087f32a952aa12b253049b1ff619cd7",
       "ported_in": "046"
+    },
+    "deviceConnectivity.update": {
+      "contract": "sha256:0346fbcc81bc265285b8544d51682db6ae3d28fb699d4550f70dd837c58b0db2",
+      "ported_in": "018"
+    },
+    "profileConnectivity.show": {
+      "contract": "sha256:cac0c74654d27d919722d3b0cfe14dc45e653a53a381105941cedc330d75e454",
+      "ported_in": "018"
+    },
+    "profileConnectivity.update": {
+      "contract": "sha256:9e697cec32f76db56c384e93cd1f73fb569b2f7ed83b29543fb3420671fc592c",
+      "ported_in": "018"
+    },
+    "connectivityMute.index": {
+      "contract": "sha256:58e435c68733801bb12565b5c576895670e35605637346f132709563a708dece",
+      "ported_in": "018"
+    },
+    "connectivityMute.store": {
+      "contract": "sha256:d35962212286041170585d1cb68b647129fd89bf1987b922e1a1e2f8665c2a34",
+      "ported_in": "018"
+    },
+    "connectivityMute.end": {
+      "contract": "sha256:60811086f168b43199d7cd6586be8a1e69035330e1ff1998436d3b5758985afc",
+      "ported_in": "018"
     }
   }
 }

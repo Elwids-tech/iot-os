@@ -34,7 +34,67 @@ export type ConnectivitySettings = {
   poll_interval_seconds: number | null
 }
 
-/** Where each setting comes from: the platform default, automatic, or the device adapter (style). */
+/** The settings as somebody set them: null is inherited, a device's from its profile and a profile's from the defaults. */
+export type OfflineSettings = {
+  enabled: boolean | null
+  style: ConnectionStyle | null
+  /** 60 seconds to 7 days. */
+  offline_after_seconds: number | null
+  /** Up to one hour. */
+  grace_seconds: number | null
+  severity: ConnectivitySettings["severity"] | null
+}
+
+/** A device that goes longer without reporting than its Offline after allows. */
+export type ReportingCheckEntry = {
+  device_uuid: string
+  name: string
+  reporting_interval_seconds: number
+  poll_interval_seconds: number | null
+  offline_after_seconds: number
+  /** What automatic would give it. */
+  suggested_offline_after_seconds: number
+}
+
+/** GET and PUT device-profiles/{profile}/connectivity. Saving applies at once and leaves the draft alone. */
+export type ProfileConnectivity = {
+  revision: number
+  settings: OfflineSettings
+  defaults: Omit<ConnectivitySettings, "poll_interval_seconds">
+  devices_total: number
+  /** How many of them have settings of their own. */
+  devices_overriding: number
+  /** Not available while the runtime cannot be asked; the longest 20 are listed. */
+  reporting_check: { available: boolean; total: number; devices: ReportingCheckEntry[] }
+}
+
+/** What a mute covers: a place with everything below it, and a gateway with the devices behind it. */
+export type MuteTargetType = "device" | "gateway" | "place" | "profile"
+
+/** Offline alerts kept quiet until a time. */
+export type ConnectivityMute = {
+  uuid: string
+  /** Without a name when what it covered is gone. */
+  target: { type: MuteTargetType; uuid: string | null; name: string | null }
+  until: string
+  reason: string | null
+  created_by: { user_id: number; name: string | null } | null
+  created_at: string
+  /** When somebody ended it early. */
+  ended_at: string | null
+}
+
+export type ConnectivityMuteInput = {
+  /** Chosen by the client, so a retry makes no second mute. */
+  uuid: string
+  target_type: MuteTargetType
+  target_uuid: string
+  /** At most 30 days ahead. */
+  until: string
+  reason?: string | null
+}
+
+/** Where each setting comes from: the platform default, automatic, the device adapter (style), the profile, or the device. */
 export type ConnectivitySource = "default" | "automatic" | "adapter" | "profile" | "device"
 
 /** The open connectivity alert concerning a device or gateway. */
@@ -70,8 +130,11 @@ export type ConnectivityRuntimeState = {
   before_monitoring: boolean | null
 }
 
-/** GET devices/{device}/connectivity (read-only until spec 018 pull request 3). */
+/** GET and PUT devices/{device}/connectivity. */
 export type DeviceConnectivity = {
+  revision: number
+  /** The device's own settings. */
+  overrides: OfflineSettings
   effective: ConnectivitySettings
   inherited_from: {
     enabled: ConnectivitySource
@@ -83,5 +146,9 @@ export type DeviceConnectivity = {
   /** Devices fed by a device adapter always connect to report. */
   style_locked: { reason: "adapter" } | null
   state: ConnectivityRuntimeState
+  /** Its Offline after is shorter than the time between its reports. */
+  warning: ReportingCheckEntry | null
   alert: OfflineAlert | null
+  /** The mute that covers it longest: its own, or one of its gateway, place or profile. */
+  mute: ConnectivityMute | null
 }

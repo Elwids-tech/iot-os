@@ -298,7 +298,7 @@ otherwise. Paths are relative to the repository root; `rt/` is
 
 ### D8. Mutes are applied by Laravel
 
-- **Decision:** `connectivity_mutes` (device, gateway, site or profile; until; reason;
+- **Decision:** `connectivity_mutes` (device, gateway, place or profile; until; reason;
   author). When an episode opens for a muted subject, the alert is stored with
   `suppressed_at`: hidden from the default inbox and the event log's active list,
   shown on the device page, never notified. A scheduler job every minute reveals
@@ -309,7 +309,7 @@ otherwise. Paths are relative to the repository root; `rt/` is
   open episode at mute end satisfies FR-028: the device has been offline longer than its
   grace period already.
 - **Alternatives:** pushing mutes to the runtime (one more control message per target,
-  and a gateway or site mute fans out to many devices).
+  and a gateway or place mute fans out to many devices).
 
 ### D9. Recipients: subscriptions and routes, deduplicated by delivery
 

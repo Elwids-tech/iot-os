@@ -514,9 +514,8 @@ vendor device behind an adapter.
 - **Offline detection panel.** The device's **Connectivity** tab has an **Offline detection** panel with
   the runtime's view: the monitoring state, when the platform last heard from the
   device (receipt time), when its newest reading was observed, its reporting interval,
-  its poll interval if it is polled, the *Offline after* in effect and where it comes
-  from (**Automatic** for now), and the locked **Connects to report** style of an
-  adapter device. The connection settings are below it.
+  its poll interval if it is polled, and the [offline settings](#offline-settings) in
+  effect with where each comes from. The connection settings are below it.
 - **States.** **Waiting for first report** (nothing heard since monitoring started),
   **Learning how often it reports** (fewer than three check-ins, so not judged by
   silence yet), **Monitored**, **Going offline** (within the grace period),
@@ -524,14 +523,45 @@ vendor device behind an adapter.
   **Adapter paused** (an interruption), and **Offline since before monitoring
   started** for a device that was already silent when monitoring began.
 
-`GET devices/{device}/connectivity` (`Device.view`) returns the effective settings
-(`enabled`, `style`, `offline_after_seconds`, `grace_seconds`, `severity`,
-`poll_interval_seconds`), where each comes from (`inherited_from`: `default`,
-`automatic` or `adapter`), `style_locked` (`{reason: "adapter"}` or null), the
-runtime's `state` and the open `alert`. The control plane reads the state from the
-runtime's `GET /internal/connectivity` on request; when the runtime cannot be reached
-the state is `unknown`, and an inactive device reads `inactive` without asking it. The
-settings themselves are fixed defaults until profile and device settings arrive.
+`GET devices/{device}/connectivity` (`Device.view`) returns the device's own settings
+(`overrides`, with their `revision`), the `effective` ones (`enabled`, `style`,
+`offline_after_seconds`, `grace_seconds`, `severity`, `poll_interval_seconds`), where
+each comes from (`inherited_from`: `device`, `profile`, `default`, `automatic` or
+`adapter`), `style_locked` (`{reason: "adapter"}` or null), the runtime's `state`, a
+`warning` when *Offline after* is too short, the open `alert` and the `mute` in effect.
+The control plane reads the state from the runtime's `GET /internal/connectivity` on
+request; when the runtime cannot be reached the state is `unknown`, and an inactive
+device reads `inactive` without asking it.
+
+### Offline settings
+
+A device profile sets how its devices are watched, on its **Offline alerts** tab, and a
+device can differ with **Change settings** on its **Connectivity** tab. What a device
+leaves alone follows its profile, and what the profile leaves alone is the default
+([`connectivitysettings.go`](../../apps/api-go/domain/devices/connectivitysettings.go)):
+
+| Setting | Choices | Default |
+| --- | --- | --- |
+| Offline alerts | On, off | On |
+| Connection | Stays connected, connects to report ([what they mean](alerts.md#detection)) | Stays connected |
+| Offline after | 1 minute to 7 days, or automatic | [Automatic](alerts.md#offline-after) |
+| Grace period | 0 to 60 minutes | 2 minutes |
+| Severity | Critical, warning, info | Warning |
+
+- Settings take effect when saved (`Device.manage`), without publishing the profile or
+  activating the device. The runtime is told of each device whose detection changes, and
+  of a data source's new poll interval when it is deployed; it also reads every device's
+  settings again each 30 seconds.
+- A device a [device adapter](adapters.md) feeds always connects to report.
+- A device cannot return to **Automatic** while its profile sets an *Offline after*.
+- **Too short.** When a set *Offline after* is shorter than a device's reporting interval
+  plus its poll interval, the device would be alerted while it works. Its page says so and
+  offers the automatic value; the profile lists up to 20 such devices, slowest first.
+- Turning offline alerts off ends an open alert as **Offline alerts turned off**. Turned on
+  again, the device is watched from its next packet.
+- Two people saving at once: the later one is told and loads the saved settings (409).
+- A device that [moves](#moving-devices) keeps its own settings, and a copied profile keeps
+  its settings.
 
 ## Measurements and history
 
@@ -926,7 +956,7 @@ Organization routes are under `/api/v1/organizations/{organization}`
 | Resource | Operations |
 | --- | --- |
 | `devices` | List (filters, `sort`; rows carry `offline_alert`), register, read, edit, archive |
-| `devices/{d}/connectivity` | Offline-alert settings in effect and the runtime's monitoring state ([offline detection](#offline-detection)) |
+| `devices/{d}/connectivity`, `device-profiles/{p}/connectivity` | Read and save the [offline settings](#offline-settings), with the runtime's monitoring state or the profile's reporting check |
 | `device-onboardings`, `devices/{d}/onboarding`, `.../connection-kit` | Guided setup (including a gateway's own source), provisioning, kit download |
 | `devices/{d}/connection-settings`, `devices/{d}/firmware-kit`, `gateways/{g}/connection-settings`, `gateways/{g}/firmware-kit` | Firmware settings and full kits (spec 027) |
 | `devices/{d}/configuration`, `mapping-suggestions`, `validate` | Draft, suggestions, validation |

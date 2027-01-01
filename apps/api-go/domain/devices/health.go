@@ -145,8 +145,9 @@ func healthSource(in *access.Context, portalURL string, candidate *Candidate) (p
 		"gateway", shownGateway, "adapter", shownAdapter), nil
 }
 
-// healthConnectivity is GetDeviceHealth::connectivity: the open offline alert with its
-// cause and threshold, and what the runtime's tracker says now.
+// healthConnectivity is the open offline alert with its cause and threshold, what the
+// runtime's tracker says now, the offline settings with where each comes from, a longer
+// Offline after when the one set is too short, and the mute in effect.
 func healthConnectivity(ctx context.Context, in *access.Context, portalURL string, device row) (php.Value, error) {
 	open, err := db.Select[struct {
 		UUID               string
@@ -169,7 +170,26 @@ func healthConnectivity(ctx context.Context, in *access.Context, portalURL strin
 	if err != nil {
 		return nil, err
 	}
+	settled, err := settledDevices(ctx, `d.id = ?`, device.ID)
+	if err != nil {
+		return nil, err
+	}
+	if len(settled) == 0 {
+		return nil, errors.New("a device without its offline settings")
+	}
+	held, err := muteOfDevice(ctx, in.OrganizationID, device.ID, date.Now(ctx))
+	if err != nil {
+		return nil, err
+	}
 	state := ConnectivityStateOf(ctx, in.OrganizationUUID, device)
+	settings := settled[0].connectivity()
+	var mute, suggested php.Value
+	if held != nil {
+		mute = pairs("until", at(held, "until"), "reason", at(held, "reason"), "target", at(held, "target"))
+	}
+	if entry := reportingCheck(settled[0], reportingIntervalOf(state)); entry != nil {
+		suggested, _ = entry.Get("suggested_offline_after_seconds")
+	}
 	field := func(name string) php.Value {
 		value, _ := state.Get(name)
 
@@ -194,7 +214,9 @@ func healthConnectivity(ctx context.Context, in *access.Context, portalURL strin
 
 	return pairs("state", field("state"), "offline_after_seconds", field("offline_after_seconds"),
 		"offline_after_automatic", field("offline_after_automatic"), "reporting_interval_seconds", field("reporting_interval_seconds"),
-		"poll_interval_seconds", field("poll_interval_seconds"), "last_heard_at", field("last_heard_at"), "open_alert", alert), nil
+		"poll_interval_seconds", field("poll_interval_seconds"), "last_heard_at", field("last_heard_at"),
+		"settings", settings.effective(), "settings_from", settings.inheritedFrom(), "suggested_offline_after_seconds", suggested,
+		"mute", mute, "open_alert", alert), nil
 }
 
 // healthReadings is GetDeviceHealth::readings: the latest readings as the device's page

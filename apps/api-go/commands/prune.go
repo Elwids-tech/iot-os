@@ -270,6 +270,24 @@ func (*PrepareReports) Run(ctx context.Context, c *console.Console) error {
 	return nil
 }
 
+// RevealMutedAlerts is `connectivity:reveal-muted` (spec 018, D8).
+type RevealMutedAlerts struct{}
+
+func (*RevealMutedAlerts) Name() string { return "connectivity:reveal-muted" }
+func (*RevealMutedAlerts) Description() string {
+	return "Show the offline alerts whose mutes have ended and that are still open"
+}
+
+func (*RevealMutedAlerts) Run(ctx context.Context, c *console.Console) error {
+	shown, err := devices.RevealMuted(ctx)
+	if err != nil {
+		return err
+	}
+	c.Info("Showed " + count(int64(shown)) + " offline alerts.")
+
+	return nil
+}
+
 // PruneReports is `reports:prune` (spec 046).
 type PruneReports struct{}
 

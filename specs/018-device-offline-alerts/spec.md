@@ -287,7 +287,7 @@ minutes; most report every 5 minutes, but one, parked in a yard, reports once a 
 The tracker profile leaves *Offline after* on **Automatic** (here 30 minutes: three
 5-minute reports plus the 15-minute poll), and the parked tracker gets its own
 **Offline after: 3 days**. Before replacing a pump, a technician mutes offline
-alerts for the pump-house site until 17:00.
+alerts for the pump house until 17:00.
 
 **Why this priority**: without tuning, periodic and polled devices would raise an alert
 after every report or every poll; without muting, planned work pages people for
@@ -316,14 +316,14 @@ it: no episode opens until the mute ends and the grace period passes.
 4. **Given** a profile or device whose *Offline after* is shorter than its devices'
    reporting interval plus their poll interval, **When** it is shown or saved, **Then**
    a warning names the affected devices and suggests a value.
-5. **Given** a device, gateway, site or profile muted until a time, **When** a device
-   in it goes offline, **Then** no episode opens; the device page shows it muted, by
-   whom, why and until when.
+5. **Given** a device, gateway, place or profile muted until a time, **When** a device
+   in it goes offline, **Then** its alert is kept out of the inbox and notifies nobody;
+   the device page shows it muted, by whom, why and until when.
 6. **Given** an episode already open when a mute starts, **When** the device comes
    back during the mute, **Then** the episode clears in the platform but no recovery
    notice is sent.
-7. **Given** a mute that ends while a device is still offline, **When** the grace
-   period passes, **Then** an episode opens and notifies as usual.
+7. **Given** a mute that ends while a device's alert is still open, **When** it ends, by
+   itself or early, **Then** the alert appears in the inbox and notifies as usual.
 8. **Given** a device that opens more than 3 episodes within 60 minutes, **When** it
    drops again, **Then** the episode is recorded but notifies nobody until 60 minutes
    pass without a new episode, and the next notice says how many were held back.
@@ -584,11 +584,13 @@ webhook carry the event.
 #### Muting
 
 - **FR-027**: A member who can manage devices MUST be able to mute offline alerts for a
-  device, gateway, site or profile until a chosen time (at most 30 days), with a
-  reason. While muted, no episode opens; an episode already open stays open and visible
+  device, gateway, place or profile until a chosen time (at most 30 days), with an
+  optional reason. A place is any entity of the hierarchy (spec 009), and its mute covers
+  everything below it. While muted, an episode that opens is kept out of the inbox and
+  the event log and sends nothing (D8); an episode already open stays open and visible
   but sends no further notices.
-- **FR-028**: When a mute ends and a device is still offline, an episode MUST open after
-  its grace period and notify as usual. Active mutes MUST be visible on the device page
+- **FR-028**: When a mute ends and an episode that opened during it is still open, it MUST
+  appear and notify as usual. Active mutes MUST be visible on the device page
   and in the Alerts inbox.
 
 #### Integrations
@@ -656,7 +658,7 @@ webhook carry the event.
 - **Personal subscription**: a member, a device scope, recovery on or off, channel.
 - **Route**: an organization's scope, minimum severity, recipients or channel
   destinations, recovery on or off, revision.
-- **Mute**: a device, gateway, site or profile, an end time, a reason and who set it.
+- **Mute**: a device, gateway, place or profile, an end time, a reason and who set it.
 - **Connectivity opt-in**: a flag on an integration application.
 
 ## Success Criteria *(mandatory)*

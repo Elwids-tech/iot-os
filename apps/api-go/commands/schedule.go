@@ -88,6 +88,13 @@ var Tasks = []Task{
 
 		return err
 	}},
+	// Offline alerts kept aside by a mute that has ended (spec 018). A run that was killed
+	// only delays them by a minute.
+	{PHP: "connectivity:reveal-muted", Cron: "* * * * *", Overlap: 50 * time.Second, Run: func(ctx context.Context) error {
+		_, err := devices.RevealMuted(ctx)
+
+		return err
+	}},
 	// Reports whose day and time have come. What keeps each period to one draft is the database, so
 	// a run that was killed only delays the next by less than a minute.
 	{PHP: "reports:prepare", Cron: "* * * * *", Overlap: 50 * time.Second, Run: func(ctx context.Context) error {

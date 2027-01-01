@@ -1022,6 +1022,19 @@ func (a *Application) handleControl(ev devices.Event) error {
 		return a.syncState()
 	case "settings.retention.changed.v1":
 		return nil
+	case "device.connectivity-settings.v1":
+		var request struct {
+			DeviceUUID string `json:"device_uuid"`
+			devices.ConnectivitySettings
+		}
+		if e := storage.Decode(ev.Payload, &request); e != nil {
+			return permanent(e)
+		}
+		if request.DeviceUUID == "" {
+			return permanent(errors.New("offline settings name no device"))
+		}
+		a.connectivity.configure(request.DeviceUUID, request.ConnectivitySettings, time.Now().UTC())
+		return nil
 	case "device.thresholds.v1":
 		var document thresholds.Document
 		if e := storage.Decode(ev.Payload, &document); e != nil {

@@ -160,6 +160,44 @@ func TestSyncStateAppliesConnectivitySettingsUnlessOlder(t *testing.T) {
 	}
 }
 
+// A saved setting reaches the tracker at once (device.connectivity-settings.v1), before
+// the next snapshot; one that arrives late changes nothing, and turning alerts off stops
+// an open episode (spec 018, T041).
+func TestOfflineSettingsMessagesApplyInOrder(t *testing.T) {
+	device := devices.Definition{DeviceUUID: storage.UUID(), OrganizationUUID: storage.UUID(), ConfigurationUUID: storage.UUID(), Source: devices.Source{ConnectionUUID: storage.UUID(), GroupID: "plant", EdgeNodeID: "box-1"}}
+	tracker := newConnectivityTracker(trackerStart, nil)
+	tracker.define(device, trackerStart)
+	a := &Application{connectivity: tracker}
+	send := func(fields map[string]any) error {
+		payload := map[string]any{"organization_uuid": device.OrganizationUUID, "device_uuid": device.DeviceUUID, "generation": 2, "enabled": true, "style": styleConnectsReport, "offline_after_seconds": 3600, "poll_interval_seconds": nil, "grace_seconds": 30}
+		for name, value := range fields {
+			payload[name] = value
+		}
+		raw, err := json.Marshal(payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a.handleControl(devices.Event{UUID: storage.UUID(), Type: "device.connectivity-settings.v1", Payload: raw})
+	}
+	held := func() devices.ConnectivitySettings { return tracker.devices[device.DeviceUUID].settings }
+	if err := send(nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := held(); got.Generation != 2 || got.Style != styleConnectsReport || got.OfflineAfterSeconds == nil || *got.OfflineAfterSeconds != 3600 || got.GraceSeconds != 30 {
+		t.Fatalf("applied %+v", got)
+	}
+	if err := send(map[string]any{"generation": 1, "grace_seconds": 600}); err != nil || held().GraceSeconds != 30 {
+		t.Fatalf("an older message applied: %v %+v", err, held())
+	}
+	if err := send(map[string]any{"generation": 3, "enabled": false}); err != nil || held().Enabled {
+		t.Fatalf("alerts are still on: %v %+v", err, held())
+	}
+	var refused permanentError
+	if err := send(map[string]any{"device_uuid": ""}); !errors.As(err, &refused) {
+		t.Fatalf("a message naming no device answers %v", err)
+	}
+}
+
 // A pending change that storage refuses is tried again by the next snapshot, so only the
 // log can say why a device stays pending.
 func TestSyncStateSaysWhichDeviceItCouldNotChange(t *testing.T) {

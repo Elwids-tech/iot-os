@@ -45,7 +45,8 @@ import { lifecycleStorageKey, newerDevice, reconcileDevice } from "./lifecycle"
 import { ConfigurationSection } from "./ConfigurationSection"
 import { MeasurementsSection } from "./MeasurementsSection"
 import { CommandsSection } from "./CommandsSection"
-import { ConnectivitySection, OfflineNotice } from "./ConnectivitySection"
+import { MuteDialog } from "../connectivity/Mutes"
+import { ConnectivitySection, DeviceMuteNotice, OfflineNotice } from "./ConnectivitySection"
 import { useIsMobile } from "@iot-os/ui/hooks/use-mobile"
 import { DeviceFacts } from "./DeviceFacts"
 import { DeviceOverview } from "./DeviceOverview"
@@ -251,7 +252,7 @@ function Workspace({
     disabled: locked,
     onUnconfirmed,
   })
-  const [dialog, setDialog] = useState<"details" | "dashboard" | "archive" | "firmware" | "move" | null>(
+  const [dialog, setDialog] = useState<"details" | "dashboard" | "archive" | "firmware" | "move" | "mute" | null>(
     null,
   )
   const organization = useDeviceOrganization().query.data
@@ -321,6 +322,9 @@ function Workspace({
                     <DropdownMenuItem onSelect={() => setDialog("details")}>
                       Edit details
                     </DropdownMenuItem>
+                  )}
+                  {capabilities.manage && device.lifecycle === "active" && (
+                    <DropdownMenuItem onSelect={() => setDialog("mute")}>Mute offline alerts…</DropdownMenuItem>
                   )}
                   {firmware && (
                     <>
@@ -403,6 +407,7 @@ function Workspace({
                 <AlertDescription>{device.diagnostic}</AlertDescription>
               </Alert>
             )}
+            {device.lifecycle === "active" && <DeviceMuteNotice org={org} device={device} canManage={capabilities.manage} />}
             {lifecycle.status}
           </>
         }
@@ -449,13 +454,16 @@ function Workspace({
         <TabsContent value="connectivity" className="flex flex-col gap-(--panel-gap)">
           {device.lifecycle === "active" && (
             <div className="max-w-3xl">
-              <ConnectivitySection org={org} device={device} />
+              <ConnectivitySection org={org} device={device} canManage={capabilities.manage} />
             </div>
           )}
           <DeviceConnectivity org={org} deviceUuid={device.uuid} />
         </TabsContent>
       </EntityPage>
       {lifecycle.dialog}
+      {dialog === "mute" && (
+        <MuteDialog org={org} target={{ type: "device", uuid: device.uuid, name: device.name }} onClose={() => setDialog(null)} />
+      )}
       {dialog === "details" && (
         <EditDetails
           org={org}

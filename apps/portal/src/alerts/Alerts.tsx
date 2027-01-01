@@ -35,6 +35,7 @@ import { BellIcon, BookOpenIcon, SparklesIcon } from "lucide-react";
 import { toast } from "sonner";
 import { usePageContext } from "../assistant/pageContext";
 import { Confirm, RequestError } from "../components/forms";
+import { ActiveMutes } from "../connectivity/Mutes";
 import { DeviceEmpty, devicePath, useDeviceOrganization } from "../devices/shared";
 import { EntityPicker } from "../hierarchy/EntityPicker";
 import { hierarchyPath } from "../hierarchy/shared";
@@ -92,7 +93,7 @@ const acknowledgements = [
   { value: "1", label: "Acknowledged" },
 ];
 /** Address keys that narrow the list; the condition has tabs of its own and stays. */
-const filterKeys = ["search", "acknowledged", "kind", "device", "entity", "workflow", "assignee", "view"];
+const filterKeys = ["search", "acknowledged", "kind", "device", "entity", "workflow", "assignee", "muted", "view"];
 
 /** The automation, or the kind of a connectivity alert: the device has a column of its own. */
 const headline = (alert: AlertItem) =>
@@ -165,6 +166,7 @@ function AlertsPage() {
   const grouped = params.get("view") !== "individual";
   const condition = conditionOf(params);
   const mine = params.get("assignee") === "me";
+  const muted = params.get("muted") === "1";
   const session = useQuery({
     queryKey: ["session"],
     queryFn: () => api.me(),
@@ -319,6 +321,7 @@ function AlertsPage() {
           ...(acknowledged === "0" && { Acknowledged: "Unacknowledged only" }),
           ...(acknowledged === "1" && { Acknowledged: "Acknowledged only" }),
           ...(mine && { Assignee: "Me" }),
+          ...(muted && { Muted: "Only alerts that opened while muted" }),
           ...(text && { Search: text }),
           ...(device && filteredDevice && { Device: filteredDevice }),
           ...(entity && placeEntity.data && { Place: placeEntity.data.path }),
@@ -568,6 +571,7 @@ function AlertsPage() {
               current: search === figure.search,
             }))}
           />
+          <ActiveMutes org={org} canManage={capabilities.manage} />
           {!confirm && <RequestError error={acknowledge.error} />}
           <DataTable
             id="alerts"
@@ -704,6 +708,25 @@ function AlertsPage() {
                     />
                     <FieldLabel htmlFor="alerts-mine" className="font-normal">
                       Assigned to me
+                    </FieldLabel>
+                  </Field>
+                ),
+              },
+              {
+                id: "muted",
+                label: "Muted",
+                options: [{ value: "1", label: "Muted only" }],
+                value: muted ? ["1"] : [],
+                onChange: (value) => url.set({ muted: value[0] }),
+                control: (
+                  <Field orientation="horizontal" className="w-auto">
+                    <Checkbox
+                      id="alerts-muted"
+                      checked={muted}
+                      onCheckedChange={(checked) => url.set({ muted: checked === true ? "1" : null })}
+                    />
+                    <FieldLabel htmlFor="alerts-muted" className="font-normal">
+                      Opened while muted
                     </FieldLabel>
                   </Field>
                 ),
