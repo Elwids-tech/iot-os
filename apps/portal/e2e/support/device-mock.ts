@@ -51,10 +51,10 @@ export async function setupDevice(page: Page, { count = 6, controls = [], comman
   const profile = { schema_version: "device-profile.v2", profile: { uuid: "pr1", code: "cold-room", name: "Cold room sensor", category: "sensor", revision: 1 }, parameters, calculations: [], alarm_templates: [] }
   const answer = () => ({
     uuid: meter, code: "cold-room-2", name: "Cold room 2", serial_number: null, description: null, lifecycle: "active", presence: state.online ? "online" : "offline", deployment_status: "applied",
-    draft_revision: 1, deployment_generation: 1, state_revision: 1, desired_configuration_uuid: null, applied_configuration_uuid: configuration, last_applied_configuration_uuid: configuration,
+    draft_revision: 1, draft: null, draft_artifact: null, deployment_generation: 1, state_revision: 1, desired_configuration_uuid: null, applied_configuration_uuid: configuration, last_applied_configuration_uuid: configuration,
     operation: null, diagnostic: null, last_seen_at: ago(0), candidate: null, profile: { uuid: "pr1", name: "Cold room sensor", revision: 1 }, installations: [], tags: [], link: null, offline_alert: null, retention: { days: 90, cutoff: ago(60 * 24 * 90) },
     site: { uuid: "s1", name: "North plant", timezone: "UTC" }, entity: { uuid: "p1", name: "Cold store", path: "North plant/Cold store" },
-    configurations: [{ uuid: configuration, revision: 3, created_at: ago(9000), definition: { profile_canonical_json: JSON.stringify(profile), mappings: parameters.map((one) => ({ parameter_uuid: one.uuid, metric: one.label, command_metric: one.accepts_command ? one.label : null })) } }],
+    configurations: [{ uuid: configuration, revision: 3, created_at: ago(9000), definition: { source: { candidate_uuid: "source" }, profile_canonical_json: JSON.stringify(profile), mappings: parameters.map((one) => ({ parameter_uuid: one.uuid, metric: one.label, command_metric: one.accepts_command ? one.label : null })) } }],
     ...extra,
   })
   const latest = () =>

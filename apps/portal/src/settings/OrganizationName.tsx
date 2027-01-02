@@ -49,7 +49,7 @@ function NameForm({ org, saved, editable }: { org: string; saved: string; editab
     <Panel aria-labelledby="organization-name">
       <PanelHeader>
         <PanelTitle id="organization-name">Name</PanelTitle>
-        <PanelDescription>Shown to members in the sidebar, in emails and to people you invite.</PanelDescription>
+        <PanelDescription>Shown to members in the portal, in emails and to people you invite.</PanelDescription>
       </PanelHeader>
       <PanelContent>
         <form

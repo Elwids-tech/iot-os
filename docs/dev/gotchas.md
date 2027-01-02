@@ -1181,6 +1181,17 @@ Things that have cost time before. Add to this list when something surprises you
   computer layout (Edit and the full time bar at 375 px). It now reads the media query
   through `useSyncExternalStore`, as `useWide()` does. Plain viewport tests miss this;
   `phone.spec.ts` has a case with `isMobile: true` that checks `visualViewport.scale`.
+- **A full-page screenshot of a phone page shows another layout.** Playwright's `fullPage`
+  resizes the window while it takes the picture, so `useIsMobile()` or the dashboard grid can
+  answer for another width: panels came out a few pixels wide, and only in some runs. Scroll and
+  take the visible part, or give the page a tall viewport before it loads.
+- **On a phone page, a press can land where the button was.** A control's "Setting to Off" line
+  goes once the device reports the value, and what is below moves up. A test that presses in that
+  moment misses. Wait for the confirmed state, not for a text both states contain
+  (`toContainText("Off")` also matches "Setting to Off").
+- **A phone's bar hides in kiosk mode, and its actions with it.** Actions a page passes to
+  `PageHeader` go behind **More actions** inside `PhoneBarContext`. A page that fills the screen
+  wraps itself in an empty `PhoneBarContext`, or its only way out is out of sight.
 - **A dashboard can be one column on a computer.** The grid's breakpoints measure its
   own width: a 1024 px window with the sidebar open leaves about 720 px, the `xs`
   layout (one column), and people edit there. Phone-only dashboard rules (reading

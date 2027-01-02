@@ -1,32 +1,33 @@
 # Portal on phones
 
-The portal works from a phone and installs as an app, so people can act on alerts
-away from a computer ([spec 033](../../specs/033-pwa-web-push/spec.md),
-[ADR-047](../adr/ADR-047-progressive-web-app-before-native-apps.md)). It is a
-progressive web app: the same portal, installable from the browser, with no app store.
-Native apps wait until a feature needs them.
+On a phone the portal looks and works like an app: five main screens in a bar at the bottom,
+what needs you first, and actions within reach of the thumb
+([spec 056](../../specs/056-phone-app/spec.md)). It is the same portal, a progressive web app
+that installs from the browser with no app store
+([spec 033](../../specs/033-pwa-web-push/spec.md),
+[ADR-047](../adr/ADR-047-progressive-web-app-before-native-apps.md)). A store app around it is
+a [later step](../roadmap.md#ui).
 
-At phone width (under 768 CSS px) the pages people use after an alert work without
-zooming or scrolling sideways (user stories 1 and 4). Tablets, landscape phones and
-computers keep the full layouts. How the kit does it is in the design system's
-[Phones](../dev/design-system.md#phones) section.
+This is what everyone gets under 768 CSS px, installed or in a browser's tab. Nothing scrolls
+sideways or needs zooming. Tablets, landscape phones and computers keep the full layouts. How
+the kit does it is in the design system's [Phones](../dev/design-system.md#phones) section.
 
 Code: portal [`src/shell`](../../apps/portal/src/shell) (the tab bar, the menu and back),
 [`src/alerts`](../../apps/portal/src/alerts),
-[`src/devices/DeviceOverview.tsx`](../../apps/portal/src/devices/DeviceOverview.tsx),
+[`src/home/PhoneHome.tsx`](../../apps/portal/src/home/PhoneHome.tsx),
+[`src/devices/PhoneDevices.tsx`](../../apps/portal/src/devices/PhoneDevices.tsx),
+[`src/devices/PhoneOverview.tsx`](../../apps/portal/src/devices/PhoneOverview.tsx),
 [`src/dashboards`](../../apps/portal/src/dashboards); kit
 [`page-header`](../../packages/ui/src/components/page-header.tsx),
 [`tab-bar`](../../packages/ui/src/components/tab-bar.tsx),
 [`filter-sheet`](../../packages/ui/src/components/filter-sheet.tsx),
 [`data-table`](../../packages/ui/src/components/data-table.tsx) and
 [`collection-page`](../../packages/ui/src/templates/collection-page.tsx); tests
-[`e2e/phone.spec.ts`](../../apps/portal/e2e/phone.spec.ts) and
-[`e2e/phone-shell.spec.ts`](../../apps/portal/e2e/phone-shell.spec.ts).
+`e2e/phone*.spec.ts` ([Testing](#testing)).
 
 ## Moving around
 
-A bar at the bottom of the screen has the five main screens
-([spec 056](../../specs/056-phone-app/spec.md)): **Home**, **Alerts**, **Devices**,
+A bar at the bottom of the screen has the five main screens: **Home**, **Alerts**, **Devices**,
 **Dashboards** and **Assistant**. A tab shows only for what you may open, and Assistant only
 where it is on. The number on **Alerts** counts the active alerts that wait for you: assigned
 to you, or sent to you and assigned to nobody.
@@ -96,7 +97,8 @@ Reachable on a phone, but laid out for a computer:
 
 ## Installing
 
-**Install app** in the user menu installs the portal where it isn't installed already.
+**Install app**, in the phone's menu and in the user menu of a computer, installs the portal
+where it isn't installed already.
 The portal never shows install banners or prompts by itself.
 
 | Where | What **Install app** does |
@@ -209,6 +211,10 @@ the browser's push service for 3 seconds at most. Signed-in API responses are se
 - The default Playwright config blocks service workers, so mocked specs are unaffected.
 - `e2e/push-settings.spec.ts` stubs notification permission, the worker registration and
   `PushManager`; a real push needs the dev stack with a push key (spec 033 quickstart).
-- `e2e/phone.spec.ts`, in the default config, checks the phone pages at 320, 360 and
-  390 px and with text at 200%: no sideways scrolling, 44 px targets, and fields 36 px
-  tall with 16 px text.
+- `e2e/phone.spec.ts` and one `e2e/phone-<screen>.spec.ts` for each main screen, in the default
+  config, check the phone pages at 320, 360 and 390 px and with text at 200%. `expectPhoneFit`
+  holds the rules: no sideways scrolling, 44 px targets, and 16 px text in fields.
+- `e2e/phone-inventory.spec.ts` holds that everything the phone had before spec 056 is still
+  there, and that any tab is one tap away.
+- `e2e/phone-looks.spec.ts` runs the accessibility check on the main screens in every skin and
+  palette, in light and dark, and with a customer's brand.

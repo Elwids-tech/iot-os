@@ -181,7 +181,7 @@ export function OverridesPage() {
             title={state === "open" ? "Nothing is overridden" : "No override has ended yet"}
             description={
               state === "open"
-                ? "Equipment taken out of automatic from a device's Control tab, or at the building, is listed here until it is put back."
+                ? "Equipment taken out of automatic from a device's controls, or at the building, is listed here until it is put back."
                 : undefined
             }
           />

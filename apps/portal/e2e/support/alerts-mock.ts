@@ -53,6 +53,8 @@ export async function setup(page: Page, { alerts = plant(), manage = true, readi
     /** Paths under the organization that answer 500. */
     failing: [] as string[],
     errors: [] as string[],
+    /** What the account has besides, such as an administrator who looks at it as this person. */
+    person: {} as Record<string, unknown>,
   }
   page.on("pageerror", (error) => state.errors.push(error.message))
   const capabilities = { devices: { view: true, manage, activate: manage, connections: false, command: false }, dashboards: { view: true }, ...more }
@@ -78,7 +80,7 @@ export async function setup(page: Page, { alerts = plant(), manage = true, readi
     const waiting = state.alerts.filter((alert) => alert.mine && alert.condition === "active" && !alert.acknowledged_at).length
     const summary = { unread: 1, newest_unread_activation_id: null, waiting }
     if (url.pathname === "/api/v1/me")
-      return json({ data: { id: 1, name: "Sam", email: "sam@example.test", email_verified_at: "2026-01-01", is_super_admin: false, capabilities: { platform_administration: false }, organizations: [context] } })
+      return json({ data: { id: 1, name: "Sam", email: "sam@example.test", email_verified_at: "2026-01-01", is_super_admin: false, capabilities: { platform_administration: false }, organizations: [context], ...state.person } })
     if (path === "/context") return json({ data: context })
     if (path === "/alert-notifications/summary") return json({ data: summary })
     if (path === "/alert-notifications/read") {
