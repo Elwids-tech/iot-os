@@ -15,6 +15,7 @@ import { apiBaseUrl } from "./lib/api"
 import { watchConnection } from "./pwa/connection"
 import "./pwa/install"
 import { UpdatePrompt } from "./pwa/UpdatePrompt"
+import { putMainScreenUnder } from "./shell/appStart"
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: { retry: false, refetchOnWindowFocus: false, staleTime: 15000 },
@@ -28,6 +29,8 @@ watchConnection()
 document.querySelector('meta[name="build-id"]')?.setAttribute("content", __BUILD_ID__)
 // The service worker exists only in production builds (vite.config.ts, src/sw.ts).
 const installable = import.meta.env.PROD && "serviceWorker" in navigator
+// Before the router reads the browser's history.
+putMainScreenUnder()
 const router = createBrowserRouter([{ path: "*", element: <App />, errorElement: <RouteError /> }])
 // An address that is not in use, or one that moved, shows the bootstrap's message and
 // starts nothing (spec 036, src/lib/brand-bootstrap.js). The platform's name and map come

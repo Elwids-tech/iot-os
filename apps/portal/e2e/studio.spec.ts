@@ -698,7 +698,7 @@ test("large profiles, light/dark/mobile layouts and tenant read-only permissions
     .getByRole("dialog")
     .getByRole("button", { name: "Cancel", exact: true })
     .click()
-  await page.getByRole("button", { name: "Toggle Sidebar" }).click()
+  await page.getByRole("button", { name: "Menu", exact: true }).click()
   await switchOrganization(page, "Northstar Utilities")
   await expect(
     page.getByRole("heading", { name: "Device profiles", exact: true }),
@@ -715,7 +715,7 @@ test("large profiles, light/dark/mobile layouts and tenant read-only permissions
     ).status(),
   ).toBe(403)
   await page.reload()
-  await page.getByRole("button", { name: "Toggle Sidebar" }).click()
+  await page.getByRole("button", { name: "Menu", exact: true }).click()
   await expect(
     page.getByRole("button", { name: "Organization: Northstar Utilities" }),
   ).toBeVisible()

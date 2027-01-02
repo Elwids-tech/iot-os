@@ -43,17 +43,17 @@ needs an SQL file in `apps/api-go/tests/template/changes`. New kit components ge
 
 **Goal**: five tabs, one menu, one-row headers. **Independent test**: quickstart 1, 2, 14 and 15.
 
-- [ ] T013 [US1] Draw the menu, search, **More actions**, a long title and 200% text ([to draw](contracts/screens.md#shell)); the owner looks at them
-- [ ] T014 [US1] Move the destinations, their permission rules and `activeFor` from `apps/portal/src/App.tsx` to `apps/portal/src/shell/navigation.ts` with `tab` and `computer`, and test in `navigation.test.ts` that every destination is a tab or in the menu, for each permission
-- [ ] T015 [P] [US1] Add `packages/ui/src/components/tab-bar.tsx` with its story: 44 px targets, the current tab, a count read out with its name, the phone's inset, `keepToastsAbove`, hidden by `[data-sticky-bar]` and by an open keyboard
-- [ ] T016 [P] [US1] Add `PhoneBarContext` and the one-row header to `packages/ui/src/components/page-header.tsx` by [R3](research.md#r3-the-one-row-header), with stories for a main and an inner screen. Without the context it draws as today: the admin app's tests pass unchanged
-- [ ] T017 [US1] Write `apps/portal/src/shell/tabMemory.ts` and its test: addresses and scroll by tab, the current tab's tap, empty after sign-out and another organization, giving up when the person scrolls
-- [ ] T018 [US1] Write `apps/portal/src/shell/PhoneTabs.tsx` and `PhoneMenu.tsx`: fewer than two tabs leave the menu alone; the number from `waiting`; account items shared with `AccountMenu`; switching organization keeps the section
-- [ ] T019 [US1] Use them in `App.tsx` at phone width; do not draw the side menu there; no tab bar in a kiosk, a presented report, or before an organization is open
-- [ ] T020 [US1] Write `apps/portal/src/shell/appStart.ts` ([R12](research.md#r12-back-when-a-push-opened-the-app)) with its test, called in `main.tsx` before the router
+- [x] T013 [US1] Draw the menu, search, **More actions**, a long title and 200% text ([to draw](contracts/screens.md#shell)); the owner looks at them
+- [x] T014 [US1] Move the destinations, their permission rules and `activeFor` from `apps/portal/src/App.tsx` to `apps/portal/src/shell/navigation.ts` with `tab` and `computer`, and test in `navigation.test.ts` that every destination is a tab or in the menu, for each permission
+- [x] T015 [P] [US1] Add `packages/ui/src/components/tab-bar.tsx` with its story: 44 px targets, the current tab, a count read out with its name, the phone's inset, `keepToastsAbove`, hidden by `[data-sticky-bar]` and by an open keyboard
+- [x] T016 [P] [US1] Add `PhoneBarContext` and the one-row header to `packages/ui/src/components/page-header.tsx` by [R3](research.md#r3-the-one-row-header), with stories for a main and an inner screen. Without the context it draws as today: the admin app's tests pass unchanged
+- [x] T017 [US1] Write `apps/portal/src/shell/tabMemory.ts` and its test: addresses and scroll by tab, the current tab's tap, empty after sign-out and another organization, giving up when the person scrolls
+- [x] T018 [US1] Write `apps/portal/src/shell/PhoneTabs.tsx` and `PhoneMenu.tsx`: fewer than two tabs leave the menu alone; the number from `waiting`; account items shared with `AccountMenu`; switching organization keeps the section
+- [x] T019 [US1] Use them in `App.tsx` at phone width; do not draw the side menu there; no tab bar in a kiosk, a presented report, or before an organization is open
+- [x] T020 [US1] Write `apps/portal/src/shell/appStart.ts` ([R12](research.md#r12-back-when-a-push-opened-the-app)) with its test, called in `main.tsx` before the router
 - [ ] T021 [US1] Replace `expectShellReachable` in `apps/portal/e2e/phone.spec.ts`; add `apps/portal/e2e/phone-shell.spec.ts`: each tab, memory, back, the menu for a manager and a viewer, the assistant off, unsaved changes, axe in dark and light
 - [ ] T022 [US1] Run the whole portal suite, where the tests at 768 px and wider pass unchanged (SC-009), and make the guide tours and the other phone-width tests reach pages through the new shell
-- [ ] T023 [US1] Rewrite the Phones section of `docs/dev/design-system.md` (app bar, tab bar, bottom bars)
+- [x] T023 [US1] Rewrite the Phones section of `docs/dev/design-system.md` (app bar, tab bar, bottom bars)
 
 **Checkpoint**: everything of today is reachable at phone width, and nothing differs at 768 px.
 

@@ -11,6 +11,26 @@ import { ShellBarContext } from "@iot-os/ui/components/shell-bar"
 import { useForge } from "@iot-os/ui/components/skin"
 import { useIsMobile } from "@iot-os/ui/hooks/use-mobile"
 
+/**
+ * What an app with a tab bar puts in its phone headers (spec 056). Inside it `PageHeader`
+ * takes one row at phone width: a main screen has its title, the app's tools, the primary
+ * action as an icon, **More actions** and the menu; an inner screen (one with `back`) has
+ * back, its title, one action and **More actions**. Without it, as in the admin app, phones keep
+ * the app bar with the sidebar's menu.
+ */
+export const PhoneBarContext = React.createContext<{
+  /** In place of a main screen's title, such as the organization's name on Home. */
+  title?: React.ReactNode
+  /** A main screen's own icons, such as search. */
+  tools?: React.ReactNode
+  /** Opens the app's menu, at the right end of a main screen. */
+  menu?: React.ReactNode
+  /** Ends **More actions** on every screen, such as Help. */
+  more?: React.ReactNode
+  /** Goes back from an inner screen; true when it did, or the link goes to `back.to`. */
+  onBack?: (to: string) => boolean
+} | null>(null)
+
 // The app name comes from index.html <title>: "IoT OS" (portal) or "IoT OS Admin".
 const appName = document.title
 
@@ -35,12 +55,12 @@ const isPrimary = (node: React.ReactNode) =>
  * (`aria-haspopup`): that opens above the list, which Radix treats as inside it, so the
  * dialog stays mounted.
  */
-function MoreActions({ children }: { children: React.ReactNode }) {
+function MoreActions({ children, quiet = false }: { children: React.ReactNode; /** In the one-row header: no frame, and no help slot to sit beside. */ quiet?: boolean }) {
   const [open, setOpen] = React.useState(false)
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="outline" size="icon-sm" aria-label="More actions">
+        <Button variant={quiet ? "ghost" : "outline"} size="icon-sm" aria-label="More actions">
           <EllipsisIcon />
         </Button>
       </PopoverTrigger>
@@ -70,6 +90,7 @@ function MoreActions({ children }: { children: React.ReactNode }) {
  * Phones (under 768 px) get an app bar: menu, back, title and the help slot (bell,
  * Assistant, Help) on the first row, then meta and actions. One action stays in view,
  * the primary `Button` or else the first, and the rest go behind **More actions**.
+ * An app with a tab bar gives `PhoneBarContext`, and its phone headers take one row.
  * In the Forge skin, from 768 px, this row is the top bar: it also carries what the app
  * passes in `ShellBarContext` (search, status, account).
  */
@@ -96,6 +117,7 @@ export function PageHeader({
   const phone = useIsMobile()
   const shell = React.useContext(ShellBarContext)
   const bar = useForge() ? shell : null
+  const phoneBar = React.useContext(PhoneBarContext)
   const listed = phone ? actionList(actions) : []
   const keep = Math.max(0, listed.findIndex(isPrimary))
   const kept = listed[keep]
@@ -123,6 +145,62 @@ export function PageHeader({
       <span className="max-md:sr-only @max-4xl/bar:sr-only">{back.label}</span>
     </Link>
   )
+
+  if (phone && phoneBar) {
+    const inner = Boolean(back)
+    // A main screen has room for icons only, so an action without one that is not the main one waits in the list.
+    const shown = inner || isPrimary(kept) ? kept : undefined
+    const others = shown === undefined ? listed : rest
+    return (
+      <header data-slot="page-header" data-phone-bar={inner ? "inner" : "main"} className={className}>
+        {/* The title keeps at least 6 rem; when that does not fit (large text), the icons wrap under it. */}
+        <div className={cn("flex min-h-14 flex-wrap items-center gap-2 py-1.5 pr-3", inner ? "pl-2" : "pl-4")}>
+          {back && (
+            <Link
+              to={back.to}
+              onClick={(event) => {
+                // Opening it in a new tab is the browser's.
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
+                if (phoneBar.onBack?.(back.to)) event.preventDefault()
+              }}
+              className="tap-target inline-flex size-9 shrink-0 items-center justify-center rounded-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <ChevronLeftIcon className="size-5" />
+              <span className="sr-only">Back to {back.label}</span>
+            </Link>
+          )}
+          <h1
+            className={cn(
+              "line-clamp-2 min-w-0 flex-1 basis-24 font-semibold tracking-tight",
+              inner ? "text-base leading-snug" : "text-2xl leading-tight",
+            )}
+          >
+            {(inner ? undefined : phoneBar.title) ?? heading ?? title}
+          </h1>
+          <div className="ml-auto flex max-w-full shrink-0 items-center justify-end gap-2">
+            {!inner && phoneBar.tools}
+            {shown !== undefined && (
+              <div data-slot={inner ? undefined : "phone-bar-action"} className="contents">
+                {shown}
+              </div>
+            )}
+            {(others.length > 0 || phoneBar.more) && (
+              <MoreActions quiet>
+                {others}
+                {others.length > 0 && phoneBar.more && <hr className="my-1 border-border" />}
+                {phoneBar.more}
+              </MoreActions>
+            )}
+            {!inner && phoneBar.menu}
+          </div>
+        </div>
+        {/* A main screen says it in its content. */}
+        {inner && meta && <div className="px-4 pb-2 text-meta text-muted-foreground">{meta}</div>}
+        {children && <div className="flex min-h-10 flex-wrap items-center gap-2 px-4 py-1">{children}</div>}
+        {help?.notice}
+      </header>
+    )
+  }
 
   // Phones: an app bar. The menu, back and the help slot (bell, Assistant, Help) keep the
   // same places on every page, the title takes the rest and wraps to a second line, and
