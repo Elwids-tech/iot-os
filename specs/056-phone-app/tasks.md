@@ -78,10 +78,10 @@ needs an SQL file in `apps/api-go/tests/template/changes`. New kit components ge
 
 **Independent test**: quickstart 3 and 4 from Home.
 
-- [ ] T033 [US2] Draw Home's [other states](contracts/screens.md#home); the owner looks at them
-- [ ] T034 [US2] Write `apps/portal/src/home/PhoneHome.tsx` over the overview and `alerts?for=me&sort=-severity&per_page=5`: the headline, the first alert with the chart of `TriggerSummary`, up to four rows from `AlertRow`, then what Home has today. Alerts are asked for again every 15 s, as the bell is. A part that fails says so alone
-- [ ] T035 [US2] Use it in `apps/portal/src/home/HomePage.tsx` at phone width; the page at 768 px does not change
-- [ ] T036 [US2] Add `apps/portal/e2e/phone-home.spec.ts`: one, several, none for me, none at all, offline first, a viewer, a failed part, one tap to acknowledge (SC-001)
+- [x] T033 [US2] Draw Home's [other states](contracts/screens.md#home); the owner looks at them
+- [x] T034 [US2] Write `apps/portal/src/home/PhoneHome.tsx` over the overview and `alerts?for=me&sort=-severity&per_page=5`: the headline, the first alert with the chart of `TriggerSummary`, up to four rows from `AlertRow`, then what Home has today. Alerts are asked for again every 15 s, as the bell is. A part that fails says so alone
+- [x] T035 [US2] Use it in `apps/portal/src/home/HomePage.tsx` at phone width; the page at 768 px does not change
+- [x] T036 [US2] Add `apps/portal/e2e/phone-home.spec.ts`: one, several, none for me, none at all, offline first, a viewer, a failed part, one tap to acknowledge (SC-001)
 
 **Checkpoint**: first release to the pilot.
 

@@ -4,6 +4,7 @@ import type {
   AlertReading,
   AlertSource,
   AlertTrigger,
+  ConnectivityAlert,
   NotificationEvent,
   NotificationEventSource,
   ReadingNow,
@@ -204,6 +205,15 @@ export function limitText({ limit, unit, precision }: Pick<NonNullable<AlertRead
   // Never rounded to another number: a limit of 5.25 stays that on a reading shown with one decimal.
   const exact = precision !== null && Number(value.toFixed(precision)) === value ? precision : undefined;
   return `limit ${withUnit(value, unit, exact)}`;
+}
+
+/** What a connectivity alert found, in a sentence or two. `at` says a time. */
+export function offlineText(alert: ConnectivityAlert, at: (iso: string) => string) {
+  if (alert.kind === "override_unreleased")
+    return "Still out of automatic: its override was due to end, and the release did not arrive.";
+  const heard = alert.last_seen_at ? `Nothing heard since ${at(alert.last_seen_at)}.` : "It was never heard from.";
+  const behind = alert.kind === "device_offline" ? 0 : alert.devices_total;
+  return behind ? `${heard} ${behind.toLocaleString()} ${behind === 1 ? "device" : "devices"} went quiet with it.` : heard;
 }
 
 /** The heading over a day's rows: "Today", "Yesterday", "30 Dec". */

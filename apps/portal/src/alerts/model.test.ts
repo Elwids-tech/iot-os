@@ -24,6 +24,7 @@ import {
   subjectQuery,
   thresholdSource,
   thresholdText,
+  offlineText,
   triggerLimit,
   triggerSentence,
   viewOf,
@@ -122,6 +123,15 @@ describe("Device offline alerts (spec 018)", () => {
     expect(alertCause(stopped)).toBe("Death certificate · stopped: device deactivated");
     expect(alertCondition(offline({ condition: "cleared" }))).toBe("cleared");
   });
+  it("says in words what a connectivity alert found", () => {
+    const at = () => "13:59";
+    expect(offlineText(offline({ last_seen_at: "2026-10-18T13:59:00Z", devices_total: 1 }), at)).toBe("Nothing heard since 13:59.");
+    expect(offlineText(offline({ last_seen_at: null }), at)).toBe("It was never heard from.");
+    expect(offlineText(offline({ kind: "gateway_offline", last_seen_at: "2026-10-18T13:59:00Z", devices_total: 14 }), at)).toBe("Nothing heard since 13:59. 14 devices went quiet with it.");
+    expect(offlineText(offline({ kind: "gateway_offline", last_seen_at: "2026-10-18T13:59:00Z", devices_total: 1 }), at)).toContain("1 device went quiet with it.");
+    expect(offlineText(offline({ kind: "override_unreleased" }), at)).toContain("Still out of automatic");
+  });
+
   it("explains an automatic threshold from the reporting and poll intervals", () => {
     expect(thresholdText(offline())).toBe("17 min, automatic");
     expect(thresholdSource(offline())).toBe("Automatic: 3 × 4 min reporting interval + 5 min poll, at least 15 min");

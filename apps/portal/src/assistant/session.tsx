@@ -56,6 +56,8 @@ export type Task = {
   work?: Work
   /** Waits in the message box, or is sent at once with `send`. */
   text?: string
+  /** What `text` names with "@", such as an alert on a page that shows several. */
+  things?: AssistantNamedThing[]
   evidence?: Evidence
   send?: boolean
 }
@@ -555,6 +557,7 @@ export function AssistantProvider({
     setDraft(NEW, (draft) => ({
       ...emptyDraft,
       text: task.text || draft.text,
+      mentions: task.text ? standing(task.text, task.things ?? []) : [],
       work: task.work,
       evidence: task.evidence,
     }))

@@ -68,10 +68,10 @@ export async function rowAlerts(org: string, { alert, source }: AlertRow, listed
   }
   return found;
 }
-/** After acknowledging: the lists, the alert, and the number on the Alerts tab. */
+/** After acknowledging: the lists, the alert, the number on the Alerts tab, and Home's counts. */
 export const refreshAlerts = (cache: QueryClient, org: string) =>
   Promise.all(
-    [["alerts", org], ["alert", org], alertBellKeys.summary(org)].map((queryKey) => cache.invalidateQueries({ queryKey })),
+    [["alerts", org], ["alert", org], alertBellKeys.summary(org), ["overview", org]].map((queryKey) => cache.invalidateQueries({ queryKey })),
   );
 /** Gone, or no longer yours to see: either way the alert page shows nothing about it. */
 export const isNotFound = (error: unknown) =>

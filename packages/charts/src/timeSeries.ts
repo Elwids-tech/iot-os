@@ -70,6 +70,8 @@ export type TimeSeriesInput = {
    * under the first line, quieter grid lines and mono axis labels.
    */
   look?: "plain" | "widget"
+  /** About how many steps the value axis has; fewer for a plot a few lines high. */
+  steps?: number
 }
 
 const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 2 })
@@ -180,6 +182,7 @@ export function timeSeriesOption(theme: ChartTheme, input: TimeSeriesInput): Cha
     yAxis: {
       type: "value",
       scale: true,
+      ...(input.steps && { splitNumber: input.steps }),
       ...axis,
       axisLine: { show: false },
       axisLabel: { ...axis.axisLabel, formatter: (value: number) => compact.format(value) },

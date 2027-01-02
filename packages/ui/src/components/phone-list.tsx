@@ -1,6 +1,6 @@
 import * as React from "react"
 import { Link } from "react-router-dom"
-import { SearchIcon, SearchXIcon, XIcon } from "lucide-react"
+import { ChevronRightIcon, SearchIcon, SearchXIcon, XIcon } from "lucide-react"
 
 import { Button } from "@iot-os/ui/components/button"
 import { Checkbox } from "@iot-os/ui/components/checkbox"
@@ -25,6 +25,8 @@ export type PhoneRow = {
   lines: React.ReactNode[]
   /** One thing to do with the row, or its value, at the right. Gone while selecting. */
   end?: React.ReactNode
+  /** The title is a sentence that leads elsewhere: never cut, with an arrow after it. */
+  leads?: boolean
   /** Why the last thing done to this row did not happen. */
   problem?: React.ReactNode
 }
@@ -214,7 +216,7 @@ export function PhoneList<T>({
 }
 
 const rowLink =
-  "line-clamp-2 min-w-0 text-left text-base leading-snug font-medium text-foreground outline-none after:absolute after:inset-0"
+  "min-w-0 text-left text-base leading-snug font-medium text-foreground outline-none after:absolute after:inset-0"
 
 function Row({
   row,
@@ -227,17 +229,18 @@ function Row({
   onOpen?: () => void
   box?: { checked: boolean; disabled: boolean; onChange: (checked: boolean) => void }
 }) {
+  const link = cn(rowLink, !row.leads && "line-clamp-2")
   const text = (
-    <span className="flex min-w-0 grow basis-40 flex-col">
+    <span className={cn("flex min-w-0 flex-col", row.leads ? "flex-1" : "grow basis-40")}>
       <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
         {box ? (
           <span className="line-clamp-2 min-w-0 text-base leading-snug font-medium">{row.title}</span>
         ) : href ? (
-          <Link to={href} data-row-link="" className={rowLink}>
+          <Link to={href} data-row-link="" className={link}>
             {row.title}
           </Link>
         ) : (
-          <button type="button" data-row-link="" onClick={onOpen} className={rowLink}>
+          <button type="button" data-row-link="" onClick={onOpen} className={link}>
             {row.title}
           </button>
         )}
@@ -283,6 +286,7 @@ function Row({
         <div className="flex min-w-0 grow basis-52 items-start gap-3 py-2.5">
           {row.lead && lead(row.lead)}
           {text}
+          {row.leads && lead(<ChevronRightIcon aria-hidden="true" className="mr-1.5 size-4 text-muted-foreground" />)}
         </div>
       )}
       {/* Above the link that fills the row, so a tap on it does not open the row. */}

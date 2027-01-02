@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { keepPreviousData, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Button } from "@iot-os/ui/components/button";
 import { DataFilterSheet } from "@iot-os/ui/components/data-table";
@@ -11,11 +11,12 @@ import { useUrlState } from "@iot-os/ui/hooks/use-url-state";
 import { ArrowDownIcon, ArrowUpIcon, BellIcon, BellRingIcon, CheckIcon, InboxIcon, ListChecksIcon, ScrollTextIcon } from "lucide-react";
 import { toast } from "sonner";
 import { usePageContext } from "../assistant/pageContext";
-import { Confirm, errorMessage, RequestError } from "../components/forms";
+import { Confirm, RequestError } from "../components/forms";
 import { ActiveMutes } from "../connectivity/Mutes";
 import { DeviceEmpty, useDeviceOrganization } from "../devices/shared";
 import { api } from "../lib/api";
-import { alertPhoneRow, type KnownReadings } from "./AlertRow";
+import { alertPhoneRow } from "./AlertRow";
+import { useAlertReadings, useRowAcknowledge } from "./phone";
 import { useAlertBell } from "./bell/AlertBellProvider";
 import { useAlertFilters } from "./filters";
 import {
@@ -63,29 +64,6 @@ function useSection(org: string, query: string | null, grouped: boolean) {
     return pages.data?.pages.flatMap((page) => page.rows).filter((row) => !seen.has(row.key) && seen.add(row.key));
   }, [pages.data]);
   return { pages, rows, total: pages.data?.pages.at(-1)?.meta.total ?? 0 };
-}
-
-/** What the rows' automations watch and its value now, asked for after the list (FR-040). */
-function useAlertReadings(org: string, rows: AlertRow[]): KnownReadings {
-  const uuids = rows.filter(({ alert }) => alert.kind === "workflow" && alert.condition === "active").map(({ alert }) => alert.uuid);
-  const batches = Array.from({ length: Math.ceil(uuids.length / 100) }, (_, index) => uuids.slice(index * 100, index * 100 + 100));
-  const answers = useQueries({
-    queries: batches.map((batch) => ({
-      queryKey: ["alert-readings", org, ...batch],
-      queryFn: ({ signal }: { signal: AbortSignal }) => api.alertReadings(org, batch, signal),
-      refetchInterval: 15_000,
-      retry: false,
-      placeholderData: keepPreviousData,
-    })),
-  });
-  return {
-    state: answers.some((answer) => answer.isPending)
-      ? "asking"
-      : answers.some((answer) => answer.isError || !answer.data?.meta?.readings_available)
-        ? "unavailable"
-        : "known",
-    of: new Map(answers.flatMap((answer) => answer.data?.data ?? []).map((reading) => [reading.alert_uuid, reading])),
-  };
 }
 
 /** Alerts at phone width (spec 056, US2): what waits for this person first, each row saying why. */
@@ -156,23 +134,7 @@ export function PhoneAlerts() {
   const readings = useAlertReadings(org, rows);
   const { filters, context } = useAlertFilters({ org, params, set, enabled: ready, rows, phone: true });
 
-  const [busy, setBusy] = useState<string[]>([]);
-  const [problems, setProblems] = useState<Record<string, string>>({});
-  /** One row's alerts. It moves when the API has answered, and says so when it refused (SC-007). */
-  async function acknowledgeRow(row: AlertRow) {
-    setBusy((keys) => [...keys, row.key]);
-    setProblems(({ [row.key]: _, ...others }) => others);
-    try {
-      const total = await acknowledgeListed(org, await rowAlerts(org, row, query));
-      toast.success(total > 1 ? `Acknowledged ${plural(total, "alert")}.` : `Acknowledged ${alertTitle(row.alert)}.`);
-      await refreshAlerts(cache, org);
-    } catch (error) {
-      setProblems((current) => ({ ...current, [row.key]: `Not acknowledged. ${errorMessage(error)}` }));
-      void refreshAlerts(cache, org);
-    } finally {
-      setBusy((keys) => keys.filter((key) => key !== row.key));
-    }
-  }
+  const { busy, problems, acknowledge: acknowledgeRow } = useRowAcknowledge(org, query);
 
   // Selecting belongs to one list: another view or filter starts over.
   const listKey = `${grouped}:${query}`;

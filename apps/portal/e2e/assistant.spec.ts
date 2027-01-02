@@ -199,7 +199,10 @@ test("a draft and a reply being written move between the full page and the panel
   await expect(page).toHaveURL(`${base}/assistant/c-running`)
   await expect(panel).toBeHidden()
   // The closed panel stays in the page, hidden, and may still hold its own box: a role finds only what is shown.
-  await expect(page.getByRole("textbox", { name: "Message the assistant" })).toHaveValue("And who gets the email?")
+  const box = page.getByRole("textbox", { name: "Message the assistant" })
+  // The panel takes the name "Help" as the full page opens, a moment before it closes.
+  await expect(box).toHaveCount(1)
+  await expect(box).toHaveValue("And who gets the email?")
   await expect(page.getByRole("button", { name: "Stop" })).toBeVisible()
 
   // Dock goes back to the page the person came from.
