@@ -4,31 +4,52 @@ import { useNavigate } from "react-router-dom"
 import { toast } from "sonner"
 import type { ReportListItem, ReportListQuery } from "@iot-os/api-client"
 import { Button } from "@iot-os/ui/components/button"
-import { DataTable, RowLink, type DataColumn } from "@iot-os/ui/components/data-table"
+import { DataTable, RefLink, RowLink, ToolbarButton, type DataColumn } from "@iot-os/ui/components/data-table"
 import { DropdownMenuItem } from "@iot-os/ui/components/dropdown-menu"
 import { EmptyState } from "@iot-os/ui/components/empty-state"
 import { RelativeTime } from "@iot-os/ui/components/freshness"
 import { StatusMark } from "@iot-os/ui/components/status-mark"
 import { useUrlState } from "@iot-os/ui/hooks/use-url-state"
 import { CollectionPage } from "@iot-os/ui/templates/collection-page"
-import { CalendarClockIcon, FileTextIcon, MailIcon, PlusIcon, Trash2Icon, UsersRoundIcon } from "lucide-react"
+import { CalendarClockIcon, FileTextIcon, GalleryThumbnailsIcon, ListIcon, MailIcon, PlusIcon, Trash2Icon, UsersRoundIcon } from "lucide-react"
 import { plural } from "../alerts/shared"
 import { Confirm, RequestError } from "../components/forms"
 import { api } from "../lib/api"
 import { NewReportDialog } from "./NewReportDialog"
 import { RecipientsDialog } from "./RecipientsDialog"
+import { ReportCover } from "./ReportCover"
 import { ScheduleDialog } from "./ScheduleDialog"
 import { ShareReport } from "./ShareReport"
 import { periodLabel, reportsPath, shortMomentIn } from "./model"
 
 const SORTS = ["title", "-title", "updated_at", "-updated_at"] as const
 
-const columns: DataColumn<ReportListItem>[] = [
-  { id: "title", header: "Report", mobile: "title", sortable: true, hideable: false, className: "max-w-80 truncate", cell: (report) => report.title },
+/** Whether this person looks at the reports by their first pages, on this device. */
+const COVERS = "iot-os:reports:covers"
+const wantsCovers = () => {
+  try {
+    return localStorage.getItem(COVERS) === "1"
+  } catch {
+    return false
+  }
+}
+
+const columns = (org: string): DataColumn<ReportListItem>[] => [
+  { id: "title", header: "Report", mobile: "title", sortable: true, hideable: false, className: "max-w-80 truncate", cell: (report) => <RowLink to={reportsPath(org, report.uuid)}>{report.title}</RowLink> },
   {
     id: "issued",
     header: "Latest issued",
-    cell: (report) => (report.latest_issued ? periodLabel(report.latest_issued) : <span className="text-muted-foreground">Not yet</span>),
+    cell: (report) =>
+      !report.latest_issued ? (
+        <span className="text-muted-foreground">Not yet</span>
+      ) : report.drafts.length && report.abilities.edit ? (
+        // The row opens the draft, so what was issued has a way of its own.
+        <RefLink to={reportsPath(org, report.uuid, report.latest_issued.uuid)} className="text-foreground">
+          {periodLabel(report.latest_issued)}
+        </RefLink>
+      ) : (
+        periodLabel(report.latest_issued)
+      ),
   },
   {
     id: "draft",
@@ -49,6 +70,8 @@ const columns: DataColumn<ReportListItem>[] = [
   {
     id: "schedule",
     header: "Next draft",
+    // A phone prints no line of it where there is none.
+    value: (report) => report.schedule?.at ?? (report.schedule ? "Paused" : null),
     cell: (report) =>
       !report.schedule ? null : report.schedule.paused || !report.schedule.at ? (
         <StatusMark tone="warning">Paused</StatusMark>
@@ -86,7 +109,16 @@ export function ReportsPage({ org, canCreate }: { org: string; canCreate: boolea
   })
   // Drafts are for who may change a report.
   const rows = query.data?.data ?? []
-  const shown = columns.filter((column) => (column.id === "draft" ? canCreate || rows.some((report) => report.abilities.edit) : column.id !== "schedule" || rows.some((report) => report.schedule)))
+  const shown = columns(org).filter((column) => (column.id === "draft" ? canCreate || rows.some((report) => report.abilities.edit) : column.id !== "schedule" || rows.some((report) => report.schedule)))
+  const [covers, setCovers] = useState(wantsCovers)
+  const showCovers = (on: boolean) => {
+    setCovers(on)
+    try {
+      localStorage.setItem(COVERS, on ? "1" : "0")
+    } catch {
+      // It is chosen again next time.
+    }
+  }
   const making = canCreate && get("new") === "1"
   const create = canCreate && (
     <Button onClick={() => set({ new: "1" })}>
@@ -105,7 +137,9 @@ export function ReportsPage({ org, canCreate }: { org: string; canCreate: boolea
           rowKey={(report) => report.uuid}
           rowLabel={(report) => report.title}
           rowHref={(report) => reportsPath(org, report.uuid)}
-          columns={shown.map((column) => (column.id === "title" ? { ...column, cell: (report: ReportListItem) => <RowLink to={reportsPath(org, report.uuid)}>{report.title}</RowLink> } : column))}
+          columns={shown}
+          gallery={covers ? (report) => <ReportCover org={org} report={report} /> : undefined}
+          toolbar={rows.length > 0 && <ToolbarButton icon={covers ? <ListIcon /> : <GalleryThumbnailsIcon />} label={covers ? "Show as a list" : "Show first pages"} onClick={() => showCovers(!covers)} />}
           search={{ label: "Search reports", placeholder: "Search title", value: search, onChange: (value) => set({ search: value || null }) }}
           filtered={Boolean(search)}
           onReset={() => clear(["search"])}

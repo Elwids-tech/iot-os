@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import { toast } from "sonner"
@@ -6,9 +6,7 @@ import type { Report, ReportEdition } from "@iot-os/api-client"
 import { Button } from "@iot-os/ui/components/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@iot-os/ui/components/dropdown-menu"
 import { EmptyState } from "@iot-os/ui/components/empty-state"
-import { SelectField } from "@iot-os/ui/components/form-fields"
 import { Panel } from "@iot-os/ui/components/panel"
-import { SearchableSelect } from "@iot-os/ui/components/searchable-select"
 import { Skeleton } from "@iot-os/ui/components/skeleton"
 import { StatusMark } from "@iot-os/ui/components/status-mark"
 import { useIsMobile } from "@iot-os/ui/hooks/use-mobile"
@@ -18,8 +16,10 @@ import { Confirm, LoadError, errorMessage } from "../components/forms"
 import { usePageContext } from "../assistant/pageContext"
 import { api } from "../lib/api"
 import { downloadFile } from "../lib/download"
+import { EditionField, editionName } from "./EditionField"
 import { FigureDetails, type FigureDetail } from "./FigureDetails"
 import { PrepareDialog, mayCorrect, useNewDraft } from "./NextEdition"
+import { PageRail } from "./PageRail"
 import { PresentView } from "./PresentView"
 import { PdfPreview } from "./PdfPreview"
 import { RecipientsDialog } from "./RecipientsDialog"
@@ -29,9 +29,6 @@ import { ShareReport } from "./ShareReport"
 import { longDay, mayEdit, periodLabel, reportsPath, today } from "./model"
 import { FittedPage, ReportPageView } from "./pages/ReportPageView"
 import { useEdition, useEditionLogo } from "./requests"
-
-export const editionName = (edition: Pick<ReportEdition, "starts_on" | "ends_on" | "version" | "state">) =>
-  `${periodLabel(edition)}${edition.version > 1 ? `, version ${edition.version}` : ""}${edition.state === "draft" ? ", draft" : ""}`
 
 const files = {
   pdf: (org: string, report: string, edition: string) => api.reportEditionPdf(org, report, edition),
@@ -87,6 +84,7 @@ export function ReportReader({ org, report, edition }: { org: string; report: Re
   const prepare = useNewDraft(org, report.uuid, () => api.prepareReportEdition(org, report.uuid))
   const correct = useNewDraft(org, report.uuid, () => api.correctReportEdition(org, report.uuid, edition.uuid))
   const title = open?.content?.title ?? report.title
+  const reading = useReading(open?.content?.pages.length ?? 0)
   const others = report.editions
   usePageContext({ item: { kind: "report", uuid: report.uuid, name: report.title } })
   // An organization keeps one edition: without it only the report itself can go.
@@ -203,17 +201,24 @@ export function ReportReader({ org, report, edition }: { org: string; report: Re
         ) : !open ? (
           <Skeleton className="mx-auto aspect-video w-full max-w-5xl" aria-label="Opening the pages" />
         ) : open.content ? (
-          <ol aria-label="Pages" className="mx-auto flex w-full max-w-5xl flex-col gap-5">
-            {open.content.pages.map((page, i) => (
-              <li key={page.id}>
-                <Panel>
-                  <FittedPage stacked={phone}>
-                    <ReportPageView content={open.content!} page={page} number={i + 1} total={open.content!.pages.length} draft={isDraft} version={edition.version} issuedOn={edition.issued_at} logo={logo} stacked={phone} onOpen={setDetail} />
-                  </FittedPage>
-                </Panel>
-              </li>
-            ))}
-          </ol>
+          <div className="@container min-w-0">
+            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-4 @4xl:grid-cols-[13rem_minmax(0,1fr)]">
+              <Panel data-rail-scroll className="sticky top-3 max-h-[calc(100dvh-1.5rem)] overflow-y-auto @max-4xl:hidden">
+                <PageRail label="Go to a page" current={reading.at} content={open.content} logo={logo} draft={isDraft} pages={open.content.pages.map((page) => ({ id: page.id, component: page.component, message: page.message?.text }))} onOpen={reading.goTo} />
+              </Panel>
+              <ol ref={reading.list} aria-label="Pages" className="mx-auto flex w-full max-w-5xl flex-col gap-5">
+                {open.content.pages.map((page, i) => (
+                  <li key={page.id} data-page={page.id} className="scroll-mt-3">
+                    <Panel>
+                      <FittedPage stacked={phone}>
+                        <ReportPageView content={open.content!} page={page} number={i + 1} total={open.content!.pages.length} draft={isDraft} version={edition.version} issuedOn={edition.issued_at} logo={logo} stacked={phone} onOpen={setDetail} />
+                      </FittedPage>
+                    </Panel>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </div>
         ) : (
           <HiddenFigures />
         )}
@@ -284,30 +289,54 @@ export function ReportReader({ org, report, edition }: { org: string; report: Re
   )
 }
 
+/** The page that is being read, as the pages scroll by, and the way to another one. */
+function useReading(count: number) {
+  const list = useRef<HTMLOListElement>(null)
+  const [at, setAt] = useState(0)
+  /** While the pages move to the one that was pressed, which stays the chosen one however near the end it is. */
+  const going = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const arrive = (after: number) => {
+    if (going.current) clearTimeout(going.current)
+    going.current = setTimeout(() => (going.current = null), after)
+  }
+  useEffect(() => {
+    if (!count) return
+    const read = () => {
+      if (going.current) return arrive(150)
+      const pages = [...(list.current?.children ?? [])].map((page) => page.getBoundingClientRect())
+      if (!pages.length) return
+      // The last page is too near the end to come to the upper part of the window.
+      const ended = pages[0].top < 0 && pages[pages.length - 1].bottom <= window.innerHeight
+      setAt(ended ? pages.length - 1 : Math.max(0, pages.filter((page) => page.top <= window.innerHeight * 0.35).length - 1))
+    }
+    // Who scrolls by hand meanwhile goes on from there.
+    const stop = () => {
+      if (going.current) clearTimeout(going.current)
+      going.current = null
+    }
+    const hands = ["wheel", "touchstart", "pointerdown", "keydown"]
+    const options = { passive: true, capture: true }
+    document.addEventListener("scroll", read, options)
+    for (const hand of hands) document.addEventListener(hand, stop, options)
+    return () => {
+      document.removeEventListener("scroll", read, options)
+      for (const hand of hands) document.removeEventListener(hand, stop, options)
+      stop()
+    }
+  }, [count])
+  const goTo = (id: string) => {
+    const page = list.current?.querySelector(`[data-page="${CSS.escape(id)}"]`)
+    if (!page) return
+    arrive(300)
+    setAt([...list.current!.children].indexOf(page))
+    page.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" })
+  }
+  return { list, at, goTo }
+}
+
 /** A draft for a person who may not see devices (FR-037). */
 export const HiddenFigures = () => (
   <Panel>
     <EmptyState inset icon={<FileTextIcon />} title="You cannot see the figures of this draft" description="They come from devices you may not see. Once the edition is issued, you can read it here." />
   </Panel>
 )
-
-/** Another edition of the report. A daily one has hundreds, which are found by typing. */
-function EditionField({ value, editions, onChange }: { value: ReportEdition; editions: ReportEdition[]; onChange: (uuid: string) => void }) {
-  const [search, setSearch] = useState("")
-  const options = editions.map((one) => ({ value: one.uuid, label: editionName(one) }))
-  if (options.length <= 24) return <SelectField label="Edition" labelHidden value={value.uuid} options={options} onChange={onChange} />
-  const wanted = search.trim().toLowerCase()
-  return (
-    <SearchableSelect
-      label="Edition"
-      labelHidden
-      value={value.uuid}
-      selectedLabel={editionName(value)}
-      options={options.filter((one) => one.label.toLowerCase().includes(wanted))}
-      search={search}
-      onSearchChange={setSearch}
-      emptyText="No edition with that date."
-      onChange={onChange}
-    />
-  )
-}

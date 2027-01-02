@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import { toast } from "sonner"
-import type { EditableReport, ReportComparison, ReportComponent, ReportOpenEdition, ReportPage, ReportPeriodUnit } from "@iot-os/api-client"
+import type { EditableReport, ReportComparison, ReportComponent, ReportOpenEdition, ReportPage, ReportPageTexts, ReportPeriodUnit } from "@iot-os/api-client"
 import { Badge } from "@iot-os/ui/components/badge"
 import { Button } from "@iot-os/ui/components/button"
 import { DraftBar } from "@iot-os/ui/components/draft-bar"
@@ -21,20 +21,24 @@ import { usePageContext } from "../assistant/pageContext"
 import { TimezoneField } from "../devices/TimezoneField"
 import { api } from "../lib/api"
 import { DevicesPanel } from "./DevicesPanel"
+import { EditionField } from "./EditionField"
 import { FigureDetails, type FigureDetail } from "./FigureDetails"
 import { IssueDialog } from "./IssueDialog"
+import { PageRail } from "./PageRail"
 import { PageSettings } from "./PageSettings"
+import { PageWords } from "./PageWords"
 import { PrepareDialog } from "./NextEdition"
 import { PdfPreview } from "./PdfPreview"
 import { PeriodField } from "./PeriodFields"
 import { PresentView } from "./PresentView"
-import { HiddenFigures, editionName } from "./ReportReader"
+import { HiddenFigures } from "./ReportReader"
 import { RecipientsDialog } from "./RecipientsDialog"
 import { ScheduleDialog, nextRunText } from "./ScheduleDialog"
 import { ShareReport } from "./ShareReport"
 import { VersionsDialog } from "./VersionsDialog"
 import { useFacts } from "./facts"
 import { COMPONENTS, LIMITS, PERIODS, comparisons, fitted, forPeriods, mayEdit, moved, newPage, periodLabel, periodOf, reportsPath, today, unconfirmed } from "./model"
+import { PageGlyph } from "./pages/PageGlyph"
 import { FittedPage, ReportPageView } from "./pages/ReportPageView"
 import { editionKey, isCalculating, reportKey, useEdition, useEditionLogo, useReport } from "./requests"
 import { UNSAVED, refusals, useDraft } from "./useDraft"
@@ -151,7 +155,15 @@ function Editor({ org, report, latest, shown: kept, draft, onReload, onRestored 
       },
     })
   }
-  const move = (to: number) => setDefinition({ ...definition, pages: moved(definition.pages, at, to) })
+  const move = (from: number, to: number) => {
+    setSelected(definition.pages[from].id)
+    setDefinition({ ...definition, pages: moved(definition.pages, from, to) })
+  }
+  const words = useRef<HTMLDivElement>(null)
+  /** From the words on the page to where they are written. */
+  const toWords = (which: "message" | "body") => words.current?.querySelector<HTMLTextAreaElement>(`[data-words=${which}] textarea`)?.focus()
+  const onTexts = (next: ReportPageTexts) => setForm((before) => ({ ...before, texts: { ...before.texts, [page.id]: next } }))
+  const errorOf = (field: string) => errors[`pages.${at}.${field}`] ?? errors[`texts.${page?.id}.${field}`] ?? errors[`texts.${page?.id}.${field}.text`]
   const last = definition.pages.length - 1
   const isAbout = page?.component === "about"
   const pageError = (id: string, i: number) => Object.keys(errors).some((field) => field.startsWith(`pages.${i}.`) || field.startsWith(`texts.${id}.`))
@@ -235,14 +247,6 @@ function Editor({ org, report, latest, shown: kept, draft, onReload, onRestored 
                   <CalendarPlusIcon />
                   Prepare another period…
                 </DropdownMenuItem>
-                {report.editions
-                  .filter((one) => one.uuid !== draft.uuid)
-                  .slice(0, 5)
-                  .map((one) => (
-                    <DropdownMenuItem key={one.uuid} onSelect={() => navigate(reportsPath(org, report.uuid, one.uuid))}>
-                      Open {editionName(one)}
-                    </DropdownMenuItem>
-                  ))}
                 {report.abilities.delete && (
                   <DropdownMenuItem variant="destructive" onSelect={() => setOpen("delete")}>
                     <Trash2Icon />
@@ -254,11 +258,18 @@ function Editor({ org, report, latest, shown: kept, draft, onReload, onRestored 
           </>
         }
         tools={
-          <Button variant="outline" size="sm" onClick={() => setOpen("devices")}>
-            <CpuIcon data-icon="inline-start" />
-            Devices and targets
-            {toConfirm > 0 && <Badge variant="warning">{toConfirm} to confirm</Badge>}
-          </Button>
+          <>
+            {report.editions.length > 1 && (
+              <div className="w-56">
+                <EditionField value={draft} editions={report.editions} onChange={(uuid) => navigate(reportsPath(org, report.uuid, uuid))} />
+              </div>
+            )}
+            <Button variant="outline" size="sm" onClick={() => setOpen("devices")}>
+              <CpuIcon data-icon="inline-start" />
+              Devices and targets
+              {toConfirm > 0 && <Badge variant="warning">{toConfirm} to confirm</Badge>}
+            </Button>
+          </>
         }
         draft={
           <DraftBar tone={status === "Not saved" ? "critical" : "warning"} status={draft.version > 1 ? `Correction of ${periodLabel(period)}, version ${draft.version}` : `Draft of ${periodLabel(period)}`} revision={<span role="status">{status}</span>}>
@@ -296,154 +307,153 @@ function Editor({ org, report, latest, shown: kept, draft, onReload, onRestored 
           ) : null
         }
       >
-        {/* As many columns as there is room for: the assistant can stand beside the page. */}
-        <div className="@container min-w-0">
-        <div className="grid min-w-0 items-start gap-4 @3xl:grid-cols-[13rem_minmax(0,1fr)] @5xl:grid-cols-[13rem_minmax(0,1fr)_21rem]">
-          <Panel className="@max-3xl:hidden @3xl:@max-5xl:row-span-2 @3xl:sticky @3xl:top-3 @3xl:max-h-[calc(100dvh-1.5rem)] @3xl:overflow-y-auto">
-            <nav aria-label="Pages">
-              <ol className="flex flex-col p-1.5">
-                {definition.pages.map((one, i) => (
-                  <li key={one.id}>
-                    <button
-                      type="button"
-                      aria-current={i === at ? "page" : undefined}
-                      onClick={() => {
-                        setSelected(one.id)
-                        setTab("page")
-                      }}
-                      className={cn(
-                        "flex w-full gap-2 rounded-box px-2 py-2 text-left text-body outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
-                        i === at && "bg-accent text-accent-foreground hover:bg-accent",
-                      )}
-                    >
-                      <span className="w-4 shrink-0 text-right text-meta text-muted-foreground tabular-nums">{i + 1}</span>
-                      <span className="min-w-0">
-                        <span className="block text-meta text-muted-foreground">{COMPONENTS[one.component].name}</span>
-                        <span className="line-clamp-2 wrap-anywhere">{texts[one.id]?.message?.text ?? content?.pages.find((each) => each.id === one.id)?.message?.text ?? "No message yet"}</span>
-                        {pageError(one.id, i) ? <span className="block text-meta text-destructive">Needs a change</span> : waits(one.id) && <span className="block text-meta text-warning">{WAITS[waits(one.id)!]}</span>}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ol>
-            </nav>
-            <div className="border-t p-2">
-              <AddPage full add={add} may={(component) => newPageFits(component, definition, facts.of)} count={definition.pages.length} />
-            </div>
-          </Panel>
-
-          {/* The page stays in view while its settings scroll. */}
-          <div className="flex min-w-0 flex-col gap-3 @5xl:sticky @5xl:top-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="min-w-0 flex-1 basis-56 @3xl:hidden">
-                <SelectField label="Page" labelHidden value={page?.id ?? ""} options={definition.pages.map((one, i) => ({ value: one.id, label: `${i + 1}. ${COMPONENTS[one.component].name}` }))} onChange={setSelected} />
-              </div>
-              <span className="text-body text-muted-foreground @max-3xl:hidden">
-                Page {at + 1} of {definition.pages.length}
-              </span>
-              <div className="ml-auto flex items-center gap-1">
-                <Button variant="ghost" size="icon-sm" aria-label="Move this page up" disabled={isAbout || at === 0} onClick={() => move(at - 1)}>
-                  <ArrowUpIcon />
-                </Button>
-                <Button variant="ghost" size="icon-sm" aria-label="Move this page down" disabled={isAbout || at >= last - 1} onClick={() => move(at + 1)}>
-                  <ArrowDownIcon />
-                </Button>
-                <Button variant="ghost" size="icon-sm" aria-label="Remove this page" disabled={isAbout} onClick={remove}>
-                  <Trash2Icon />
-                </Button>
-                <span className="@3xl:hidden">
-                  <AddPage add={add} may={(component) => newPageFits(component, definition, facts.of)} count={definition.pages.length} />
-                </span>
+        {/*
+         * As many columns as there is room for: the assistant can stand beside the page. With
+         * three, the page stands on a stage with its words under it, and stays in view while the
+         * settings scroll.
+         */}
+        <div className="@container flex min-w-0 flex-1 flex-col">
+          <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-4 @max-3xl:content-start @3xl:grid-cols-[13rem_minmax(0,1fr)] @3xl:gap-0 @3xl:overflow-clip @3xl:rounded-panel @3xl:bg-card @3xl:shadow-panel @5xl:grid-cols-[13rem_minmax(0,1fr)_21rem]">
+            <div className="border-r @max-3xl:hidden @3xl:@max-5xl:row-span-2">
+              <div data-rail-scroll className="sticky top-3 flex max-h-[calc(100dvh-6.5rem)] flex-col overflow-y-auto">
+                <PageRail
+                  label="Pages"
+                  current={at}
+                  content={content}
+                  logo={logo}
+                  draft
+                  pages={definition.pages.map((one, i) => ({
+                    id: one.id,
+                    component: one.component,
+                    message: texts[one.id]?.message?.text ?? content?.pages.find((each) => each.id === one.id)?.message?.text,
+                    note: pageError(one.id, i) ? <span className="block text-destructive">Needs a change</span> : waits(one.id) && <span className="block text-warning">{WAITS[waits(one.id)!]}</span>,
+                  }))}
+                  onOpen={(id) => {
+                    setSelected(id)
+                    setTab("page")
+                  }}
+                  onMove={move}
+                />
+                <div className="sticky bottom-0 mt-auto border-t bg-card p-2">
+                  <AddPage full add={add} may={(component) => newPageFits(component, definition, facts.of)} count={definition.pages.length} />
+                </div>
               </div>
             </div>
-            {edition.figures_hidden ? (
-              <HiddenFigures />
-            ) : (
-              <Panel>
-                {content && shown && shown.component === page?.component ? (
-                  <FittedPage stacked={phone}>
-                    <ReportPageView content={content} page={shown} number={content.pages.indexOf(shown) + 1} total={content.pages.length} draft version={edition.version} logo={logo} stacked={phone} onOpen={setDetail} />
-                  </FittedPage>
-                ) : (
-                  <Skeleton className="aspect-video w-full rounded-none" aria-label="Making the page" />
-                )}
-              </Panel>
-            )}
-          </div>
 
-          <Panel className="@3xl:@max-5xl:col-start-2">
-            <Tabs value={tab} onValueChange={setTab} className="gap-0">
-              <TabsList className="m-3 self-start">
-                <TabsTrigger value="page">Page</TabsTrigger>
-                <TabsTrigger value="report">Report</TabsTrigger>
-              </TabsList>
-              <TabsContent value="page" className="p-4 pt-1">
-                {page && (
-                  <PageSettings
-                    key={page.id}
-                    org={org}
-                    page={page}
-                    definition={definition}
-                    facts={facts}
-                    texts={texts[page.id]}
-                    saved={edition.texts[page.id]}
-                    onNumber={(text) => editor.apply(() => api.confirmReportNumber(org, report.uuid, draft.uuid, { page_id: page.id, text }))}
-                    content={content}
-                    period={period}
-                    before={edition.for_reference}
-                    onPage={setPage}
-                    onTexts={(next) => setForm((before) => ({ ...before, texts: { ...before.texts, [page.id]: next } }))}
-                    error={(field) => errors[`pages.${at}.${field}`] ?? errors[`texts.${page.id}.${field}`] ?? errors[`texts.${page.id}.${field}.text`]}
-                  />
-                )}
-              </TabsContent>
-              <TabsContent value="report" className="flex flex-col gap-4 p-4 pt-1">
-                <TextField label="Subtitle" optional maxLength={LIMITS.subtitle} value={definition.subtitle ?? ""} error={errors.subtitle} onChange={(event) => setDefinition({ ...definition, subtitle: event.target.value || null })} />
-                <SelectField
-                  label="Each edition covers"
-                  value={definition.period.unit}
-                  options={PERIODS}
-                  disabled={corrects}
-                  help={corrects ? "A correction keeps the period of the edition." : undefined}
-                  onChange={(unit) => units(unit as ReportPeriodUnit)}
-                />
-                <PeriodField label="Period of this draft" unit={definition.period.unit} value={period} zone={zone} disabled={corrects} error={errors.starts_on ?? errors.ends_on} onChange={(next) => setForm({ ...form, ...next })} />
-                <SelectField
-                  label="Compared with"
-                  value={definition.period.comparison}
-                  options={comparisons(definition.period.unit)}
-                  error={errors["period.comparison"]}
-                  onChange={(value) =>
-                    setDefinition({
-                      ...definition,
-                      period: { ...definition.period, comparison: value as ReportComparison },
-                      pages: value !== "none" ? definition.pages : definition.pages.map((one) => (one.component === "trend" ? { ...one, compared: false } : one)),
-                    })
-                  }
-                />
-                <TimezoneField
-                  label="Time zone"
-                  help="Days begin at midnight here."
-                  value={definition.timezone ?? ""}
-                  allowNone
-                  noneLabel={`From its devices${definition.timezone ? "" : ` (${edition.timezone})`}`}
-                  onChange={(timezone) => setDefinition({ ...definition, timezone: timezone || null })}
-                />
-                {report.abilities.schedule && (
-                  <div className="flex items-center justify-between gap-3 text-body">
-                    <div className="min-w-0">
-                      <p className="font-medium">Next draft</p>
-                      <p className="text-muted-foreground">{schedule ? nextRunText(schedule) : "Prepared by hand"}</p>
+            <div className="min-w-0">
+              <div className="flex min-w-0 flex-col @max-3xl:gap-4 @5xl:sticky @5xl:top-3 @5xl:h-full @5xl:max-h-[calc(100dvh-6.5rem)]">
+                <div className="flex min-w-0 shrink-0 flex-col gap-3 @3xl:bg-sunken @3xl:p-4 @3xl:pt-2 @5xl:flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="min-w-0 flex-1 basis-56 @3xl:hidden">
+                      <SelectField label="Page" labelHidden value={page?.id ?? ""} options={definition.pages.map((one, i) => ({ value: one.id, label: `${i + 1}. ${COMPONENTS[one.component].name}` }))} onChange={setSelected} />
                     </div>
-                    <Button variant="outline" size="sm" onClick={() => void openSaved("schedule")}>
-                      Schedule…
-                    </Button>
+                    <p className="text-body text-muted-foreground @max-3xl:hidden">
+                      <span className="font-medium text-foreground">{page && COMPONENTS[page.component].name}</span>, page {at + 1} of {definition.pages.length}
+                    </p>
+                    <div className="ml-auto flex items-center gap-1">
+                      <Button variant="ghost" size="icon-sm" aria-label="Move this page up" disabled={isAbout || at === 0} onClick={() => move(at, at - 1)}>
+                        <ArrowUpIcon />
+                      </Button>
+                      <Button variant="ghost" size="icon-sm" aria-label="Move this page down" disabled={isAbout || at >= last - 1} onClick={() => move(at, at + 1)}>
+                        <ArrowDownIcon />
+                      </Button>
+                      <Button variant="ghost" size="icon-sm" aria-label="Remove this page" disabled={isAbout} onClick={remove}>
+                        <Trash2Icon />
+                      </Button>
+                      <span className="@3xl:hidden">
+                        <AddPage add={add} may={(component) => newPageFits(component, definition, facts.of)} count={definition.pages.length} />
+                      </span>
+                    </div>
+                  </div>
+                  {edition.figures_hidden ? (
+                    <HiddenFigures />
+                  ) : (
+                    // As large as the stage is, with the whole page and its words in sight.
+                    <Panel className="mx-auto w-full shadow-raised @5xl:my-auto @5xl:max-w-[max(32rem,calc((100dvh-22rem)*16/9))]">
+                      {content && shown && shown.component === page?.component ? (
+                        <FittedPage stacked={phone}>
+                          <ReportPageView content={content} page={shown} number={content.pages.indexOf(shown) + 1} total={content.pages.length} draft version={edition.version} logo={logo} stacked={phone} onOpen={setDetail} onWords={phone || isAbout ? undefined : toWords} />
+                        </FittedPage>
+                      ) : (
+                        <Skeleton className="aspect-video w-full rounded-none" aria-label="Making the page" />
+                      )}
+                    </Panel>
+                  )}
+                </div>
+                {page && !isAbout && (
+                  <div ref={words} className="@container min-w-0 rounded-panel bg-card p-4 shadow-panel @3xl:rounded-none @3xl:border-t @3xl:shadow-none @5xl:min-h-0 @5xl:overflow-y-auto">
+                    <PageWords
+                      key={page.id}
+                      page={page}
+                      texts={texts[page.id]}
+                      saved={edition.texts[page.id]}
+                      content={content}
+                      before={edition.for_reference}
+                      onTexts={onTexts}
+                      onNumber={(text) => editor.apply(() => api.confirmReportNumber(org, report.uuid, draft.uuid, { page_id: page.id, text }))}
+                      error={errorOf}
+                    />
                   </div>
                 )}
-              </TabsContent>
-            </Tabs>
-          </Panel>
-        </div>
+              </div>
+            </div>
+
+            <div className="min-w-0 rounded-panel bg-card shadow-panel @3xl:rounded-none @3xl:border-t @3xl:shadow-none @3xl:@max-5xl:col-start-2 @5xl:border-t-0 @5xl:border-l">
+              <Tabs value={tab} onValueChange={setTab} className="gap-0">
+                <TabsList className="m-3 self-start">
+                  <TabsTrigger value="page">Page</TabsTrigger>
+                  <TabsTrigger value="report">Report</TabsTrigger>
+                </TabsList>
+                <TabsContent value="page" className="p-4 pt-1">
+                  {page && <PageSettings key={page.id} org={org} page={page} definition={definition} facts={facts} texts={texts[page.id]} content={content} period={period} before={edition.for_reference} onPage={setPage} onTexts={onTexts} error={errorOf} />}
+                </TabsContent>
+                <TabsContent value="report" className="flex flex-col gap-4 p-4 pt-1">
+                  <TextField label="Subtitle" optional maxLength={LIMITS.subtitle} value={definition.subtitle ?? ""} error={errors.subtitle} onChange={(event) => setDefinition({ ...definition, subtitle: event.target.value || null })} />
+                  <SelectField
+                    label="Each edition covers"
+                    value={definition.period.unit}
+                    options={PERIODS}
+                    disabled={corrects}
+                    help={corrects ? "A correction keeps the period of the edition." : undefined}
+                    onChange={(unit) => units(unit as ReportPeriodUnit)}
+                  />
+                  <PeriodField label="Period of this draft" unit={definition.period.unit} value={period} zone={zone} disabled={corrects} error={errors.starts_on ?? errors.ends_on} onChange={(next) => setForm({ ...form, ...next })} />
+                  <SelectField
+                    label="Compared with"
+                    value={definition.period.comparison}
+                    options={comparisons(definition.period.unit)}
+                    error={errors["period.comparison"]}
+                    onChange={(value) =>
+                      setDefinition({
+                        ...definition,
+                        period: { ...definition.period, comparison: value as ReportComparison },
+                        pages: value !== "none" ? definition.pages : definition.pages.map((one) => (one.component === "trend" ? { ...one, compared: false } : one)),
+                      })
+                    }
+                  />
+                  <TimezoneField
+                    label="Time zone"
+                    help="Days begin at midnight here."
+                    value={definition.timezone ?? ""}
+                    allowNone
+                    noneLabel={`From its devices${definition.timezone ? "" : ` (${edition.timezone})`}`}
+                    onChange={(timezone) => setDefinition({ ...definition, timezone: timezone || null })}
+                  />
+                  {report.abilities.schedule && (
+                    <div className="flex items-center justify-between gap-3 text-body">
+                      <div className="min-w-0">
+                        <p className="font-medium">Next draft</p>
+                        <p className="text-muted-foreground">{schedule ? nextRunText(schedule) : "Prepared by hand"}</p>
+                      </div>
+                      <Button variant="outline" size="sm" onClick={() => void openSaved("schedule")}>
+                        Schedule…
+                      </Button>
+                    </div>
+                  )}
+                </TabsContent>
+              </Tabs>
+            </div>
+          </div>
         </div>
       </WorkspacePage>
 
@@ -538,13 +548,17 @@ function AddPage({ add, may, count, full = false }: { add: (component: Addable) 
           Add a component
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-80 max-w-[calc(100vw-2rem)]">
+      <DropdownMenuContent align="start" className="w-96 max-w-[calc(100vw-2rem)]">
         {ADDABLE.map((component) => {
           const fits = may(component)
           return (
-            <DropdownMenuItem key={component} disabled={!fits} onSelect={() => add(component)} className="flex-col items-start gap-0">
-              <span className="font-medium">{COMPONENTS[component].name}</span>
-              <span className="text-meta text-muted-foreground">{fits ? COMPONENTS[component].about : component === "times" ? "Needs a state, or a measure with a limit." : "Needs a measure that fits it."}</span>
+            <DropdownMenuItem key={component} disabled={!fits} onSelect={() => add(component)} className="items-start gap-3">
+              {/* A menu makes its icons small; this is a picture. */}
+              <PageGlyph component={component} className="size-auto w-16 shrink-0" />
+              <span className="flex min-w-0 flex-col">
+                <span className="font-medium">{COMPONENTS[component].name}</span>
+                <span className="text-meta text-muted-foreground">{fits ? COMPONENTS[component].about : component === "times" ? "Needs a state, or a measure with a limit." : "Needs a measure that fits it."}</span>
+              </span>
             </DropdownMenuItem>
           )
         })}
