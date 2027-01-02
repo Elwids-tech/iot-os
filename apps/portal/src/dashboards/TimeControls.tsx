@@ -12,6 +12,16 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@iot-os/ui/components/segmented-control"
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@iot-os/ui/components/sheet"
 import { Toggle } from "@iot-os/ui/components/toggle"
 import { useIsMobile } from "@iot-os/ui/hooks/use-mobile"
 import { cn } from "@iot-os/ui/lib/utils"
@@ -45,8 +55,8 @@ import {
 /**
  * Dashboard time controls: quick ranges apply on click; only a custom range needs Apply.
  * `compact` (the dashboard's title row) and phones (under 768 px) show one **Time range**
- * button whose popover holds every control: quick ranges, the custom range, stepping,
- * compare, time zone and refresh. Without `compact`, wider screens get them as a bar.
+ * button that opens every control, in a popover or on a phone in a sheet from the bottom:
+ * quick ranges, the custom range, stepping, compare, time zone and refresh. Without `compact`, wider screens get them as a bar.
  * `compact="full"` always writes the whole range on the button, for a chart of its own.
  */
 export function TimeControls({
@@ -117,8 +127,9 @@ export function TimeControls({
     : PRESET_LABELS[view.range.mode === "relative" ? view.range.preset : "6h"])
   const quickRanges = (
     <SegmentedControl
-      wrap={phone || Boolean(compact)}
+      wrap={Boolean(compact)}
       aria-label="Quick ranges"
+      className={cn(phone && "grid w-full grid-cols-[repeat(auto-fill,minmax(max(4rem,30%),1fr))] gap-1")}
       value={view.range.mode === "relative" ? view.range.preset : ""}
       onValueChange={(preset) =>
         preset &&
@@ -188,10 +199,12 @@ export function TimeControls({
       </p>
       {error && <FieldError>{error}</FieldError>}
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="outline" onClick={() => setOpen(false)}>
-          Cancel
-        </Button>
-        <Button type="submit">Apply time range</Button>
+        {!phone && (
+          <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+            Cancel
+          </Button>
+        )}
+        <Button type="submit" variant={phone ? "outline" : "default"}>Apply time range</Button>
       </div>
     </form>
   )
@@ -313,65 +326,80 @@ export function TimeControls({
       </Button>
     </>
   )
-  if (phone || compact)
-    return (
-      <div
-        role="group"
-        aria-label={label}
-        className={cn(
-          "flex items-center gap-2",
-          // A title row keeps the button with the page's actions; a phone gives it a row.
-          phone ? "w-full flex-wrap gap-y-1 py-0.5" : "min-w-0",
+  const trigger = (
+    <Button
+      variant={absolute ? "secondary" : "outline"}
+      size={phone || compact === "full" ? "sm" : "default"}
+      className={cn("min-w-0", phone || compact === "full" ? "max-w-full" : "max-w-40 xl:max-w-72")}
+      title={phone ? undefined : rangeLabel}
+    >
+      {!phone && <ClockIcon data-icon="inline-start" />}
+      <span className="truncate">
+        <span className="sr-only">Time range: </span>
+        {/* Under 1280 px a title row has room for the short form only ("6h"). */}
+        {phone || compact === "full" || absolute || view.range.mode !== "relative" ? (
+          rangeLabel
+        ) : (
+          <>
+            <span className="xl:hidden">{view.range.preset}</span>
+            <span className="max-xl:hidden">{rangeLabel}</span>
+          </>
         )}
-      >
-        {!phone && children && <span className="shrink-0 max-xl:hidden">{children}</span>}
+      </span>
+      <ChevronDownIcon data-icon="inline-end" />
+    </Button>
+  )
+  const everything = (
+    <>
+      {quickRanges}
+      {backToLatest}
+      <div className="flex flex-wrap items-center gap-2">
+        {stepping}
+        {compareToggle}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {timezoneGroup}
+        {refreshing}
+      </div>
+      <div className="border-t pt-4">{customRange}</div>
+    </>
+  )
+  if (phone)
+    return (
+      <div role="group" aria-label={label} className="flex w-full flex-wrap items-center gap-2 gap-y-1 py-0.5">
+        <Sheet open={open} onOpenChange={begin}>
+          <SheetTrigger asChild>{trigger}</SheetTrigger>
+          <SheetContent side="bottom" className="max-h-[85dvh] gap-0 rounded-t-panel">
+            <SheetHeader className="border-b pr-14">
+              <SheetTitle className="text-heading">Time range</SheetTitle>
+              <SheetDescription className="sr-only">The page changes as you choose. Only a custom range waits for Apply.</SheetDescription>
+            </SheetHeader>
+            <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">{everything}</div>
+            <SheetFooter className="border-t">
+              <SheetClose asChild>
+                <Button>Done</Button>
+              </SheetClose>
+            </SheetFooter>
+          </SheetContent>
+        </Sheet>
+        <span className="ml-auto">{children}</span>
+      </div>
+    )
+  if (compact)
+    return (
+      <div role="group" aria-label={label} className="flex min-w-0 items-center gap-2">
+        {children && <span className="shrink-0 max-xl:hidden">{children}</span>}
         <Popover open={open} onOpenChange={begin}>
-          <PopoverTrigger asChild>
-            <Button
-              variant={absolute ? "secondary" : "outline"}
-              size={phone || compact === "full" ? "sm" : "default"}
-              className={cn("min-w-0", phone || compact === "full" ? "max-w-full" : "max-w-40 xl:max-w-72")}
-              title={phone ? undefined : rangeLabel}
-            >
-              {!phone && <ClockIcon data-icon="inline-start" />}
-              <span className="truncate">
-                <span className="sr-only">Time range: </span>
-                {/* Under 1280 px a title row has room for the short form only ("6h"). */}
-                {phone || compact === "full" || absolute || view.range.mode !== "relative" ? (
-                  rangeLabel
-                ) : (
-                  <>
-                    <span className="xl:hidden">{view.range.preset}</span>
-                    <span className="max-xl:hidden">{rangeLabel}</span>
-                  </>
-                )}
-              </span>
-              <ChevronDownIcon data-icon="inline-end" />
-            </Button>
-          </PopoverTrigger>
+          <PopoverTrigger asChild>{trigger}</PopoverTrigger>
           <PopoverContent
-            align={phone ? "start" : "end"}
+            align="end"
             collisionPadding={8}
             aria-label="Time range"
-            className={cn(
-              "max-h-[80dvh] gap-4 overflow-y-auto",
-              phone ? "w-[calc(100vw-1rem)]" : "w-[min(30rem,calc(100vw-2rem))]",
-            )}
+            className="max-h-[80dvh] w-[min(30rem,calc(100vw-2rem))] gap-4 overflow-y-auto"
           >
-            {quickRanges}
-            {backToLatest}
-            <div className="flex flex-wrap items-center gap-2">
-              {stepping}
-              {compareToggle}
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {timezoneGroup}
-              {refreshing}
-            </div>
-            <div className="border-t pt-4">{customRange}</div>
+            {everything}
           </PopoverContent>
         </Popover>
-        {phone && <span className="ml-auto">{children}</span>}
       </div>
     )
   return (

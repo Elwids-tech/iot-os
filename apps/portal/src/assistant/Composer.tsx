@@ -11,6 +11,8 @@ import {
 import { Badge } from "@iot-os/ui/components/badge"
 import { Button } from "@iot-os/ui/components/button"
 import { InputGroupAddon } from "@iot-os/ui/components/input-group"
+import { useKeyboardOpen } from "@iot-os/ui/hooks/use-keyboard"
+import { useIsMobile } from "@iot-os/ui/hooks/use-mobile"
 import { cn } from "@iot-os/ui/lib/utils"
 import { ArrowUpIcon, AtSignIcon, FileTextIcon, PaperclipIcon, SquareIcon, XIcon } from "lucide-react"
 import { RequestError } from "../components/forms"
@@ -51,9 +53,23 @@ function Chip({ children, label, onRemove }: { children: ReactNode; label: strin
   )
 }
 
+/** Where what a person writes goes. On a phone it stands in the welcome, and the message box has it in fewer words. */
+export function PrivacyNote() {
+  const { availability, readings } = useAssistant()
+  return (
+    <>
+      Never paste credentials here. What you ask, with its files and drafts{readings && " and what it looks up"}, goes to{" "}
+      {availability?.provider.label ?? "the AI provider"}.
+    </>
+  )
+}
+
 /** The message box: what the message is about, its files, and where it goes. */
 export function Composer({ roomy = false }: { roomy?: boolean }) {
   const session = useAssistant()
+  const phone = useIsMobile()
+  // What is left above a phone's keyboard is for the conversation.
+  const writing = useKeyboardOpen() && phone
   const { detail, draft, updateDraft, availability, about, attached, evidence, active, busy, uploading } = session
   const file = useRef<HTMLInputElement>(null)
   const box = useRef<MessageBoxHandle>(null)
@@ -78,6 +94,7 @@ export function Composer({ roomy = false }: { roomy?: boolean }) {
     started.current = work
   }, [task])
 
+  const provider = availability?.provider.label ?? "the AI provider"
   return (
     <div className="flex flex-col gap-2">
       <RequestError error={session.error || session.connectionError || session.availabilityError} />
@@ -162,11 +179,13 @@ export function Composer({ roomy = false }: { roomy?: boolean }) {
           placeholder={
             evidence
               ? "Ask why a step, action or reading came out this way…"
-              : kind === "general" && session.readings
+              : phone && kind === "general"
+                ? "Ask, or type @ to name something…"
+                : kind === "general" && session.readings
                 ? "Ask what is going on, or describe what you want set up. Type @ to name something…"
                 : placeholders[kind]
           }
-          rows={roomy ? 3 : 2}
+          rows={phone ? 1 : roomy ? 3 : 2}
           onSend={() => {
             if (!unavailable) void session.send()
           }}
@@ -239,11 +258,12 @@ export function Composer({ roomy = false }: { roomy?: boolean }) {
           </InputGroupAddon>
         </MessageBox>
       </form>
-      <p className="text-meta text-muted-foreground">
-        Never paste credentials here. What you ask, with its files and drafts{session.readings && " and what it looks up"}, goes to{" "}
-        {availability?.provider.label ?? "the AI provider"}.
-        {cost > 0 && <span className="tabular-nums"> · About {formatCost(cost)} so far</span>}
-      </p>
+      {!writing && (
+        <p className="text-meta text-muted-foreground">
+          {phone ? <>What you send{session.readings && " and it looks up"} goes to {provider}. Never paste credentials here.</> : <PrivacyNote />}
+          {cost > 0 && <span className="tabular-nums"> · About {formatCost(cost)} so far</span>}
+        </p>
+      )}
     </div>
   )
 }

@@ -38,6 +38,8 @@ import { Suggestions, useMayReport } from "../assistant/SuggestionList";
 import { assistantSuggestions } from "../assistant/suggestions";
 import { Welcome } from "../assistant/Welcome";
 import { WorkingOn } from "../assistant/WorkingOn";
+import { useVisiblePart } from "@iot-os/ui/hooks/use-keyboard";
+import { useIsMobile } from "@iot-os/ui/hooks/use-mobile";
 import { RequestError } from "../components/forms";
 import { api } from "../lib/api";
 import { usePanel, type Guide, type PanelTab } from "../panel/context";
@@ -311,6 +313,8 @@ export default function HelpPanel({
   const [mobile, setMobile] = useState(
     () => !window.matchMedia("(min-width: 1280px)").matches,
   );
+  const phone = useIsMobile();
+  const visible = useVisiblePart();
   const panel = useRef<HTMLElement>(null);
   const trigger = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
@@ -528,6 +532,8 @@ export default function HelpPanel({
           showCloseButton={false}
           // Full width on phones (under 768 px, FR-005); a 440 px panel from there to 1280 px.
           className="w-full! max-w-none! gap-0 p-0 md:w-[440px]!"
+          // The message box stays above a phone's keyboard.
+          style={phone && visible ? { top: visible.top, height: visible.height, bottom: "auto" } : undefined}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             trigger.current?.focus();

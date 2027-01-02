@@ -52,8 +52,8 @@ function when(row: AssistantConversationRow) {
     : at.toLocaleDateString([], { day: "numeric", month: "short" })
 }
 
-/** Every conversation with search, in the column beside the open one. */
-export function History({ onOpen, className }: { onOpen: (id: string | null) => void; className?: string }) {
+/** Every conversation with search, in the column beside the open one; a phone's header has the title and **New conversation**. */
+export function History({ onOpen, className, phone = false }: { onOpen: (id: string | null) => void; className?: string; phone?: boolean }) {
   const { org, selected } = useAssistant()
   const [search, setSearch] = useState("")
   const list = useConversations(org, search)
@@ -64,12 +64,14 @@ export function History({ onOpen, className }: { onOpen: (id: string | null) => 
   }
   return (
     <nav aria-label="Conversations" className={cn("min-h-0 flex-col", className)}>
-      <div className="flex items-center justify-between gap-2 px-4 pt-3">
-        <h2 className="text-heading">Conversations</h2>
-        <Button variant="outline" size="icon-sm" aria-label="New conversation" title="New conversation" onClick={() => onOpen(null)}>
-          <PlusIcon />
-        </Button>
-      </div>
+      {!phone && (
+        <div className="flex items-center justify-between gap-2 px-4 pt-3">
+          <h2 className="text-heading">Conversations</h2>
+          <Button variant="outline" size="icon-sm" aria-label="New conversation" title="New conversation" onClick={() => onOpen(null)}>
+            <PlusIcon />
+          </Button>
+        </div>
+      )}
       <Field className="px-2.5 py-2.5">
         <FieldLabel htmlFor="conversation-search" className="sr-only">
           Search conversations
@@ -122,12 +124,36 @@ export function History({ onOpen, className }: { onOpen: (id: string | null) => 
   )
 }
 
-/** Renames or deletes the open conversation. */
-export function ConversationMenu() {
+/** Renaming and deleting the open conversation, for a menu of its own or a phone's **More actions**. */
+export function useConversationChanges() {
   const { selected, detail, active, busy, rename, remove } = useAssistant()
   const [naming, setNaming] = useState(false)
   const [deleting, setDeleting] = useState(false)
   if (!selected || !detail) return null
+  return {
+    rename: () => setNaming(true),
+    remove: () => setDeleting(true),
+    removable: !active && !busy,
+    dialogs: (
+      <>
+        {naming && <Rename title={detail.title} onClose={() => setNaming(false)} onSave={(title) => rename(selected, title)} />}
+        <Confirm
+          open={deleting}
+          title="Delete this conversation?"
+          description="This permanently deletes the conversation and its uploaded files. Adapters, saved profile sections and automations it helped with are kept."
+          action="Delete conversation"
+          onClose={() => setDeleting(false)}
+          onConfirm={() => remove(selected)}
+        />
+      </>
+    ),
+  }
+}
+
+/** Renames or deletes the open conversation. */
+export function ConversationMenu() {
+  const changes = useConversationChanges()
+  if (!changes) return null
   return (
     <>
       <DropdownMenu>
@@ -137,25 +163,17 @@ export function ConversationMenu() {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={() => setNaming(true)}>
+          <DropdownMenuItem onSelect={changes.rename}>
             <PencilIcon />
             Rename
           </DropdownMenuItem>
-          <DropdownMenuItem variant="destructive" disabled={active || busy} onSelect={() => setDeleting(true)}>
+          <DropdownMenuItem variant="destructive" disabled={!changes.removable} onSelect={changes.remove}>
             <Trash2Icon />
             Delete
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {naming && <Rename title={detail.title} onClose={() => setNaming(false)} onSave={(title) => rename(selected, title)} />}
-      <Confirm
-        open={deleting}
-        title="Delete this conversation?"
-        description="This permanently deletes the conversation and its uploaded files. Adapters, saved profile sections and automations it helped with are kept."
-        action="Delete conversation"
-        onClose={() => setDeleting(false)}
-        onConfirm={() => remove(selected)}
-      />
+      {changes.dialogs}
     </>
   )
 }

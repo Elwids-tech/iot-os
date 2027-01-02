@@ -112,11 +112,11 @@ needs an SQL file in `apps/api-go/tests/template/changes`. New kit components ge
 
 **Independent test**: quickstart 12 and 17.
 
-- [ ] T048 [US6] Draw what [Dashboards and assistant](contracts/screens.md#dashboards-and-assistant) has to draw; the owner looks at them
-- [ ] T049 [US6] Derive two columns in `responsiveLayouts` in `apps/portal/src/dashboards/model.ts` by [R11](research.md#r11-dashboards-in-two-columns), with tests for reading order, an odd one, the least width, and a saved layout left as it was; use it in `DashboardGrid.tsx`
-- [ ] T050 [US6] List starred dashboards first at phone width in `apps/portal/src/dashboards/LibraryPage.tsx`, and put the dashboard's tools in the one-row header in `DashboardWorkspace.tsx`
-- [ ] T051 [US7] Give `apps/portal/src/assistant/AssistantPage.tsx` the one-row header with conversations and new, keep the message box above the keyboard, and **Ask** on inner screens opening the panel over the page
-- [ ] T052 [US6] Change the one-column test in `apps/portal/e2e/phone.spec.ts`; add `phone-dashboards.spec.ts` with every kind of panel, and `phone-assistant.spec.ts` with leaving and returning during an answer
+- [x] T048 [US6] Draw what [Dashboards and assistant](contracts/screens.md#dashboards-and-assistant) has to draw; the owner looks at them
+- [x] T049 [US6] Derive two columns in `responsiveLayouts` in `apps/portal/src/dashboards/model.ts` by [R11](research.md#r11-dashboards-in-two-columns), with tests for reading order, an odd one, the least width, and a saved layout left as it was; use it in `DashboardGrid.tsx`
+- [x] T050 [US6] List starred dashboards first at phone width in `apps/portal/src/dashboards/LibraryPage.tsx`, and put the dashboard's tools in the one-row header in `DashboardWorkspace.tsx`
+- [x] T051 [US7] Give `apps/portal/src/assistant/AssistantPage.tsx` the one-row header with conversations and new, keep the message box above the keyboard, and **Ask** on inner screens opening the panel over the page
+- [x] T052 [US6] Change the one-column test in `apps/portal/e2e/phone.spec.ts`; add `phone-dashboards.spec.ts` with every kind of panel, and `phone-assistant.spec.ts` with leaving and returning during an answer
 - [ ] T053 [US7] Check the message box with the keyboard open on a real iPhone and a real Android phone
 
 **Checkpoint**: second release to the pilot.

@@ -23,7 +23,8 @@ import {
   WidgetTitle,
 } from "@iot-os/ui/components/widget-card"
 import { cn } from "@iot-os/ui/lib/utils"
-import { GRID_COLUMNS, resolveRange, responsiveLayouts, rowHeight } from "./model"
+import { gridColumns, phoneColumns, resolveRange, responsiveLayouts, rowHeight } from "./model"
+import { useBox } from "./useBox"
 import { PanelBody } from "./registry"
 import { DashboardLinks, useLinkedDashboards } from "./links"
 import { useConnection } from "../pwa/connection"
@@ -110,12 +111,17 @@ export function DashboardGrid({
   const disconnected = useConnection().state === "offline"
   const linked = useLinkedDashboards(org, widgets)
   const gap = usePanelGap()
-  // Phones read one column in the computer layout's order, each panel tall enough to read.
+  // Phones read the computer layout's order, each panel tall enough to read, and small ones
+  // two to a row where the phone's text size leaves room for that.
   const phone = useIsMobile()
+  const [boxRef, box] = useBox()
+  const rem = phone && box ? Number.parseFloat(getComputedStyle(document.documentElement).fontSize) : 16
+  const columns = phone && box ? phoneColumns(box.width, gap, rem) : null
   const gridLayouts = useMemo(
-    () => responsiveLayouts(layouts, phone ? { widgets } : undefined),
-    [layouts, phone, widgets],
+    () => responsiveLayouts(layouts, columns ? { widgets, columns, text: rem / 16 } : undefined),
+    [layouts, columns, rem, widgets],
   )
+  const gridCols = useMemo(() => gridColumns(columns), [columns])
   const rangeKey = JSON.stringify(view.range)
   const ownWindow = useMemo(() => resolveRange(view.range), [rangeKey])
   const layoutAction = useRef(false)
@@ -129,7 +135,7 @@ export function DashboardGrid({
     onZoom,
   }
   return (
-    <div className={cn(!gap && "border-t border-l")}>
+    <div ref={boxRef} className={cn(!gap && "border-t border-l")}>
       <Grid
         className="dashboard-grid"
         autoSize
@@ -138,7 +144,7 @@ export function DashboardGrid({
         compactType="vertical"
         layouts={gridLayouts as ResponsiveLayouts}
         breakpoints={BREAKPOINTS}
-        cols={GRID_COLUMNS}
+        cols={gridCols}
         rowHeight={rowHeight(gap)}
         margin={[gap, gap]}
         containerPadding={[0, 0]}
@@ -193,7 +199,8 @@ export function DashboardGrid({
                   invalid === widget.id && "ring-2 ring-destructive ring-inset",
                 )}
               >
-                <WidgetHeader>
+                {/* A phone's larger menu button sits level with the title. */}
+                <WidgetHeader className="max-md:items-center max-md:pt-1 max-md:pr-1">
                   {handle?.(widget)}
                   <div className="min-w-0 flex-1">
                     <WidgetTitle id={`panel-title-${widget.id}`} title={titleHint}>

@@ -516,14 +516,14 @@ export const rowsFor = (pixels: number, gap: number) =>
  * The grid draws layouts this way; compacting before saving keeps the stored
  * layout equal to what viewers see, and resolves overlaps by pushing down.
  */
-export function compactLayouts(layouts: DashboardLayout): DashboardLayout {
+export function compactLayouts(layouts: DashboardLayout, columns = GRID_COLUMNS): DashboardLayout {
   return Object.fromEntries(
     Object.entries(layouts).map(([key, items]) => [
       key,
       verticalCompactor
         .compact(
           (items ?? []).map(({ i, x, y, w, h }) => ({ i, x, y, w, h })),
-          GRID_COLUMNS[key] ?? 12,
+          columns[key] ?? 12,
         )
         .map(({ i, x, y, w, h }) => ({ i, x, y, w, h })),
     ]),
@@ -545,7 +545,7 @@ export function cleanLayouts(layouts: DashboardLayout): DashboardLayout {
 }
 
 /**
- * Phones: the fewest grid rows a panel gets in the one-column layout, by kind, so each
+ * Phones: the fewest grid rows a panel gets, by kind, so each
  * stays readable (spec 033, FR-006). Stat-like panels 6, charts and maps 12, tables and
  * lists 16; other kinds keep their own height.
  */
@@ -565,16 +565,35 @@ export const PHONE_MIN_ROWS: Partial<Record<DashboardWidget["type"], number>> = 
 const phoneBoardRows = ({ layout, sources }: Pick<DashboardWidget["config"], "layout" | "sources">) =>
   layout === "board" ? Math.ceil((52 * sources.length + 330) / SPACED_PITCH) : layout === "wall" ? Math.ceil((132 * sources.length + 100) / SPACED_PITCH) : 0
 
+type PhoneWidget = Pick<DashboardWidget, "id" | "type"> & Partial<Pick<DashboardWidget, "config">>
+
+/** One gauge or one figure stays readable at half a phone's width; everything else takes all of it. */
+const readsAtHalf = ({ type, config }: PhoneWidget) =>
+  (type === "gauge" || (type === "status" && !config?.preset && config?.layout !== "rows")) && (config?.sources?.length ?? 1) === 1
+
+/** The grid's columns on a phone: two stand side by side only where each keeps this much, in rem. */
+const PHONE_HALF = 8.5
+export const phoneColumns = (width: number, gap: number, rem: number): 1 | 2 => ((width - gap) / 2 >= PHONE_HALF * rem ? 2 : 1)
+/** What the grid is told: a phone's two narrow sizes share one number of columns. */
+export const gridColumns = (phone: 1 | 2 | null) => (phone ? { ...GRID_COLUMNS, xs: phone, xxs: phone } : GRID_COLUMNS)
+
 /**
  * Scale missing desktop layouts; never replace an explicitly saved breakpoint.
- * With `phone` (a screen under 768 px, where nobody edits), the one-column layouts always
+ * With `phone` (a screen under 768 px, where nobody edits), the narrow layouts always
  * follow the computer layout's reading order, top to bottom then left to right, and give
- * each panel at least its kind's `PHONE_MIN_ROWS`. Wider screens never get either, even
- * when their grid is one column, so computer layouts do not change.
+ * each panel at least its kind's `PHONE_MIN_ROWS`. With two columns, gauges and single
+ * figures that follow each other stand two to a row, as tall as the taller one; one left
+ * over takes the full width, as every other panel does. Wider screens never get any of it,
+ * even when their grid is one column, so computer layouts do not change.
  */
 export function responsiveLayouts(
   layouts: DashboardLayout,
-  phone?: { widgets: (Pick<DashboardWidget, "id" | "type"> & Partial<Pick<DashboardWidget, "config">>)[] },
+  phone?: {
+    widgets: PhoneWidget[]
+    columns: 1 | 2
+    /** The phone's text size over the usual one. */
+    text?: number
+  },
 ): DashboardLayout {
   const result = cleanLayouts(layouts)
   const primary = result.lg ? "lg" : Object.keys(result)[0]
@@ -587,28 +606,43 @@ export function responsiveLayouts(
     const board = widget.type === "state_history" && widget.config ? phoneBoardRows(widget.config) : 0
     return Math.min(MAX_ROWS, board || PHONE_MIN_ROWS[widget.type] || 1)
   }
+  // Larger text needs taller panels: figures grow with it, charts and maps less so.
+  const taller = (item: { i: string }) => Math.min(["gauge", "status"].includes(shown.get(item.i)?.type ?? "") ? 2 : 1.5, Math.max(1, phone?.text ?? 1))
+  const columns = gridColumns(phone?.columns ?? null)
+  const reading = () => [...original].sort((a, b) => a.y - b.y || a.x - b.x)
+  const half = (item?: { i: string }) => phone?.columns === 2 && item && shown.has(item.i) && readsAtHalf(shown.get(item.i)!)
   for (const [key, cols] of Object.entries(GRID_COLUMNS)) {
-    const derivePhone = phone && cols === 1 && key !== primary
-    if (result[key] && !derivePhone) continue
+    if (phone && cols === 1 && key !== primary) {
+      const items = reading()
+      const placed: typeof items = []
+      let row = 0
+      for (let at = 0; at < items.length; ) {
+        const pair = half(items[at]) && half(items[at + 1]) ? items.slice(at, at + 2) : [items[at]]
+        const h = Math.min(MAX_ROWS, Math.max(...pair.map((item) => Math.ceil(taller(item) * Math.max(item.h, minimum(item.i))))))
+        pair.forEach((item, x) => placed.push({ ...item, x, y: row, w: phone.columns / pair.length, h }))
+        row += h
+        at += pair.length
+      }
+      result[key] = placed
+      continue
+    }
+    if (result[key]) continue
     let row = 0
-    result[key] = [...original]
-      .sort((a, b) => a.y - b.y || a.x - b.x)
-      .map((item) => {
-        if (cols === 1) {
-          const h = derivePhone ? Math.max(item.h, minimum(item.i)) : item.h
-          const value = { ...item, x: 0, y: row, w: 1, h }
-          row += h
-          return value
-        }
-        const width = Math.max(1, Math.floor((item.w * cols) / originalCols))
-        return {
-          ...item,
-          w: width,
-          x: Math.min(cols - width, Math.floor((item.x * cols) / originalCols)),
-        }
-      })
+    result[key] = reading().map((item) => {
+      if (cols === 1) {
+        const value = { ...item, x: 0, y: row, w: 1 }
+        row += item.h
+        return value
+      }
+      const width = Math.max(1, Math.floor((item.w * cols) / originalCols))
+      return {
+        ...item,
+        w: width,
+        x: Math.min(cols - width, Math.floor((item.x * cols) / originalCols)),
+      }
+    })
   }
-  return compactLayouts(result)
+  return compactLayouts(result, columns)
 }
 export function appendLayout(
   layouts: DashboardLayout,

@@ -137,7 +137,9 @@ test("nothing is shown as set before the device reports it (SC-007)", async ({ p
   await expect(tile).toContainText("Setting to Off")
   state.values.power = false
   state.commands[0].status = "observed"
-  await expect(tile).toContainText("Off", { timeout: 15_000 })
+  // "Setting to Off" goes too, which moves up what stands below it.
+  await expect(power).not.toBeChecked({ timeout: 15_000 })
+  await expect(tile).not.toContainText("Setting to")
   // A number and a choice.
   state.outcome = "observed"
   await controls(page).getByRole("button", { name: "Raise Target temperature" }).click()

@@ -194,7 +194,7 @@ describe("sizes", () => {
     const board = (count: number) => ({ layout: "board" as const, sources: Array.from({ length: count }, (_, index) => source(index)) })
     expect(newPanelSize({ config: board(9) })).toEqual({ w: 12, h: 20 })
     expect(newPanelSize({ config: board(30) }).h).toBe(45)
-    const phone = responsiveLayouts({ lg: [{ i: "b", x: 0, y: 0, w: 12, h: 20 }] }, { widgets: [{ id: "b", type: "state_history", config: board(9) }] })
+    const phone = responsiveLayouts({ lg: [{ i: "b", x: 0, y: 0, w: 12, h: 20 }] }, { widgets: [{ id: "b", type: "state_history", config: board(9) }], columns: 2 })
     expect(phone.xxs![0].h).toBeGreaterThan(20)
   })
   it("writes a length of time and a share in few characters", () => {
