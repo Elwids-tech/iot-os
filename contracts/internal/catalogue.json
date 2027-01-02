@@ -39,6 +39,26 @@
     ]
   },
   {
+    "id": "internal.control-state-page.v1",
+    "group": "state",
+    "schema": "internal/state/internal.control-state-page.v1.schema.json",
+    "producer": "control_plane",
+    "consumer": "runtime",
+    "dedup": "none",
+    "fences": [
+      "generation",
+      "connectivity.generation"
+    ],
+    "reading": "tolerant",
+    "live_check": "none",
+    "producer_tests": [
+      "apps/api-go/tests/feature/shared_contracts_test.go"
+    ],
+    "consumer_tests": [
+      "services/runtime/internal/app/control_test.go"
+    ]
+  },
+  {
     "id": "internal.control-state.v1",
     "group": "state",
     "schema": "internal/state/internal.control-state.v1.schema.json",

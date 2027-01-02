@@ -21,6 +21,9 @@ type ControlClient struct {
 	Client     *http.Client
 }
 
+// controlAnswerLimit is the most the runtime reads of one answer of the control plane.
+const controlAnswerLimit = 32 << 20
+
 func (c *ControlClient) request(ctx context.Context, method, path string, input, output any) error {
 	var body io.Reader
 	if input != nil {
@@ -47,11 +50,31 @@ func (c *ControlClient) request(ctx context.Context, method, path string, input,
 		return &controlStatusError{Method: method, Path: path, Status: response.StatusCode}
 	}
 	if output != nil {
-		decoder := json.NewDecoder(io.LimitReader(response.Body, 32<<20))
+		body := &io.LimitedReader{R: response.Body, N: controlAnswerLimit}
+		decoder := json.NewDecoder(body)
 		decoder.UseNumber()
-		return decoder.Decode(output)
+		e = decoder.Decode(output)
+		if e != nil && body.N == 0 {
+			// Cut short, the answer decodes as "unexpected EOF", which names no cause.
+			return fmt.Errorf("the control plane's answer to %s %s is larger than %d MiB, the most the runtime reads", method, path, controlAnswerLimit>>20)
+		}
+		return e
 	}
 	return nil
+}
+
+// statePage reads the page of the control state that follows the device numbered after,
+// 0 for the first. A control plane from before the pages ignores the question and
+// answers with everything, which names no next page (ADR-086).
+func (c *ControlClient) statePage(ctx context.Context, after int64) (devices.ControlState, error) {
+	var state devices.ControlState
+	if e := c.request(ctx, "GET", fmt.Sprintf("/state?after=%d", after), nil, &state); e != nil {
+		return state, e
+	}
+	if state.Next != nil && *state.Next <= after {
+		return state, fmt.Errorf("the control state's page after device %d says the next one follows %d", after, *state.Next)
+	}
+	return state, nil
 }
 
 // A deploy recreates the control plane alongside the runtime, so its name may

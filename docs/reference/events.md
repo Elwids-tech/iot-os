@@ -104,8 +104,14 @@ Contracts, each with a fixture and cases:
   [`internal/control/device.thresholds.v1.schema.json`](../../contracts/internal/control/device.thresholds.v1.schema.json).
 - `device.connectivity-settings.v1`, a device's effective offline-alert settings:
   [`internal/control/device.connectivity-settings.v1.schema.json`](../../contracts/internal/control/device.connectivity-settings.v1.schema.json).
-- The `GET /api/internal/devices/state` snapshot (`internal.control-state.v1`):
-  [`internal/state/internal.control-state.v1.schema.json`](../../contracts/internal/state/internal.control-state.v1.schema.json).
+- The control state, `GET /api/internal/devices/state`. With `?after=<number>`, as the
+  runtime asks, it is one page of devices with the `next` number to ask with, null on the
+  last (`internal.control-state-page.v1`,
+  [`internal/state/internal.control-state-page.v1.schema.json`](../../contracts/internal/state/internal.control-state-page.v1.schema.json));
+  the first page carries the connections and the retention, and only pending devices carry
+  a definition ([ADR-086](../adr/ADR-086-control-state-in-pages.md)). Without `after` it is
+  everything at once, for a runtime from before the pages (`internal.control-state.v1`,
+  [`internal/state/internal.control-state.v1.schema.json`](../../contracts/internal/state/internal.control-state.v1.schema.json)).
   Each device entry carries `connectivity`, the settings message's fields without the
   identities (`generation`, `enabled`, `style`, `offline_after_seconds` (null is
   automatic), `poll_interval_seconds`, `grace_seconds`). Until settings can be changed,

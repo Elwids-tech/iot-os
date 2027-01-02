@@ -253,6 +253,19 @@ Things that have cost time before. Add to this list when something surprises you
   connection. `tests/feature/direct_dispatches_test.go` lists the dispatches that don't,
   and why.
 
+- **In the control state, a pending device without `desired` is an order to stop it.** The
+  runtime reads null and a missing field alike. So the API looks definitions up by the
+  identifiers in the device rows it already read, never by asking again which devices are
+  pending: one that settles between the two queries would go out as pending with nothing to
+  run. A pending device whose definition cannot be found is an error
+  (`stateDevices` in `domain/devices/runtimestate.go`).
+- **The runtime reads at most 32 MiB of an answer from the API.** The whole control state
+  passed that at about 4,500 devices, and the cut JSON was logged as `unexpected EOF`. It now
+  comes in pages ([ADR-086](../adr/ADR-086-control-state-in-pages.md)), and an answer over the
+  limit is logged as `the control plane's answer to GET ... is larger than 32 MiB`. Seen for
+  `/state`, that means an API from before the pages behind a newer runtime: finish the
+  release. Do not raise the limit, as the release's memory limits are reached soon after it.
+
 ## NATS JetStream
 
 - **Updating a stream NATS recovered rewrites its creation time.** After a restart, a

@@ -10,9 +10,10 @@ Grouped by area. Links point at the decision or doc that explains the item.
 
 ### Platform and runtime
 
-- **Incremental runtime state.** Replace the 30-second full-fleet
-  `GET /internal/devices/state` poll with per-organization or change-based
-  reconciliation, and raise the control-claim throughput
+- **Incremental runtime state.** The 30-second `GET /internal/devices/state` poll reads
+  every device, in pages since [ADR-086](adr/ADR-086-control-state-in-pages.md). Replace it
+  with change-based reconciliation once its cost matters, and raise the control-claim
+  throughput
   ([ADR-014](adr/ADR-014-control-plane-data-plane-http-integration.md)).
 - **Profile transport bindings.** Profile `TransportBinding` records feed only the
   device mapping suggestions, not the runtime.

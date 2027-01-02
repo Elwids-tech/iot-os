@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -154,6 +155,101 @@ func Test_shared_contracts_control_state(t *testing.T) {
 			t.Fatal(err)
 		}
 		tests.AssertConforms(t, tests.InternalSchema(t, "control/device.connectivity-settings.v1.schema.json"), string(message))
+	}
+}
+
+// A page of the state is internal.control-state-page.v1. The pages together name every
+// device of the whole state once, with the definition of the pending ones alone.
+func Test_shared_contracts_control_state_page(t *testing.T) {
+	client := tests.NewWithEnv(t, map[string]string{"DEVICE_RUNTIME_TOKEN": tests.RuntimeToken, "IOT_ADAPTERS_ENABLED": "true"})
+	exec(t, client, `insert into public.devices (uuid, organization_id, code, name, lifecycle, deployment_status, created_by, created_at, updated_at)
+		select gen_random_uuid(), d.organization_id, 'page-' || n, 'Page ' || n, 'registered', 'inactive', d.created_by, now(), now()
+		from (select * from public.devices order by id limit 1) d, generate_series(1, 1100) n`)
+	// Definitions of 600 kB: a page carries three of them.
+	exec(t, client, `with picked as (
+			select d.id, d.uuid, d.organization_id, gen_random_uuid() as configuration from public.devices d where d.code in ('page-3', 'page-5', 'page-7', 'page-9', 'page-1100')
+		), stored as (
+			insert into public.device_configurations (uuid, device_id, device_profile_artifact_id, revision, definition_hash, definition, created_at)
+			select p.configuration, p.id, (select min(id) from public.device_profile_artifacts), 1, repeat('a', 64),
+				?::jsonb || jsonb_build_object('device_uuid', p.uuid, 'organization_uuid', o.uuid, 'configuration_uuid', p.configuration, 'profile_canonical_json', repeat('x', 600000)), now()
+			from picked p join public.organizations o on o.id = p.organization_id
+		) update public.devices d set desired_configuration_uuid = p.configuration, deployment_status = 'pending', deployment_generation = 1 from picked p where p.id = d.id`,
+		string(sharedFile(t, "devices/v2/configuration.fixture.json")))
+	// A stop that waits for the runtime says so with a definition of null.
+	exec(t, client, `update public.devices set deployment_status = 'pending', deployment_generation = 1 where code = 'page-10'`)
+
+	type device struct {
+		UUID    string           `json:"uuid"`
+		Status  string           `json:"deployment_status"`
+		Desired *json.RawMessage `json:"desired"`
+	}
+	type state struct {
+		Connections []any    `json:"connections"`
+		Retention   []any    `json:"retention"`
+		Devices     []device `json:"devices"`
+		Next        *int64   `json:"next"`
+	}
+	ask := func(query string) (state, string) {
+		t.Helper()
+		res := tests.NewBrowser(t, client.Client).Send(http.MethodGet, "/api/internal/devices/state"+query, nil, asRuntime)
+		if res.Status != http.StatusOK {
+			t.Fatalf("the state answers %d %s", res.Status, res.Body)
+		}
+		var answer state
+		if err := json.Unmarshal([]byte(res.Body), &answer); err != nil {
+			t.Fatal(err)
+		}
+
+		return answer, res.Body
+	}
+	whole, body := ask("")
+	if strings.Contains(body, `"next"`) || len(whole.Devices) < 1100 {
+		t.Fatalf("without a page the state has %d devices and next: %v", len(whole.Devices), strings.Contains(body, `"next"`))
+	}
+
+	var found []device
+	pages, after := 0, int64(0)
+	for {
+		page, body := ask("?after=" + strconv.FormatInt(after, 10))
+		tests.AssertConforms(t, tests.InternalSchema(t, "state/internal.control-state-page.v1.schema.json"), body)
+		if len(body) > 4<<20 {
+			t.Errorf("page %d is %d bytes", pages, len(body))
+		}
+		if first := pages == 0; first != (len(page.Connections) > 0) || first != (len(page.Retention) > 0) {
+			t.Errorf("page %d has %d connections and %d retentions", pages, len(page.Connections), len(page.Retention))
+		}
+		found = append(found, page.Devices...)
+		if pages++; page.Next == nil {
+			break
+		}
+		after = *page.Next
+	}
+	// The first ends before the fourth large definition, the second at 1,000 devices.
+	if pages != 3 {
+		t.Errorf("the state came in %d pages", pages)
+	}
+	if len(found) != len(whole.Devices) {
+		t.Fatalf("the pages have %d devices, the whole state %d", len(found), len(whole.Devices))
+	}
+	pending := 0
+	for i, one := range found {
+		if one.UUID != whole.Devices[i].UUID || one.Status != whole.Devices[i].Status {
+			t.Fatalf("device %d is %s %s in the pages and %s %s in the whole state", i, one.UUID, one.Status, whole.Devices[i].UUID, whole.Devices[i].Status)
+		}
+		if one.Status == "pending" && one.Desired != nil {
+			pending++
+		} else if one.Desired != nil {
+			t.Errorf("device %s is %s and carries its definition", one.UUID, one.Status)
+		}
+	}
+	if pending != 5 {
+		t.Errorf("%d pending devices carry their definition, want 5", pending)
+	}
+
+	for _, after := range []string{"", "-1", "next", "1.5"} {
+		if res := tests.NewBrowser(t, client.Client).Send(http.MethodGet, "/api/internal/devices/state?after="+after, nil, asRuntime); res.Status != http.StatusUnprocessableEntity {
+			t.Errorf("after=%s answers %d", after, res.Status)
+		}
 	}
 }
 

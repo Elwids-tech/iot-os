@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://iot-os.local/contracts/internal/state/internal.control-state-page.v1.schema.json",
+  "title": "internal.control-state-page.v1",
+  "description": "One page of the control plane's desired state, GET /api/internal/devices/state?after=<number> (ADR-086). Producer: the API's RuntimeState. Consumer: the runtime's syncState, page by page, every 30 seconds and on start, and the daily retention cleanup, which reads the first page alone. The first page (after=0) carries every connection and every organization's retention; on later pages both are empty. Devices come in the order of their numbers, at most 1,000 a page, and fewer once the definitions and births of its pending devices pass 2 MiB, but at least one. Fences and everything else not said here are those of internal.control-state.v1, which the same address answers without `after`, for a runtime from before the pages. An API from before the pages ignores `after` and answers that whole document: no `next` there means that nothing follows. Read on demand, not delivered: no deduplication.",
+  "type": "object",
+  "properties": {
+    "connections": {
+      "$ref": "internal.control-state.v1.schema.json#/properties/connections"
+    },
+    "devices": {
+      "type": "array",
+      "maxItems": 1000,
+      "items": {
+        "type": "object",
+        "properties": {
+          "uuid": {
+            "$ref": "internal.control-state.v1.schema.json#/properties/devices/items/properties/uuid"
+          },
+          "organization_uuid": {
+            "$ref": "internal.control-state.v1.schema.json#/properties/devices/items/properties/organization_uuid"
+          },
+          "generation": {
+            "$ref": "internal.control-state.v1.schema.json#/properties/devices/items/properties/generation"
+          },
+          "operation_uuid": {
+            "$ref": "internal.control-state.v1.schema.json#/properties/devices/items/properties/operation_uuid"
+          },
+          "lifecycle": {
+            "$ref": "internal.control-state.v1.schema.json#/properties/devices/items/properties/lifecycle"
+          },
+          "deployment_status": {
+            "$ref": "internal.control-state.v1.schema.json#/properties/devices/items/properties/deployment_status"
+          },
+          "desired": {
+            "$ref": "internal.control-state.v1.schema.json#/properties/devices/items/properties/desired"
+          },
+          "birth_metrics": {
+            "$ref": "internal.control-state.v1.schema.json#/properties/devices/items/properties/birth_metrics"
+          },
+          "connectivity": {
+            "$ref": "internal.control-state.v1.schema.json#/properties/devices/items/properties/connectivity"
+          }
+        },
+        "required": [
+          "uuid",
+          "organization_uuid",
+          "generation",
+          "operation_uuid",
+          "lifecycle",
+          "deployment_status",
+          "connectivity"
+        ],
+        "if": {
+          "properties": {
+            "deployment_status": {
+              "const": "pending"
+            }
+          },
+          "required": [
+            "deployment_status"
+          ]
+        },
+        "then": {
+          "$comment": "What the device is to run, null to stop it: a pending device without it would be stopped.",
+          "required": [
+            "desired"
+          ]
+        },
+        "else": {
+          "$comment": "The runtime acts on a pending device's definition alone and holds the ones it applied.",
+          "properties": {
+            "desired": false,
+            "birth_metrics": false
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "retention": {
+      "$ref": "internal.control-state.v1.schema.json#/properties/retention"
+    },
+    "thresholds": {
+      "$ref": "internal.control-state.v1.schema.json#/properties/thresholds"
+    },
+    "next": {
+      "description": "The `after` of the next page, the number of this page's last device; null on the last page.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1
+    }
+  },
+  "required": [
+    "connections",
+    "devices",
+    "retention",
+    "next"
+  ],
+  "additionalProperties": false
+}

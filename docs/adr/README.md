@@ -99,6 +99,7 @@ the code as evidence.
 | [ADR-083](ADR-083-reports-are-pages-of-components.md) | A report is wide pages, each with one message and one of eight components; the same pages are edited, shown full screen, saved as a PDF and later written as slides; measures, groups of devices and targets are named once; components are built first, then the assistant, then the schedule | Accepted |
 | [ADR-084](ADR-084-figures-grouped-by-place.md) | Figures for places of the hierarchy are worked out by the platform when asked, from stored readings, with one calculation for the assistant, own agents and reports; a reading counts where it is placed now; a counter at a place is not added to those below it | Accepted |
 | [ADR-085](ADR-085-product-analytics-through-the-api.md) | Product analytics: the portal gives a fixed list of activities to the API, which checks the deployment's, organization's and person's switches and sends them to PostHog once; no free text, nothing in the browser, off unless turned on | Proposed (spec 055) |
+| [ADR-086](ADR-086-control-state-in-pages.md) | The runtime reads the control state in pages the API sizes, with a definition for pending devices only; without `after` the answer stays whole for an older runtime; amends ADR-014 | Proposed |
 
 ## Template
 

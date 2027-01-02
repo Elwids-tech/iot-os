@@ -227,11 +227,25 @@ func env(key, fallback string) string {
 	}
 	return fallback
 }
+
+// syncState reconciles with the control plane's state, a page at a time, so the runtime
+// never holds more of it than one page. A failed page leaves those before it applied;
+// the next snapshot starts over, and what is applied already is not applied again.
 func (a *Application) syncState() error {
-	var state devices.ControlState
-	if e := a.Control.request(a.ctx, "GET", "/state", nil, &state); e != nil {
-		return e
+	for after := int64(0); ; {
+		state, e := a.Control.statePage(a.ctx, after)
+		if e != nil {
+			return e
+		}
+		a.applyState(state)
+		if state.Next == nil {
+			return nil
+		}
+		after = *state.Next
 	}
+}
+
+func (a *Application) applyState(state devices.ControlState) {
 	for _, connection := range state.Connections {
 		// Its gateways' offline episodes belong to its organization (spec 031).
 		a.connectivity.organize(connection.UUID, connection.OrganizationUUID)
@@ -269,7 +283,6 @@ func (a *Application) syncState() error {
 	}
 	// After the devices, whose settings say how long a reading is current.
 	a.syncThresholds(state.Thresholds)
-	return nil
 }
 func (a *Application) connect(c devices.Connection) error {
 	if len(c.BrokerURL) < 6 || c.BrokerURL[:6] != "ssl://" {
@@ -777,6 +790,7 @@ func (a *Application) transition(d devices.Definition, generation int, birth []d
 	if e = a.Store.Apply(a.ctx, d, generation, "device.applied.v1", map[string]any{"operation_uuid": op}); e != nil {
 		return e
 	}
+	d.ShareProfile()
 	appliedAt := time.Now().UTC()
 	a.mu.Lock()
 	a.definitions[d.DeviceUUID] = d
@@ -1161,8 +1175,9 @@ func (a *Application) reportUsage(now time.Time) {
 }
 
 func (a *Application) cleanup() error {
-	var state devices.ControlState
-	if e := a.Control.request(a.ctx, "GET", "/state", nil, &state); e != nil {
+	// The first page names every organization's retention.
+	state, e := a.Control.statePage(a.ctx, 0)
+	if e != nil {
 		return e
 	}
 	var failures []error
