@@ -190,6 +190,8 @@ test("opens on what waits for me, saying why, with the first alert in the top qu
   await expect(open(page).getByRole("listitem").nth(1)).toContainText(/Last heard /)
   await expect(page.getByRole("heading", { name: "2 not acknowledged" })).toBeVisible()
   await expect(done(page).getByRole("listitem")).toContainText("with Maya")
+  // The view counts rows, as the headings do: a source that repeated counts once.
+  await expect(view(page, "For you")).toHaveAccessibleName(/\b3$/)
   // SC-002: within the top quarter of 844 px, and no bell (FR-018).
   expect((await first.boundingBox())!.y).toBeLessThan(844 / 4)
   await expect(page.getByRole("button", { name: /^Notifications/ })).toHaveCount(0)

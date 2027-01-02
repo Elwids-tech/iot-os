@@ -99,7 +99,8 @@ export function PhoneAlerts() {
   const list = `/organizations/${org}/alerts`;
   const ready = capabilities.view && me !== undefined;
 
-  // The counts beside the views, by the same filters as the rows.
+  const grouped = url.params.get("view") !== "individual";
+  // The counts beside the views, by the same filters as the rows, and like them: repeats count once.
   const countOf = (view: AlertsView) => {
     const query = alertQuery(withView(url.params, view), me);
     for (const key of ["page", "per_page", "sort"]) query.delete(key);
@@ -112,8 +113,9 @@ export function PhoneAlerts() {
   ] as const;
   const counts = useQueries({
     queries: views.map(({ value }) => countOf(value)).map((query) => ({
-      queryKey: ["alerts", org, "count", query],
-      queryFn: () => api.alerts(org, query),
+      queryKey: ["alerts", org, "count", grouped, query],
+      queryFn: async ({ signal }: { signal: AbortSignal }) =>
+        (grouped ? await api.alertSources(org, query, signal) : await api.alerts(org, query)).meta.total,
       enabled: ready,
       refetchInterval: 10_000,
       placeholderData: keepPreviousData,
@@ -128,8 +130,8 @@ export function PhoneAlerts() {
   if (!named && !landed.current) {
     const mine = counts[0];
     if (bell?.summary?.waiting) landed.current = { org, view: "mine" };
-    else if (mine.data && !mine.isPlaceholderData && Date.now() - mine.dataUpdatedAt < FRESH)
-      landed.current = { org, view: mine.data.meta.total ? "mine" : "active" };
+    else if (mine.data !== undefined && !mine.isPlaceholderData && Date.now() - mine.dataUpdatedAt < FRESH)
+      landed.current = { org, view: mine.data ? "mine" : "active" };
     else if (mine.isError) landed.current = { org, view: "active" };
   }
   const view = named ?? landed.current?.view ?? null;
@@ -139,7 +141,6 @@ export function PhoneAlerts() {
   const params = useMemo(() => withView(url.params, view ?? "active"), [url.params, view]);
   const reset = () => set(Object.fromEntries(alertFilterKeys.map((key) => [key, null])));
 
-  const grouped = params.get("view") !== "individual";
   const query = alertQuery(params, me);
   for (const key of ["page", "per_page"]) query.delete(key);
   const acknowledged = query.get("acknowledged");
@@ -268,7 +269,7 @@ export function PhoneAlerts() {
           : [section("acknowledged", second.rows && `${second.total.toLocaleString()} acknowledged, still active`, second)]),
       ]
     : [section("all", first.rows && (view === "cleared" ? `${first.total.toLocaleString()} cleared` : plural(first.total, "alert")), first)];
-  const active = counts[1].data?.meta.total;
+  const active = counts[1].data;
   const selectable = rows.filter(may);
 
   return (
@@ -301,7 +302,7 @@ export function PhoneAlerts() {
             label: "Alerts to show",
             // Active and cleared together is a choice in the filters, and none of these.
             value: view === "all" ? "" : (view ?? ""),
-            options: views.map((option, index) => ({ ...option, count: counts[index].data?.meta.total })),
+            options: views.map((option, index) => ({ ...option, count: counts[index].data })),
             onChange: (value) => url.set(viewParams(value as AlertsView)),
           }}
           filters={filters}
