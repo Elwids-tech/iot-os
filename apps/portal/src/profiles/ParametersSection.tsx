@@ -611,6 +611,7 @@ export function ParametersSection() {
       {order && (
         <div
           ref={keepToastsAbove}
+          data-sticky-bar=""
           className="sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-3 border bg-card p-3"
         >
           <span className="text-sm">

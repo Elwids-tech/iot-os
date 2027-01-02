@@ -22,6 +22,10 @@ memory. Tapping another tab navigates to its address; tapping the current one op
 on the main screen scrolls up. Scrolling back waits until the page is tall enough, at most 2 s, and gives
 up as soon as the person scrolls.
 
+**Back** (FR-006) uses the same file: it keeps which screen each entry of the browser's history held, and
+whether a tab opened it. Back in the header goes as many entries back as it takes to leave the record, or
+to reach the screen it names. After a tab, or with nothing before, it follows its link instead.
+
 **Rationale**: addresses are what links, pushes and the back gesture use. Lists come from TanStack Query's
 memory, so a page is drawn at once. Keeping it in memory means nothing to clear: signing out and switching
 organization start it empty, and it cannot outlive the person (spec 033, FR-015).

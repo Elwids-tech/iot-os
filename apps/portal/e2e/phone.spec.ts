@@ -403,20 +403,28 @@ async function setup(page: Page, options: Options = {}) {
   return state
 }
 
-/** The sidebar menu, organization, bell and user menu are all reachable (FR-001). */
+/** The tabs, the menu with the organization and the person's own pages, and the bell on Home and Alerts (spec 056). */
 async function expectShellReachable(page: Page) {
-  await expect(page.getByRole("button", { name: /^Notifications/ })).toBeVisible()
-  await page.getByRole("button", { name: "Toggle Sidebar" }).click()
-  const menu = page.getByRole("dialog", { name: "Sidebar" })
+  const tabs = page.getByRole("navigation", { name: "Main", exact: true })
+  const here = page.url()
+  // A page's own bar takes the tab bar's place.
+  const own = await page.locator("[data-sticky-bar]").count()
+  if (!own) await expect(tabs.getByRole("link", { name: /^Alerts/ })).toBeInViewport({ ratio: 1 })
+  const header = page.locator('[data-slot="page-header"]')
+  const back = header.getByRole("link", { name: /^Back to/ })
+  if (await back.count()) await back.click()
+  const opener = header.getByRole("button", { name: /(^M|, m)enu$/ })
+  await expect(opener).toBeVisible()
+  if (/\/(home|alerts)(\?|$)/.test(page.url())) await expect(page.getByRole("button", { name: /^Notifications/ })).toBeVisible()
+  await opener.click()
+  const menu = page.getByRole("dialog", { name: "Menu" })
   await expect(menu.getByRole("link", { name: "Acme Plant Operations" })).toBeVisible()
-  await expect(menu.getByRole("button", { name: "Manager" })).toBeVisible()
-  await expect(menu.getByRole("link", { name: "Alerts" })).toBeVisible()
+  await expect(menu.getByRole("button", { name: "Sign out" })).toBeVisible()
   await expectPhoneFit(page)
-  // The first Escape may only close the focused row's tooltip.
-  await expect(async () => {
-    await page.keyboard.press("Escape")
-    await expect(menu).toHaveCount(0, { timeout: 1000 })
-  }).toPass()
+  await page.keyboard.press("Escape")
+  await expect(menu).toHaveCount(0)
+  await expect(opener).toBeFocused()
+  if (page.url() !== here) await page.goto(here)
 }
 
 const viewports = [
@@ -565,7 +573,7 @@ for (const viewport of viewports) {
     test("Home and Devices fit and keep the shell reachable", async ({ page }) => {
       const state = await setup(page)
       await page.goto(`${base}/home`)
-      await expect(page.getByRole("heading", { level: 1, name: "Home" })).toBeVisible()
+      await expect(page.getByRole("heading", { level: 1, name: /^Home, Acme/ })).toBeVisible()
       await expect(page.getByText("Phase voltage band").first()).toBeVisible()
       await expectPhoneFit(page)
       await expectShellReachable(page)

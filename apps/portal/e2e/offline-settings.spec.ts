@@ -147,6 +147,9 @@ async function setup(page: Page, options: { manage?: boolean; profile?: Partial<
           outside_rules: [], archived_at: null, effective_timezone: "UTC", timezone: null, description: null, children_count: 0, devices_count: 1, members: [], groups: [],
         },
       })
+    // A phone asks whether the assistant is on, for its tab.
+    if (path === "/assistant/settings")
+      return json({ data: { enabled: false, provider: { id: "openai", label: "OpenAI" }, kinds: {}, readings: { enabled: false, may_change: false }, supported_extensions: [], max_file_bytes: 1000 } })
     if (path.endsWith("/measurements/latest")) return json({ data: [], presence: "online" })
     return list([])
   })

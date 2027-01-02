@@ -110,7 +110,7 @@ it runs in every app's lint.
 | --- | --- | --- |
 | Tokens | Surfaces (`background` canvas, `card` panel, `popover` raised, `sunken` inside a panel), elevation (`shadow-panel`, `shadow-raised`, `shadow-overlay`), type scale, layout widths (`max-w-reading`, `max-w-form`), motion durations, skins and palettes | [`src/styles/globals.css`](../../packages/ui/src/styles/globals.css) |
 | Primitives | shadcn/ui on Radix, style `radix-nova` | [`components.json`](../../packages/ui/components.json), `src/components` |
-| Product components | `Panel` (+ header, title, actions, content, footer), `DataTable`, `TreeTable`, `ComparisonTable` (finished figures side by side), `PropertyList`, `Freshness`, `RelativeTime`, `RowLink`, `RefLink`, `Status`, `DraftBar`, `InlineName`, `EmptyState`, `ErrorState`, `ErrorBoundary`, `RouteError`, `Pager`, `ViewsRail`, `PageTabs`, `ViewTabs`, `SegmentedControl`, `DurationPicker`, `ShellSearch`, `ShellClock`, `ShellAccountButton` (the Forge top bar), `WidgetCard` (+ header, title, subtitle, body, footer, tile, value), `StatTile` (one reading of a Stat; sized with `statFit`), [device controls](#device-controls) (`SwitchControl`, `NumberControl`, `SliderControl`, `ChoiceControl`, `ListControl`, `TextControl`, `ColorControl`), `RecordSheet`, `SummaryTiles`, `PageHeader`, `CommandPalette`, `FilterBar`, `FilterSheet`, form fields, `Stepper`, `ChoiceCard`, `PermissionMatrix`, `Markdown`, `Thinking`, `Thread`, `TicketThread`, `Composer` (with `useMarkdownEditor` and `MarkdownToolbar`), workflow overview components | `src/components` |
+| Product components | `Panel` (+ header, title, actions, content, footer), `DataTable`, `TreeTable`, `ComparisonTable` (finished figures side by side), `PropertyList`, `Freshness`, `RelativeTime`, `RowLink`, `RefLink`, `Status`, `DraftBar`, `InlineName`, `EmptyState`, `ErrorState`, `ErrorBoundary`, `RouteError`, `Pager`, `ViewsRail`, `PageTabs`, `ViewTabs`, `SegmentedControl`, `DurationPicker`, `ShellSearch`, `ShellClock`, `ShellAccountButton` (the Forge top bar), `WidgetCard` (+ header, title, subtitle, body, footer, tile, value), `StatTile` (one reading of a Stat; sized with `statFit`), [device controls](#device-controls) (`SwitchControl`, `NumberControl`, `SliderControl`, `ChoiceControl`, `ListControl`, `TextControl`, `ColorControl`), `RecordSheet`, `SummaryTiles`, `PageHeader`, `TabBar` (a phone's main screens), `CommandPalette`, `FilterBar`, `FilterSheet`, form fields, `Stepper`, `ChoiceCard`, `PermissionMatrix`, `Markdown`, `Thinking`, `Thread`, `TicketThread`, `Composer` (with `useMarkdownEditor` and `MarkdownToolbar`), workflow overview components | `src/components` |
 | Templates | `CollectionPage`, `EntityPage`, `InboxPage`, `WorkspacePage`, `SettingsPage`; `useUrlState` keeps search, filters, view and page in the URL | `src/templates`, `src/hooks` |
 
 `DataTable` (TanStack Table) follows Filament's table structure in every skin. Pages
@@ -271,17 +271,28 @@ keep their layouts: change nothing at `md` and up for a phone fix.
   `expectPhoneFit` (`apps/portal/e2e/support/phone-fit.ts`) measures them.
 - **Inputs are 16 px.** `Input` and `Textarea` use `text-base` below `md` (`md:text-sm`
   above), because iOS zooms the page into any field with smaller text.
-- **App bar.** `PageHeader` is an app bar on phones: the menu, back, the title (up to
-  three lines) and the help slot (bell, Assistant, Help) on the first row, in the same
-  places on every page; meta and actions share the row under it. One action stays in
-  view, the primary `Button` (default variant) when there is one, else the first; the
-  others go behind **More actions**, which also names icon-only actions. Choosing an
-  action closes the list, unless it opens its own dialog or menu (`aria-haspopup`),
-  which then opens above the list. Keep headers that scroll with the page: a sticky
-  header with three rows covers a quarter of a phone screen.
+- **Tab bar and menu.** The portal's phone shell ([spec 056](../../specs/056-phone-app/spec.md))
+  is a `TabBar` along the bottom with the main screens, and a full-screen menu with
+  everything else. Both read `apps/portal/src/shell/navigation.ts`, as the side menu and the
+  search do: give a new destination a `tab`, a place in the `menu`, or `computer` when it is
+  laid out for a computer. A test refuses one that is in neither.
+- **One-row header.** `PageHeader` takes one row inside `PhoneBarContext`. A page passes
+  the same props at every width. Without `back` it is a main screen: the title, the app's
+  tools, the primary action as an icon, **More actions** and the menu button; `meta` is left
+  out, so say it in the page too. With `back` it is an inner screen: back, the title, one
+  action, **More actions**, and `meta` under them. The action in view is the primary
+  `Button` (default variant) when there is one, else the first on an inner screen; the
+  others go behind **More actions**, which also names icon-only actions and ends with
+  what the app adds (**Help**). Choosing an action closes the list, unless it opens its
+  own dialog or menu (`aria-haspopup`), which then opens above the list. Back leads to
+  the screen before, and to `back.to` when there was none.
+- **Without the context**, as in the admin app, `PageHeader` stays an app bar with the
+  sidebar's button, and meta and actions on a row of their own.
 - **The main task under the thumb.** A page's one main action on a phone (Acknowledge
   on an alert, a table's `bulkAction` once rows are chosen) sits in a full-width bar stuck
-  to the bottom of the screen, as the primary button. Show it only while it can act.
+  to the bottom of the screen, as the primary button. Show it only while it can act. Every bar stuck to the
+  bottom carries `data-sticky-bar`: two bars never stack, so the tab bar hides while one
+  is on the page, and while the keyboard is open.
 - **Filter sheet.** Lists put their filters in a bottom `FilterSheet` behind one
   **Filters** button with the active count: `DataTable` does it for its own filters,
   `CollectionPage` for its `filters` slot (with `activeFilterCount` and
@@ -327,8 +338,8 @@ keep their layouts: change nothing at `md` and up for a phone fix.
   From 768 px the spacing unit is 3.5 px, so write sizes with spacing utilities (`h-8`)
   rather than rem values, and give a page `md:p-(--page-gutter)`. Panels and cards use
   `rounded-panel`. `PageHeader` is the top bar: an app passes search, status and the
-  account menu through `ShellBarContext` (`shell-bar.tsx`), and phones keep the app bar
-  and the sidebar sheet. Shape that tokens cannot say is in `styles/forge.css`, or the
+  account menu through `ShellBarContext` (`shell-bar.tsx`), from 768 px; phones have
+  the same [tab bar and one-row header](#phones) in every skin. Shape that tokens cannot say is in `styles/forge.css`, or the
   `forge:` variant. Check a shell change in Console and in Forge.
 - **Corners** are named by role, never by size. In Forge they are:
 

@@ -369,6 +369,30 @@ html.standalone [data-slot="sheet-content"][data-mobile="true"] {
   }
 }
 
+/* Two bars never stack: the tab bar makes way for a page's own bottom bar (spec 056). */
+:root:has([data-sticky-bar]) [data-slot="tab-bar"] {
+  display: none;
+}
+
+/* Five names share a phone's width, so they stop growing with the text where they would no longer fit. */
+[data-slot="tab-bar-label"] {
+  font-size: min(0.75rem, 3.4vw);
+  line-height: 1.2;
+}
+
+/*
+ * Phones: a main screen's primary action shows its icon alone. Its words stay in the
+ * document at no size, so it keeps its name for screen readers, guides and tests.
+ */
+[data-slot="phone-bar-action"] > [data-slot="button"]:has(> svg) {
+  gap: 0;
+  padding-inline: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--foreground);
+  font-size: 0;
+}
+
 /*
  * Phones: the page header's More actions list names every action. Labels that phones hide
  * beside an icon (`max-sm:sr-only`) show again, and an icon-only action shows its
