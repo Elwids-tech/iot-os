@@ -414,6 +414,11 @@ first, 20 at a time with **Show older**: automation, device, **Activated** or
   the Alerts page) or **Mark all read** marks it read. Mark all read stops at the
   newest one listed, so an alert that arrives meanwhile stays unread. The sidebar's
   **Alerts** badge is different: it counts the organization's unacknowledged alerts.
+- **Waiting for you**: the API also answers how many active, unacknowledged alerts you
+  were told of or are assigned (`waiting`), whether or not you read their
+  notifications. Once a notification is removed (see Retention), an alert that is not
+  assigned to you is no longer among yours. No page shows this yet
+  ([spec 056](../../specs/056-phone-app/spec.md)).
 - **Sound**: a short two-note chime, synthesized in the browser, for a new activation
   (never for a clear, and never for what was already there when the page loaded).
   Several arrivals between checks chime once, and one tab of the browser plays it.
@@ -548,8 +553,9 @@ Under `/api/v1/organizations/{organization}`:
 
 | Method and path | Purpose | Permission |
 | --- | --- | --- |
-| `GET alerts` | List; `condition=active\|cleared`, `acknowledged=0\|1`, `device`, `workflow`, `assignee`, `search` (automation, kind, device, gateway, adapter or place), `sort=activated\|-activated` (default newest first), repeatable `kind[]` (`workflow`, `device_offline`, `gateway_offline`, `connection_lost`, `override_unreleased`), `muted=0\|1` (default 0 hides the alerts a [mute](#muting-offline-alerts) keeps out of sight, 1 lists only those), `per_page` 1–100 | `Device.view` |
+| `GET alerts` | List; `condition=active\|cleared`, `acknowledged=0\|1`, `device`, `workflow`, `assignee`, `search` (automation, kind, device, gateway, adapter or place), `for=me` (only the alerts you were told of or are assigned; counts of a group too), `sort=activated\|-activated\|-severity` (default newest first; `-severity` is the most severe first, newest first within each, and does not go with `group`), repeatable `kind[]` (`workflow`, `device_offline`, `gateway_offline`, `connection_lost`, `override_unreleased`), `muted=0\|1` (default 0 hides the alerts a [mute](#muting-offline-alerts) keeps out of sight, 1 lists only those), `per_page` 1–100 | `Device.view` |
 | `GET alerts/{uuid}`, `GET alerts/{uuid}/comments` | Detail (`kind`, `severity`, device, the devices it concerns as `devices` (at most 100, by name) with `devices_total`, acknowledgement, assignee, stop reason, and `trigger` for automation alerts ([what the detail shows](#what-the-detail-shows))), comments; the workflow fields are null for other kinds. `place` is `{uuid, name, path}` of where the device or gateway stands, or the one place all listed devices share, else null; list rows have it too. Offline alerts add `subject` (`{type, uuid, name}` of the device, gateway or adapter; `uuid` is null for another organization's gateway that serves hosted devices), `site`, `cause`, `offline_since`, `last_seen_at`, `last_observed_at`, `threshold_seconds`, `threshold_automatic`, `reporting_interval_seconds`, `poll_interval_seconds`, `grace_seconds`, `stopped_reason`, `muted`, `held` and `held_count`; these are null (or false and 0) for automation alerts | `Device.view` |
+| `GET alert-readings?alerts[]=…` | For 1–100 alerts: the reading each `watched` (device, name, unit, precision, `limit`, `sustained_seconds`) and that `reading` now (`value`, `quality`, `uncertain`, `source_bad`, `observed_at`, `received_at`). `limit` and `reading` are null unless one comparison of one reading decides the alert; `meta.readings_available` is false when the runtime did not answer, and the rest is still sent. A list asks for this after its rows, and never waits for it | `Device.view` |
 | `POST alerts/{uuid}/acknowledge`, `POST alerts/acknowledge` | Acknowledge one, or several | `Device.manage` |
 | `PUT alerts/{uuid}/assignee`, `POST alerts/{uuid}/comments` | Assign, comment (max 5000 characters) | `Device.manage` |
 | `GET alerts/{uuid}/deliveries`, `POST .../deliveries/{d}/retry` | Delivery history by `channel` (`email` or `push`; push rows add `devices_total`, `devices_reached` and one history row per device with `device_label` and `response_status`), retry with `{retry_generation}` on the delivery's own channel | `Device.manage` |
@@ -559,7 +565,7 @@ Under `/api/v1/organizations/{organization}`:
 | `GET workflows?kind=all` | Geofence workflows and DAG automations, each with `kind` (`geofence` or `automation`); without `kind=all`, geofence workflows only | `Device.view` |
 | `GET/PUT workflows/{uuid}/notifications`, `GET workflows/{uuid}/notification-recipients` | Recipients and options (`{revision, enabled, notify_on_clear, recipient_ids}`; reads also return `workflow_kind`) | `Device.manage` |
 | `GET alert-notifications` | Your own alert notifications here, newest first, 20 per `page`, with `meta.unread` and each alert's condition now; each has the alert's `kind`, a `subject` (`{type, uuid, name}`, null for workflow alerts) and a `workflow` (null for other kinds) | Member with `Device.view` |
-| `GET alert-notifications/summary` | `{unread, newest_unread_activation_id}`, polled by the bell | Member with `Device.view` |
+| `GET alert-notifications/summary` | `{unread, newest_unread_activation_id, waiting}`, polled by the bell; `waiting` counts the active, unacknowledged alerts of `for=me`, without the offline alerts a [mute](#muting-offline-alerts) keeps out of sight | Member with `Device.view` |
 | `POST alert-notifications/read` | Mark read with exactly one of `{ids}` (1–100), `{up_to}` (every id up to it) or `{alert_uuid}`; answers with the summary | Member with `Device.view` |
 
 `acknowledged_by`, `assigned_to` and `recipient_ids` are integer user ids

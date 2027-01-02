@@ -3733,9 +3733,17 @@ export class ApiClient {
     return `${this.baseUrl}${this.assistantPath(org, id, `/sources/${encodeURIComponent(source)}`)}`
   }
 
-  /** `query` is the alerts filters as a query string; repeat `kind[]` for several kinds; `entity_uuid` covers an entity's coverage. */
+  /**
+   * `query` is the alerts filters as a query string; repeat `kind[]` for several kinds; `entity_uuid` covers an entity's
+   * coverage; `for=me` lists your own; `sort=-severity` lists the critical ones first.
+   */
   alerts(org: string, query: string, signal?: AbortSignal) {
     return this.request<import("./alerts").AlertPage<import("./alerts").Alert>>(`/api/v1/organizations/${encodeURIComponent(org)}/alerts?${query}`, { signal })
+  }
+  /** What up to 100 alerts watch, and the values now. An alert of another organization is left out. */
+  alertReadings(org: string, alerts: string[], signal?: AbortSignal) {
+    const params = new URLSearchParams(alerts.map((alert) => ["alerts[]", alert]))
+    return this.request<import("./readings").ReadingsPage<import("./alerts").AlertReading>>(`/api/v1/organizations/${encodeURIComponent(org)}/alert-readings?${params}`, { signal })
   }
   alert(org: string, id: string) {
     return this.data<import("./alerts").Alert>(`/api/v1/organizations/${encodeURIComponent(org)}/alerts/${encodeURIComponent(id)}`)

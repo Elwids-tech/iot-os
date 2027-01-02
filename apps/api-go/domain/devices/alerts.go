@@ -473,6 +473,8 @@ type alertFilter struct {
 	search                                        string
 	// site is the agent tools' filter: alerts of the devices at one site.
 	site string
+	// forMe is the person whose own alerts are wanted: assigned to them, or told to them.
+	forMe *access.Context
 	// devices are the alerts of any of them, and from and to when they were raised: a report's
 	// period, whose end is not in it (spec 046).
 	devices  []string
@@ -572,6 +574,13 @@ func alertConditions(ctx context.Context, organization int64, f alertFilter) (st
 	}
 	if f.assignee != "" {
 		and(`a.assigned_to = ?`, f.assignee)
+	}
+	if f.forMe != nil {
+		// The bell says who was told, whatever the channel. Its rows come first: looked for per
+		// alert, every alert of the organization would be compared with every one of them.
+		and(`exists (select 1 from public.organization_user where user_id = ? and organization_id = a.organization_id)
+			and (a.assigned_to = ? or a.uuid::text in (select n.data->>'alert_uuid' `+bellRows+`))`,
+			append([]any{f.forMe.User.ID, f.forMe.User.ID}, bellArgs(f.forMe)...)...)
 	}
 	if search := strings.ToLower(strings.TrimSpace(f.search)); search != "" {
 		// What a row of the list says: its automation or kind, its device, gateway or connection, and its place.
@@ -681,9 +690,18 @@ func Alerts(r *web.Request) *web.Response {
 		{"condition", "sometimes|in:active,cleared"}, {"acknowledged", "sometimes|boolean"}, {"device", "sometimes|uuid"},
 		{"entity_uuid", "sometimes|uuid"}, {"workflow", "sometimes|uuid"}, {"assignee", "sometimes|integer|min:1"},
 		{"kind", "sometimes|array"}, {"kind.*", "string|in:" + strings.Join(alertKinds, ",")}, {"muted", "sometimes|boolean"},
-		{"group", "sometimes|in:source"}, {"search", "sometimes|string|max:255"}, {"sort", "sometimes|in:activated,-activated"}, {"page", "sometimes|integer|min:1"}, {"per_page", "sometimes|integer|min:1|max:100"},
-		{"raised_from", "sometimes|date"}, {"raised_to", "sometimes|date"},
+		{"group", "sometimes|in:source"}, {"search", "sometimes|string|max:255"}, {"sort", "sometimes|in:activated,-activated,-severity"}, {"page", "sometimes|integer|min:1"}, {"per_page", "sometimes|integer|min:1|max:100"},
+		{"raised_from", "sometimes|date"}, {"raised_to", "sometimes|date"}, {"for", "sometimes|in:me"},
 	}); invalid.Any() {
+		return invalid.Response()
+	}
+	_, grouped := fields.Get("group")
+	bySeverity := fieldText(fields, "sort") == "-severity"
+	if grouped && bySeverity {
+		// A source has alerts of any severity, and is listed by its newest.
+		invalid := &api.Invalid{}
+		invalid.Add("sort", "Sources are sorted by when their newest alert was raised.")
+
 		return invalid.Response()
 	}
 	filter := alertFilter{condition: fieldText(fields, "condition"), device: fieldText(fields, "device"), entity: fieldText(fields, "entity_uuid"),
@@ -705,6 +723,9 @@ func Alerts(r *web.Request) *web.Response {
 			*at, _ = rules.ParseTime(asked)
 		}
 	}
+	if fieldText(fields, "for") == "me" {
+		filter.forMe = in
+	}
 	// Alerts muted when they opened (spec 018) stay out of the inbox unless asked for.
 	muted := fieldText(fields, "muted") == "1"
 	filter.muted = &muted
@@ -720,19 +741,23 @@ func Alerts(r *web.Request) *web.Response {
 	if fieldText(fields, "sort") == "activated" {
 		order = "asc"
 	}
+	first := ""
+	if bySeverity {
+		first = `case a.severity when 'critical' then 0 when 'warning' then 1 else 2 end, `
+	}
 	ctx := r.Context()
 	where, args, err := alertConditions(ctx, in.OrganizationID, filter)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if _, grouped := fields.Get("group"); grouped {
+	if grouped {
 		return alertSources(r, in, where, args, order, page, perPage)
 	}
 	total, err := db.SelectOne[int](ctx, `select count(*) from public.automation_alerts a where `+where, args...)
 	if err != nil {
 		return web.Fail(err)
 	}
-	ids, err := db.Select[int64](ctx, `select a.id from public.automation_alerts a where `+where+` order by a.id `+order+` limit ? offset ?`,
+	ids, err := db.Select[int64](ctx, `select a.id from public.automation_alerts a where `+where+` order by `+first+`a.id `+order+` limit ? offset ?`,
 		append(args, perPage, (page-1)*perPage)...)
 	if err != nil {
 		return web.Fail(err)

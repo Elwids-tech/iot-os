@@ -212,6 +212,7 @@ var isolationBodies = map[string]map[string]any{
 // isolationQueries is the query some reads want before they look at their record, and that
 // some lists want before they show every kind.
 var isolationQueries = map[string]string{
+	"/v1/organizations/{organization}/alert-readings":                               "?alerts[]={alert}&alerts[]={their alert}",
 	"/v1/organizations/{organization}/assistant/conversations":                      "?scope=all",
 	"/v1/organizations/{organization}/entities/search":                              "?q=isolation",
 	"/v1/organizations/{organization}/device-readings":                              "?devices[]={device}&devices[]={their device}",

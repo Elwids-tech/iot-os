@@ -23,13 +23,13 @@ needs an SQL file in `apps/api-go/tests/template/changes`. New kit components ge
 
 ### PR 1: alerts in the API
 
-- [ ] T003 [P] [US2] Write `apps/api-go/tests/feature/alerts_for_me_test.go`: `for=me` with an alert told only, assigned only, both (once), told to somebody else, muted, assigned with its notification pruned; combined with `condition`, `acknowledged` and `group=source`; any other value 422; `sort=-severity` and its 422 with `group`; `waiting` for the same cases and 0 for someone who is not a member; another organization's alerts absent
-- [ ] T004 [P] [US2] Write `apps/api-go/tests/feature/alert_readings_test.go`: every case of [the contract](contracts/api.md#get-alert-readingsalerts-pr-1): a comparison, a hysteresis, a window, several readings, an offline alert, a definition without its alert step; 0 and 101 UUIDs; another organization's left out; no `Device.view`; a runtime that fails
-- [ ] T005 [US2] Describe the additions and `v1.alert-readings` in `contracts/openapi/openapi.json`; add them to `packages/api-client/src/alerts.ts` and `index.ts`
-- [ ] T006 [US2] Add `forMe` to `alertFilter` and the severity order in `apps/api-go/domain/devices/alerts.go`, and `waiting` in `bell.go` from the same condition
-- [ ] T007 [US2] Generalise `alertTrigger` to `alertTriggers` for many alerts in `apps/api-go/domain/devices/alerttrigger.go`, with one query for the steps and one for the names. The alert page's answers do not change
-- [ ] T008 [US2] Write `apps/api-go/domain/devices/alertreadings.go` and its route in `routes/api.go`, one runtime request for all devices; add the changed and new operations to `conformance/ported.json`
-- [ ] T009 [US2] Look at the query plan of `for=me` with 10,000 notifications and 50,000 alerts on a throwaway database; record it in the pull request
+- [x] T003 [P] [US2] Write `apps/api-go/tests/feature/alerts_for_me_test.go`: `for=me` with an alert told only, assigned only, both (once), told to somebody else, muted, assigned with its notification pruned; combined with `condition`, `acknowledged` and `group=source`; any other value 422; `sort=-severity` and its 422 with `group`; `waiting` for the same cases and 0 for someone who is not a member; another organization's alerts absent
+- [x] T004 [P] [US2] Write `apps/api-go/tests/feature/alert_readings_test.go`: every case of [the contract](contracts/api.md#get-alert-readingsalerts-pr-1): a comparison, a hysteresis, a window, several readings, an offline alert, a definition without its alert step; 0 and 101 UUIDs; another organization's left out; no `Device.view`; a runtime that fails
+- [x] T005 [US2] Describe the additions and `v1.alert-readings` in `contracts/openapi/openapi.json`; add them to `packages/api-client/src/alerts.ts` and `index.ts`
+- [x] T006 [US2] Add `forMe` to `alertFilter` and the severity order in `apps/api-go/domain/devices/alerts.go`, and `waiting` in `bell.go` from the same condition
+- [x] T007 [US2] Generalise `alertTrigger` to `alertWatches` for many alerts in `apps/api-go/domain/devices/alerttrigger.go`, with one query for the steps and one for the names. The alert page's answers do not change
+- [x] T008 [US2] Write `apps/api-go/domain/devices/alertreadings.go` and its route in `routes/api.go`, one runtime request for all devices; add the changed and new operations to `conformance/ported.json`
+- [x] T009 [US2] Look at the query plan of `for=me` with 10,000 notifications and 50,000 alerts on a throwaway database; record it in the pull request
 
 ### PR 2: a device's main reading in the API
 

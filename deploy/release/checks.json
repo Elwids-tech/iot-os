@@ -51,7 +51,8 @@
     "POST api/v1/admin/billing/invoices/{invoice}/issue",
     "GET api/v1/billing-accounts/{billingAccount}/usage",
     "POST api/v1/billing-accounts/{billingAccount}/invoices/{invoice}/checkout/returned",
-    "POST api/stripe/webhook"
+    "POST api/stripe/webhook",
+    "GET api/v1/organizations/{organization}/alert-readings"
   ],
   "tables": [
     "assistant_settings", "assistant_provider_keys",

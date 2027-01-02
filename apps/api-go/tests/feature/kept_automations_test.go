@@ -140,7 +140,7 @@ func Test_automation_bell_follows_device_access(t *testing.T) {
 
 		return res.Body
 	}
-	const nothing = `{"data":{"newest_unread_activation_id":null,"unread":0}}`
+	const nothing = `{"data":{"newest_unread_activation_id":null,"unread":0,"waiting":0}}`
 	before := unread()
 	if jsonEqual(t, before, nothing) {
 		t.Fatal("the fixture has nothing unread")
