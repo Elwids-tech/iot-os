@@ -403,7 +403,7 @@ async function setup(page: Page, options: Options = {}) {
   return state
 }
 
-/** The tabs, the menu with the organization and the person's own pages, and the bell on Home and Alerts (spec 056). */
+/** The tabs, the menu with the organization and the person's own pages (spec 056). The bell is a computer's. */
 async function expectShellReachable(page: Page) {
   const tabs = page.getByRole("navigation", { name: "Main", exact: true })
   const here = page.url()
@@ -415,7 +415,7 @@ async function expectShellReachable(page: Page) {
   if (await back.count()) await back.click()
   const opener = header.getByRole("button", { name: /(^M|, m)enu$/ })
   await expect(opener).toBeVisible()
-  if (/\/(home|alerts)(\?|$)/.test(page.url())) await expect(page.getByRole("button", { name: /^Notifications/ })).toBeVisible()
+  await expect(page.getByRole("button", { name: /^Notifications/ })).toHaveCount(0)
   await opener.click()
   const menu = page.getByRole("dialog", { name: "Menu" })
   await expect(menu.getByRole("link", { name: "Acme Plant Operations" })).toBeVisible()
@@ -486,7 +486,7 @@ for (const viewport of viewports) {
       await expectShellReachable(page)
 
       await detail.getByRole("button", { name: "Acknowledge alert" }).click()
-      await expect(detail.getByText("Acknowledged by Manager")).toBeVisible()
+      await expect(detail.getByRole("status").filter({ hasText: /^Acknowledged by Manager, / })).toBeInViewport()
       expect(state.acknowledged).toEqual([alertIds.latest])
 
       await detail.getByRole("combobox", { name: "Assignee" }).click()
@@ -523,7 +523,7 @@ for (const viewport of viewports) {
     test("the Alerts filters sheet holds every filter and rows stack", async ({ page }) => {
       const state = await setup(page)
       await page.goto(alertsPath)
-      const list = page.getByRole("list", { name: "Alerts", exact: true })
+      const list = page.getByRole("list", { name: /^Alerts, \d+ not acknowledged$/ })
       await expect(list.getByRole("listitem")).toHaveCount(1)
       await expectPhoneFit(page)
       await expectShellReachable(page)
@@ -538,19 +538,21 @@ for (const viewport of viewports) {
 
       await sheet.getByRole("combobox", { name: "Acknowledgement" }).click()
       await page.getByRole("option", { name: "Unacknowledged", exact: true }).click()
-      await expect.poll(() => state.queries.at(-1)?.get("acknowledged")).toBe("0")
+      await expect(page).toHaveURL(/acknowledged=0/)
       await sheet.getByRole("button", { name: "Done" }).click()
       await expect(page.getByRole("button", { name: "Filters, 1 active" })).toBeVisible()
 
-      // Ticking a card brings Acknowledge up in a bar at the bottom of the screen.
+      // Ticking a row brings Acknowledge up in a bar at the bottom of the screen.
+      await page.getByRole("button", { name: "More actions" }).click()
+      await page.getByRole("button", { name: "Select", exact: true }).click()
       await list.getByRole("checkbox").first().click()
       const bar = page.locator('[data-sticky-bar]')
-      await expect(bar.getByRole("button", { name: /^Acknowledge selected/ })).toBeInViewport()
+      await expect(bar.getByRole("button", { name: /^Acknowledge \d+ alert/ })).toBeInViewport()
       await expectPhoneFit(page)
-      await page.getByRole("button", { name: "Clear selection" }).click()
+      await page.getByRole("button", { name: "Stop selecting" }).click()
       await expect(bar).toHaveCount(0)
 
-      // One stacked card per source: title with the device, state and time; opening it shows the alert alone.
+      // One row per source; opening it shows the alert alone.
       await list.getByRole("link").first().click()
       await expect(page).toHaveURL(new RegExp(`${alertsPath}/${alertIds.latest}`))
       await expect(page.getByRole("region", { name: "Alert detail" })).toBeVisible()

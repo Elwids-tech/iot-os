@@ -100,6 +100,8 @@ export function PageHeader({
   back,
   meta,
   actions,
+  phoneTools,
+  phoneTitle = true,
   children,
   className,
   helpContext,
@@ -109,6 +111,10 @@ export function PageHeader({
   back?: { to: string; label: string }
   meta?: React.ReactNode
   actions?: React.ReactNode
+  /** In a phone's one-row header: icons of the page's own, such as its list's search and filters. */
+  phoneTools?: React.ReactNode
+  /** False when the page draws its own h1 under a phone's one-row header. */
+  phoneTitle?: boolean
   children?: React.ReactNode
   className?: string
   helpContext?: string
@@ -169,16 +175,19 @@ export function PageHeader({
               <span className="sr-only">Back to {back.label}</span>
             </Link>
           )}
-          <h1
-            className={cn(
-              "line-clamp-2 min-w-0 flex-1 basis-24 font-semibold tracking-tight",
-              inner ? "text-base leading-snug" : "text-2xl leading-tight",
-            )}
-          >
-            {(inner ? undefined : phoneBar.title) ?? heading ?? title}
-          </h1>
+          {phoneTitle && (
+            <h1
+              className={cn(
+                "line-clamp-2 min-w-0 flex-1 basis-24 font-semibold tracking-tight",
+                inner ? "text-base leading-snug" : "text-2xl leading-tight",
+              )}
+            >
+              {(inner ? undefined : phoneBar.title) ?? heading ?? title}
+            </h1>
+          )}
           <div className="ml-auto flex max-w-full shrink-0 items-center justify-end gap-2">
             {!inner && phoneBar.tools}
+            {phoneTools}
             {shown !== undefined && (
               <div data-slot={inner ? undefined : "phone-bar-action"} className="contents">
                 {shown}

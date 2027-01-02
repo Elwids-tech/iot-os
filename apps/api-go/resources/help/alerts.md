@@ -45,7 +45,7 @@
   "required_capabilities": [
     "devices.view"
   ],
-  "revision": 9,
+  "revision": 10,
   "summary": "**Alerts** records live conditions and the team’s response, including acknowledgment, assignment, and comments. It lists automation alerts and the offline alerts the platform raises by itself. Its Event log tab and **My notifications** replace the notification center.",
   "questions": [
     "How do I add an alert?",
@@ -99,6 +99,8 @@
 
 ## Before you start
 Viewing requires device viewing permission. Response actions require their respective device management capabilities. My notifications are personal and apply across your organizations.
+
+On a phone, **Alerts** opens on **For you**: the active alerts you were told about or are assigned. With none, it opens on **All active**. Each row says why, such as the newest value and its limit; tap its check to acknowledge it. Search and filters are icons at the top, and **More actions** has **What I was told** (the bell’s list, its sound and **Mark all read**), the **Event log**, **Select** and sorting.
 
 ## Steps
 1. Open **Alerts**. The tabs show **Active** alerts first; choose **Cleared** or **All** for history. Search by alert, device, gateway, or place, sort by when an alert was activated, and choose **Filters** to narrow the list by acknowledgment, kind (**Automation**, **Device offline**, **Gateway offline**), device, place, workflow, or alerts assigned to you. **Group by** gathers the rows under headings, such as one for each place. An automation’s alert belongs to every device whose readings it checks, so filtering by any of those devices finds it; a device the automation only sends commands to is not one of them.

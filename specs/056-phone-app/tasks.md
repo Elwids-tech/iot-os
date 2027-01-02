@@ -63,15 +63,16 @@ needs an SQL file in `apps/api-go/tests/template/changes`. New kit components ge
 
 **Independent test**: quickstart 3 to 6 from the list and the alert, 9 and 13.
 
-- [ ] T024 [US2] Draw what [Alerts](contracts/screens.md#alerts) and [One alert](contracts/screens.md#one-alert) have to draw; the owner looks at them
-- [ ] T025 [US2] Add `phoneRow` and `sections` to `packages/ui/src/components/data-table.tsx` by [R10](research.md#r10-lists-on-phones), with stories for selecting, empty and failed sections. Lists without them draw as today
-- [ ] T026 [US2] Add `mayAcknowledge`, the views and their addresses to `apps/portal/src/alerts/model.ts` with tests: **For you** opens first only when it has an active alert, and an address that names a view or a filter wins
-- [ ] T027 [US2] Write the phone row in `apps/portal/src/alerts/AlertRow.tsx`: why in one line by kind, the value with its age from `alert-readings`, the check by [R9](research.md#r9-acknowledging-from-a-row), a refusal on the row
-- [ ] T028 [US2] Give `apps/portal/src/alerts/Alerts.tsx` the views, sections and header tools at phone width; keep the filters, sort, selection, mutes and event log reachable
-- [ ] T029 [US2] Add **What I was told** in `apps/portal/src/alerts/ToldList.tsx` from the bell's list, with mark all read, sound and my notifications; leave the bell out of the phone header. Opening an alert marks it read, as today
-- [ ] T030 [US3] Reorder `apps/portal/src/alerts/AlertDetail.tsx` at phone width, keep the bottom bar after acknowledging with who did it, and add **Ask why** with `start({ text })`, absent without the assistant
-- [ ] T031 [US3] Extend `apps/portal/e2e/phone.spec.ts` and add `phone-alerts.spec.ts`: acknowledging from a row and the alert, nothing shown as acknowledged while the answer is held back or refused (SC-007), a viewer, repeats, an unavailable runtime, first alert within the top quarter at 390 × 844 (SC-002), every part of the alert present for an automation, offline and cleared alert
-- [ ] T032 [US2] Say how alerts look on a phone in `docs/features/alerts.md`, `apps/api-go/resources/help/alerts.md` and `alert-notifications.md`
+- [x] T024 [US2] Draw what [Alerts](contracts/screens.md#alerts) and [One alert](contracts/screens.md#one-alert) have to draw; the owner looks at them
+- [x] T025 [US2] Add rows and sections for phones in `packages/ui/src/components/phone-list.tsx` by [R10](research.md#r10-lists-on-phones), with stories for selecting, empty and failed sections. Lists without them draw as today
+- [x] T026 [US2] Add `mayAcknowledge`, the views and their addresses to `apps/portal/src/alerts/model.ts` with tests: **For you** opens first only when it has an active alert, and an address that names a view or a filter wins
+- [x] T027 [US2] Write the phone row in `apps/portal/src/alerts/AlertRow.tsx`: why in one line by kind, the value with its age from `alert-readings`, the check by [R9](research.md#r9-acknowledging-from-a-row), a refusal on the row
+- [x] T028 [US2] Give `apps/portal/src/alerts/Alerts.tsx` the views, sections and header tools at phone width; keep the filters, sort, selection, mutes and event log reachable
+- [x] T029 [US2] Add **What I was told** in `apps/portal/src/alerts/ToldList.tsx` from the bell's list, with mark all read, sound and my notifications; leave the bell out of the phone header. Opening an alert marks it read, as today
+- [x] T030 [US3] Reorder `apps/portal/src/alerts/AlertDetail.tsx` at phone width, keep the bottom bar after acknowledging with who did it, and add **Ask why** with `start({ text })`, absent without the assistant
+- [x] T031 [US3] Extend `apps/portal/e2e/phone.spec.ts` and add `phone-alerts.spec.ts`: acknowledging from a row and the alert, nothing shown as acknowledged while the answer is held back or refused (SC-007), a viewer, repeats, an unavailable runtime, first alert within the top quarter at 390 × 844 (SC-002), every part of the alert present for an automation, offline and cleared alert
+- [x] T032 [US2] Say how alerts look on a phone in `docs/features/alerts.md`, `apps/api-go/resources/help/alerts.md` and `alert-notifications.md`
+- [x] T060 Add pull to refresh to the installed app: `packages/ui/src/components/pull-to-refresh.tsx` and `apps/portal/src/pwa/refreshPage.ts` by [R15](research.md#r15-pull-to-refresh), with browser tests for a pull that is long enough, one that is not, a sheet, unsaved words and a browser's tab
 
 ### PR 5: Home
 
@@ -138,7 +139,7 @@ PR 0 ─┬─ PR 1 ── PR 3 ─┬─ PR 4 ── PR 5
                        └─ PR 8            all ── PR 9
 ```
 
-- PR 6 needs both PR 2 and PR 3, and takes `phoneRow` (T025) from PR 4. If PR 6 is built first, it brings
+- PR 6 needs both PR 2 and PR 3, and takes `PhoneList` (T025) from PR 4. If PR 6 is built first, it brings
   T025 with it.
 - Drawings (T013, T024, T033, T037, T042, T048) can be made ahead, all at once if the owner likes.
 
@@ -165,6 +166,7 @@ marked `[P]`.
 | FR-042 | T016, T022, T035, and the existing suites unchanged |
 | FR-043 | T023, T032, T047, T058 |
 | FR-044 | T056 |
+| FR-045 | T060 |
 
 ## Implementation strategy
 

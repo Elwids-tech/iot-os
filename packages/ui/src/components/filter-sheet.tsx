@@ -25,6 +25,7 @@ function FilterSheet({
   description,
   count = 0,
   onReset,
+  icon = false,
   className,
   children,
 }: {
@@ -35,6 +36,8 @@ function FilterSheet({
   count?: number
   /** Shows **Clear filters** while any filter is active. */
   onReset?: () => void
+  /** The icon alone, for a phone's one-row header. */
+  icon?: boolean
   className?: string
   children: React.ReactNode
 }) {
@@ -42,16 +45,21 @@ function FilterSheet({
     <Sheet>
       <SheetTrigger asChild>
         <Button
-          variant="outline"
-          size="sm"
+          variant={icon ? "ghost" : "outline"}
+          size={icon ? "icon-sm" : "sm"}
           data-slot="filter-sheet-trigger"
           aria-label={count > 0 ? `Filters, ${count} active` : "Filters"}
-          className={className}
+          className={cn(icon && "relative", className)}
         >
-          <ListFilterIcon data-icon="inline-start" />
-          Filters
+          <ListFilterIcon data-icon={icon ? undefined : "inline-start"} />
+          {!icon && "Filters"}
           {count > 0 && (
-            <span className="grid min-w-4.5 place-items-center rounded-full bg-primary px-1 text-micro leading-4.5 font-semibold text-primary-foreground tabular-nums">
+            <span
+              className={cn(
+                "grid min-w-4.5 place-items-center rounded-full bg-primary px-1 text-micro leading-4.5 font-semibold text-primary-foreground tabular-nums",
+                icon && "absolute -top-0.5 -right-0.5",
+              )}
+            >
               {count}
             </span>
           )}

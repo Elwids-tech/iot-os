@@ -26,7 +26,7 @@
   "required_capabilities": [
     "devices.view"
   ],
-  "revision": 2,
+  "revision": 3,
   "summary": "Install the app on your phone, turn on push, and get the alerts from your bell as notifications, even while the app is closed. Choose which levels and organizations reach your devices.",
   "questions": [
     "How do I get alerts on my phone?",
@@ -47,9 +47,11 @@ On iPhone and iPad, push needs iOS or iPadOS 16.4 or later and works only in the
 ## Steps
 1. **Install on Android.** Open the web app in Chrome, open your user menu and choose **Install app**, then confirm. You can also use the browser menu's **Install app** or **Add to Home screen**.
 2. **Install on iPhone and iPad.** Open the web app in Safari, tap **Share**, then **Add to Home Screen** and **Add**. Open the app from your Home Screen and sign in there once: it keeps its own sign-in, separate from Safari's. Turn on **Keep me signed in** so it stays signed in for 30 days.
-3. **Turn on push.** In the app, open your user menu and choose **My notifications**, then **Turn on push on this device**, and allow notifications when asked. A test notification arrives within seconds. You can also turn it on from the button at the bottom of the bell.
+3. **Turn on push.** In the app, open your user menu and choose **My notifications**, then **Turn on push on this device**, and allow notifications when asked. A test notification arrives within seconds. You can also turn it on from **Alerts**, under **More actions** and **What I was told**.
 4. **Choose levels and organizations.** Under **What gets pushed**, choose which levels reach your devices (**Critical**, **Warning**, **Info** and **Cleared**) and switch off any organization you don't want pushes from, then select **Save changes**. **Turn off push everywhere** stops every push and keeps your choices and devices for later.
 5. **Manage your devices.** The device list shows each phone or browser with push, when it was added and when a push last reached it. **Send test** checks one; **Remove** stops push there and signs that device out, which is how you deal with a lost phone.
+
+In the installed app, pull a page down from its top and let go to ask for its newest data. Pages also refresh by themselves.
 
 ## Expected result
 New alerts that reach your bell arrive as notifications on every device with push, with their level, automation, device and organization. A cleared alert replaces its earlier notification. When many alerts arrive within a minute from one organization, you get the first three and then one summary, such as **7 more alerts**, that opens the active alerts. The bell still lists every alert, whatever your push choices.

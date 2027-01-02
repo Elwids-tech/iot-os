@@ -53,6 +53,30 @@ address, so a filtered list can be shared.
 
 An alert opens in a sheet over the table, at its own address; on phones it is a page.
 
+### On a phone
+
+At phone width ([spec 056](../../specs/056-phone-app/spec.md)) the page is a list with three
+views, each with its count:
+
+- **For you**: active alerts you were told of or are assigned (`for=me`). The page opens here
+  when there is one, otherwise on **All active**. It chooses once a visit, and an address that
+  names a view or a filter wins (`viewOf` in `model.ts`).
+- **All active**, and **Cleared**. Active and cleared together is **Both** in the filters.
+
+The active views put what nobody has acknowledged first and the rest under it, each part with its
+number and its own **Show more**. A row says what the alert is, why (the newest value with its age
+and the limit, when it was last heard, or the kind), where, how long and who has it. The values come
+from `alert-readings` after the list; when they cannot be read the list says so once.
+
+The check on a row acknowledges it, by alert UUID. A row of several asks the API for their UUIDs
+with the list's own filters first, so **For you** never acknowledges somebody else's alerts. The
+check turns until the API has answered, and a refusal stays on the row: nothing is shown as
+acknowledged before it is.
+
+Search and filters are icons in the header. **More actions** has **What I was told** (the
+[bell](#in-app-notifications)'s list, sound, **Mark all read** and push), the event log, **Select**,
+sorting and notification settings.
+
 ### What the detail shows
 
 An alert opens with its state and how long, the automation (or the offline kind) as
@@ -76,6 +100,12 @@ alert** beside them. Then, in order:
   the comment box under it. **Delivery details** unfolds the table with devices
   reached, attempts and **Retry**; it starts open,
   on phones only when a delivery failed.
+
+On a phone the same parts stand in another order: severity, how long and the title; what
+happened, with the newest value large and the limit beside it; the facts, with the device, place and
+assignee among them; repeats; activity; deliveries. The bar at the bottom has **Ask why**, which
+opens the assistant with the alert attached and a question that is written but not sent, and
+**Acknowledge alert**, or who acknowledged it and when.
 
 `trigger` is on one alert only (`GET alerts/{uuid}`, acknowledge and assign), never in
 lists, and null for geofence and offline alerts. It is read from the frozen definition
@@ -417,8 +447,10 @@ first, 20 at a time with **Show older**: automation, device, **Activated** or
 - **Waiting for you**: the API also answers how many active, unacknowledged alerts you
   were told of or are assigned (`waiting`), whether or not you read their
   notifications. Once a notification is removed (see Retention), an alert that is not
-  assigned to you is no longer among yours. No page shows this yet
-  ([spec 056](../../specs/056-phone-app/spec.md)).
+  assigned to you is no longer among yours. It is the number on the phone's **Alerts** tab
+  and decides whether Alerts opens on **For you**.
+- **On a phone** there is no bell, except on a dashboard in kiosk mode: **What I was told**
+  (`alerts/told`, under **More actions** on Alerts) has its list, sound and **Mark all read**.
 - **Sound**: a short two-note chime, synthesized in the browser, for a new activation
   (never for a clear, and never for what was already there when the page loaded).
   Several arrivals between checks chime once, and one tab of the browser plays it.

@@ -364,8 +364,15 @@ html.standalone [data-slot="sheet-content"][data-mobile="true"] {
  * a bar's own padding, and an installed app on a computer keeps its layout (FR-008).
  */
 @media (max-width: 767.98px), (pointer: coarse) {
-  html.standalone :is([data-sticky-bar], [data-slot="sheet-content"][data-side="bottom"]) {
+  html.standalone :is([data-sticky-bar], [data-slot="filter-sheet"], [data-slot="sheet-content"][data-side="bottom"]) {
     padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  }
+}
+
+/* An installed app refreshes a page with its own pull (PullToRefresh), not by loading the whole app again. */
+@media (max-width: 767.98px) {
+  html.standalone {
+    overscroll-behavior-y: none;
   }
 }
 

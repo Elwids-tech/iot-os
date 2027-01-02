@@ -42,6 +42,7 @@ import {
   ThemePicker,
 } from "@iot-os/ui/components/theme-picker"
 import { PageHeader, PhoneBarContext } from "@iot-os/ui/components/page-header"
+import { PullToRefresh } from "@iot-os/ui/components/pull-to-refresh"
 import { ColorMark } from "@iot-os/ui/components/color-mark"
 import { ConnectionNotice } from "@iot-os/ui/components/connection-notice"
 import { OfflineScreen } from "@iot-os/ui/components/offline-screen"
@@ -110,6 +111,7 @@ import { announceSession, heardLate, onSessionChange, sessionEnded, type Session
 import { SIGNED_OUT_HERE, unsubscribeHere } from "./pwa/push"
 import { PushNavigation, PushSync } from "./pwa/PushSync"
 import { standalone } from "./pwa/install"
+import { refreshPage } from "./pwa/refreshPage"
 import { AccountMenu, SECURITY_PATH } from "./shell/AccountMenu"
 import { initials, Mark } from "./shell/Mark"
 import { activeFor, destinations, devicesCan, footerItems, navigationGroups, phoneNavigation, sectionPath } from "./shell/navigation"
@@ -1095,6 +1097,7 @@ function PortalShellContent({ user, departing }: ShellProps) {
   const location = useLocation()
   const signedOut = useSignedOut()
   const { dirty } = useDirtyContext()
+  const cache = useQueryClient()
   const [logoutConfirm, setLogoutConfirm] = useState(false)
   const panel = usePanel()
   const assistantOpen = panel.open && panel.tab === "ask"
@@ -1238,12 +1241,9 @@ function PortalShellContent({ user, departing }: ShellProps) {
         </button>
       </>
     ) : undefined,
-    tools: org && (
-      <>
-        {page === "home" && <Button variant="ghost" size="icon-sm" aria-label="Search or jump to" onClick={openSearch}><SearchIcon /></Button>}
-        {/* Until Alerts has what the bell lists (spec 056, PR 4). */}
-        {bellVisible && (page === "home" || page === "alerts") && <AlertBell />}
-      </>
+    // No bell: the Alerts tab counts what waits, and Alerts has what the bell lists (FR-018).
+    tools: org && page === "home" && (
+      <Button variant="ghost" size="icon-sm" aria-label="Search or jump to" onClick={openSearch}><SearchIcon /></Button>
     ),
     menu: !(org && page === "home") && (
       <Button variant="ghost" size="icon-sm" aria-label="Menu" aria-haspopup="dialog" onClick={openMenu}><MenuIcon /></Button>
@@ -1324,6 +1324,8 @@ function PortalShellContent({ user, departing }: ShellProps) {
             assistantPage && (phone ? "min-h-0 overflow-hidden" : "h-svh overflow-hidden"),
           )}
         >
+          {/* A browser's tab reloads on a pull by itself; an installed app has nothing (FR-045). */}
+          {phone && standalone() && org && !kiosk && !assistantPage && !dirty && <PullToRefresh onRefresh={() => refreshPage(cache)} />}
           <ImpersonationBanner user={user} leaving={leaving} onLeave={requestLeave} />
           {logoutError ? (
             <div className="p-4 md:px-(--page-gutter)">

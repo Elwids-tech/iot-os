@@ -153,6 +153,10 @@ behind **More actions**. Without `phoneRow` cards are drawn as today.
 **Rationale**: Alerts and Devices keep one table definition for both widths, and the portal's other lists do
 not change.
 
+**As built (PR 4)**: the rows and sections are `PhoneList`, beside `DataTable` and not inside it. Alerts asks for
+two lists with pages of their own on a phone and for one on a computer, so one table could not hold both. They
+share the filter definitions, which `DataFilterSheet` draws for a phone's header. Devices takes `PhoneList` too.
+
 **Alternatives**: a separate phone list (loses filters, selection and states, or repeats them).
 
 ## R11: Dashboards in two columns
@@ -195,3 +199,15 @@ and history, linked from the controls.
 
 **Rationale**: two addresses for the two parts exist already. The tiles, their states and when they send
 come from spec 040 and are not touched.
+
+## R15: Pull to refresh
+
+**Decision**: one `PullToRefresh` in the shell refetches the active queries. Only the installed app has it, on
+every page except the assistant's, kiosk mode, and one with unsaved words.
+
+**Rationale**: an installed app has no reload on an iPhone, and on Android the browser's own loads the whole app
+again. A browser's tab has its own pull already, and two would fight. Forms may take a refetched record as their
+new starting point, so a page with unsaved words is left alone.
+
+**Alternatives**: loading the page again (slow, and loses what was typed); one per list (the same gesture would
+work on some screens only).

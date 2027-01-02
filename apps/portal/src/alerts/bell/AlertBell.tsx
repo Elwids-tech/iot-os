@@ -1,18 +1,15 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { useInfiniteQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { BellIcon, BellRingIcon } from "lucide-react";
-import type { AlertNotificationPage, AlertNotificationReadInput } from "@iot-os/api-client";
 import { Button } from "@iot-os/ui/components/button";
 import { EmptyState } from "@iot-os/ui/components/empty-state";
 import { Label } from "@iot-os/ui/components/label";
 import { NotificationBell, type NotificationBellItem } from "@iot-os/ui/components/notification-bell";
 import { Switch } from "@iot-os/ui/components/switch";
-import { api } from "../../lib/api";
-import { support as pushSupport } from "../../pwa/push-support";
-import { usePushSettings, useThisDevice, useTurnOnPush } from "../../pwa/usePush";
+import { usePushOffer } from "../../pwa/usePush";
 import { useAlertBell } from "./AlertBellProvider";
-import { alertBellKeys, notificationNames } from "./model";
+import { notificationNames } from "./model";
+import { useNotifications } from "./useNotifications";
 
 /**
  * The alert bell in every page header (spec 022): the alerts this person received as
@@ -21,42 +18,13 @@ import { alertBellKeys, notificationNames } from "./model";
 export function AlertBell() {
   const bell = useAlertBell();
   const [open, setOpen] = useState(false);
-  const cache = useQueryClient();
   const org = bell?.org ?? "";
   // Push on this browser (spec 033, FR-017): offered here until this browser has a device.
   const user = bell?.userId;
-  const push = usePushSettings(Boolean(bell) && open);
-  const here = useThisDevice(user);
-  const turnOn = useTurnOnPush(user);
-  const list = useInfiniteQuery({
-    queryKey: alertBellKeys.list(org),
-    queryFn: ({ pageParam, signal }) => api.alertNotifications(org, pageParam, signal),
-    initialPageParam: 1,
-    getNextPageParam: (last: AlertNotificationPage) =>
-      last.meta.current_page < last.meta.last_page ? last.meta.current_page + 1 : undefined,
-    enabled: Boolean(bell) && open,
-    refetchInterval: open ? 15_000 : false,
-  });
+  const push = usePushOffer(user, Boolean(bell) && open);
+  const { list, notifications, markRead } = useNotifications(org, Boolean(bell) && open);
   if (!bell) return null;
 
-  const notifications = list.data?.pages.flatMap((page) => page.data) ?? [];
-  const markRead = (input: AlertNotificationReadInput, read: (id: string) => boolean) => {
-    const at = new Date().toISOString();
-    cache.setQueryData<InfiniteData<AlertNotificationPage>>(alertBellKeys.list(org), (data) =>
-      data && {
-        ...data,
-        pages: data.pages.map((page) => ({
-          ...page,
-          data: page.data.map((item) => (!item.read_at && read(item.id) ? { ...item, read_at: at } : item)),
-        })),
-      },
-    );
-    void api
-      .markAlertNotificationsRead(org, input)
-      .then((summary) => cache.setQueryData(alertBellKeys.summary(org), summary))
-      .catch(() => undefined)
-      .finally(() => void cache.invalidateQueries({ queryKey: alertBellKeys.list(org) }));
-  };
   const items: NotificationBellItem[] = notifications.map((item) => ({
     id: item.id,
     title: notificationNames(item).title,
@@ -70,11 +38,6 @@ export function AlertBell() {
   }));
   const newest = notifications[0];
   const unread = bell.summary?.unread;
-  const publicKey = push.data?.available ? push.data.public_key : null;
-  const registered = Boolean(here && push.data?.devices.some((device) => device.uuid === here));
-  const support = pushSupport();
-  // A browser that already said no is sent to My notifications, which explains how to allow it.
-  const offerPush = Boolean(publicKey) && !registered;
 
   return (
     <NotificationBell
@@ -130,11 +93,11 @@ export function AlertBell() {
           <Link to={`/organizations/${org}/alerts`} onClick={() => setOpen(false)} className="text-primary underline-offset-4 hover:underline">
             All alerts
           </Link>
-          {offerPush &&
-            (support === "supported" ? (
-              <Button variant="outline" size="xs" disabled={turnOn.pending} onClick={() => publicKey && turnOn.run(publicKey)}>
+          {push.offered &&
+            (push.supported ? (
+              <Button variant="outline" size="xs" disabled={push.pending} onClick={push.turnOn}>
                 <BellRingIcon data-icon="inline-start" />
-                {turnOn.pending ? "Turning on…" : "Turn on push on this device"}
+                {push.pending ? "Turning on…" : "Turn on push on this device"}
               </Button>
             ) : (
               <Link
