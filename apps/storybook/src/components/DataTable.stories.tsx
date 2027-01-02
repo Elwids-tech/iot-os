@@ -5,7 +5,7 @@ import { DataTable, RefLink, RowLink, ToolbarButton, type DataColumn } from "@io
 import { DropdownMenuItem } from "@iot-os/ui/components/dropdown-menu"
 import { Freshness } from "@iot-os/ui/components/freshness"
 import { Status } from "@iot-os/ui/components/status-mark"
-import { InboxIcon } from "lucide-react"
+import { GalleryThumbnailsIcon, ImageIcon, InboxIcon, ListIcon } from "lucide-react"
 import { fleet, now, type FixtureDevice } from "../fixtures"
 
 const meta: Meta = { title: "Components/DataTable" }
@@ -295,3 +295,45 @@ function OneAction() {
  * one open in a record sheet.
  */
 export const OneBulkAction: StoryObj = { render: () => <OneAction /> }
+
+function Places() {
+  const [gallery, setGallery] = useState(true)
+  return (
+    <DataTable
+      id="story-gallery"
+      label="Devices"
+      noun={["device", "devices"]}
+      rows={fleet.slice(0, 6)}
+      rowKey={(d) => d.uuid}
+      rowLabel={(d) => d.name}
+      rowHref={(d) => `/devices/${d.uuid}`}
+      columns={[
+        { id: "device", header: "Device", mobile: "title", sortable: true, value: (d) => d.name, cell: (d) => <RowLink to={`/devices/${d.uuid}`}>{d.name}</RowLink> },
+        { id: "status", header: "Status", mobile: "badge", value: (d) => d.presence, cell: (d) => <Status value={d.presence} /> },
+      ]}
+      gallery={
+        gallery
+          ? (d) => (
+              <>
+                <div className="flex aspect-video items-center justify-center rounded-t-box border-b bg-sunken text-muted-foreground">
+                  <ImageIcon className="size-6" aria-hidden />
+                </div>
+                <div className="flex min-w-0 flex-col gap-0.5 py-2.5 pr-10 pl-3">
+                  <RowLink to={`/devices/${d.uuid}`} className="truncate">{d.name}</RowLink>
+                  <Status value={d.presence} />
+                </div>
+              </>
+            )
+          : undefined
+      }
+      toolbar={<ToolbarButton icon={gallery ? <ListIcon /> : <GalleryThumbnailsIcon />} label={gallery ? "Show as a list" : "Show pictures"} onClick={() => setGallery(!gallery)} />}
+      rowActions={() => <DropdownMenuItem>Open</DropdownMenuItem>}
+    />
+  )
+}
+
+/**
+ * `gallery` draws each row as a card, for things people know by how they look. The page offers
+ * the choice with a `ToolbarButton`; sorting moves to a menu, as on phones.
+ */
+export const Gallery: StoryObj = { render: () => <Places /> }

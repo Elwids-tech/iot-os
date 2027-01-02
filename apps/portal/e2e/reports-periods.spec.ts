@@ -31,10 +31,11 @@ test("prepares the next period with the open actions, and the last words beside 
   await expect(page).toHaveURL(new RegExp(`${nextId}$`))
   await expect(page.getByText("Draft of December 2026")).toBeVisible()
   const settings = page.getByRole("tabpanel", { name: "Page" })
-  await expect(settings.getByLabel("Message")).toHaveValue("")
-  await expect(settings.getByText("For November 2026 it said")).toHaveCount(2)
-  await expect(settings.getByText("A warm November")).toBeVisible()
-  await expect(settings.getByText("The curtain was torn.")).toBeVisible()
+  const words = page.getByRole("region", { name: "Words" })
+  await expect(words.getByLabel("Message")).toHaveValue("")
+  await expect(words.getByText("For November 2026 it said")).toHaveCount(2)
+  await expect(words.getByText("A warm November")).toBeVisible()
+  await expect(words.getByText("The curtain was torn.")).toBeVisible()
   expect(await violations(page)).toEqual([])
   await pagesOf(page).nth(4).click()
   await expect(settings.getByLabel("What", { exact: true })).toHaveValue("Fit the curtain")
@@ -45,8 +46,8 @@ test("prepares the next period with the open actions, and the last words beside 
   expect(mock.prepared).toEqual([{}])
 
   // November is as it was.
-  await page.getByRole("button", { name: "More for this report" }).click()
-  await page.getByRole("menuitem", { name: "Open November 2026" }).click()
+  await page.getByRole("combobox", { name: "Edition" }).click()
+  await page.getByRole("option", { name: "November 2026", exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`${issuedId}$`))
   await expect(page.getByRole("heading", { name: "A warm November" })).toBeVisible()
   // With a draft there, nothing invites to prepare the one after it.
@@ -83,7 +84,7 @@ test("corrects an issued edition as a new version", async ({ page }) => {
   expect(await violations(page)).toEqual([])
   await ask.getByRole("button", { name: "Make version 2" }).click()
   await expect(page.getByText("Correction of November 2026, version 2")).toBeVisible()
-  await expect(page.getByRole("tabpanel", { name: "Page" }).getByLabel("Message")).toHaveValue("A warm November")
+  await expect(page.getByRole("region", { name: "Words" }).getByLabel("Message")).toHaveValue("A warm November")
   // It keeps its period.
   await page.getByRole("tab", { name: "Report" }).click()
   await expect(page.getByRole("combobox", { name: "Period of this draft" })).toBeDisabled()

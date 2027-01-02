@@ -35,11 +35,25 @@ Code: API [`domain/reports`](../../apps/api-go/domain/reports) (definition:
 whose pages are filled in. Devices of one place start as one group. The menu item is shown to
 everyone who may see reports.
 
+**Show first pages** in the list shows each report by its first page: the draft for a person who
+may change it, else the latest issued edition. The browser remembers the choice. Each page is
+loaded when its card comes near the screen, which is why the list is the default.
+
 The editor saves by itself, 0.9 seconds after the last change
 ([`useDraft.ts`](../../apps/portal/src/reports/useDraft.ts)). A save names the revision it
 started from: when someone else saved in between, nothing is overwritten and the editor offers
 their version. A refused field is named with its page. A message left empty is written by the
 platform from the figures, and is written again when they change.
+
+The editor has three parts
+([`ReportEditor.tsx`](../../apps/portal/src/reports/ReportEditor.tsx)). On the left are the pages,
+small, to open one or drag it to another place; the page about the data stays last. In the middle
+is the page as it will be, with its message and explanation under it: pressing the words on the
+page goes to their field. On the right are the settings of the page and of the report. Narrower
+screens put the settings under the page, and a phone has a list of the pages in place of the
+pictures. The pictures are the real pages made small
+([`PageThumb.tsx`](../../apps/portal/src/reports/pages/PageThumb.tsx)), drawn once they come near
+the screen.
 
 **Devices and targets** holds what the pages are made from. Taking a device away takes its
 target, its group when that is empty and, after asking, the pages that have nothing left to
@@ -211,7 +225,8 @@ deletes it or its report.
 
 Screen, full screen and PDF draw the same content document, in which every text is ready to
 print. **Present** loads everything before it starts, so it needs no connection; it answers to
-the arrow keys, space, and Page Up and Page Down, which presenters' remotes send. A phone
+the arrow keys, space, and Page Up and Page Down, which presenters' remotes send. **All pages**,
+or the key G, shows them together to go to the one somebody asks about. A phone
 stacks each page. The API draws the PDF itself
 ([ADR-072](../adr/ADR-072-report-charts-drawn-in-the-api.md)), on wide pages, 16 to 9. A
 browser that shows no PDF inside a page gets a link to open it in its own tab.

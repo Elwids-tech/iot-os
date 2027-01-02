@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import type { ReportPeriodUnit, ReportStarter, ReportSuggestion } from "@iot-os/api-client"
+import type { ReportComponent, ReportPeriodUnit, ReportStarter, ReportSuggestion } from "@iot-os/api-client"
 import { Button } from "@iot-os/ui/components/button"
 import { ChoiceCard } from "@iot-os/ui/components/choice-card"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@iot-os/ui/components/dialog"
@@ -14,13 +14,15 @@ import { api } from "../lib/api"
 import { DevicePicker } from "./DevicePicker"
 import { PeriodField } from "./PeriodFields"
 import { LIMITS, PERIODS, datesProblem, dayBefore, forPeriods, periodOf, periodsUntil, today, type Period } from "./model"
+import { PageGlyph } from "./pages/PageGlyph"
 import { editionKey, reportKey } from "./requests"
 
-const STARTERS: { value: ReportStarter; title: string; about: string; unit: ReportPeriodUnit }[] = [
-  { value: "management", title: "Management review", about: "What was used and made against the period before, groups side by side, and what you ask for.", unit: "month" },
-  { value: "maintenance", title: "Maintenance review", about: "How long machines ran and stood still, their alerts, and who does what next.", unit: "week" },
-  { value: "limits", title: "Time within limits", about: "How long each device was over its limit, and when.", unit: "month" },
-  { value: "empty", title: "Empty report", about: "Your devices and measures, and pages you add yourself.", unit: "month" },
+/** With the pages each begins with where the devices have something for them, as domain/reports/starters.go makes them. */
+const STARTERS: { value: ReportStarter; title: string; about: string; unit: ReportPeriodUnit; pages: ReportComponent["component"][] }[] = [
+  { value: "management", title: "Management review", about: "What was used and made against the period before, groups side by side, and what you ask for.", unit: "month", pages: ["figures", "comparison", "trend", "alerts", "actions", "about"] },
+  { value: "maintenance", title: "Maintenance review", about: "How long machines ran and stood still, their alerts, and who does what next.", unit: "week", pages: ["alerts", "trend", "times", "actions", "about"] },
+  { value: "limits", title: "Time within limits", about: "How long each device was over its limit, and when.", unit: "month", pages: ["times", "figures", "alerts", "about"] },
+  { value: "empty", title: "Empty report", about: "Your devices and measures, and pages you add yourself.", unit: "month", pages: ["about"] },
 ]
 
 /** The last one that is over. */
@@ -92,7 +94,13 @@ export function NewReportDialog({ org, onClose, onCreated }: { org: string; onCl
                 }}
               >
                 {STARTERS.map((one) => (
-                  <ChoiceCard key={one.value} value={one.value} checked={starter === one.value} title={one.title} description={one.about} />
+                  <ChoiceCard key={one.value} value={one.value} checked={starter === one.value} title={one.title} description={one.about}>
+                    <span className="mt-1.5 grid grid-cols-6 gap-1.5">
+                      {one.pages.map((component) => (
+                        <PageGlyph key={component} component={component} className="w-full" />
+                      ))}
+                    </span>
+                  </ChoiceCard>
                 ))}
               </RadioGroup>
               <div className="grid gap-4 sm:grid-cols-2">

@@ -130,6 +130,10 @@ describe columns, and the component draws, from the top:
 6. **The footer**: which rows show out of how many, the page's `note`, the polling
    interval, rows per page and the pages. Cursor APIs without a total get "Load more".
 
+`gallery` draws the rows as cards side by side, for things people know by how they look (the
+first pages of reports). It is a choice, not the default: put a `ToolbarButton` in the toolbar
+that switches it, and remember the choice. Search, sorting, paging and the row's menu stay.
+
 `bulkActions` returns menu items (`DropdownMenuItem`), as `rowActions` does; when a limit
 turns one off, say so in a `DropdownMenuLabel` under it. When a selection has one
 action only, pass it as `bulkAction`, a button in place of the menu (Alerts: Acknowledge

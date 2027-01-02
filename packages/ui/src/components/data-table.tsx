@@ -155,6 +155,12 @@ export type DataTableProps<T> = {
   /** Names the row for assistive tech: "Select Boiler room sensor", "Actions for Boiler room sensor". */
   rowLabel?: (row: T) => string
   columns: DataColumn<T>[]
+  /**
+   * Draws each row as a card of this content, side by side, in place of the table: a list of
+   * things that are known by how they look. Put the `RowLink` in it; the row's menu is added.
+   * Not with `selectable` or `groups`. The page offers the choice, with a `ToolbarButton`.
+   */
+  gallery?: (row: T) => React.ReactNode
   /** The whole row opens this; put a RowLink in the first column for keyboard and phone users. */
   rowHref?: (row: T) => string
   /** Shown inside the panel instead of rows, e.g. a RequestError. */
@@ -777,17 +783,17 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
             setGroupDesc(desc)
             writeStored(`${storageKey}:group-desc`, desc)
           }}
-          columns={hideable.map((column) => ({
+          columns={(props.gallery ? [] : hideable).map((column) => ({
             id: column.id,
             header: spec.get(column.id)?.header ?? column.id,
             visible: column.getIsVisible(),
             toggle: (value: boolean) => column.toggleVisibility(value),
           }))}
-          // Phones have no column headers to sort by, so the toolbar offers a menu instead.
+          // Phones and a gallery have no column headers to sort by, so the toolbar offers a menu instead.
           sorting={
-            phone
+            phone || props.gallery
               ? {
-                  columns: visible.filter((column) => column.sortable),
+                  columns: (props.gallery ? columns : visible).filter((column) => column.sortable),
                   value: userSort[0],
                   onChange: (column, desc) => onSortingChange([{ id: column, desc }]),
                 }
@@ -851,7 +857,31 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
             (props.empty ?? <EmptyState inset title={`No ${noun[1]} yet`} />)
           )
         ) : (
-          !phone ? (
+          props.gallery ? (
+            <ul
+              aria-label={label}
+              data-slot="data-table-gallery"
+              className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-3 p-3"
+              onKeyDown={stepRows}
+            >
+              {loading
+                ? Array.from({ length: 4 }, (_, index) => (
+                    <li key={index}>
+                      <Skeleton className="aspect-4/3 w-full" />
+                    </li>
+                  ))
+                : pageRows.map((row) => (
+                    <li
+                      key={row.id}
+                      data-slot="data-table-card"
+                      className="group/card relative flex min-w-0 flex-col rounded-box border transition-colors duration-100 hover:border-foreground/25 has-[[data-row-link]:focus-visible]:ring-2 has-[[data-row-link]:focus-visible]:ring-ring"
+                    >
+                      {props.gallery!(row.original)}
+                      {rowMenu(row.original, "absolute right-1.5 bottom-1.5 z-10")}
+                    </li>
+                  ))}
+            </ul>
+          ) : !phone ? (
             <div
               className={cn(
                 // The first and last cells line up with the toolbar's edges.

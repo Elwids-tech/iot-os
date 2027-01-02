@@ -31,6 +31,10 @@ export type PageProps = {
   stacked?: boolean
   /** Opens what stands behind a figure. */
   onOpen?: Open
+  /** In the editor: goes to the field of the words that were pressed. */
+  onWords?: (words: "message" | "body") => void
+  /** A small picture of the page, beside something that names it: it has no address of its own. */
+  picture?: boolean
   className?: string
 }
 
@@ -39,15 +43,26 @@ export type PageProps = {
  * document and nothing else: no figure is worked out, rounded or compared here. A page whose
  * rows need more room than the PDF's grows, where the PDF goes on to another page.
  */
-export function ReportPageView({ content, page, number, total, draft = false, version = 1, issuedOn, logo, stacked = false, onOpen, className }: PageProps) {
-  const heading = `report-page-${page.id}`
-  const bodyBeside = page.body && !stacked && hasRoomBeside(page)
+export function ReportPageView({ content, page, number, total, draft = false, version = 1, issuedOn, logo, stacked = false, onOpen, onWords, picture = false, className }: PageProps) {
+  const heading = picture ? undefined : `report-page-${page.id}`
+  // Words alone take the page; words about a component stand beside it.
+  const bodyBeside = page.body && !stacked && page.component !== "text" && hasRoomBeside(page)
   const component = <PageComponent content={content} page={page} stacked={stacked} onOpen={onOpen} />
-  const body = page.body && <Paragraphs text={page.body.text} className={page.component === "text" ? "max-w-3xl text-title font-normal" : "text-body"} />
+  const words = page.body && <Paragraphs text={page.body.text} className={page.component === "text" ? "max-w-3xl text-title font-normal" : "text-body"} />
+  const body =
+    words && onWords ? (
+      // The words stay text to read and select; pressing them goes to their field.
+      <div title="Change the text" className="-mx-2 -my-1 cursor-text rounded-box px-2 py-1 hover:bg-muted" onClick={() => onWords("body")}>
+        {words}
+      </div>
+    ) : (
+      words
+    )
+  const message = page.message?.text ?? <span className="text-muted-foreground">No message yet</span>
   return (
     <article
       aria-labelledby={heading}
-      data-slot="report-page"
+      data-slot={picture ? "report-page-picture" : "report-page"}
       data-component={page.component}
       className={cn("flex min-w-0 flex-col bg-card text-card-foreground", stacked ? "gap-3 p-4" : "gap-4 px-12 pt-6 pb-4", className)}
       style={stacked ? undefined : { width: PAGE_WIDTH, minHeight: PAGE_HEIGHT }}
@@ -71,7 +86,13 @@ export function ReportPageView({ content, page, number, total, draft = false, ve
         )}
       </header>
       <h2 id={heading} className={cn("text-balance", stacked ? "text-title" : "text-display")}>
-        {page.message?.text ?? <span className="text-muted-foreground">No message yet</span>}
+        {onWords ? (
+          <button type="button" title="Change the message" className="-mx-2 -my-1 cursor-text rounded-box px-2 py-1 text-left text-balance outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50" onClick={() => onWords("message")}>
+            {message}
+          </button>
+        ) : (
+          message
+        )}
       </h2>
       <div className={cn("flex min-h-0 flex-1 gap-8", !bodyBeside && "flex-col gap-4")}>
         {page.component !== "text" && <div className="flex min-w-0 flex-1 flex-col">{component}</div>}
@@ -174,6 +195,9 @@ const Star = () => (
   </span>
 )
 const SeeNotes = () => <p className="pt-2 text-meta text-muted-foreground">* A note on this figure stands on the last page.</p>
+
+/** A table with few rows gives them more height, so that it is read from across a room and fills its page. */
+const roomy = (rows: number, stacked: boolean) => !stacked && rows <= 6 && "[&_tbody_td]:py-2.5 [&_tbody_th]:py-2.5"
 
 const None = ({ message }: { message: string }) => <p className="rounded-box bg-sunken px-4 py-8 text-center text-muted-foreground">{message}</p>
 
@@ -316,6 +340,7 @@ function Rows({ content, comparison, stacked, onOpen }: { content: ReportContent
         ]
       ),
     )
+  const shown = comparison.rows.reduce((sum, row, i) => sum + 1 + (opened.includes(i) ? row.devices.length : 0), comparison.combined ? 1 : 0)
   const bar = (list: (ReportCell | null)[]) => {
     const cell = bars && list[bars.column]
     return bars && !stacked && <TableCell className="w-2/5">{cell && <Bar value={cell.value} compared={cell.compared_value} target={cell.target?.value} lowest={bars.lowest} highest={bars.highest} />}</TableCell>
@@ -331,7 +356,7 @@ function Rows({ content, comparison, stacked, onOpen }: { content: ReportContent
           ]}
         />
       )}
-      <Table className="text-body">
+      <Table className={cn("text-body", roomy(shown, stacked))}>
         <caption className="sr-only">{comparison.described}</caption>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
@@ -571,7 +596,7 @@ function Times({ content, times, stacked }: { content: ReportContent; times: Ext
   return (
     <div>
       <h3 className="pb-1 text-body font-semibold">{times.label}</h3>
-      <Table className="text-body">
+      <Table className={cn("text-body", roomy(times.rows.length + (times.combined ? 1 : 0) + (drawn.length ? 2 * drawn.length : 0), stacked))}>
         <caption className="sr-only">{times.described}</caption>
         <TableHeader>
           <TableRow className="hover:bg-transparent">

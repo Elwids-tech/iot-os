@@ -250,7 +250,7 @@ test("on the report's page the assistant knows the report, and the page follows 
   Object.assign(conversation, { runs: [mockRun("r-1", "Say what used the most", "I wrote it.")], detail: () => ({ proposals: [waiting] }) })
   await group(page, "Draft of Operations review").getByRole("button", { name: "Save changes" }).click()
   // The page that was open stays open, with the words that were saved.
-  await expect(page.getByRole("tabpanel", { name: "Page" }).getByLabel("Message")).toHaveValue("Compressed air used the most")
+  await expect(page.getByRole("region", { name: "Words" }).getByLabel("Message")).toHaveValue("Compressed air used the most")
   await expect(group(page, "Changed Operations review").getByRole("button", { name: "Undo this change" })).toBeVisible()
   await expect(page.getByText("Someone else changed this report")).toHaveCount(0)
   expect(mock.saves).toEqual([])
@@ -286,7 +286,7 @@ test("on a phone the draft opens over the conversation", async ({ page }) => {
 test("with the assistant switched off a report is still made, changed and issued by hand", async ({ page }) => {
   const { mock } = await setup(page, { enabled: false })
   await page.goto(`${reports}/${reportId}`)
-  await page.getByRole("tabpanel", { name: "Page" }).getByLabel("Message").fill("Energy fell")
+  await page.getByRole("region", { name: "Words" }).getByLabel("Message").fill("Energy fell")
   await expect.poll(() => mock.saves.length).toBeGreaterThan(0)
   await page.getByRole("button", { name: "Issue…" }).click()
   await page.getByRole("dialog").getByRole("button", { name: "Issue", exact: true }).click()

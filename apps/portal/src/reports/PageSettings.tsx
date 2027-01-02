@@ -1,45 +1,40 @@
 import { useState, type ReactNode } from "react"
 import { useQuery } from "@tanstack/react-query"
-import type { ReportAction, ReportContent, ReportDefinition, ReportOf, ReportPage, ReportPageTexts, ReportReference, ReportText } from "@iot-os/api-client"
+import type { ReportAction, ReportContent, ReportDefinition, ReportOf, ReportPage, ReportPageTexts, ReportReference } from "@iot-os/api-client"
 import { Button } from "@iot-os/ui/components/button"
 import { FormSection, SelectField, SwitchField, TextField, TextareaField } from "@iot-os/ui/components/form-fields"
 import { SearchableMultiSelect } from "@iot-os/ui/components/searchable-select"
 import { SegmentedControl, SegmentedControlItem } from "@iot-os/ui/components/segmented-control"
-import { PlusIcon, XIcon } from "lucide-react"
+import { cn } from "@iot-os/ui/lib/utils"
+import { ChevronRightIcon, PlusIcon, XIcon } from "lucide-react"
 import { alertTitle } from "../alerts/model"
 import { RequestError } from "../components/forms"
 import { dayStart } from "../dashboards/calendar"
 import { api } from "../lib/api"
-import { FromAi, TextNotes } from "./Drafted"
+import { FromAi } from "./Drafted"
+import { LastTime } from "./PageWords"
 import type { Facts } from "./facts"
-import { COMPONENTS, LIMITS, addsUp, covered, devicesOf, figureName, figuresFor, isTime, newAction, ofFrom, ofKey, periodLabel, steps, type Period } from "./model"
+import { COMPONENTS, LIMITS, addsUp, covered, devicesOf, figureName, figuresFor, isTime, newAction, ofFrom, ofKey, shortDay, steps, type Period } from "./model"
 
 type Of<C extends ReportPage["component"]> = Extract<ReportPage, { component: C }>
 type Errors = (field: string) => string | undefined
 type Shared<P> = { org: string; page: P; definition: ReportDefinition; facts: Facts; onPage: (page: ReportPage) => void; error: Errors }
 
-const text = (words: string): ReportText | null => (words ? { text: words, by: "person", based_on: null, unmatched: [] } : null)
-
-/** Everything that can be set of one page: its words and its component. */
+/** Everything that can be set of one page beside its words, which stand under it. */
 export function PageSettings({
   org,
   page,
   definition,
   facts,
   texts,
-  saved,
   content,
   period,
   before,
   onPage,
   onTexts,
-  onNumber,
   error,
 }: Shared<ReportPage> & {
   texts: ReportPageTexts | undefined
-  /** The page's texts as the platform has them, with the numbers it does not know. */
-  saved: ReportPageTexts | undefined
-  onNumber: (number: string) => Promise<unknown>
   content: ReportContent | null
   period: Period
   /** What was written for the period before. */
@@ -47,59 +42,29 @@ export function PageSettings({
   onTexts: (texts: ReportPageTexts) => void
 }) {
   const said = texts ?? { message: null, body: null }
-  const written = content?.pages.find((one) => one.id === page.id)
-  if (page.component === "about")
-    return <p className="text-body text-muted-foreground">The platform writes this page: how complete the readings are, and what to know of the figures. It is always the last one.</p>
   const shared = { org, definition, facts, onPage, error }
-  const last = before?.texts[page.id]
-  return (
-    <div className="flex flex-col gap-6">
-      <FormSection title="Words" level={3}>
-        <TextareaField
-          label="Message"
-          rows={3}
-          maxLength={LIMITS.message}
-          value={said.message?.text ?? ""}
-          placeholder={written?.message?.by === "platform" ? written.message.text : "What the reader should take from this page"}
-          help={said.message ? "Empty it to use the platform's own sentence." : "Left empty, the platform writes it from the figures."}
-          error={error("message")}
-          // One sentence: a new line would not be shown.
-          onChange={(event) => onTexts({ ...said, message: text(event.target.value.replace(/\n/g, " ")) })}
-        />
-        <TextNotes text={said.message} saved={saved?.message} onConfirm={onNumber} />
-        <LastTime from={before} text={last?.message} />
-        <TextareaField
-          label={page.component === "text" ? "Text" : "Explanation"}
-          optional={page.component !== "text"}
-          rows={page.component === "text" ? 10 : 4}
-          maxLength={LIMITS.body}
-          value={said.body?.text ?? ""}
-          placeholder={written?.body?.by === "platform" ? written.body.text : "Why it happened, and what was done"}
-          error={error("body")}
-          onChange={(event) => onTexts({ ...said, body: text(event.target.value) })}
-        />
-        <TextNotes text={said.body} saved={saved?.body} onConfirm={onNumber} />
-        <LastTime from={before} text={last?.body} />
-      </FormSection>
-      {page.component === "figures" && <FiguresSettings {...shared} page={page} />}
-      {page.component === "comparison" && <ComparisonSettings {...shared} page={page} />}
-      {page.component === "trend" && <TrendSettings {...shared} page={page} period={period} markedDay={said.marked_day} onMarkedDay={(day) => onTexts({ ...said, marked_day: day })} />}
-      {page.component === "times" && <TimesSettings {...shared} page={page} />}
-      {page.component === "alerts" && <AlertsSettings {...shared} page={page} period={period} content={content} listed={said.listed ?? []} onListed={(listed) => onTexts({ ...said, listed })} />}
-      {page.component === "actions" && <ActionsSettings texts={said} onTexts={onTexts} error={error} last={<LastTime from={before} text={last?.decision} />} />}
-    </div>
-  )
-}
-
-/** What stood here for the period before, to read while writing. It is in no document. */
-function LastTime({ from, text }: { from: ReportReference | null; text: string | null | undefined }) {
-  if (!from || !text) return null
-  return (
-    <div className="-mt-2 rounded-box bg-sunken px-3 py-2 text-body">
-      <p className="text-meta text-muted-foreground">For {periodLabel(from)} it said</p>
-      <p className="whitespace-pre-line wrap-anywhere">{text}</p>
-    </div>
-  )
+  switch (page.component) {
+    case "about":
+      return <p className="text-body text-muted-foreground">The platform writes this page: how complete the readings are, and what to know of the figures. It is always the last one.</p>
+    case "text":
+      return <p className="text-body text-muted-foreground">This page has only words. Write them under the page.</p>
+    case "figures":
+      return <FiguresSettings {...shared} page={page} />
+    case "comparison":
+      return <ComparisonSettings {...shared} page={page} />
+    case "trend":
+      return <TrendSettings {...shared} page={page} period={period} markedDay={said.marked_day} onMarkedDay={(day) => onTexts({ ...said, marked_day: day })} />
+    case "times":
+      return <TimesSettings {...shared} page={page} />
+    case "alerts":
+      return <AlertsSettings {...shared} page={page} period={period} content={content} listed={said.listed ?? []} onListed={(listed) => onTexts({ ...said, listed })} />
+    case "actions":
+      return (
+        <div className="flex flex-col gap-6">
+          <ActionsSettings texts={said} onTexts={onTexts} error={error} last={<LastTime from={before} text={before?.texts[page.id]?.decision} />} />
+        </div>
+      )
+  }
 }
 
 /** One of a few, with its name above as the other fields have it. */
@@ -131,20 +96,37 @@ function ofOptions(definition: ReportDefinition, measureId: string, facts: Facts
   ]
 }
 
-function Item({ title, onRemove, children }: { title: string; onRemove?: () => void; children: ReactNode }) {
+/**
+ * One of several alike, folded to a line that says what it is: one is open at a time, so that the
+ * others stay in sight. One that was refused is open until it is put right.
+ */
+function Item({ title, summary, mark, open, onOpen, onRemove, children }: { title: string; summary: string; /** What it waits for. */ mark?: ReactNode; open: boolean; onOpen: (open: boolean) => void; onRemove?: () => void; children: ReactNode }) {
   return (
-    <div role="group" aria-label={title} className="flex flex-col gap-3 rounded-box border p-3">
-      <div className="flex min-h-7 items-center justify-between gap-2">
-        <h4 className="text-body font-semibold">{title}</h4>
+    <div role="group" aria-label={title} className="flex flex-col rounded-box border">
+      <div className="flex items-center gap-1 pr-1.5">
+        <button type="button" aria-expanded={open} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-box px-2.5 py-1.5 text-left text-body outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50" onClick={() => onOpen(!open)}>
+          <ChevronRightIcon aria-hidden className={cn("size-4 shrink-0 text-muted-foreground transition-transform duration-100", open && "rotate-90")} />
+          <span className="min-w-0">
+            <span className="block text-meta text-muted-foreground">{title}</span>
+            <span className="line-clamp-2 font-medium wrap-anywhere">{summary}</span>
+            {mark}
+          </span>
+        </button>
         {onRemove && (
           <Button size="icon-sm" variant="ghost" aria-label={`Remove ${title.toLowerCase()}`} onClick={onRemove}>
             <XIcon />
           </Button>
         )}
       </div>
-      {children}
+      {open && <div className="flex flex-col gap-3 border-t p-3">{children}</div>}
     </div>
   )
+}
+
+/** Which of several is open: the only one there is, else the one that was pressed or added. */
+function useOpen(count: number) {
+  const [open, setOpen] = useState<number | null>(count === 1 ? 0 : null)
+  return { is: (i: number) => open === i, set: (i: number) => (on: boolean) => setOpen(on ? i : null), only: setOpen }
 }
 
 const AddButton = ({ children, onClick }: { children: ReactNode; onClick: () => void }) => (
@@ -165,6 +147,7 @@ function fitting(definition: ReportDefinition, facts: Facts, measureId: string, 
 }
 
 function FiguresSettings({ page, definition, facts, onPage, error }: Shared<Of<"figures">>) {
+  const opened = useOpen(page.items.length)
   const change = (i: number, next: Partial<Of<"figures">["items"][number]>) => onPage({ ...page, items: page.items.map((item, at) => (at === i ? { ...item, ...next } : item)) })
   return (
     <FormSection title={COMPONENTS.figures.name} level={3}>
@@ -172,7 +155,21 @@ function FiguresSettings({ page, definition, facts, onPage, error }: Shared<Of<"
         const measure = definition.measures.find((one) => one.id === item.measure)
         const several = covered(definition, measure, item.of).length > 1
         return (
-          <Item key={i} title={`Figure ${i + 1}`} onRemove={page.items.length > 1 ? () => onPage({ ...page, items: page.items.filter((_, at) => at !== i) }) : undefined}>
+          <Item
+            key={i}
+            title={`Figure ${i + 1}`}
+            summary={item.label ?? [measure?.name, figureName(item.figure, facts.of(measure).states), ofOptions(definition, item.measure, facts).find((one) => one.value === ofKey(item.of))?.label].filter(Boolean).join(", ")}
+            open={opened.is(i) || ["measure", "figure", "of", "label"].some((field) => error(`items.${i}.${field}`))}
+            onOpen={opened.set(i)}
+            onRemove={
+              page.items.length > 1
+                ? () => {
+                    onPage({ ...page, items: page.items.filter((_, at) => at !== i) })
+                    opened.only(null)
+                  }
+                : undefined
+            }
+          >
             <SelectField
               label="Measure"
               value={item.measure}
@@ -197,6 +194,7 @@ function FiguresSettings({ page, definition, facts, onPage, error }: Shared<Of<"
           onClick={() => {
             const next = definition.measures.find((measure) => !page.items.some((item) => item.measure === measure.id)) ?? definition.measures[0]
             onPage({ ...page, items: [...page.items, { measure: next.id, figure: fitting(definition, facts, next.id, "", next.readings.length > 1), of: null, label: null }] })
+            opened.only(page.items.length)
           }}
         >
           Add a figure
@@ -221,6 +219,7 @@ const rowChoices = (definition: ReportDefinition) => [
 
 function ComparisonSettings({ page, definition, facts, onPage, error }: Shared<Of<"comparison">>) {
   const shares = page.draw !== "bars"
+  const opened = useOpen(page.columns.length)
   const change = (i: number, next: Partial<Of<"comparison">["columns"][number]>) => onPage({ ...page, columns: page.columns.map((column, at) => (at === i ? { ...column, ...next } : column)) })
   const [first] = page.columns
   const parts = rowsOf(definition, first.measure, page.rows)
@@ -250,7 +249,17 @@ function ComparisonSettings({ page, definition, facts, onPage, error }: Shared<O
           <Item
             key={i}
             title={shares ? "Parts of" : `Column ${i + 1}`}
-            onRemove={page.columns.length > 1 ? () => onPage({ ...page, columns: page.columns.filter((_, at) => at !== i), order_by: typeof page.order_by === "number" ? 0 : page.order_by }) : undefined}
+            summary={column.label ?? [measure?.name, figureName(column.figure, facts.of(measure).states)].filter(Boolean).join(", ")}
+            open={opened.is(i) || ["measure", "figure", "label"].some((field) => error(`columns.${i}.${field}`))}
+            onOpen={opened.set(i)}
+            onRemove={
+              page.columns.length > 1
+                ? () => {
+                    onPage({ ...page, columns: page.columns.filter((_, at) => at !== i), order_by: typeof page.order_by === "number" ? 0 : page.order_by })
+                    opened.only(null)
+                  }
+                : undefined
+            }
           >
             <SelectField
               label="Measure"
@@ -275,6 +284,7 @@ function ComparisonSettings({ page, definition, facts, onPage, error }: Shared<O
           onClick={() => {
             const next = definition.measures.find((measure) => !page.columns.some((column) => column.measure === measure.id)) ?? definition.measures[0]
             onPage({ ...page, columns: [...page.columns, { measure: next.id, figure: fitting(definition, facts, next.id, "", page.rows === "groups"), label: null }] })
+            opened.only(page.columns.length)
           }}
         >
           Add a column
@@ -467,13 +477,25 @@ function AlertsSettings({ org, page, definition, facts, onPage, error, period, c
 
 function ActionsSettings({ texts, onTexts, error, last }: { texts: ReportPageTexts; onTexts: (texts: ReportPageTexts) => void; error: Errors; /** The decision asked for last time. */ last: ReactNode }) {
   const actions = texts.actions ?? []
+  const opened = useOpen(actions.length)
   /** What a person changes or confirms is theirs. */
   const change = (i: number, next: Partial<ReportAction>) => onTexts({ ...texts, actions: actions.map((action, at) => (at === i ? { ...action, ...next, set_by: undefined } : action)) })
   return (
     <>
       <FormSection title="Actions" level={3}>
         {actions.map((action, i) => (
-          <Item key={action.id} title={`Action ${i + 1}`} onRemove={() => onTexts({ ...texts, actions: actions.filter((_, at) => at !== i) })}>
+          <Item
+            key={action.id}
+            title={`Action ${i + 1}`}
+            summary={[action.what.trim() || "Nothing written yet", action.who, action.by_date && `by ${shortDay(action.by_date)}`, action.state === "done" && "done"].filter(Boolean).join(", ")}
+            mark={action.set_by && !opened.is(i) && <span className="block text-meta text-warning">To confirm</span>}
+            open={opened.is(i) || ["what", "who", "by_date", "note"].some((field) => error(`actions.${i}.${field}`))}
+            onOpen={opened.set(i)}
+            onRemove={() => {
+              onTexts({ ...texts, actions: actions.filter((_, at) => at !== i) })
+              opened.only(null)
+            }}
+          >
             <TextareaField label="What" rows={2} maxLength={LIMITS.what} value={action.what} help={action.what.trim() ? undefined : "Kept once it says what is to be done."} error={error(`actions.${i}.what`)} onChange={(event) => change(i, { what: event.target.value.replace(/\n/g, " ") })} />
             <TextField label="Who" optional maxLength={LIMITS.who} value={action.who ?? ""} error={error(`actions.${i}.who`)} onChange={(event) => change(i, { who: event.target.value || null })} />
             <TextField label="By" type="date" optional value={action.by_date ?? ""} error={error(`actions.${i}.by_date`)} onChange={(event) => change(i, { by_date: event.target.value || null })} />
@@ -488,7 +510,16 @@ function ActionsSettings({ texts, onTexts, error, last }: { texts: ReportPageTex
             )}
           </Item>
         ))}
-        {actions.length < LIMITS.actions && <AddButton onClick={() => onTexts({ ...texts, actions: [...actions, newAction(actions)] })}>Add an action</AddButton>}
+        {actions.length < LIMITS.actions && (
+          <AddButton
+            onClick={() => {
+              onTexts({ ...texts, actions: [...actions, newAction(actions)] })
+              opened.only(actions.length)
+            }}
+          >
+            Add an action
+          </AddButton>
+        )}
       </FormSection>
       <TextareaField
         label="Decision needed"
