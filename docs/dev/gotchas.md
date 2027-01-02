@@ -1240,6 +1240,12 @@ Things that have cost time before. Add to this list when something surprises you
   current configuration" and drops unused bindings on save, so `/dag/resources`
   must return the generation that deploy checks.
 
+- **A typecheck can pass here and fail in CI on the same lockfile.** An incremental
+  `pnpm install` keeps what was hoisted before, and a worktree inside the main checkout can
+  also read that checkout's `node_modules`. The portal used ES2023 array methods with an
+  ES2022 `lib`, and compiled only because a build tool's `type-fest` was hoisted. After
+  changing `pnpm-lock.yaml`, install and typecheck once in a worktree outside the checkout.
+
 ## Installable portal
 
 The portal is a progressive web app (spec 033,
