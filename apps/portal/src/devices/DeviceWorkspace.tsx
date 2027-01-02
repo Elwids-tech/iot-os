@@ -6,6 +6,7 @@ import { Link, useNavigate, useParams } from "react-router-dom"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { configurationProfile, type DeviceDetail } from "@iot-os/api-client"
 import { Button } from "@iot-os/ui/components/button"
+import { CopyButton } from "@iot-os/ui/components/copy-text"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -300,7 +301,16 @@ function Workspace({
       <EntityPage
         title={device.name}
         icon={<CpuIcon />}
-        code={device.code}
+        code={
+          phone ? (
+            <span className="flex items-center gap-1">
+              <span className="min-w-0 break-all">{device.code}</span>
+              <CopyButton value={device.code} label="device code" onCopied={() => toast.success("Device code copied")} className="shrink-0" />
+            </span>
+          ) : (
+            device.code
+          )
+        }
         back={{ to: devicePath(org), label: "Devices" }}
         actions={
           <>

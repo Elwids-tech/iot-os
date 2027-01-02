@@ -91,11 +91,11 @@ needs an SQL file in `apps/api-go/tests/template/changes`. New kit components ge
 
 **Independent test**: quickstart 8 and 9.
 
-- [ ] T037 [US4] Draw what [Devices](contracts/screens.md#devices) has to draw; the owner looks at them
-- [ ] T038 [US4] Write `apps/portal/src/devices/reading.ts` with its test: the row's words in the order of [the data model](data-model.md#main-reading-of-a-device)
-- [ ] T039 [US4] Give `apps/portal/src/devices/DeviceDirectory.tsx` a phone row with readings from `device-readings`, asked for after the list and every 15 s, and a place kept free so that nothing jumps; header tools; **Add device**
-- [ ] T040 [US4] Add `apps/portal/e2e/phone-devices.spec.ts`: each state of a row, eight devices in sight at 390 × 844 (SC-003), an unavailable runtime, filters, selecting
-- [ ] T041 [US4] Measure SC-006 as the quickstart says and record it in the pull request
+- [x] T037 [US4] Draw what [Devices](contracts/screens.md#devices) has to draw; the owner looks at them
+- [x] T038 [US4] Write `apps/portal/src/devices/reading.ts` with its test: the row's words in the order of [the data model](data-model.md#main-reading-of-a-device)
+- [x] T039 [US4] Give `apps/portal/src/devices/DeviceDirectory.tsx` a phone row with readings from `device-readings`, asked for after the list and every 15 s, and a place kept free so that nothing jumps; header tools; **Add device**
+- [x] T040 [US4] Add `apps/portal/e2e/phone-devices.spec.ts`: each state of a row, eight devices in sight at 390 × 844 (SC-003), an unavailable runtime, filters, selecting
+- [x] T041 [US4] Measure SC-006 as the quickstart says and record it in the pull request
 
 ### PR 7: one device
 

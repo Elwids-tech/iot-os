@@ -1,36 +1,24 @@
 import { useState } from "react";
-import { keepPreviousData, useQueries, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import type { AlertReading } from "@iot-os/api-client";
 import { errorMessage } from "../components/forms";
 import { api } from "../lib/api";
-import type { KnownReadings } from "./AlertRow";
+import { useListReadings, type KnownReadings } from "../lib/readings";
 import { alertTitle, type AlertRow } from "./model";
 import { acknowledgeListed, plural, refreshAlerts, rowAlerts } from "./shared";
 
 /* What a phone's Home and its list of alerts both do with rows (spec 056). */
 
-/** What the rows' automations watch and its value now, asked for after the list (FR-040). */
-export function useAlertReadings(org: string, rows: AlertRow[]): KnownReadings {
-  const uuids = rows.filter(({ alert }) => alert.kind === "workflow" && alert.condition === "active").map(({ alert }) => alert.uuid);
-  const batches = Array.from({ length: Math.ceil(uuids.length / 100) }, (_, index) => uuids.slice(index * 100, index * 100 + 100));
-  const answers = useQueries({
-    queries: batches.map((batch) => ({
-      queryKey: ["alert-readings", org, ...batch],
-      queryFn: ({ signal }: { signal: AbortSignal }) => api.alertReadings(org, batch, signal),
-      refetchInterval: 15_000,
-      retry: false,
-      placeholderData: keepPreviousData,
-    })),
+/** What the rows' automations watch and its value now. */
+export const useAlertReadings = (org: string, rows: AlertRow[]): KnownReadings<AlertReading> =>
+  useListReadings({
+    name: "alert-readings",
+    org,
+    uuids: rows.filter(({ alert }) => alert.kind === "workflow" && alert.condition === "active").map(({ alert }) => alert.uuid),
+    ask: (uuids, signal) => api.alertReadings(org, uuids, signal),
+    keyOf: (reading) => reading.alert_uuid,
   });
-  return {
-    state: answers.some((answer) => answer.isPending)
-      ? "asking"
-      : answers.some((answer) => answer.isError || !answer.data?.meta?.readings_available)
-        ? "unavailable"
-        : "known",
-    of: new Map(answers.flatMap((answer) => answer.data?.data ?? []).map((reading) => [reading.alert_uuid, reading])),
-  };
-}
 
 /**
  * Acknowledges one row's alerts, of the list `listed` asks for. The row moves when the API has
