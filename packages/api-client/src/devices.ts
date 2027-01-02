@@ -800,3 +800,25 @@ export type GroupFigures = {
   not_in_it?: { why: string; devices: number; names: string[]; first?: string }[]
   notes: { code: string; message: string }[]
 }
+
+/** The one reading that stands for a device in a list, asked for after the list (spec 056). */
+export type DeviceReading = {
+  device_uuid: string
+  /**
+   * What the device's most severe active automation alert watches, or else the first reading in its profile's order
+   * that it has reported. Null when it never reported, and when `readings_available` is false.
+   */
+  reading:
+    | (import("./readings").ReadingNow & {
+        parameter_uuid: string
+        key: string
+        label: string
+        unit: string | null
+        data_type: string
+        /** The decimals its profile shows it with. */
+        precision: number | null
+      })
+    | null
+  /** The alert that made this the main reading, if one did. */
+  alert: { uuid: string; severity: import("./alerts").AlertSeverity } | null
+}

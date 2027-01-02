@@ -11,6 +11,7 @@
     "POST api/v1/admin/super-administrators/invitations",
     "PUT api/v1/admin/platform-team/{user}",
     "DELETE api/v1/admin/organizations/{organization}",
+    "GET api/v1/organizations/{organization}/device-readings",
     "GET api/v1/notifications/push",
     "POST api/v1/notifications/push/devices",
     "POST api/v1/auth/two-step",

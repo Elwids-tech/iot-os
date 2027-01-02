@@ -54,8 +54,9 @@ answer, as one that does not exist.
 ```
 
 - `reading` is the main one ([R7](../research.md#r7-the-main-reading)), null when the device never
-  reported.
-- `alert` is set when an active alert made it the main one.
+  reported. When its profile names none of the readings it has, it is the first the runtime holds.
+- `alert` is set when an active alert made it the main one. An alert of an automation that is muted now,
+  or of an execution that has stopped, does not.
 - A hosted device (spec 031) answers as any other. Nothing about the adapter or gateway behind it is sent.
 
 ## Tests each operation needs

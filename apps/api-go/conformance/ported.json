@@ -97,6 +97,10 @@
       "contract": "sha256:df389b1379b92fbaccc4120a14dfa8729fa105ac460425ead7ac6a060fe1ebe2",
       "ported_in": "366"
     },
+    "deviceReading.index": {
+      "contract": "sha256:de665a52317be3b9c1296f38c85ba6d9e2a451ecae746fea52670a5190b8aa32",
+      "ported_in": "684"
+    },
     "GET /health/build": {
       "contract": "sha256:466b08f285cdf46b7ef06ceb4d46ef3b674308fa0402b2d624c87395b4e4009d",
       "ported_in": "359"

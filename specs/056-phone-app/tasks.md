@@ -33,9 +33,9 @@ needs an SQL file in `apps/api-go/tests/template/changes`. New kit components ge
 
 ### PR 2: a device's main reading in the API
 
-- [ ] T010 [P] [US4] Write `apps/api-go/tests/feature/device_readings_test.go`: the alert's reading wins, the more severe alert wins, a muted alert does not; otherwise the profile's first reported one, not the runtime's first; a location or a list passed over; stale, uncertain, bad at the source; never reported; deactivated; hosted, without anything of the pipe's owner; another organization's left out; no `Device.view`; a runtime that fails
-- [ ] T011 [US4] Describe `v1.device-readings` in `contracts/openapi/openapi.json` and add it to `packages/api-client/src/devices.ts` and `index.ts`
-- [ ] T012 [US4] Write `apps/api-go/domain/devices/devicereadings.go` by [R7](research.md#r7-the-main-reading), its route and its entry in `conformance/ported.json`. It uses `alertTriggers` when PR 1 has merged, and brings it otherwise
+- [x] T010 [P] [US4] Write `apps/api-go/tests/feature/device_readings_test.go`: the alert's reading wins, the more severe alert wins, a muted alert does not; otherwise the profile's first reported one, not the runtime's first; a location or a list passed over; stale, uncertain, bad at the source; never reported; deactivated; hosted, without anything of the pipe's owner; another organization's left out; no `Device.view`; a runtime that fails
+- [x] T011 [US4] Describe `v1.device-readings` in `contracts/openapi/openapi.json` and add it to `packages/api-client/src/devices.ts` and `index.ts`
+- [x] T012 [US4] Write `apps/api-go/domain/devices/devicereadings.go` by [R7](research.md#r7-the-main-reading), its route and its entry in `conformance/ported.json`. It uses the reading of many alerts' steps (`alerttrigger.go`) and of the newest values (`readingsnow.go`) from PR 1, and brings the same files until that has merged
 
 **Checkpoint**: both operations answer on the rebuilt stack. No page has changed.
 
