@@ -182,6 +182,36 @@ test("when readings cannot be read the list still says what it knows", async ({ 
   await expectPhoneFit(page)
 })
 
+test("a viewer acknowledges what told them, a repeat among their own too", async ({ page }) => {
+  const told = { mine: true, may_acknowledge: true }
+  const state = await setup(page, {
+    manage: false,
+    alerts: [
+      warm(11, "Cold room 2", { ...told, device_uuid: device(1) }),
+      warm(12, "Cold room 2", { ...told, device_uuid: device(1), activated_at: ago(30) }),
+      // Assigned to them, which tells nobody: it is theirs, but not theirs to acknowledge.
+      warm(13, "Cold room 2", { mine: true, device_uuid: device(1), activated_at: ago(50) }),
+      warm(14, "Cold room 4"),
+    ],
+  })
+  await page.goto(`${base}?for=me`)
+  await open(page).getByRole("button", { name: /^Acknowledge .*Cold room 2$/ }).click()
+  await expect(page.getByText("Acknowledged 2 alerts.")).toBeVisible()
+  expect(state.acknowledgements).toEqual([{ alert_uuids: [id(11), id(12)] }])
+
+  // Among everybody's, a source of several can hold some that did not tell them.
+  for (const alert of state.alerts) alert.acknowledged_at = null
+  await page.goto(`${base}?condition=active`)
+  await expect(page.getByRole("link", { name: /Cold room 4/ })).toBeVisible()
+  await expect(page.getByRole("button", { name: /^Acknowledge/ })).toHaveCount(0)
+
+  await page.goto(`${base}/${id(11)}`)
+  await page.getByRole("button", { name: "Acknowledge alert" }).click()
+  await expect(page.getByRole("status").filter({ hasText: /Acknowledged by Sam, / })).toBeVisible()
+  await expect(page.getByRole("combobox", { name: "Assignee" })).toHaveCount(0)
+  expect(state.errors).toEqual([])
+})
+
 test("one alert says what happened first, and is acknowledged under the thumb", async ({ page }) => {
   const state = await setup(page)
   let answer = () => {}

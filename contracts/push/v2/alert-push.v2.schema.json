@@ -1,0 +1,247 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://iot-os.local/contracts/push/v2/alert-push.v2.schema.json",
+  "title": "alert-push.v2",
+  "description": "The encrypted body of a push, as v1, with escalation (spec 053): `escalated` says that nobody has answered an alert, and `next` who is told after this. The portal's service worker accepts 1 and 2; one that knows only 1 shows a generic notification.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "v",
+    "kind",
+    "organization",
+    "alert",
+    "occurred_at",
+    "next",
+    "count",
+    "url"
+  ],
+  "properties": {
+    "v": {
+      "const": 2
+    },
+    "kind": {
+      "enum": [
+        "activated",
+        "cleared",
+        "escalated",
+        "summary",
+        "test"
+      ]
+    },
+    "organization": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "uuid",
+            "name"
+          ],
+          "properties": {
+            "uuid": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          }
+        }
+      ]
+    },
+    "alert": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "uuid",
+            "severity",
+            "automation",
+            "device"
+          ],
+          "properties": {
+            "uuid": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "severity": {
+              "enum": [
+                "critical",
+                "warning",
+                "info"
+              ]
+            },
+            "automation": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "device": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 120
+            }
+          }
+        }
+      ]
+    },
+    "occurred_at": {
+      "description": "When the alert was raised, for `activated` and `escalated`; when it cleared, for `cleared`; when the first alert it counts was raised, for `summary`.",
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "next": {
+      "description": "The next step of the escalation, and when it is taken unless somebody acknowledges the alert. Null when nobody else will be told, and for the other kinds.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "at"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "at": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "Z$"
+            }
+          }
+        }
+      ]
+    },
+    "count": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1
+    },
+    "url": {
+      "type": "string",
+      "pattern": "^/(organizations|settings)/"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "activated",
+              "cleared"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "organization": {
+            "type": "object"
+          },
+          "alert": {
+            "type": "object"
+          },
+          "count": {
+            "type": "null"
+          },
+          "next": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "escalated"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "organization": {
+            "type": "object"
+          },
+          "alert": {
+            "type": "object"
+          },
+          "count": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "summary"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "organization": {
+            "type": "object"
+          },
+          "alert": {
+            "type": "null"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "next": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "test"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "organization": {
+            "type": "null"
+          },
+          "alert": {
+            "type": "null"
+          },
+          "count": {
+            "type": "null"
+          },
+          "next": {
+            "type": "null"
+          }
+        }
+      }
+    }
+  ]
+}

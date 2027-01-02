@@ -1,14 +1,20 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { useMutation, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { BellIcon, BellRingIcon } from "lucide-react";
+import { toast } from "sonner";
+import type { AlertNotificationPage } from "@iot-os/api-client";
 import { Button } from "@iot-os/ui/components/button";
 import { EmptyState } from "@iot-os/ui/components/empty-state";
 import { Label } from "@iot-os/ui/components/label";
 import { NotificationBell, type NotificationBellItem } from "@iot-os/ui/components/notification-bell";
 import { Switch } from "@iot-os/ui/components/switch";
+import { errorMessage } from "../../components/forms";
+import { api } from "../../lib/api";
 import { usePushOffer } from "../../pwa/usePush";
 import { useAlertBell } from "./AlertBellProvider";
-import { notificationNames } from "./model";
+import { refreshAlerts } from "../shared";
+import { alertBellKeys, canAcknowledge, conditionNow, notificationNames } from "./model";
 import { useNotifications } from "./useNotifications";
 
 /**
@@ -17,12 +23,36 @@ import { useNotifications } from "./useNotifications";
  */
 export function AlertBell() {
   const bell = useAlertBell();
+  const cache = useQueryClient();
   const [open, setOpen] = useState(false);
   const org = bell?.org ?? "";
   // Push on this browser (spec 033, FR-017): offered here until this browser has a device.
   const user = bell?.userId;
   const push = usePushOffer(user, Boolean(bell) && open);
   const { list, notifications, markRead } = useNotifications(org, Boolean(bell) && open);
+  const acknowledge = useMutation({
+    mutationFn: (uuid: string) => api.acknowledgeAlert(org, uuid),
+    onSuccess: (alert) => {
+      cache.setQueryData<InfiniteData<AlertNotificationPage>>(alertBellKeys.list(org), (pages) =>
+        pages && {
+          ...pages,
+          pages: pages.pages.map((page) => ({
+            ...page,
+            data: page.data.map((item) =>
+              item.alert.uuid === alert.uuid ? { ...item, alert: { ...item.alert, acknowledged_at: alert.acknowledged_at } } : item,
+            ),
+          })),
+        },
+      );
+      const told = new Set(notifications.filter((item) => item.alert.uuid === alert.uuid).map((item) => item.id));
+      markRead({ alert_uuid: alert.uuid }, (id) => told.has(id));
+      toast.success("Alert acknowledged.");
+      // The same alert may be open behind the bell, in the list, its page or a dashboard.
+      void refreshAlerts(cache, org);
+      void cache.invalidateQueries({ queryKey: ["dashboard-alerts", org] });
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
   if (!bell) return null;
 
   const items: NotificationBellItem[] = notifications.map((item) => ({
@@ -31,10 +61,21 @@ export function AlertBell() {
     description: notificationNames(item).device,
     status: item.transition,
     domain: "alert",
-    detail: item.transition === "activated" ? (item.alert.condition === "active" ? "Still active" : "Cleared since") : undefined,
+    detail: conditionNow(item),
     time: item.occurred_at,
     to: `/organizations/${org}/alerts/${item.alert.uuid}`,
     unread: !item.read_at,
+    action: canAcknowledge(item) && (
+      <Button
+        variant="outline"
+        size="xs"
+        aria-label={`Acknowledge ${notificationNames(item).title}`}
+        disabled={acknowledge.isPending && acknowledge.variables === item.alert.uuid}
+        onClick={() => acknowledge.mutate(item.alert.uuid)}
+      >
+        Acknowledge
+      </Button>
+    ),
   }));
   const newest = notifications[0];
   const unread = bell.summary?.unread;

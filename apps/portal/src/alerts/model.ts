@@ -167,14 +167,28 @@ export function withView(params: URLSearchParams, view: AlertsView) {
   return next;
 }
 
-/** Whether this person may acknowledge the alert, which nobody has yet. */
-export const mayAcknowledge = (alert: Pick<Alert, "acknowledged_at">, capabilities: { manage: boolean }) =>
-  capabilities.manage && !alert.acknowledged_at;
+/**
+ * Whether this person may acknowledge the alert, which nobody has yet: they manage devices, or
+ * it told them (spec 053). The API says which; one from before it did means managing alone.
+ */
+export const mayAcknowledge = (
+  alert: Pick<Alert, "acknowledged_at"> & Partial<Pick<Alert, "may_acknowledge">>,
+  capabilities: { manage: boolean },
+) => !alert.acknowledged_at && (alert.may_acknowledge ?? capabilities.manage);
 
 /** One row of a list: a source with its latest alert, or one alert. */
 export type AlertRow = { key: string; alert: Alert; source: AlertSource | null };
 /** How many alerts of a row nobody has acknowledged. */
 export const waiting = (row: AlertRow) => (row.source ? row.source.unacknowledged : Number(!row.alert.acknowledged_at));
+/**
+ * Whether this person may acknowledge what a row stands for. Without managing devices that is an
+ * alert that told them, and a source of several only in their own list (`mine`): any other can
+ * hold some that did not.
+ */
+export const mayAcknowledgeRow = (row: AlertRow, capabilities: { manage: boolean }, mine = false) =>
+  waiting(row) > 0 &&
+  (capabilities.manage ||
+    (mayAcknowledge({ ...row.alert, acknowledged_at: null }, capabilities) && (mine || !row.source || row.source.occurrences === 1)));
 
 /** A reading as a row says it: "8.4 °C", "On"; null when it is no value to show. */
 export function readingText(reading: ReadingNow | null, watched: { unit: string | null; precision: number | null }) {

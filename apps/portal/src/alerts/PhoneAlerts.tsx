@@ -23,7 +23,7 @@ import {
   alertFilterKeys,
   alertQuery,
   alertTitle,
-  mayAcknowledge,
+  mayAcknowledgeRow,
   sourceKey,
   viewOf,
   viewParams,
@@ -140,7 +140,7 @@ export function PhoneAlerts() {
   const listKey = `${grouped}:${query}`;
   const [picking, setPicking] = useState<{ list: string; keys: string[] } | null>(null);
   const selecting = picking?.list === listKey;
-  const may = (row: AlertRow) => waiting(row) > 0 && mayAcknowledge({ acknowledged_at: null }, capabilities);
+  const may = (row: AlertRow) => mayAcknowledgeRow(row, capabilities, view === "mine");
   const chosen = selecting ? rows.filter((row) => picking.keys.includes(row.key) && may(row)) : [];
   const pick = (keys: string[]) => setPicking({ list: listKey, keys });
   const pending = chosen.reduce((total, row) => total + waiting(row), 0);
@@ -184,7 +184,7 @@ export function PhoneAlerts() {
         Event log
       </Link>
     </Button>,
-    capabilities.manage && (
+    (capabilities.manage || rows.some(may)) && (
       <Button key="select" variant="ghost" size="sm" disabled={!rows.some(may)} onClick={() => pick([])}>
         <ListChecksIcon data-icon="inline-start" />
         Select

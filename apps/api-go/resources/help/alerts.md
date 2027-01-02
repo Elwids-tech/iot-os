@@ -45,7 +45,7 @@
   "required_capabilities": [
     "devices.view"
   ],
-  "revision": 10,
+  "revision": 11,
   "summary": "**Alerts** records live conditions and the team’s response, including acknowledgment, assignment, and comments. It lists automation alerts and the offline alerts the platform raises by itself. Its Event log tab and **My notifications** replace the notification center.",
   "questions": [
     "How do I add an alert?",
@@ -98,7 +98,7 @@
 **Alerts** records live conditions and the team’s response, including acknowledgment, assignment, and comments. It lists alerts raised by automations and **offline alerts**, which the platform raises by itself when a device or gateway stops reporting, with no automation to build. The **Event log** tab lists workflow, offline, service monitoring, and host watchdog events, and **My notifications** (in your user menu) controls which of them reach your inbox and your phone.
 
 ## Before you start
-Viewing requires device viewing permission. Response actions require their respective device management capabilities. My notifications are personal and apply across your organizations.
+Viewing requires device viewing permission. Response actions require their respective device management capabilities. An alert that notified you is the exception: you can acknowledge it with viewing permission alone. My notifications are personal and apply across your organizations.
 
 On a phone, **Alerts** opens on **For you**: the active alerts you were told about or are assigned. With none, it opens on **All active**. Each row says why, such as the newest value and its limit; tap its check to acknowledge it. Search and filters are icons at the top, and **More actions** has **What I was told** (the bell’s list, its sound and **Mark all read**), the **Event log**, **Select** and sorting.
 
@@ -109,7 +109,7 @@ On a phone, **Alerts** opens on **For you**: the active alerts you were told abo
 4. Acknowledge it when you have seen it and assign a responsible member where appropriate. To acknowledge several at once, tick them and choose **Acknowledge selected**, or use **Acknowledge all cleared** in an alert’s occurrences.
 5. Add a comment with your findings.
 6. Continue checking the condition until the source reports it cleared.
-7. The bell beside **Assistant** and **Help** counts the alerts you were notified about as a recipient. Open it to see them, select one to open its alert, or choose **Mark all read**. Opening an alert from anywhere also marks it read.
+7. The bell beside **Assistant** and **Help** counts the alerts you were notified about as a recipient. Open it to see them, select one to open its alert, choose **Acknowledge** on one that nobody has answered, or choose **Mark all read**. Opening an alert from anywhere also marks it read.
 
 To add an alert of your own, build an automation that raises it (this needs permission to manage automations):
 

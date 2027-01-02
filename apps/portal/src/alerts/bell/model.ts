@@ -50,3 +50,17 @@ export function notificationNames(item: Pick<AlertNotification, "kind" | "subjec
   const label = item.kind === "workflow" ? "Alert" : connectivityLabels[item.kind];
   return { title: item.subject ? `${label} · ${item.subject.name}` : label };
 }
+
+/** What became of the alert an activation told of: it may have cleared, or somebody may have it. */
+export function conditionNow(item: Pick<AlertNotification, "transition" | "alert">): string | undefined {
+  if (item.transition !== "activated") return undefined;
+  if (item.alert.condition !== "active") return "Cleared since";
+  return item.alert.acknowledged_at ? "Still active, acknowledged" : "Still active";
+}
+
+/** The bell offers Acknowledge for an alert that still waits for somebody. */
+export const canAcknowledge = (item: Pick<AlertNotification, "transition" | "alert">) =>
+  item.transition === "activated" &&
+  item.alert.condition === "active" &&
+  !item.alert.acknowledged_at &&
+  item.alert.may_acknowledge;

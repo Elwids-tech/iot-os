@@ -36,12 +36,10 @@ const unread: Partial<Record<ReadState, (what: string) => string>> = {
 export function ContextRail({
   org,
   dashboard,
-  canManage,
   timezone,
 }: {
   org: string
   dashboard: Dashboard
-  canManage: boolean
   timezone: DashboardView["timezone"]
 }) {
   const cache = useQueryClient()
@@ -104,7 +102,7 @@ export function ContextRail({
                     {alert.acknowledged_at ? "Acknowledged" : "Unacknowledged"} ·{" "}
                     {deviceName(alert.device_uuid)}
                   </span>
-                  {canManage && !alert.acknowledged_at && (
+                  {alert.may_acknowledge && !alert.acknowledged_at && (
                     <Button
                       size="xs"
                       variant="outline"

@@ -339,6 +339,9 @@ Things that have cost time before. Add to this list when something surprises you
   client sends `Sec-Fetch-Site: same-origin`, which passes the CSRF check without a
   token. `tests.NewBrowser` sends `same-site`, as the portal's browser does; use it
   for anything a page calls.
+- **`tests.New` twice in one API test hangs** until the run's time limit, ten minutes by
+  default: a test holds its package's test database until it ends. A test that needs a
+  fresh start for each case opens one in each `t.Run`.
 - **The API's tests stop with "run tooling/api-go/prepare-test-db"** after a new
   migration, permission or runtime schema, or a file under `tests/template/changes`: the
   template database carries a fingerprint of the files it was built from. It takes

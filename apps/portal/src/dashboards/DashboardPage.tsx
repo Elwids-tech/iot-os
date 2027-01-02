@@ -19,10 +19,6 @@ export function DashboardPage({ org, id }: { org: string; id?: string }) {
     staleTime: 60000,
   })
   const capabilities = useDashboardCapabilities(org)
-  // Acknowledging alerts in the context rail is a device action, not a dashboard one.
-  const canManageDevices =
-    session.data?.organizations.find((o) => o.uuid === org)?.capabilities
-      ?.devices?.manage ?? false
   if (session.data && !capabilities.view)
     return (
       <>
@@ -37,7 +33,7 @@ export function DashboardPage({ org, id }: { org: string; id?: string }) {
       </>
     )
   return id ? (
-    <DashboardDetail key={org + id} org={org} id={id} capabilities={capabilities} canManageDevices={canManageDevices} />
+    <DashboardDetail key={org + id} org={org} id={id} capabilities={capabilities} />
   ) : (
     <DashboardLibrary key={org} org={org} capabilities={capabilities} />
   )
@@ -47,12 +43,10 @@ function DashboardDetail({
   org,
   id,
   capabilities,
-  canManageDevices,
 }: {
   org: string
   id: string
   capabilities: DashboardCapabilities
-  canManageDevices: boolean
 }) {
   // Refetch on focus so other people's saves show up; the edit draft is kept
   // and a stale save still gets the 409 conflict flow.
@@ -66,7 +60,7 @@ function DashboardDetail({
   })
   if (query.data)
     return (
-      <DashboardWorkspace org={org} saved={query.data} capabilities={capabilities} canManageDevices={canManageDevices} />
+      <DashboardWorkspace org={org} saved={query.data} capabilities={capabilities} />
     )
   const denied = query.error instanceof ApiError && query.error.status === 403
   return (

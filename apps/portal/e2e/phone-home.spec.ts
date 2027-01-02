@@ -161,6 +161,13 @@ test("somebody who may not acknowledge has no button for it", async ({ page }) =
   expect(state.errors).toEqual([])
 })
 
+test("somebody the alert told may acknowledge it without managing devices", async ({ page }) => {
+  await setup(page, { manage: false, alerts: [warm(1, "Cold room 2", { mine: true, may_acknowledge: true })] })
+  await page.goto(home)
+  await first(page).getByRole("button", { name: "Acknowledge" }).click()
+  await expect(headline(page, "Nothing waits for you")).toBeVisible()
+})
+
 test("Ask why writes a question that names the alert, and does not send it", async ({ page }) => {
   const asked: string[] = []
   page.on("request", (request) => request.method() === "POST" && request.url().includes("/assistant") && asked.push(request.url()))

@@ -16,7 +16,7 @@ import { BellIcon, BellRingIcon, ChevronRightIcon } from "lucide-react";
 import { DeviceEmpty, useDeviceOrganization } from "../devices/shared";
 import { usePushOffer } from "../pwa/usePush";
 import { useAlertBell } from "./bell/AlertBellProvider";
-import { notificationNames } from "./bell/model";
+import { conditionNow, notificationNames } from "./bell/model";
 import { useNotifications } from "./bell/useNotifications";
 import { byDay, dayOf } from "./model";
 import { clock } from "./shared";
@@ -120,7 +120,7 @@ export function ToldPage() {
                   ),
                   lines: [
                     device,
-                    [status.label, item.transition === "activated" && (item.alert.condition === "active" ? "still active" : "cleared since")]
+                    [status.label, conditionNow(item)?.toLowerCase()]
                       .filter(Boolean)
                       .join(", "),
                   ].filter(Boolean),

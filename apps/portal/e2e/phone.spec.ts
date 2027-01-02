@@ -162,7 +162,7 @@ async function setup(page: Page, options: Options = {}) {
         acknowledged_by: 1,
         acknowledged_by_name: "Manager",
       }),
-    ],
+    ].map((item) => ({ ...item, may_acknowledge: manage })),
     queries: [] as URLSearchParams[],
     acknowledged: [] as string[],
     assigned: [] as (number | null)[],

@@ -41,7 +41,8 @@ export async function acknowledgeListed(org: string, uuids: string[]) {
 }
 /**
  * The unacknowledged alerts a row stands for, by the filters of the list it is in, so that
- * acknowledging one never reaches an alert the list leaves out.
+ * acknowledging one never reaches an alert the list leaves out, nor one this person may not
+ * acknowledge: a refusal of one refuses them all.
  */
 export async function rowAlerts(org: string, { alert, source }: AlertRow, listed: URLSearchParams) {
   if (!source || (source.unacknowledged === 1 && !alert.acknowledged_at)) return [alert.uuid];
@@ -62,7 +63,7 @@ export async function rowAlerts(org: string, { alert, source }: AlertRow, listed
   for (let page = 1, last = 1; page <= last; page++) {
     query.set("page", String(page));
     const result = await api.alerts(org, query.toString());
-    found.push(...result.data.filter((item) => sameSubject(item, alert)).map((item) => item.uuid));
+    found.push(...result.data.filter((item) => sameSubject(item, alert) && item.may_acknowledge !== false).map((item) => item.uuid));
     last = result.meta.last_page;
   }
   return found;

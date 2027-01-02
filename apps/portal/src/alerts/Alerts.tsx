@@ -48,6 +48,7 @@ import {
   isAlertId,
   kindLabel,
   sourceKey,
+  mayAcknowledgeRow,
   waiting,
   type AlertRow,
 } from "./model";
@@ -254,8 +255,8 @@ function AlertsTable({ draft, onDraft }: Drafting) {
   const [confirm, setConfirm] = useState(false);
   const acknowledge = useMutation({
     mutationFn: async () => {
-      if (!grouped)
-        return (await api.acknowledgeAlerts(org, { alert_uuids: chosen.map((row) => row.key) }))
+      if (!grouped || !capabilities.manage)
+        return (await api.acknowledgeAlerts(org, { alert_uuids: chosen.map((row) => row.alert.uuid) }))
           .acknowledged;
       // Each source acknowledges what the list counted: the same condition and assignee filters.
       const assignee = server.get("assignee");
@@ -563,8 +564,8 @@ function AlertsTable({ draft, onDraft }: Drafting) {
               onPageChange: (next) => url.set({ page: next > 1 ? String(next) : null }),
               onPageSizeChange: (next) => url.set({ per_page: next === 25 ? null : String(next) }),
             }}
-            selectable={capabilities.manage}
-            canSelect={(row) => waiting(row) > 0 && !acknowledge.isPending}
+            selectable={capabilities.manage || Boolean(rows?.some((row) => mayAcknowledgeRow(row, capabilities)))}
+            canSelect={(row) => mayAcknowledgeRow(row, capabilities) && !acknowledge.isPending}
             selection={{
               value: chosen.map((row) => row.key),
               onChange: (ids) => setPicked({ key: listKey, ids }),
@@ -587,7 +588,7 @@ function AlertsTable({ draft, onDraft }: Drafting) {
             open={confirm}
             title={`Acknowledge ${plural(pending, "alert")}?`}
             description={
-              grouped
+              grouped && capabilities.manage
                 ? `Acknowledges every unacknowledged ${condition === "all" ? "" : `${condition} `}alert of the ${plural(chosen.length, "selected source")}. This records that you have seen them; it does not clear active conditions.`
                 : "This records that you have seen the selected alerts; it does not clear active conditions."
             }

@@ -12,7 +12,7 @@ export const workflow = "b0000000-0000-4000-8000-000000000001"
 export const parameter = "9e000000-0000-4000-8000-000000000001"
 export const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
 
-export type Item = Record<string, unknown> & { uuid: string; kind: string; condition: string; device_uuid: string | null; acknowledged_at: string | null; mine?: boolean }
+export type Item = Record<string, unknown> & { uuid: string; kind: string; condition: string; device_uuid: string | null; acknowledged_at: string | null; mine?: boolean; may_acknowledge?: boolean }
 const shared = {
   severity: "warning", condition: "active", cleared_at: null, acknowledged_at: null, acknowledged_by: null, acknowledged_by_name: null,
   assignee: null, assigned_at: null, execution_stopped_reason: null, stopped_reason: null, muted: false, held: false, held_count: 0,
@@ -47,7 +47,7 @@ export const plant = (): Item[] => [
 export type Options = { alerts?: Item[]; manage?: boolean; readings?: boolean; assistant?: boolean; told?: number; overview?: Record<string, unknown>; dashboards?: Record<string, unknown>[] }
 export async function setup(page: Page, { alerts = plant(), manage = true, readings = true, assistant = true, told = 3, overview = {}, dashboards }: Options = {}) {
   const state = {
-    alerts, acknowledgements: [] as Record<string, unknown>[], read: [] as Record<string, unknown>[], lists: 0, value: 8.44,
+    alerts: alerts.map((alert) => ({ may_acknowledge: manage, ...alert })), acknowledgements: [] as Record<string, unknown>[], read: [] as Record<string, unknown>[], lists: 0, value: 8.44,
     /** Held until called, or refused with this status. */
     hold: null as Promise<void> | null, refuse: 0,
     /** Paths under the organization that answer 500. */
@@ -138,6 +138,8 @@ export async function setup(page: Page, { alerts = plant(), manage = true, readi
     if (path === "/alerts/acknowledge") {
       state.acknowledgements.push(body)
       const items = state.alerts.filter((alert) => body.alert_uuids?.includes(alert.uuid))
+      // One that the person may not acknowledge refuses them all.
+      if (items.some((item) => !item.may_acknowledge)) return json({ message: "" }, 403)
       return (await acknowledge(items)) || json({ data: { acknowledged: items.length } })
     }
     const one = path.match(/^\/alerts\/([0-9a-f-]{36})(\/.*)?$/)
