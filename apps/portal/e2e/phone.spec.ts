@@ -624,22 +624,15 @@ for (const viewport of viewports) {
       await page.goto(`${base}/dashboards/${dashboardId}`, { waitUntil: "load" })
       await expect(page.getByRole("heading", { name: "Voltage now" })).toBeVisible()
       await expect(page.getByRole("button", { name: /^Edit/ })).toHaveCount(0)
-      // The header keeps Share in view; the other actions sit behind More actions, menus
-      // included, with a note where Edit would be.
-      await expect(page.getByRole("button", { name: "Share" })).toBeVisible()
+      // The row keeps the star in view; everything else is one list behind More actions, with
+      // a note where Edit would be (spec 056).
+      await expect(page.getByRole("button", { name: "Star dashboard" })).toBeVisible()
+      await expect(page.getByRole("button", { name: "Share" })).toHaveCount(0)
       await page.getByRole("button", { name: "More actions" }).click()
       const more = page.getByRole("dialog", { name: "More actions" })
       await expect(more.getByText("Editing needs a larger screen")).toBeVisible()
-      // A label phones hide beside an icon shows again in the list.
-      await expect(more.getByRole("button", { name: "Kiosk" })).toHaveText("Kiosk")
-      await expect(more.getByText("Kiosk")).toBeVisible()
-      await more.getByRole("button", { name: "More dashboard actions" }).click()
-      await expect(page.getByRole("menuitem", { name: "Export JSON" })).toBeVisible()
+      for (const name of ["Share", "Kiosk", "Export JSON"]) await expect(more.getByRole("button", { name })).toBeVisible()
       await expectPhoneFit(page)
-      // Escape closes the menu (which hides the list from assistive tech while open), then the list.
-      await page.keyboard.press("Escape")
-      await expect(page.getByRole("menuitem", { name: "Export JSON" })).toHaveCount(0)
-      await expect(more).toBeVisible()
       await page.keyboard.press("Escape")
       await expect(more).toHaveCount(0)
       const boxes = await Promise.all(

@@ -199,6 +199,7 @@ export function MessageBox({ ref, placeholder, rows, onSend, children }: { ref: 
           value={draft.text}
           mentions={tags.map((tag) => ({ start: tag.at, end: endOf(tag) }))}
           rows={rows}
+          className="max-md:min-h-11"
           maxLength={8000}
           onChange={(event) => {
             const text = event.target.value

@@ -27,6 +27,8 @@ import {
   toCsv,
   readView,
   resolveRange,
+  gridColumns,
+  phoneColumns,
   responsiveLayouts,
   rowHeight,
   rowsFor,
@@ -182,7 +184,7 @@ describe("configuration and layout", () => {
     expect(result.lg).toEqual(layout.lg);
     expect(Object.keys(layout)).toEqual(["lg"]);
   });
-  it("reads one column on phones in the computer layout's order, each panel tall enough", () => {
+  it("reads one column where half a phone is too narrow, in the computer layout's order, each panel tall enough", () => {
     const layout = {
       lg: [
         { i: "table", x: 0, y: 4, w: 4, h: 8 },
@@ -204,7 +206,7 @@ describe("configuration and layout", () => {
       { id: "table", type: "table" as const },
       { id: "text", type: "text" as const },
     ];
-    const phone = responsiveLayouts(layout, { widgets });
+    const phone = responsiveLayouts(layout, { widgets, columns: 1 });
     for (const key of ["xs", "xxs"])
       expect(phone[key]?.map((item) => [item.i, item.x, item.y, item.w, item.h])).toEqual([
         ["stat", 0, 0, 1, 6],
@@ -218,6 +220,45 @@ describe("configuration and layout", () => {
     expect(responsiveLayouts(layout).xs).toEqual(layout.xs);
     expect(responsiveLayouts(layout).xxs?.map((item) => item.h)).toEqual([4, 8, 8, 4]);
   });
+  it("puts gauges and single figures two to a row on phones, in reading order, and an odd one over both", () => {
+    const at = (i: string, x: number, y: number, w = 3, h = 5) => ({ i, x, y, w, h })
+    const layout = {
+      lg: [at("b", 3, 0, 3, 8), at("a", 0, 0), at("c", 6, 0), at("chart", 0, 8, 12, 12), at("d", 0, 20), at("e", 3, 20), at("rows", 6, 20), at("f", 9, 20), at("two", 0, 25), at("g", 3, 25)],
+      // Saved from a narrow computer window: a phone does not follow it.
+      xs: [at("g", 0, 0, 1)],
+    }
+    const one = (id: string, type: "gauge" | "status" = "gauge", config: object = {}) => ({ id, type, config: { sources: [{}], ...config } as never })
+    const widgets = [
+      one("a"), one("b", "status"), one("c"), { id: "chart", type: "timeseries" as const }, one("d"), one("e", "status"),
+      one("rows", "status", { layout: "rows" }), one("f"), one("two", "gauge", { sources: [{}, {}] }), one("g"),
+    ]
+    const phone = responsiveLayouts(layout, { widgets, columns: 2 })
+    for (const key of ["xs", "xxs"])
+      expect(phone[key]?.map((item) => [item.i, item.x, item.y, item.w, item.h])).toEqual([
+        ["a", 0, 0, 1, 8],
+        ["b", 1, 0, 1, 8],
+        ["c", 0, 8, 2, 6],
+        ["chart", 0, 14, 2, 12],
+        ["d", 0, 26, 1, 6],
+        ["e", 1, 26, 1, 6],
+        ["rows", 0, 32, 2, 6],
+        ["f", 0, 38, 2, 6],
+        ["two", 0, 44, 2, 6],
+        ["g", 0, 50, 2, 6],
+      ])
+    expect(phone.lg).toEqual(responsiveLayouts(layout).lg)
+    expect(layout.xs).toHaveLength(1)
+  })
+  it("has two columns on a phone only while each half can be read", () => {
+    // 320, 360 and 390 px less the page's margins; then 390 px with text at 200%.
+    expect([288, 328, 358].map((width) => phoneColumns(width, 4, 16))).toEqual([2, 2, 2])
+    expect(phoneColumns(326, 4, 32)).toBe(1)
+    const layout = { lg: [{ i: "a", x: 0, y: 0, w: 3, h: 4 }] }
+    const tall = (text: number) => responsiveLayouts(layout, { widgets: [{ id: "a", type: "gauge" }], columns: 1, text }).xxs![0].h
+    expect([0.9, 1, 1.25, 2].map(tall)).toEqual([6, 6, 8, 12])
+    expect(gridColumns(2)).toMatchObject({ lg: 12, xs: 2, xxs: 2 })
+    expect(gridColumns(null)).toMatchObject({ lg: 12, xs: 1, xxs: 1 })
+  })
   it("spans one original 48 px row with two rows and their gap, in every skin", () => {
     for (const gap of [0, 12]) {
       expect(2 * rowHeight(gap) + gap).toBe(48)
@@ -230,7 +271,7 @@ describe("configuration and layout", () => {
   })
   it("keeps a panel taller than its phone minimum at its own height", () => {
     const layout = { lg: [{ i: "chart", x: 0, y: 0, w: 12, h: 18 }] };
-    const phone = responsiveLayouts(layout, { widgets: [{ id: "chart", type: "timeseries" }] });
+    const phone = responsiveLayouts(layout, { widgets: [{ id: "chart", type: "timeseries" }], columns: 2 });
     expect(phone.xxs?.[0].h).toBe(18);
   });
   it("offers last-applied parameters without latest telemetry", () => {

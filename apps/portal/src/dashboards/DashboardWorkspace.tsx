@@ -12,7 +12,7 @@ import {
 } from "@iot-os/api-client"
 import { Button } from "@iot-os/ui/components/button"
 import { StatusMark } from "@iot-os/ui/components/status-mark"
-import { PageHeader } from "@iot-os/ui/components/page-header"
+import { PageHeader, PhoneBarContext } from "@iot-os/ui/components/page-header"
 import { usePanelGap } from "@iot-os/ui/components/skin"
 import { useIsMobile } from "@iot-os/ui/hooks/use-mobile"
 import {
@@ -983,21 +983,24 @@ export function DashboardWorkspace({
         role="region"
         className="fixed inset-0 z-40 flex flex-col overflow-auto bg-background outline-none"
       >
-        <PageHeader
-          title={dashboard.name}
-          meta={<UpdatedAt org={org} timezone={view.timezone} />}
-          actions={
-            <>
-              {!phone && timeControls(false)}
-              <Button variant="outline" onClick={() => setParam("kiosk", null)}>
-                Exit kiosk
-              </Button>
-            </>
-          }
-        >
-          {/* A phone keeps Exit kiosk in view and gives the time range a row. */}
-          {phone && timeControls(false)}
-        </PageHeader>
+        {/* Nothing of the app around it: no menu, search or tab of a phone's header. */}
+        <PhoneBarContext value={{}}>
+          <PageHeader
+            title={dashboard.name}
+            meta={<UpdatedAt org={org} timezone={view.timezone} />}
+            actions={
+              <>
+                {!phone && timeControls(false)}
+                <Button variant={phone ? "default" : "outline"} onClick={() => setParam("kiosk", null)}>
+                  Exit kiosk
+                </Button>
+              </>
+            }
+          >
+            {/* A phone keeps Exit kiosk in view and gives the time range a row. */}
+            {phone && timeControls(false)}
+          </PageHeader>
+        </PhoneBarContext>
         {wall ? (
           <div className="min-h-0 flex-1 overflow-auto p-4">
             <PanelBody {...bodyProps} widget={wall} alone />
@@ -1011,6 +1014,10 @@ export function DashboardWorkspace({
     )
 
   const panels = `${dashboard.widgets.length} ${dashboard.widgets.length === 1 ? "panel" : "panels"}`
+  const toggleRail = () => {
+    setRailOpen(!railOpen)
+    writeStorage(RAIL_KEY, !railOpen)
+  }
   const shareAction = abilities.share ? (
     <Button variant="outline" title="Share" data-guide="dashboard.share" onClick={() => setDialog("share")}>
       <Share2Icon data-icon="inline-start" />
@@ -1020,6 +1027,81 @@ export function DashboardWorkspace({
     <Button variant="outline" title="Copy link" onClick={() => void copy(link(), "Dashboard link")}>
       <LinkIcon data-icon="inline-start" />
       <span className={ACTION_LABEL}>Copy link</span>
+    </Button>
+  )
+  // Phones: one list behind More actions. Editing, its settings included, needs a larger
+  // screen (FR-006), and the list says so where people look for Edit.
+  const phoneActions = (
+    <>
+      {abilities.share && (
+        <Button variant="ghost" size="sm" data-guide="dashboard.share" onClick={() => setDialog("share")}>
+          <Share2Icon data-icon="inline-start" />
+          Share
+        </Button>
+      )}
+      <Button variant="ghost" size="sm" onClick={() => void copy(link(), "Dashboard link")}>
+        <LinkIcon data-icon="inline-start" />
+        Copy link
+      </Button>
+      <Button ref={kioskButton} variant="ghost" size="sm" onClick={() => setParam("kiosk", "1")}>
+        <MonitorIcon data-icon="inline-start" />
+        Kiosk
+      </Button>
+      <Button variant="ghost" size="sm" aria-pressed={railOpen} onClick={toggleRail}>
+        <PanelRightIcon data-icon="inline-start" />
+        Context panel
+      </Button>
+      {capabilities.create && (
+        <Button variant="ghost" size="sm" onClick={() => setDialog("duplicate")}>
+          <CopyIcon data-icon="inline-start" />
+          Duplicate
+        </Button>
+      )}
+      <Button variant="ghost" size="sm" onClick={() => downloadJson(saved.name, exported(saved))}>
+        <FileJsonIcon data-icon="inline-start" />
+        Export JSON
+      </Button>
+      <Button variant="ghost" size="sm" onClick={() => setDialog("history")}>
+        <HistoryIcon data-icon="inline-start" />
+        Version history
+      </Button>
+      {canPlace && !archived && (
+        <Button variant="ghost" size="sm" onClick={() => setDialog("places")}>
+          <NetworkIcon data-icon="inline-start" />
+          Places in the hierarchy
+        </Button>
+      )}
+      {abilities.delete && (
+        <>
+          <Button variant="ghost" size="sm" disabled={archiving} onClick={() => void setArchived(!archived)}>
+            {archived ? <ArchiveRestoreIcon data-icon="inline-start" /> : <ArchiveIcon data-icon="inline-start" />}
+            {archived ? "Restore" : "Archive"}
+          </Button>
+          <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={() => setDialog("delete")}>
+            <Trash2Icon data-icon="inline-start" />
+            Delete
+          </Button>
+        </>
+      )}
+      {canEdit && (
+        <p className="flex items-center gap-2 px-2.5 py-2 text-meta text-muted-foreground">
+          <PencilIcon aria-hidden="true" className="size-4 shrink-0" />
+          Editing needs a larger screen
+        </p>
+      )}
+    </>
+  )
+  const star = (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      aria-pressed={Boolean(saved.starred)}
+      disabled={starring}
+      onClick={() => void toggleStar()}
+      aria-label="Star dashboard"
+      title={saved.starred ? "Starred" : "Star"}
+    >
+      <StarIcon className={cn(saved.starred && "fill-warning text-warning")} />
     </Button>
   )
   return (
@@ -1037,21 +1119,12 @@ export function DashboardWorkspace({
           />
         }
         back={{ to: dashboardPath(org), label: "Dashboards" }}
-        meta={
+        // A phone's row has the star beside the name; everything but the time range waits in More actions.
+        phoneTools={!draft && star}
+        phoneAction={Boolean(draft)}
+        meta={(!phone || draft) && (
           <span className="flex items-center gap-2">
-            {!draft && (
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-pressed={Boolean(saved.starred)}
-                disabled={starring}
-                onClick={() => void toggleStar()}
-                aria-label="Star dashboard"
-                title={saved.starred ? "Starred" : "Star"}
-              >
-                <StarIcon className={cn(saved.starred && "fill-warning text-warning")} />
-              </Button>
-            )}
+            {!draft && star}
             {/* Forge's top bar has no room for the count beside the time range. */}
             <span className="truncate md:forge:hidden">
               {dashboard.folder ? `${dashboard.folder} · ` : ""}
@@ -1061,7 +1134,7 @@ export function DashboardWorkspace({
               <StatusMark tone={dirty ? "warning" : "info"}>{dirty ? "Unsaved changes" : "Editing"}</StatusMark>
             )}
           </span>
-        }
+        )}
         actions={
           draft ? (
             <>
@@ -1088,24 +1161,21 @@ export function DashboardWorkspace({
                 {saving ? "Saving…" : <>Save<span className="sr-only"> dashboard</span></>}
               </Button>
             </>
+          ) : phone ? (
+            phoneActions
           ) : (
             <>
-              {/* Phones keep Share in view; the other actions go behind More actions. */}
-              {phone && shareAction}
-              {!phone && timeControls()}
+              {timeControls()}
               <Toggle
                 variant="outline"
                 pressed={railOpen}
-                onPressedChange={(open) => {
-                  setRailOpen(open)
-                  writeStorage(RAIL_KEY, open)
-                }}
+                onPressedChange={toggleRail}
                 aria-label="Context panel"
                 title="Context panel"
               >
                 <PanelRightIcon />
               </Toggle>
-              {!phone && shareAction}
+              {shareAction}
               <Button
                 ref={kioskButton}
                 variant="outline"
@@ -1145,8 +1215,7 @@ export function DashboardWorkspace({
                         Places in the hierarchy
                       </DropdownMenuItem>
                     )}
-                    {/* Editing, its settings included, needs a larger screen (FR-006). */}
-                    {canEdit && !phone && (
+                    {canEdit && (
                       <DropdownMenuItem onSelect={() => setDialog("settings")}>
                         <Settings2Icon />
                         Settings
@@ -1171,18 +1240,11 @@ export function DashboardWorkspace({
                   )}
                 </DropdownMenuContent>
               </DropdownMenu>
-              {canEdit && !phone && (
+              {canEdit && (
                 <Button onClick={startEditing}>
                   <PencilIcon data-icon="inline-start" />
                   Edit<span className="sr-only"> dashboard</span>
                 </Button>
-              )}
-              {/* Phones say why there is no Edit where people look for it: under More actions. */}
-              {canEdit && phone && (
-                <p className="flex items-center gap-2 px-2.5 py-2 text-meta text-muted-foreground">
-                  <PencilIcon aria-hidden="true" className="size-4 shrink-0" />
-                  Editing needs a larger screen
-                </p>
               )}
             </>
           )

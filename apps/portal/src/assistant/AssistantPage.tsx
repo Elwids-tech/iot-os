@@ -10,17 +10,18 @@ import { StatusMark } from "@iot-os/ui/components/status-mark"
 import { formatAge } from "@iot-os/ui/lib/format"
 import { statusOf } from "@iot-os/ui/lib/status"
 import { cn } from "@iot-os/ui/lib/utils"
-import { ArrowRightIcon, HistoryIcon, PanelRightIcon } from "lucide-react"
+import { useIsMobile } from "@iot-os/ui/hooks/use-mobile"
+import { ArrowRightIcon, HistoryIcon, PanelRightIcon, PencilIcon, SquarePenIcon, Trash2Icon } from "lucide-react"
 import { useDeviceOrganization } from "../devices/shared"
 import { api } from "../lib/api"
-import { Composer } from "./Composer"
+import { Composer, PrivacyNote } from "./Composer"
 import { BesideContext } from "./content/DashboardDraft"
 import { waits } from "./content/draftWords"
 import { reportWaits } from "./content/reportWords"
 import { SetupProgress } from "./content/SetupProgress"
 import { Conversation } from "./Conversation"
 import { DraftBeside } from "./DraftBeside"
-import { ConversationMenu, History } from "./History"
+import { ConversationMenu, History, useConversationChanges } from "./History"
 import { useAssistant } from "./session"
 import { suggestionIcons, useMayReport, useSuggestion } from "./SuggestionList"
 import { startTasks } from "./suggestions"
@@ -62,6 +63,8 @@ export default function AssistantPage() {
     if ((conversation ?? null) !== session.selected) session.open(conversation ?? null)
   }, [conversation])
 
+  const phone = useIsMobile()
+  const changes = useConversationChanges()
   const latest = latestSubject(detail)
   const setup = latest?.kind === "onboarding" && latest.target && latest.allowed && !latest.removed ? latest : null
   const fresh = !selected && !sending && !queued
@@ -78,9 +81,52 @@ export default function AssistantPage() {
   const reportShown = saves.findLast((save) => save.shown === shown)?.report
   return (
     <BesideContext.Provider value={{ shown, show }}>
-      <PageHeader title="Assistant" />
+      {phone ? (
+        // One row: the earlier conversations, a new one, and the rest behind More actions.
+        <PageHeader
+          title="Assistant"
+          phoneAction={false}
+          phoneTools={
+            <>
+              <Button variant="ghost" size="icon-sm" aria-label="All conversations" aria-expanded={listing} onClick={() => setListing((open) => !open)}>
+                <HistoryIcon />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="New conversation"
+                disabled={fresh && !listing}
+                onClick={() => {
+                  session.open(null)
+                  setListing(false)
+                }}
+              >
+                <SquarePenIcon />
+              </Button>
+            </>
+          }
+          actions={
+            changes && !listing && (
+              <>
+                <Button variant="ghost" size="sm" onClick={changes.rename}>
+                  <PencilIcon data-icon="inline-start" />
+                  Rename conversation
+                </Button>
+                <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" disabled={!changes.removable} onClick={changes.remove}>
+                  <Trash2Icon data-icon="inline-start" />
+                  Delete conversation
+                </Button>
+              </>
+            )
+          }
+        />
+      ) : (
+        <PageHeader title="Assistant" />
+      )}
+      {phone && changes?.dialogs}
       <div className="flex min-h-0 flex-1">
         <History
+          phone={phone}
           className={cn("shrink-0 border-r lg:flex lg:w-64", listing ? "flex w-full" : "hidden", shown && !listing && "xl:max-2xl:hidden")}
           onOpen={(id) => {
             session.open(id)
@@ -88,29 +134,41 @@ export default function AssistantPage() {
           }}
         />
         <div className={cn("min-h-0 min-w-0 flex-1 flex-col lg:flex", listing ? "hidden" : "flex")}>
-          <div className={cn("flex items-start gap-2 px-4 py-2", fresh ? "lg:hidden" : "border-b")}>
-            <Button variant="outline" size="icon-sm" className={cn("lg:hidden", shown && "xl:max-2xl:inline-flex")} aria-label="All conversations" title="All conversations" onClick={() => setListing((open) => !open)}>
-              <HistoryIcon />
-            </Button>
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5 self-center">
-              {!fresh && <h2 className="truncate text-heading">{detail?.title ?? "New conversation"}</h2>}
-              {/* The steps stand beside the conversation where there is room, and in this line where there is not. */}
-              {setup ? (
-                <>
-                  <div className="xl:hidden"><WorkingOn /></div>
-                  <div className="max-xl:hidden"><WorkingOn steps={false} /></div>
-                </>
-              ) : (
-                <WorkingOn />
-              )}
+          {phone ? (
+            // The header says where this is; the line under it, what the conversation works on.
+            <div className="px-4 pb-1 empty:hidden">
+              {!fresh && <h2 className="sr-only">{detail?.title ?? "New conversation"}</h2>}
+              <WorkingOn />
             </div>
-            <Button variant="ghost" size="icon-sm" className="max-md:hidden" aria-label="Dock beside the page" title="Dock beside the page you came from" onClick={dock}>
-              <PanelRightIcon />
-            </Button>
-            <ConversationMenu />
-          </div>
-          {fresh && !draft.work && !draft.evidence ? <Start /> : (
-            <Conversation wide start={draft.work ? <Welcome kind={draft.work.kind} uuid={draft.work.uuid} /> : null} />
+          ) : (
+            <div className={cn("flex items-start gap-2 px-4 py-2", fresh ? "lg:hidden" : "border-b")}>
+              <Button variant="outline" size="icon-sm" className={cn("lg:hidden", shown && "xl:max-2xl:inline-flex")} aria-label="All conversations" title="All conversations" onClick={() => setListing((open) => !open)}>
+                <HistoryIcon />
+              </Button>
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5 self-center">
+                {!fresh && <h2 className="truncate text-heading">{detail?.title ?? "New conversation"}</h2>}
+                {/* The steps stand beside the conversation where there is room, and in this line where there is not. */}
+                {setup ? (
+                  <>
+                    <div className="xl:hidden"><WorkingOn /></div>
+                    <div className="max-xl:hidden"><WorkingOn steps={false} /></div>
+                  </>
+                ) : (
+                  <WorkingOn />
+                )}
+              </div>
+              <Button variant="ghost" size="icon-sm" className="max-md:hidden" aria-label="Dock beside the page" title="Dock beside the page you came from" onClick={dock}>
+                <PanelRightIcon />
+              </Button>
+              <ConversationMenu />
+            </div>
+          )}
+          {fresh && !draft.work && !draft.evidence && !phone ? <Start /> : (
+            // On a phone the message box keeps its place at the bottom, from the first question on.
+            <Conversation
+              wide
+              start={draft.work ? <Welcome kind={draft.work.kind} uuid={draft.work.uuid} /> : phone && fresh ? <Start phone /> : null}
+            />
           )}
         </div>
         {shown && (
@@ -143,8 +201,8 @@ export default function AssistantPage() {
   )
 }
 
-/** A new conversation: the question, what is going on now, and work to start. */
-function Start() {
+/** A new conversation: the question, what is going on now, and work to start. On a phone the message box stands under it. */
+function Start({ phone = false }: { phone?: boolean }) {
   const { org, organizationName, availability, availabilityError } = useAssistant()
   const choose = useSuggestion()
   const mayReport = useMayReport()
@@ -160,18 +218,24 @@ function Start() {
   })
   const now = overview.data ? rightNow(overview.data, adapters.data?.data ?? [], `/organizations/${encodeURIComponent(org)}`) : []
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-7 px-4 py-6 md:py-12">
+    <div className={cn(!phone && "min-h-0 flex-1 overflow-y-auto")}>
+      <div className={cn("mx-auto flex w-full max-w-3xl flex-col", phone ? "gap-6" : "gap-7 px-4 py-6 md:py-12")}>
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
-            <h2 className="text-display">What can I help with?</h2>
+            <h2 className={phone ? "text-title" : "text-display"}>What can I help with?</h2>
             <p className="text-body text-muted-foreground">
-              Ask how something works, or describe what you want set up in {organizationName}. Type @ to name a device,
-              an automation or anything else. I draft changes for you to look at; nothing is saved, activated or sent
-              without you.
+              {phone ? (
+                "Type @ to name a device or anything else. I draft changes for you to look at; nothing is saved, activated or sent without you."
+              ) : (
+                <>
+                  Ask how something works, or describe what you want set up in {organizationName}. Type @ to name a device,
+                  an automation or anything else. I draft changes for you to look at; nothing is saved, activated or sent
+                  without you.
+                </>
+              )}
             </p>
           </div>
-          <Composer roomy />
+          {!phone && <Composer roomy />}
         </div>
         {now.length > 0 && (
           <section aria-label={`Right now in ${organizationName}`} className="flex flex-col gap-2.5">
@@ -223,6 +287,7 @@ function Start() {
         ) : (
           !availability && !availabilityError && <Skeleton className="h-40" />
         )}
+        {phone && <p className="text-meta text-muted-foreground"><PrivacyNote /></p>}
       </div>
     </div>
   )

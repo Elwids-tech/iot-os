@@ -78,6 +78,7 @@ import {
   DialogFooter,
 } from "@iot-os/ui/components/dialog"
 import { BrandMark } from "@iot-os/ui/components/brand-mark"
+import { useVisiblePart } from "@iot-os/ui/hooks/use-keyboard"
 import { useIsMobile } from "@iot-os/ui/hooks/use-mobile"
 import { cn } from "@iot-os/ui/lib/utils"
 import {
@@ -1155,6 +1156,7 @@ function PortalShellContent({ user, departing }: ShellProps) {
   const openAssistant = () => panel.togglePanel("ask")
   const page = location.pathname.split("/")[3]
   const assistantPage = Boolean(org) && page === "assistant"
+  const visible = useVisiblePart()
   const helpContext = helpOverride ?? helpContextForPath(location.pathname)
   // A dashboard in kiosk mode is for watching: its header keeps the alert bell but not the Assistant or Help.
   const kiosk = page === "dashboards" && new URLSearchParams(location.search).get("kiosk") === "1"
@@ -1304,7 +1306,11 @@ function PortalShellContent({ user, departing }: ShellProps) {
       >
       <WithAssistant organization={org} page={helpContext}>
       {/* On a phone the tab bar stands under the page, and the assistant's page fills what is left of the screen. */}
-      <SidebarProvider className={cn(phone && "flex-col", phone && assistantPage && "h-svh overflow-hidden")}>
+      <SidebarProvider
+        className={cn(phone && "flex-col", phone && assistantPage && "h-svh overflow-hidden")}
+        // Over an open keyboard it fills what is left of that, so the message box stays in view.
+        style={phone && assistantPage && visible ? { position: "relative", top: visible.pageTop, height: visible.height, minHeight: 0 } : undefined}
+      >
         {!phone && <PortalSidebar
           onSearch={() => setSearchOpen(true)}
           user={user}

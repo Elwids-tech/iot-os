@@ -184,10 +184,10 @@ export function LocationDashboardPanel({ org, widget, view }: PanelProps) {
           </Button>
         </section>}
         <div className="mt-auto flex flex-wrap items-end justify-between gap-2 *:pointer-events-auto">
-          <div className={cn(FLOAT, "flex items-center gap-2 p-1 pl-2.5")}>
+          <div className={cn(FLOAT, "flex items-center gap-2 p-1 pl-2.5 max-md:max-w-full max-md:flex-wrap")}>
             <Switch size="sm" id={controlId} aria-label="Movement trails" checked={showTrails} onCheckedChange={setShowTrails} />
             <label htmlFor={controlId} className="text-meta">Trails</label>
-            <span aria-hidden className="w-3.5 border-t-2 border-dashed border-muted-foreground" />
+            <span aria-hidden className="w-3.5 border-t-2 border-dashed border-muted-foreground max-md:hidden" />
             <SegmentedControl aria-label="Movement trail time limit" value={trailWindow} disabled={!showTrails} onValueChange={(value) => value && setTrailWindow(value as TrailWindow)}>
               {(["1h", "6h", "24h", "7d"] as const).map((value) => <SegmentedControlItem key={value} value={value} aria-label={`Last ${value} of movement`}>{value}</SegmentedControlItem>)}
             </SegmentedControl>
