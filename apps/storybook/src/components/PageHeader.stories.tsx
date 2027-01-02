@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
-import { BookOpenIcon, LinkIcon, MenuIcon, MonitorIcon, PencilIcon, PlusIcon, SparklesIcon } from "lucide-react"
+import { BookOpenIcon, LinkIcon, MenuIcon, MonitorIcon, PencilIcon, PlusIcon, SparklesIcon, SearchIcon } from "lucide-react"
 import { Button } from "@iot-os/ui/components/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@iot-os/ui/components/dialog"
 import { NotificationBell } from "@iot-os/ui/components/notification-bell"
@@ -122,6 +122,28 @@ export const PhoneInner: StoryObj = {
   render: () => (
     <PhoneBarContext.Provider value={phoneBar}>
       <Header />
+    </PhoneBarContext.Provider>
+  ),
+}
+
+/** With `phoneTools`: the icons of the page's own list, before More actions. */
+export const PhoneTools: StoryObj = {
+  globals: { viewport: { value: "phone", isRotated: false } },
+  render: () => (
+    <PhoneBarContext.Provider value={{ ...phoneBar, tools: undefined }}>
+      <PageHeader
+        title="Alerts"
+        phoneTools={
+          <Button variant="ghost" size="icon-sm" aria-label="Search alerts">
+            <SearchIcon />
+          </Button>
+        }
+        actions={
+          <Button variant="ghost" size="sm">
+            Event log
+          </Button>
+        }
+      />
     </PhoneBarContext.Provider>
   ),
 }

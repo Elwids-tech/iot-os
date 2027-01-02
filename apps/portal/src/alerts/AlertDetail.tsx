@@ -16,6 +16,7 @@ import {
   CollapsibleTrigger,
 } from "@iot-os/ui/components/collapsible";
 import { DataTable, RowLink, type DataColumn } from "@iot-os/ui/components/data-table";
+import { PhoneList } from "@iot-os/ui/components/phone-list";
 import { PageHeader } from "@iot-os/ui/components/page-header";
 import { Panel, PanelContent, PanelHeader } from "@iot-os/ui/components/panel";
 import { SearchableSelect } from "@iot-os/ui/components/searchable-select";
@@ -24,16 +25,20 @@ import { keepToastsAbove } from "@iot-os/ui/components/sonner";
 import { Status, StatusMark, type StatusTone } from "@iot-os/ui/components/status-mark";
 import { Textarea } from "@iot-os/ui/components/textarea";
 import { useIsMobile } from "@iot-os/ui/hooks/use-mobile";
-import { formatDateTime } from "@iot-os/ui/lib/format";
+import { useNow } from "@iot-os/ui/hooks/use-now";
+import { formatAge, formatDateTime } from "@iot-os/ui/lib/format";
 import { statusOf } from "@iot-os/ui/lib/status";
 import { PropertyList } from "@iot-os/ui/templates/entity-page";
-import { BellOffIcon, ChevronDownIcon } from "lucide-react";
+import { BellOffIcon, CheckIcon, ChevronDownIcon, SparklesIcon } from "lucide-react";
+import { useAvailability } from "../assistant/availability";
+import { useAssistantActions } from "../assistant/session";
 import { Confirm, LoadError, RequestError } from "../components/forms";
 import { useDashboardCapabilities } from "../dashboards/access";
 import { formatDuration } from "../devices/model";
 import { DeviceEmpty, DevicePages, devicePath, useDeviceOrganization } from "../devices/shared";
 import { api } from "../lib/api";
 import { useUnsavedContribution } from "../lib/unsaved";
+import { severityOf } from "./AlertRow";
 import { alertBellKeys } from "./bell/model";
 import {
   alertDuration,
@@ -41,13 +46,14 @@ import {
   alertTitle,
   isAlertId,
   kindLabel,
+  mayAcknowledge,
   sameSubject,
   subjectQuery,
   thresholdSource,
   thresholdText,
 } from "./model";
 import { notificationsPath } from "./NotificationSettings";
-import { acknowledgeListed, clock, conditionMark, isNotFound, plural, subjectPath } from "./shared";
+import { acknowledgeListed, clock, conditionMark, isNotFound, plural, refreshAlerts, subjectPath } from "./shared";
 import { TriggerSummary } from "./Trigger";
 import { clientId } from "../lib/client-id";
 
@@ -98,10 +104,7 @@ function SourceOccurrences({
             })
           ).acknowledged
         : acknowledgeListed(org, clearedWaiting.map((item) => item.uuid)),
-    onSettled: () => {
-      void cache.invalidateQueries({ queryKey: ["alerts", org] });
-      void cache.invalidateQueries({ queryKey: ["alert", org] });
-    },
+    onSettled: () => void refreshAlerts(cache, org),
   });
   const total = workflow ? (occurrences.data?.meta.total ?? 0) : matching.length;
   if (total < 2) return null;
@@ -225,6 +228,14 @@ function SubjectName({ org, subject }: { org: string; subject: ConnectivityAlert
  */
 function OfflineDetails({ alert, Heading }: { alert: ConnectivityAlert; Heading: "h2" | "h3" }) {
   const { org } = useDeviceOrganization();
+  const phone = useIsMobile();
+  // A phone shows the first few, so the facts under them stay near.
+  const [every, setEvery] = useState(false);
+  const few = phone && !every && alert.devices.length > 5;
+  const unlisted =
+    alert.devices_total > alert.devices.length
+      ? `Showing ${alert.devices.length.toLocaleString()} of ${alert.devices_total.toLocaleString()} devices, by name.`
+      : undefined;
   const columns: DataColumn<{ uuid: string; name: string }>[] = [
     {
       id: "device",
@@ -270,19 +281,20 @@ function OfflineDetails({ alert, Heading }: { alert: ConnectivityAlert; Heading:
         </PanelContent>
       </Panel>
     );
+  const muted = alert.muted && (
+    <Alert>
+      <BellOffIcon />
+      <AlertTitle>Opened while muted</AlertTitle>
+      <AlertDescription>
+        {alert.condition === "active"
+          ? "It is left out of the list of alerts until the mute ends, and shows there then if it is still offline."
+          : "It cleared before the mute ended, so the list of alerts never showed it."}
+      </AlertDescription>
+    </Alert>
+  );
   return (
     <>
-      {alert.muted && (
-        <Alert>
-          <BellOffIcon />
-          <AlertTitle>Opened while muted</AlertTitle>
-          <AlertDescription>
-            {alert.condition === "active"
-              ? "It is left out of the list of alerts until the mute ends, and shows there then if it is still offline."
-              : "It cleared before the mute ended, so the list of alerts never showed it."}
-          </AlertDescription>
-        </Alert>
-      )}
+      {!phone && muted}
       <Panel>
         <PanelContent className="flex flex-col gap-3">
           <p className="text-heading font-normal">
@@ -353,26 +365,42 @@ function OfflineDetails({ alert, Heading }: { alert: ConnectivityAlert; Heading:
           </Collapsible>
         </PanelContent>
       </Panel>
+      {phone && muted}
       {alert.kind !== "device_offline" && (
         <section aria-labelledby="alert-affected" className="flex flex-col gap-3">
           <Heading id="alert-affected" className="text-sm font-semibold">
             Affected devices
           </Heading>
-          <DataTable
-            id="alert-affected-devices"
-            label="Affected devices"
-            noun={["device", "devices"]}
-            rows={alert.devices}
-            rowKey={(device) => device.uuid}
-            rowHref={(device) => devicePath(org, device.uuid)}
-            columns={columns}
-            empty={<DeviceEmpty title="No devices listed" />}
-            note={
-              alert.devices_total > alert.devices.length
-                ? `Showing ${alert.devices.length.toLocaleString()} of ${alert.devices_total.toLocaleString()} devices, by name.`
-                : undefined
-            }
-          />
+          {phone ? (
+            <PhoneList
+              label="Affected devices"
+              noun={["device", "devices"]}
+              sections={[{ id: "all", rows: few ? alert.devices.slice(0, 5) : alert.devices }]}
+              rowKey={(device) => device.uuid}
+              rowHref={(device) => devicePath(org, device.uuid)}
+              row={(device) => ({ title: device.name, lines: [] })}
+              empty={<DeviceEmpty title="No devices listed" />}
+            >
+              {unlisted && !few && <p className="text-meta text-muted-foreground">{unlisted}</p>}
+            </PhoneList>
+          ) : (
+            <DataTable
+              id="alert-affected-devices"
+              label="Affected devices"
+              noun={["device", "devices"]}
+              rows={alert.devices}
+              rowKey={(device) => device.uuid}
+              rowHref={(device) => devicePath(org, device.uuid)}
+              columns={columns}
+              empty={<DeviceEmpty title="No devices listed" />}
+              note={unlisted}
+            />
+          )}
+          {few && (
+            <Button variant="outline" onClick={() => setEvery(true)}>
+              Show all {alert.devices.length.toLocaleString()}
+            </Button>
+          )}
         </section>
       )}
     </>
@@ -535,8 +563,11 @@ export function AlertDetail({
   draft: CommentDraft | null;
   onDraft: (draft: CommentDraft | null) => void;
 }) {
-  const phone = useIsMobile();
+  const phone = Boolean(back);
+  const now = useNow();
+  const assistant = useAssistantActions();
   const { org, capabilities, query: organization } = useDeviceOrganization();
+  const asks = useAvailability(org, phone).data?.enabled;
   const canViewDashboards = useDashboardCapabilities(org).view;
   const cache = useQueryClient();
   const comment = draft?.alert === id ? draft : { alert: id, uuid: "", body: "" };
@@ -615,6 +646,8 @@ export function AlertDetail({
   const updated = (data: AlertItem) => {
     cache.setQueryData(["alert", org, id], data);
     void cache.invalidateQueries({ queryKey: ["alerts", org] });
+    // The number on the phone's Alerts tab.
+    void cache.invalidateQueries({ queryKey: alertBellKeys.summary(org) });
   };
   const acknowledge = useMutation({
     mutationFn: () => api.acknowledgeAlert(org, id),
@@ -724,8 +757,332 @@ export function AlertDetail({
       detail: alert.stopped_reason ? statusOf(alert.stopped_reason, "offline_stop").label : undefined,
     });
   timeline.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  const where =
+    alert?.kind !== "workflow" ? (
+      alert && <SubjectName org={org} subject={alert.subject} />
+    ) : alert.device_name ? (
+      <Link className="underline underline-offset-4 link-target" to={devicePath(org, alert.device_uuid)}>
+        {alert.device_name}
+      </Link>
+    ) : (
+      "Device not found"
+    );
+  const place = alert && (alert.place?.path ?? alert.site?.name);
+  const mine = alert && mayAcknowledge(alert, capabilities);
+  // The parts both layouts have, in an order of their own.
+  const assignee = alert && (
+    <SearchableSelect
+      label="Assignee"
+      labelHidden
+      className="w-full md:w-52"
+      value={alert.assignee ? String(alert.assignee.id) : ""}
+      selectedLabel={alert.assignee?.name ?? "Unassigned"}
+      options={[
+        { value: "", label: "Unassigned" },
+        ...assignees.map((member) => ({
+          value: String(member.id),
+          label: member.name,
+        })),
+      ]}
+      search={memberSearch}
+      onSearchChange={(value) => {
+        setMemberSearch(value);
+        setMemberPage(1);
+      }}
+      page={memberPage}
+      onPageChange={setMemberPage}
+      hasNextPage={memberPage < (members.data?.meta.last_page ?? 1)}
+      loading={members.isFetching}
+      disabled={assign.isPending}
+      onChange={(value) => assign.mutate(value ? Number(value) : null)}
+    />
+  );
+  const stopped = alert && (
+    <>
+      {alert.stopped_reason ? (
+        <Alert>
+          <AlertTitle>Monitoring stopped</AlertTitle>
+          <AlertDescription>
+            {statusOf(alert.stopped_reason, "offline_stop").label}. The alert ended
+            without the {alert.subject?.type === "adapter" ? "connection" : alert.subject?.type ?? "device"} coming back, so no recovery is recorded.
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      {alert.execution_stopped_reason ? (
+        <Alert>
+          <AlertTitle>Execution stopped</AlertTitle>
+          <AlertDescription>
+            {sentence(alert.execution_stopped_reason)}. This alert keeps
+            its last condition; stopping execution does not clear it.
+          </AlertDescription>
+        </Alert>
+      ) : null}
+    </>
+  );
+  const facts = alert && (
+    <>
+      <Fact label="Activated">
+        {alert.activated_at ? (
+          <>
+            {formatDateTime(alert.activated_at)}
+            <span className="block text-meta text-muted-foreground">
+              <RelativeTime at={alert.activated_at} never={null} />
+            </span>
+          </>
+        ) : (
+          "Not recorded"
+        )}
+      </Fact>
+      {alert.cleared_at && (
+        <Fact label={alert.stopped_reason ? "Stopped" : "Cleared"}>
+          {formatDateTime(alert.cleared_at)}
+        </Fact>
+      )}
+      <Fact label="Acknowledgement">
+        {alert.acknowledged_at ? (
+          <>
+            <StatusMark tone="good">Acknowledged</StatusMark>
+            <span className="block text-meta text-muted-foreground">
+              {alert.acknowledged_by_name ?? "A former member"} ·{" "}
+              <RelativeTime at={alert.acknowledged_at} never={null} />
+            </span>
+          </>
+        ) : (
+          <StatusMark tone={alert.cleared_at ? "muted" : "warning"}>Unacknowledged</StatusMark>
+        )}
+      </Fact>
+      {!capabilities.manage && (
+        <Fact label={phone ? "Assigned to" : "Assignee"}>
+          {alert.assignee ? alert.assignee.name : "Unassigned"}
+        </Fact>
+      )}
+      {alert.kind === "workflow" && (
+        <Fact label={phone ? "Automation" : "Workflow"}>
+          {capabilities.manage ? (
+            <Link className="underline underline-offset-4 link-target" to={settings}>
+              {alert.workflow_name}
+            </Link>
+          ) : (
+            alert.workflow_name
+          )}
+        </Fact>
+      )}
+      {usedIn.length > 0 && (
+        <Fact label="Dashboards">
+          {usedIn.map((dashboard, index) => (
+            <span key={dashboard.uuid}>
+              {index > 0 && ", "}
+              <Link
+                className="underline underline-offset-4 link-target"
+                to={`/organizations/${org}/dashboards/${dashboard.uuid}`}
+              >
+                {dashboard.name}
+              </Link>
+            </span>
+          ))}
+        </Fact>
+      )}
+    </>
+  );
+  const activity = alert && (
+    <Panel aria-labelledby="alert-timeline">
+      <PanelHeader>
+        <Heading id="alert-timeline" className="skin-label text-heading">
+          Activity
+        </Heading>
+      </PanelHeader>
+      <PanelContent className="flex flex-col gap-4">
+      <RequestError error={comments.error ?? deliveries.error} />
+      <ol className="flex flex-col gap-3 text-sm">
+        {timeline.map((entry) => (
+          <li
+            key={entry.key}
+            // Phones put the time above the entry, so large text still fits.
+            className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 max-md:grid-cols-[minmax(0,1fr)]"
+          >
+            <time
+              dateTime={entry.at}
+              title={formatDateTime(entry.at)}
+              className="text-xs leading-5 text-muted-foreground tabular-nums"
+            >
+              {clock(entry.at)}
+            </time>
+            <div className="min-w-0">
+              <StatusMark tone={entry.tone} className="whitespace-normal">
+                {entry.text}
+              </StatusMark>
+              {entry.detail && (
+                <p className="mt-0.5 text-xs whitespace-pre-wrap break-words text-muted-foreground">
+                  {entry.detail}
+                </p>
+              )}
+            </div>
+          </li>
+        ))}
+      </ol>
+      {capabilities.manage && deliveries.data && !deliveries.data.data.length && (
+        <p className="text-body text-muted-foreground">
+          No email or push was requested for this alert.
+        </p>
+      )}
+      <DevicePages
+        meta={comments.data?.meta}
+        label="Comments"
+        onPage={setPage}
+      />
+    {capabilities.manage && (
+      <form
+        className="flex flex-col gap-3 border-t pt-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          addComment.mutate();
+        }}
+      >
+        <label htmlFor="alert-comment" className="sr-only">
+          Add a comment
+        </label>
+        <Textarea
+          id="alert-comment"
+          required
+          maxLength={5000}
+          rows={2}
+          placeholder="Add a comment for the team"
+          disabled={addComment.isPending}
+          value={comment.body}
+          onChange={(event) =>
+            onDraft({ alert: id, uuid: clientId(), body: event.target.value })
+          }
+        />
+        <RequestError error={addComment.error} />
+        <Button
+          variant="outline"
+          className="self-end"
+          disabled={addComment.isPending || !comment.body.trim()}
+        >
+          {addComment.isPending ? "Adding…" : "Add comment"}
+        </Button>
+      </form>
+    )}
+      </PanelContent>
+    </Panel>
+  );
+  const told = alert && capabilities.manage && (deliveries.data?.data.length ?? 0) > 0 && (
+              // Who was told is in Activity; the table adds devices reached, attempts and Retry.
+              <Collapsible
+                open={deliveryOpen ?? (!phone || failedDelivery)}
+                onOpenChange={setDeliveryOpen}
+                className="flex flex-col gap-2 pt-2"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Heading id="alert-email" className="text-heading">
+                    <CollapsibleTrigger asChild>
+                      <Button
+                        variant="link"
+                        className="link-target group/delivery h-auto gap-1 p-0 text-heading text-foreground"
+                      >
+                        Delivery details
+                        <ChevronDownIcon
+                          aria-hidden="true"
+                          className="transition-transform group-data-[state=open]/delivery:rotate-180"
+                        />
+                      </Button>
+                    </CollapsibleTrigger>
+                  </Heading>
+                  {settings && (
+                    <Link className="text-body underline underline-offset-4 link-target" to={settings}>
+                      Notification settings
+                    </Link>
+                  )}
+                </div>
+                <CollapsibleContent>
+                  <DataTable
+                    id="alert-deliveries"
+                    label="Deliveries"
+                    noun={["delivery", "deliveries"]}
+                    rows={deliveries.data!.data}
+                    rowKey={(item) => item.uuid}
+                    rowLabel={(item) => item.recipient_name}
+                    columns={deliveryColumns(setRetry)}
+                  />
+                </CollapsibleContent>
+              </Collapsible>
+            );
+  const mark = alert && severityOf(alert);
+  const phoneBody = alert && (
+    <>
+      <div className="flex min-w-0 flex-col gap-1">
+        <p className="flex flex-wrap items-center gap-x-2 text-body">
+          <StatusMark tone={mark!.tone}>{severityOf({ ...alert, condition: "active" }).label}</StatusMark>
+          <span className="text-muted-foreground tabular-nums">
+            {[
+              alert.stopped_reason
+                ? "Stopped"
+                : alert.condition === "active" && alert.activated_at
+                  ? `Active for ${formatAge(alert.activated_at, now)}`
+                  : alertDuration(alert),
+              occurrence,
+            ].join(" · ")}
+          </span>
+        </p>
+        <h1 className="min-w-0 text-title break-words">{title}</h1>
+      </div>
+      {alert.kind === "workflow" ? (
+        <TriggerSummary org={org} alert={alert} phone />
+      ) : (
+        <OfflineDetails alert={alert} Heading={Heading} />
+      )}
+      {stopped}
+      <dl className="flex flex-col rounded-panel bg-card px-4 text-body shadow-panel">
+        <Fact label={alert.kind === "workflow" || alert.subject.type === "device" ? "Device" : alert.subject.type === "gateway" ? "Gateway" : "Connection"}>
+          {where}
+        </Fact>
+        {place && <Fact label="Place">{place}</Fact>}
+        {capabilities.manage && <Fact label="Assigned to">{assignee}</Fact>}
+        {facts}
+      </dl>
+      {assign.error && <RequestError error={assign.error} />}
+      <SourceOccurrences alert={alert} search={search} Heading={Heading} />
+      {activity}
+      {told}
+      {(mine || asks || alert.acknowledged_at) && (
+        <div
+          ref={keepToastsAbove}
+          data-sticky-bar=""
+          className="sticky bottom-0 z-10 -mx-4 mt-auto -mb-4 flex flex-col gap-2 border-t bg-background px-4 py-3"
+        >
+          <RequestError error={acknowledge.error} />
+          <div className="flex flex-wrap items-center gap-2">
+            {asks && (
+              <Button
+                variant="outline"
+                className={mine ? "grow" : alert.acknowledged_at ? undefined : "w-full"}
+                // Written, not sent: an answer costs money (FR-022).
+                onClick={() => assistant.start({ text: "Why was this alert raised, and what should I check first?" })}
+              >
+                <SparklesIcon data-icon="inline-start" />
+                Ask why
+              </Button>
+            )}
+            {mine && (
+              <Button className="grow-[2]" disabled={acknowledge.isPending} onClick={() => acknowledge.mutate()}>
+                {acknowledge.isPending ? "Acknowledging…" : "Acknowledge alert"}
+              </Button>
+            )}
+            {alert.acknowledged_at && (
+              <p role="status" className="flex min-w-0 flex-1 basis-40 items-center gap-2 text-body">
+                <CheckIcon aria-hidden="true" className="size-4 shrink-0 text-success" />
+                <span className="min-w-0 break-words">
+                  Acknowledged by {alert.acknowledged_by_name ?? "a former member"}, {clock(alert.acknowledged_at)}
+                </span>
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
   const body = (
-    <div className="flex min-w-0 flex-col gap-(--panel-gap)">
+    <div className="flex min-w-0 flex-1 flex-col gap-(--panel-gap)">
       {missing && capabilities.view ? (
         <DeviceEmpty
           title="This alert isn't available"
@@ -750,63 +1107,26 @@ export function AlertDetail({
           description="You need device viewing access in this organization."
         />
       ) : null}
-      {alert ? (
+      {alert && phone ? (
+        phoneBody
+      ) : alert ? (
         <>
           <Panel className="flex-row flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3">
             <div className="mr-auto flex min-w-0 flex-col gap-1">
               <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body">
                 {conditionMark(alert)}
                 <span className="text-muted-foreground tabular-nums">
-                  {[alertSpan(alert), !back && occurrence].filter(Boolean).join(" · ")}
+                  {[alertSpan(alert), occurrence].filter(Boolean).join(" · ")}
                 </span>
               </p>
-              {!back && <h2 className="min-w-0 text-title">{headline}</h2>}
+              <h2 className="min-w-0 text-title">{headline}</h2>
               <p className="text-body text-muted-foreground">
-                {alert.kind === "workflow" ? (
-                  alert.device_name ? (
-                    <Link
-                      className="underline underline-offset-4 link-target"
-                      to={devicePath(org, alert.device_uuid)}
-                    >
-                      {alert.device_name}
-                    </Link>
-                  ) : (
-                    "Device not found"
-                  )
-                ) : (
-                  <SubjectName org={org} subject={alert.subject} />
-                )}
-                {(alert.place?.path ?? alert.site?.name) && ` · ${alert.place?.path ?? alert.site?.name}`}
+                {where}
+                {place && ` · ${place}`}
               </p>
             </div>
-            {capabilities.manage && (
-              <SearchableSelect
-                label="Assignee"
-                labelHidden
-                className="w-full md:w-52"
-                value={alert.assignee ? String(alert.assignee.id) : ""}
-                selectedLabel={alert.assignee?.name ?? "Unassigned"}
-                options={[
-                  { value: "", label: "Unassigned" },
-                  ...assignees.map((member) => ({
-                    value: String(member.id),
-                    label: member.name,
-                  })),
-                ]}
-                search={memberSearch}
-                onSearchChange={(value) => {
-                  setMemberSearch(value);
-                  setMemberPage(1);
-                }}
-                page={memberPage}
-                onPageChange={setMemberPage}
-                hasNextPage={memberPage < (members.data?.meta.last_page ?? 1)}
-                loading={members.isFetching}
-                disabled={assign.isPending}
-                onChange={(value) => assign.mutate(value ? Number(value) : null)}
-              />
-            )}
-            {capabilities.manage && !alert.acknowledged_at && !phone && (
+            {capabilities.manage && assignee}
+            {mine && (
               <Button
                 disabled={acknowledge.isPending}
                 onClick={() => acknowledge.mutate()}
@@ -816,24 +1136,7 @@ export function AlertDetail({
             )}
           </Panel>
           <RequestError error={acknowledge.error ?? assign.error} />
-          {alert.stopped_reason ? (
-            <Alert>
-              <AlertTitle>Monitoring stopped</AlertTitle>
-              <AlertDescription>
-                {statusOf(alert.stopped_reason, "offline_stop").label}. The alert ended
-                without the {alert.subject?.type === "adapter" ? "connection" : alert.subject?.type ?? "device"} coming back, so no recovery is recorded.
-              </AlertDescription>
-            </Alert>
-          ) : null}
-          {alert.execution_stopped_reason ? (
-            <Alert>
-              <AlertTitle>Execution stopped</AlertTitle>
-              <AlertDescription>
-                {sentence(alert.execution_stopped_reason)}. This alert keeps
-                its last condition; stopping execution does not clear it.
-              </AlertDescription>
-            </Alert>
-          ) : null}
+          {stopped}
           {alert.kind === "workflow" ? (
             <TriggerSummary org={org} alert={alert} />
           ) : (
@@ -843,233 +1146,42 @@ export function AlertDetail({
           <div className="grid items-start gap-(--panel-gap) max-md:grid-cols-[minmax(0,1fr)] @3xl/record:grid-cols-2">
           <div className="flex min-w-0 flex-col gap-(--panel-gap)">
           <dl className="grid grid-cols-2 gap-(--panel-gap) text-body md:[&>:last-child:nth-child(odd)]:col-span-2 max-md:flex max-md:flex-col max-md:gap-0 max-md:rounded-panel max-md:bg-card max-md:px-4 max-md:shadow-panel">
-            <Fact label="Activated">
-              {alert.activated_at ? (
-                <>
-                  {formatDateTime(alert.activated_at)}
-                  <span className="block text-meta text-muted-foreground">
-                    <RelativeTime at={alert.activated_at} never={null} />
-                  </span>
-                </>
-              ) : (
-                "Not recorded"
-              )}
-            </Fact>
-            {alert.cleared_at && (
-              <Fact label={alert.stopped_reason ? "Stopped" : "Cleared"}>
-                {formatDateTime(alert.cleared_at)}
-              </Fact>
-            )}
-            <Fact label="Acknowledgement">
-              {alert.acknowledged_at ? (
-                <>
-                  <StatusMark tone="good">Acknowledged</StatusMark>
-                  <span className="block text-meta text-muted-foreground">
-                    {alert.acknowledged_by_name ?? "A former member"} ·{" "}
-                    <RelativeTime at={alert.acknowledged_at} never={null} />
-                  </span>
-                </>
-              ) : (
-                <StatusMark tone={alert.cleared_at ? "muted" : "warning"}>Unacknowledged</StatusMark>
-              )}
-            </Fact>
-            {!capabilities.manage && (
-              <Fact label="Assignee">
-                {alert.assignee ? alert.assignee.name : "Unassigned"}
-              </Fact>
-            )}
-            {alert.kind === "workflow" && (
-              <Fact label="Workflow">
-                {capabilities.manage ? (
-                  <Link className="underline underline-offset-4 link-target" to={settings}>
-                    {alert.workflow_name}
-                  </Link>
-                ) : (
-                  alert.workflow_name
-                )}
-              </Fact>
-            )}
-            {usedIn.length > 0 && (
-              <Fact label="Dashboards">
-                {usedIn.map((dashboard, index) => (
-                  <span key={dashboard.uuid}>
-                    {index > 0 && ", "}
-                    <Link
-                      className="underline underline-offset-4 link-target"
-                      to={`/organizations/${org}/dashboards/${dashboard.uuid}`}
-                    >
-                      {dashboard.name}
-                    </Link>
-                  </span>
-                ))}
-              </Fact>
-            )}
+            {facts}
           </dl>
           <SourceOccurrences alert={alert} search={search} Heading={Heading} />
           </div>
-          <Panel aria-labelledby="alert-timeline">
-            <PanelHeader>
-              <Heading id="alert-timeline" className="skin-label text-heading">
-                Activity
-              </Heading>
-            </PanelHeader>
-            <PanelContent className="flex flex-col gap-4">
-            <RequestError error={comments.error ?? deliveries.error} />
-            <ol className="flex flex-col gap-3 text-sm">
-              {timeline.map((entry) => (
-                <li
-                  key={entry.key}
-                  // Phones put the time above the entry, so large text still fits.
-                  className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 max-md:grid-cols-[minmax(0,1fr)]"
-                >
-                  <time
-                    dateTime={entry.at}
-                    title={formatDateTime(entry.at)}
-                    className="text-xs leading-5 text-muted-foreground tabular-nums"
-                  >
-                    {clock(entry.at)}
-                  </time>
-                  <div className="min-w-0">
-                    <StatusMark tone={entry.tone} className="whitespace-normal">
-                      {entry.text}
-                    </StatusMark>
-                    {entry.detail && (
-                      <p className="mt-0.5 text-xs whitespace-pre-wrap break-words text-muted-foreground">
-                        {entry.detail}
-                      </p>
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ol>
-            {capabilities.manage && deliveries.data && !deliveries.data.data.length && (
-              <p className="text-body text-muted-foreground">
-                No email or push was requested for this alert.
-              </p>
-            )}
-            <DevicePages
-              meta={comments.data?.meta}
-              label="Comments"
-              onPage={setPage}
-            />
-          {capabilities.manage && (
-            <form
-              className="flex flex-col gap-3 border-t pt-4"
-              onSubmit={(event) => {
-                event.preventDefault();
-                addComment.mutate();
-              }}
-            >
-              <label htmlFor="alert-comment" className="sr-only">
-                Add a comment
-              </label>
-              <Textarea
-                id="alert-comment"
-                required
-                maxLength={5000}
-                rows={2}
-                placeholder="Add a comment for the team"
-                disabled={addComment.isPending}
-                value={comment.body}
-                onChange={(event) =>
-                  onDraft({ alert: id, uuid: clientId(), body: event.target.value })
-                }
-              />
-              <RequestError error={addComment.error} />
-              <Button
-                variant="outline"
-                className="self-end"
-                disabled={addComment.isPending || !comment.body.trim()}
-              >
-                {addComment.isPending ? "Adding…" : "Add comment"}
-              </Button>
-            </form>
-          )}
-            </PanelContent>
-          </Panel>
+          {activity}
           </div>
-          {capabilities.manage && (deliveries.data?.data.length ?? 0) > 0 && (
-            // Who was told is in Activity; the table adds devices reached, attempts and Retry.
-            <Collapsible
-              open={deliveryOpen ?? (!phone || failedDelivery)}
-              onOpenChange={setDeliveryOpen}
-              className="flex flex-col gap-2 pt-2"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <Heading id="alert-email" className="text-heading">
-                  <CollapsibleTrigger asChild>
-                    <Button
-                      variant="link"
-                      className="link-target group/delivery h-auto gap-1 p-0 text-heading text-foreground"
-                    >
-                      Delivery details
-                      <ChevronDownIcon
-                        aria-hidden="true"
-                        className="transition-transform group-data-[state=open]/delivery:rotate-180"
-                      />
-                    </Button>
-                  </CollapsibleTrigger>
-                </Heading>
-                {settings && (
-                  <Link className="text-body underline underline-offset-4 link-target" to={settings}>
-                    Notification settings
-                  </Link>
-                )}
-              </div>
-              <CollapsibleContent>
-                <DataTable
-                  id="alert-deliveries"
-                  label="Deliveries"
-                  noun={["delivery", "deliveries"]}
-                  rows={deliveries.data!.data}
-                  rowKey={(item) => item.uuid}
-                  rowLabel={(item) => item.recipient_name}
-                  columns={deliveryColumns(setRetry)}
-                />
-              </CollapsibleContent>
-            </Collapsible>
-          )}
-          {/* Phones keep Acknowledge under the thumb: a bar stuck to the bottom of the screen. */}
-          {capabilities.manage && !alert.acknowledged_at && phone && (
-            <div
-              ref={keepToastsAbove}
-              data-sticky-bar=""
-              className="sticky bottom-0 z-10 -mx-4 -mb-4 border-t bg-background px-4 py-3"
-            >
-              <Button className="w-full" disabled={acknowledge.isPending} onClick={() => acknowledge.mutate()}>
-                {acknowledge.isPending ? "Acknowledging…" : "Acknowledge alert"}
-              </Button>
-            </div>
-          )}
-          <Confirm
-            open={Boolean(retry)}
-            title={retry?.channel === "push" ? "Retry failed push?" : "Retry failed email?"}
-            description={
-              retry?.channel === "push"
-                ? `Push again to ${retry.recipient_name}'s devices. Current access and push settings are checked again.`
-                : `Retry delivery to ${retry?.recipient_name ?? "this recipient"}. A previous attempt may have reached the mail server, so another email could be received. Current access and notification preferences are checked again.`
-            }
-            action={retry?.channel === "push" ? "Retry push" : "Retry email"}
-            destructive={false}
-            onClose={() => setRetry(null)}
-            onConfirm={async () => {
-              if (!retry) return;
-              try {
-                await api.retryAlertDelivery(
-                  org,
-                  id,
-                  retry.uuid,
-                  retry.retry_generation,
-                );
-              } finally {
-                await cache.invalidateQueries({
-                  queryKey: ["alert-deliveries", org, id],
-                });
-              }
-            }}
-          />
+          {told}
         </>
       ) : null}
+      <Confirm
+        open={Boolean(retry)}
+        title={retry?.channel === "push" ? "Retry failed push?" : "Retry failed email?"}
+        description={
+          retry?.channel === "push"
+            ? `Push again to ${retry.recipient_name}'s devices. Current access and push settings are checked again.`
+            : `Retry delivery to ${retry?.recipient_name ?? "this recipient"}. A previous attempt may have reached the mail server, so another email could be received. Current access and notification preferences are checked again.`
+        }
+        action={retry?.channel === "push" ? "Retry push" : "Retry email"}
+        destructive={false}
+        onClose={() => setRetry(null)}
+        onConfirm={async () => {
+          if (!retry) return;
+          try {
+            await api.retryAlertDelivery(
+              org,
+              id,
+              retry.uuid,
+              retry.retry_generation,
+            );
+          } finally {
+            await cache.invalidateQueries({
+              queryKey: ["alert-deliveries", org, id],
+            });
+          }
+        }}
+      />
     </div>
   );
   return (
@@ -1077,11 +1189,12 @@ export function AlertDetail({
       {back && (
         <PageHeader
           title={title}
-          meta={occurrence}
+          // The alert's own title says it under its severity; without one, the header does.
+          phoneTitle={!alert}
           back={{ to: back, label: "Alerts" }}
         />
       )}
-      <section aria-label="Alert detail" className="min-w-0 p-4 md:p-3">
+      <section aria-label="Alert detail" className="flex min-w-0 flex-1 flex-col px-4 pt-1 pb-4 md:p-3">
         {body}
       </section>
     </>

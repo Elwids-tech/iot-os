@@ -794,38 +794,7 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
           // The same reset as the active filters row: pages clear their URL state in one step.
           onReset={reset}
         />
-        {activeFilters.length > 0 && (
-          <div className="flex items-start gap-3 border-b px-3 py-1.5">
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2" aria-label="Active filters" role="group">
-              <span className="text-meta text-muted-foreground max-md:sr-only">Active filters</span>
-              {activeFilters.map((filter) => (
-                <span
-                  key={filter.id}
-                  className="inline-flex h-6 max-w-full items-center gap-1 rounded-md bg-sunken pr-0.5 pl-2 text-meta ring-1 ring-border ring-inset max-md:h-7"
-                >
-                  <span className="truncate">
-                    {filter.label}:{" "}
-                    {filter.value
-                      .map((value) => filter.options.find((o) => o.value === value)?.label ?? value)
-                      .join(", ")}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label={`Remove ${filter.label} filter`}
-                    // Phones: the hit area grows to 44 px around the small cross.
-                    className="relative grid size-6 shrink-0 place-items-center rounded-sm text-muted-foreground after:absolute hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-md:after:-inset-2.5"
-                    onClick={() => filter.onChange([])}
-                  >
-                    <XIcon className="size-3.5" />
-                  </button>
-                </span>
-              ))}
-            </div>
-            <Button variant="link" size="sm" className="h-6 shrink-0 p-0 max-md:h-7" onClick={reset}>
-              Clear all
-            </Button>
-          </div>
-        )}
+        <ActiveFilters filters={filters} onReset={reset} className="border-b px-3 py-1.5" />
         {selectedIds.length > 0 && (
           <div
             data-slot="data-table-bulk"
@@ -1056,7 +1025,7 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
                         data-slot="data-table-card"
                         data-state={row.getIsSelected() ? "selected" : undefined}
                         // With large text the content takes a line of its own rather than shrinking to nothing.
-                        className="group/card relative flex min-w-0 flex-wrap items-start gap-3 px-3 py-3 data-[state=selected]:bg-accent has-[[data-row-link]:focus-visible]:ring-2 has-[[data-row-link]:focus-visible]:ring-ring has-[[data-row-link]:focus-visible]:ring-inset"
+                        className="group/card relative flex min-h-11.5 min-w-0 flex-wrap items-start gap-3 px-3 py-3 data-[state=selected]:bg-accent has-[[data-row-link]:focus-visible]:ring-2 has-[[data-row-link]:focus-visible]:ring-ring has-[[data-row-link]:focus-visible]:ring-inset"
                       >
                         {/* Above the stretched row link, so tapping them does not open the row. */}
                         {selectable && selectBox(row, "relative z-10 mt-0.5")}
@@ -1159,6 +1128,57 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
         </div>
       )}
     </div>
+  )
+}
+
+/** The filters that narrow a list, each with a cross, and **Clear all**. Nothing when there is none. */
+export function ActiveFilters<T>({ filters, onReset, className }: { filters: DataFilter<T>[]; onReset?: () => void; className?: string }) {
+  const active = filters.filter((filter) => filter.value.length > 0)
+  if (!active.length) return null
+  return (
+    <div className={cn("flex items-start gap-3", className)}>
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2" aria-label="Active filters" role="group">
+        <span className="text-meta text-muted-foreground max-md:sr-only">Active filters</span>
+        {active.map((filter) => (
+          <span
+            key={filter.id}
+            className="inline-flex h-6 max-w-full items-center gap-1 rounded-md bg-sunken pr-0.5 pl-2 text-meta ring-1 ring-border ring-inset max-md:h-7"
+          >
+            <span className="truncate">
+              {filter.label}:{" "}
+              {filter.value
+                .map((value) => filter.options.find((o) => o.value === value)?.label ?? value)
+                .join(", ")}
+            </span>
+            <button
+              type="button"
+              aria-label={`Remove ${filter.label} filter`}
+              // Phones: the hit area grows to 44 px around the small cross.
+              className="relative grid size-6 shrink-0 place-items-center rounded-sm text-muted-foreground after:absolute hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-md:after:-inset-2.5"
+              onClick={() => filter.onChange([])}
+            >
+              <XIcon className="size-3.5" />
+            </button>
+          </span>
+        ))}
+      </div>
+      {onReset && (
+        <Button variant="link" size="sm" className="h-6 shrink-0 p-0 max-md:h-7" onClick={onReset}>
+          Clear all
+        </Button>
+      )}
+    </div>
+  )
+}
+
+/** A list's filters in a bottom sheet: behind **Filters**, or with `icon` behind its icon in a phone's header. */
+export function DataFilterSheet<T>({ label, filters, onReset, icon }: { label: string; filters: DataFilter<T>[]; onReset?: () => void; icon?: boolean }) {
+  return (
+    <FilterSheet title={`Filter ${label.toLowerCase()}`} count={filters.filter((filter) => filter.value.length > 0).length} onReset={onReset} icon={icon}>
+      {filters.map((filter) => (
+        <FilterControl key={filter.id} filter={filter} />
+      ))}
+    </FilterSheet>
   )
 }
 
@@ -1267,11 +1287,7 @@ function Toolbar<T>({
         )}
         {phone && extra}
         {filters.length > 0 && phone && (
-          <FilterSheet title={`Filter ${label.toLowerCase()}`} count={active} onReset={onReset}>
-            {filters.map((filter) => (
-              <FilterControl key={filter.id} filter={filter} />
-            ))}
-          </FilterSheet>
+          <DataFilterSheet label={label} filters={filters} onReset={onReset} />
         )}
         {filters.length > 0 && !phone && (
           <Popover>

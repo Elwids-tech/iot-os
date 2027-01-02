@@ -393,6 +393,9 @@ the conversation.
   the phone layout, and the assistant MUST answer from them.
 - **FR-044**: Where product analytics is on, it MUST record the events it has today from these screens
   with the same meaning. This feature adds no new event.
+- **FR-045**: In the installed app, pulling a page down from its top MUST ask again for what it shows,
+  and say so when a part could not be refreshed. It MUST NOT lose unsaved words, and MUST NOT be the
+  only way to get new data. *(Asked for by the owner, 2027-01-01.)*
 
 ### Where the drawings differ
 

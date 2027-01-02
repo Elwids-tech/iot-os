@@ -4,6 +4,7 @@ import { toast } from "sonner"
 import { api } from "../lib/api"
 import { errorMessage } from "../components/forms"
 import { subscribeDevice, thisDevice, turnOn } from "./push"
+import { support } from "./push-support"
 
 /** Personal push settings (spec 033), shared by My notifications, the bell and the start-up sync. */
 export const pushSettingsKey = ["push-settings"] as const
@@ -70,4 +71,19 @@ export function useTurnOnPush(user: number | undefined) {
       })
   }
   return { run, pending }
+}
+
+/** Whether to offer push for this browser, where a list of alerts ends: until this browser has a device. */
+export function usePushOffer(user: number | undefined, enabled = true) {
+  const settings = usePushSettings(enabled)
+  const here = useThisDevice(user)
+  const turnOn = useTurnOnPush(user)
+  const publicKey = settings.data?.available ? settings.data.public_key : null
+  return {
+    offered: Boolean(publicKey) && !(here && settings.data?.devices.some((device) => device.uuid === here)),
+    // A browser that already said no is sent to My notifications, which explains how to allow it.
+    supported: support() === "supported",
+    pending: turnOn.pending,
+    turnOn: () => publicKey && turnOn.run(publicKey),
+  }
 }

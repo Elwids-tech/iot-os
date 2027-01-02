@@ -21,7 +21,7 @@
     "devices.view",
     "devices.manage"
   ],
-  "revision": 6,
+  "revision": 7,
   "summary": "Notification settings control who receives supported workflow/alert updates in your organization.",
   "questions": [
     "How do I choose notification recipients?",
@@ -45,7 +45,7 @@ Configuration requires device management permission. Recipients must be eligible
 To stop hearing about one automation's alert for a while, open the automation and choose the bell on its **Alert** node: **For 1 hour**, **For 8 hours**, **For 1 day** or **Until I unmute**. It applies at once, for every recipient, and needs permission to manage and activate automations. Choose the bell again to unmute.
 
 ## Expected result
-The configured recipients are used for subsequent eligible updates. Changing recipients does not resolve the alert itself. Each recipient also sees those alerts in the bell in every page header, whatever their email preferences, and hears a short chime for a new one while the portal is open (they can turn the sound off in the bell). Adding someone does not show them earlier alerts.
+The configured recipients are used for subsequent eligible updates. Changing recipients does not resolve the alert itself. Each recipient also sees those alerts in the bell in every page header, whatever their email preferences, and hears a short chime for a new one while the portal is open (they can turn the sound off in the bell). On a phone the same list is **What I was told**, under **More actions** on **Alerts**. Adding someone does not show them earlier alerts.
 
 The panel above the workflows shows this organization's alerts this month and what is left of the billing account's alert allowance; SMS appears too where the platform can send it. An alert counts once, however many people or channels it reaches, and clears do not count. Alerts past the allowance still fire and notify, counted as overage. SMS stops once its allowance is used up. **Settings → Usage** shows the other allowances.
 

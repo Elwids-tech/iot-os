@@ -7,6 +7,7 @@ import {
   alertQuery,
   alertSpan,
   alertTitle,
+  byDay,
   conditionOf,
   eventSourceLabel,
   eventSources,
@@ -14,6 +15,9 @@ import {
   isAlertId,
   kindsOf,
   legacyNotificationPath,
+  limitText,
+  mayAcknowledge,
+  readingText,
   sameSubject,
   sourceKey,
   subjectQuery,
@@ -21,6 +25,9 @@ import {
   thresholdText,
   triggerLimit,
   triggerSentence,
+  viewOf,
+  waiting,
+  withView,
 } from "./model";
 
 describe("Alert presentation", () => {
@@ -228,5 +235,65 @@ describe("What raised an automation alert", () => {
     expect(alertSpan({ activated_at: at, cleared_at: null }, Date.parse(at) + 5 * 86_400_000)).toBe("for 5 d");
     expect(alertSpan({ activated_at: at, cleared_at: "2026-11-16T20:04:00Z" })).toBe("after 4 min");
     expect(alertSpan({ activated_at: null, cleared_at: null })).toBe("");
+  });
+});
+
+describe("Alerts on a phone (spec 056)", () => {
+  const at = (query: string) => viewOf(new URLSearchParams(query));
+
+  it("lets the address choose the view, and chooses itself only without one", () => {
+    expect(at("")).toBeNull();
+    expect(at("sort=activated")).toBeNull();
+    expect(at("for=me")).toBe("mine");
+    expect(at("condition=cleared")).toBe("cleared");
+    expect(at("condition=all")).toBe("all");
+    expect(at("condition=active")).toBe("active");
+    // A filter without a view means all active, as it does on a computer.
+    expect(at("acknowledged=0")).toBe("active");
+    expect(at("search=cold")).toBe("active");
+    expect(at("for=me&search=cold")).toBe("mine");
+  });
+
+  it("names one view in the address and keeps the filters", () => {
+    expect(withView(new URLSearchParams("condition=cleared&kind=workflow"), "mine").toString()).toBe("kind=workflow&for=me");
+    expect(withView(new URLSearchParams("for=me&kind=workflow"), "cleared").toString()).toBe("kind=workflow&condition=cleared");
+  });
+
+  it("offers acknowledging only to who may, and only once", () => {
+    expect(mayAcknowledge({ acknowledged_at: null }, { manage: true })).toBe(true);
+    expect(mayAcknowledge({ acknowledged_at: null }, { manage: false })).toBe(false);
+    expect(mayAcknowledge({ acknowledged_at: "2026-10-09T10:00:00Z" }, { manage: true })).toBe(false);
+  });
+
+  it("counts what a row still has to have acknowledged", () => {
+    const alert = { acknowledged_at: null } as Alert;
+    expect(waiting({ key: "a", alert, source: null })).toBe(1);
+    expect(waiting({ key: "a", alert: { ...alert, acknowledged_at: "2026-10-09T10:00:00Z" }, source: null })).toBe(0);
+    expect(waiting({ key: "a", alert, source: { unacknowledged: 4 } as never })).toBe(4);
+  });
+
+  it("says a value as its profile shows it, and nothing for a value nobody can trust", () => {
+    const reading = { value: 8.44, quality: "good", uncertain: false, source_bad: false, observed_at: null, received_at: null } as const;
+    const shown = { unit: "°C", precision: 1 };
+    expect(readingText(reading, shown)).toBe("8.4 °C");
+    expect(readingText({ ...reading, value: true }, shown)).toBe("On");
+    expect(readingText({ ...reading, source_bad: true }, shown)).toBeNull();
+    expect(readingText({ ...reading, quality: "invalid" }, shown)).toBeNull();
+    expect(readingText(null, shown)).toBeNull();
+  });
+
+  it("never rounds a limit to another one", () => {
+    const limit = (value: number) => ({ limit: { kind: "compare", operator: "gt", value } as const, unit: "°C", precision: 1 });
+    expect(limitText(limit(5))).toBe("limit 5.0 °C");
+    expect(limitText(limit(5.25))).toBe("limit 5.25 °C");
+    expect(limitText({ limit: null, unit: null, precision: null })).toBeNull();
+  });
+
+  it("puts rows under the day they happened, in their order", () => {
+    const now = new Date(2026, 9, 9, 12).getTime();
+    const rows = [new Date(2026, 9, 9, 11), new Date(2026, 9, 9, 1), new Date(2026, 9, 8, 23), new Date(2026, 9, 2, 8)].map((date) => date.toISOString());
+    const days = byDay(rows, (row) => row, now);
+    expect(days.map((day) => day.rows.length)).toEqual([2, 1, 1]);
+    expect(days.slice(0, 2).map((day) => day.title)).toEqual(["Today", "Yesterday"]);
   });
 });

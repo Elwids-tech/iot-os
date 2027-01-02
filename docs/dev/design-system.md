@@ -293,6 +293,17 @@ keep their layouts: change nothing at `md` and up for a phone fix.
   to the bottom of the screen, as the primary button. Show it only while it can act. Every bar stuck to the
   bottom carries `data-sticky-bar`: two bars never stack, so the tab bar hides while one
   is on the page, and while the keyboard is open.
+- **Lists people act on.** `PhoneList` draws a list in rows of three lines, in sections that each
+  have a heading and load more of their own. A row (`PhoneRow`) has a mark with words for screen
+  readers, a title, why it is there, where and since when, and one thing to do at the right
+  (`end`); a refused action says so on its row (`problem`). Its tools go in the page's header
+  through `phoneTools`: the icon of `usePhoneSearch` and `<DataFilterSheet icon>`, which takes the
+  same filter definitions as `DataTable`. Sorting and **Select** go behind **More actions**;
+  while selecting, `PhoneSelectBar` takes the header's place and a tap ticks a row. Alerts is the
+  example. Other lists keep `DataTable`'s cards.
+- **Pull to refresh.** The shell has one `PullToRefresh` for every page of the installed app. What
+  follows the finger itself (a map, a slider, a handle) needs `touch-action: none` or
+  `data-no-pull`, and a box that scrolls down keeps its own scrolling.
 - **Filter sheet.** Lists put their filters in a bottom `FilterSheet` behind one
   **Filters** button with the active count: `DataTable` does it for its own filters,
   `CollectionPage` for its `filters` slot (with `activeFilterCount` and
