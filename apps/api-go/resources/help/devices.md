@@ -36,7 +36,7 @@
   "required_capabilities": [
     "devices.view"
   ],
-  "revision": 12,
+  "revision": 13,
   "summary": "A registered device connects a discovered source to a published profile and an organization-owned configuration.",
   "questions": [
     "How do I add a device?",
@@ -104,6 +104,8 @@ Viewing requires device viewing permission. Registration and editing require dev
 4. Put the connection settings on the device, then check the connection and match its measurements to the profile.
 5. Activate, then inspect **Overview**, **Measurements**, and **History**.
 6. On **Connectivity**, the **Offline detection** panel shows whether the device is watched for going offline: when the platform last heard from it, when its last reading was taken, how often it usually reports, its polling interval if it is polled, and the offline settings in effect.
+
+On a phone, **Overview** starts with the alert that is open, if any, and the reading that stands for the device, with its chart. The other readings are tiles: tap one for its chart, its thresholds and **Add to dashboard**. What you can change follows under **Controls**. **Data** lists every reading, and the other actions are under **More actions**.
 
 To onboard many sources of one type behind one gateway at once (this needs both device management and activation permission):
 

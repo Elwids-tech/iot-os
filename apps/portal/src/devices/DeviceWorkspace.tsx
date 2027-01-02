@@ -1,12 +1,11 @@
 import { statusOf } from "@iot-os/ui/lib/status"
 import { Status } from "@iot-os/ui/components/status-mark"
 import { RelativeTime } from "@iot-os/ui/components/freshness"
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
+import { Fragment, lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { configurationProfile, type DeviceDetail } from "@iot-os/api-client"
 import { Button } from "@iot-os/ui/components/button"
-import { CopyButton } from "@iot-os/ui/components/copy-text"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -41,7 +40,7 @@ import {
   useDeviceOrganization,
 } from "./shared"
 import { useDeviceLifecycle } from "./DeviceLifecycleAction"
-import { deviceConnection, recentDataMs } from "./model"
+import { deviceConnection, deviceHealth, recentDataMs } from "./model"
 import { lifecycleStorageKey, newerDevice, reconcileDevice } from "./lifecycle"
 import { ConfigurationSection } from "./ConfigurationSection"
 import { MeasurementsSection } from "./MeasurementsSection"
@@ -49,8 +48,12 @@ import { CommandsSection } from "./CommandsSection"
 import { MuteDialog } from "../connectivity/Mutes"
 import { ConnectivitySection, DeviceMuteNotice, OfflineNotice } from "./ConnectivitySection"
 import { useIsMobile } from "@iot-os/ui/hooks/use-mobile"
+import { cn } from "@iot-os/ui/lib/utils"
 import { DeviceFacts } from "./DeviceFacts"
 import { DeviceOverview } from "./DeviceOverview"
+import type { Charting } from "./latest"
+import { PhoneData } from "./PhoneData"
+import { PhoneOverview } from "./PhoneOverview"
 import { AddToDashboard, EditDetails, FirmwareKitDialog, downloadDeviceSettings } from "./DeviceActions"
 import { toast } from "sonner"
 import { DeviceControls } from "../controls/DeviceControls"
@@ -267,6 +270,9 @@ function Workspace({
   const [settingsBusy, setSettingsBusy] = useState(false)
   const [dashboardParameters, setDashboardParameters] = useState<string[]>([])
   const phone = useIsMobile()
+  // Held here, so that turning a phone sideways, which changes the layout, does not lose the choice.
+  const [chosen, setChosen] = useState<{ device: string; parameters: string[] }>()
+  const charting: Charting = [chosen?.device === device.uuid ? chosen.parameters : undefined, (parameters) => setChosen({ device: device.uuid, parameters })]
   const archived = device.lifecycle === "archived"
   // Moving to another organization of the billing account (spec 031).
   const canMove = useCanMove(org, capabilities.move && !archived)
@@ -282,12 +288,61 @@ function Workspace({
     : device.applied_configuration_uuid || device.desired_configuration_uuid
       ? "Deactivate the device and wait for the runtime to confirm first."
       : undefined
-  const menu = [
-    canMove,
-    capabilities.manage && !archived,
-    capabilities.activate && lifecycle.action,
-    firmware,
-  ].some(Boolean)
+  /** What can be done with the device: a menu on a wide screen, and More actions on a phone. */
+  const actions: DeviceAction[] = [
+    ...(capabilities.manage && !archived ? [{ label: "Edit details", onSelect: () => setDialog("details") }] : []),
+    ...(capabilities.manage && device.lifecycle === "active" ? [{ label: "Mute offline alerts…", onSelect: () => setDialog("mute") }] : []),
+    ...(firmware
+      ? [
+          {
+            label: "Download settings",
+            group: "Firmware",
+            disabled: settingsBusy,
+            onSelect: () => {
+              setSettingsBusy(true)
+              void downloadDeviceSettings(org, device)
+                .catch((reason: unknown) => toast.error(reason instanceof Error ? reason.message : "The settings could not be downloaded."))
+                .finally(() => setSettingsBusy(false))
+            },
+          },
+          { label: "Download firmware kit…", ends: true, onSelect: () => setDialog("firmware") },
+        ]
+      : []),
+    ...(capabilities.activate && lifecycle.action
+      ? [
+          {
+            label: lifecycle.action.label,
+            explained: true,
+            reason: lifecycle.action.reason,
+            destructive: lifecycle.action.destructive,
+            onSelect: lifecycle.action.open,
+          },
+        ]
+      : []),
+    ...(canMove
+      ? [
+          {
+            label: "Move to organization…",
+            separated: true,
+            explained: true,
+            reason: locked ? "Wait for the current request to finish." : undefined,
+            onSelect: () => setDialog("move"),
+          },
+        ]
+      : []),
+    ...(capabilities.manage && !archived
+      ? [{ label: "Archive device", separated: true, explained: true, reason: archiveReason, destructive: true, onSelect: () => setDialog("archive") }]
+      : []),
+  ]
+  const addToDashboard = capabilities.manage && !archived
+  const startDashboard = () => {
+    setDashboardParameters([])
+    setDialog("dashboard")
+  }
+  // The tab bar of a phone stays; the tabs over the content can be wider than the screen.
+  useEffect(() => {
+    if (phone) document.querySelector('[data-slot="entity-page"] [role="tab"][data-state="active"]')?.scrollIntoView({ block: "nearest", inline: "nearest" })
+  }, [phone, section])
   // /history and /commands open the merged tab and bring their panel into view.
   useEffect(() => {
     if (anchor !== "history" && anchor !== "commands") return
@@ -296,137 +351,148 @@ function Workspace({
     )
     return () => cancelAnimationFrame(frame)
   }, [anchor])
+  const notices = (
+    <>
+      <RequestError error={error} />
+      {device.link && <MovedNotice org={org} device={device.uuid} link={device.link} canStop={capabilities.move} />}
+      {device.offline_alert && (
+        <OfflineNotice org={org} device={device} alert={device.offline_alert} explained={section === "connectivity"} />
+      )}
+      {device.diagnostic && !(device.offline_alert && device.diagnostic.startsWith("Offline")) && (
+        <Alert>
+          <AlertTitle>Device needs attention</AlertTitle>
+          <AlertDescription>{device.diagnostic}</AlertDescription>
+        </Alert>
+      )}
+      {device.lifecycle === "active" && <DeviceMuteNotice org={org} device={device} canManage={capabilities.manage} />}
+      {lifecycle.status}
+    </>
+  )
+  const sendCommand = (
+    <CommandsSection org={org} device={device} allowed={capabilities.command && !unconfirmed} run={run} busy={locked} />
+  )
+  // The rest of the former Control tab is a screen of its own on a phone (spec 056, FR-030).
+  if (phone && anchor === "commands")
+    return (
+      <>
+        <PageHeader title="Commands" meta={device.name} back={{ to: devicePath(org, device.uuid) + "/controls", label: device.name }} />
+        <div className="flex min-w-0 flex-col gap-4 p-4">
+          {notices}
+          {sendCommand}
+        </div>
+        {lifecycle.dialog}
+      </>
+    )
   return (
-    <Tabs value={section} onValueChange={onSection} className="gap-0">
+    <Tabs value={phone && section === "control" ? "overview" : section} onValueChange={onSection} className="gap-0">
       <EntityPage
         title={device.name}
-        icon={<CpuIcon />}
-        code={
+        icon={phone ? undefined : <CpuIcon />}
+        code={phone ? undefined : device.code}
+        back={{ to: devicePath(org), label: "Devices" }}
+        phoneAction={false}
+        actions={
           phone ? (
-            <span className="flex items-center gap-1">
-              <span className="min-w-0 break-all">{device.code}</span>
-              <CopyButton value={device.code} label="device code" onCopied={() => toast.success("Device code copied")} className="shrink-0" />
-            </span>
+            <>
+              {addToDashboard && (
+                <Button variant="ghost" size="sm" onClick={startDashboard}>
+                  Add to dashboard
+                </Button>
+              )}
+              {actions.map((action) => (
+                <Button
+                  key={action.label}
+                  variant="ghost"
+                  size="sm"
+                  disabled={action.disabled || Boolean(action.reason)}
+                  onClick={action.onSelect}
+                  className={cn("h-auto py-2 text-left whitespace-normal", action.destructive && "text-destructive hover:text-destructive")}
+                >
+                  <span className="flex min-w-0 flex-col">
+                    {action.label}
+                    {action.reason && <span className="text-meta font-normal text-muted-foreground">{action.reason}</span>}
+                  </span>
+                </Button>
+              ))}
+            </>
           ) : (
-            device.code
+            <>
+              {addToDashboard && (
+                <Button variant="outline" size="sm" onClick={startDashboard}>
+                  <PlusIcon data-icon="inline-start" />
+                  Add to dashboard
+                </Button>
+              )}
+              {actions.length > 0 && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="icon-sm" aria-label="Device actions">
+                      <EllipsisIcon />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-64">
+                    {actions.map((action) => (
+                      <Fragment key={action.label}>
+                        {action.group && <DropdownMenuLabel>{action.group}</DropdownMenuLabel>}
+                        {action.separated && <DropdownMenuSeparator />}
+                        {action.explained ? (
+                          <MenuAction {...action} />
+                        ) : (
+                          <DropdownMenuItem disabled={action.disabled} onSelect={action.onSelect}>
+                            {action.label}
+                          </DropdownMenuItem>
+                        )}
+                        {action.ends && <DropdownMenuSeparator />}
+                      </Fragment>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </>
           )
         }
-        back={{ to: devicePath(org), label: "Devices" }}
-        actions={
-          <>
-            {capabilities.manage && !archived && (
-              <Button variant="outline" size="sm" onClick={() => { setDashboardParameters([]); setDialog("dashboard") }}>
-                <PlusIcon data-icon="inline-start" />
-                <span className="max-sm:sr-only">Add to dashboard</span>
-              </Button>
-            )}
-            {menu && (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="outline" size="icon-sm" aria-label="Device actions">
-                    <EllipsisIcon />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-64">
-                  {capabilities.manage && !archived && (
-                    <DropdownMenuItem onSelect={() => setDialog("details")}>
-                      Edit details
-                    </DropdownMenuItem>
-                  )}
-                  {capabilities.manage && device.lifecycle === "active" && (
-                    <DropdownMenuItem onSelect={() => setDialog("mute")}>Mute offline alerts…</DropdownMenuItem>
-                  )}
-                  {firmware && (
-                    <>
-                      <DropdownMenuLabel>Firmware</DropdownMenuLabel>
-                      <DropdownMenuItem
-                        disabled={settingsBusy}
-                        onSelect={() => {
-                          setSettingsBusy(true)
-                          void downloadDeviceSettings(org, device)
-                            .catch((reason: unknown) => toast.error(reason instanceof Error ? reason.message : "The settings could not be downloaded."))
-                            .finally(() => setSettingsBusy(false))
-                        }}
-                      >
-                        Download settings
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => setDialog("firmware")}>Download firmware kit…</DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                    </>
-                  )}
-                  {capabilities.activate && lifecycle.action && (
-                    <MenuAction
-                      label={lifecycle.action.label}
-                      reason={lifecycle.action.reason}
-                      destructive={lifecycle.action.destructive}
-                      onSelect={lifecycle.action.open}
-                    />
-                  )}
-                  {canMove && (
-                    <>
-                      <DropdownMenuSeparator />
-                      <MenuAction
-                        label="Move to organization…"
-                        reason={locked ? "Wait for the current request to finish." : undefined}
-                        onSelect={() => setDialog("move")}
-                      />
-                    </>
-                  )}
-                  {capabilities.manage && !archived && (
-                    <>
-                      <DropdownMenuSeparator />
-                      <MenuAction
-                        label="Archive device"
-                        reason={archiveReason}
-                        destructive
-                        onSelect={() => setDialog("archive")}
-                      />
-                    </>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-          </>
-        }
         status={
-          <>
-            <StateLine device={device} />
-            {/* Phones show them on the Overview, after the readings. */}
-            {!phone && <DeviceFacts org={org} device={device} />}
-          </>
+          phone ? (
+            <PhoneStateLine device={device} />
+          ) : (
+            <>
+              <StateLine device={device} />
+              <DeviceFacts org={org} device={device} />
+            </>
+          )
         }
         tabs={
           <TabsList variant="boxed">
-            {Object.entries(sections).map(([value, label]) => (
+            {Object.entries(sections).filter(([value]) => !phone || value !== "control").map(([value, label]) => (
               <TabsTrigger key={value} value={value} className="flex-none">
                 {label}
               </TabsTrigger>
             ))}
           </TabsList>
         }
-        notices={
-          <>
-            <RequestError error={error} />
-            {device.link && <MovedNotice org={org} device={device.uuid} link={device.link} canStop={capabilities.move} />}
-            {device.offline_alert && (
-              <OfflineNotice org={org} device={device} alert={device.offline_alert} explained={section === "connectivity"} />
-            )}
-            {device.diagnostic && !(device.offline_alert && device.diagnostic.startsWith("Offline")) && (
-              <Alert>
-                <AlertTitle>Device needs attention</AlertTitle>
-                <AlertDescription>{device.diagnostic}</AlertDescription>
-              </Alert>
-            )}
-            {device.lifecycle === "active" && <DeviceMuteNotice org={org} device={device} canManage={capabilities.manage} />}
-            {lifecycle.status}
-          </>
-        }
+        notices={notices}
       >
         <TabsContent value="overview">
-          <DeviceOverview org={org} device={device} editable={capabilities.manage} onAddToDashboard={addParameter} />
+          {phone ? (
+            <PhoneOverview
+              org={org}
+              device={device}
+              editable={capabilities.manage}
+              commands={capabilities.command && !unconfirmed && !busy}
+              state={<StateLine device={device} />}
+              atControls={deviceTab(anchor) === "control"}
+              onAddToDashboard={addParameter}
+            />
+          ) : (
+            <DeviceOverview org={org} device={device} charting={charting} editable={capabilities.manage} onAddToDashboard={addParameter} />
+          )}
         </TabsContent>
         <TabsContent value="data" className="flex flex-col gap-(--panel-gap)">
-          <MeasurementsSection org={org} device={device} onAddToDashboard={addParameter} />
+          {phone ? (
+            <PhoneData org={org} device={device} charting={charting} onAddToDashboard={addParameter} />
+          ) : (
+            <MeasurementsSection org={org} device={device} onAddToDashboard={addParameter} />
+          )}
           <div id="device-history" className="scroll-mt-4">
             <Suspense fallback={<Skeleton className="h-80 w-full" />}>
               <HistorySection org={org} device={device} />
@@ -442,13 +508,7 @@ function Workspace({
             />
           </Section>
           <div id="device-commands" className="scroll-mt-4">
-            <CommandsSection
-              org={org}
-              device={device}
-              allowed={capabilities.command && !unconfirmed}
-              run={run}
-              busy={locked}
-            />
+            {sendCommand}
           </div>
         </TabsContent>
         <TabsContent value="configuration">
@@ -583,6 +643,21 @@ function MovedNotice({
   )
 }
 
+type DeviceAction = {
+  label: string
+  onSelect: () => void
+  disabled?: boolean
+  destructive?: boolean
+  /** Why it cannot be chosen now; the item says it. */
+  reason?: string
+  /** It may have a reason to give. */
+  explained?: boolean
+  /** In the menu: a heading over it, and lines before and after it. */
+  group?: string
+  separated?: boolean
+  ends?: boolean
+}
+
 /** A menu item that stays visible when unavailable and says why. */
 function MenuAction({
   label,
@@ -605,6 +680,24 @@ function MenuAction({
       {label}
       {reason && <span className="text-xs text-muted-foreground">{reason}</span>}
     </DropdownMenuItem>
+  )
+}
+
+/** The device's state in a word and its place, as its row in the list says them. */
+function PhoneStateLine({ device }: { device: DeviceDetail }) {
+  const running = device.configurations?.find((c) => c.uuid === (device.applied_configuration_uuid ?? device.last_applied_configuration_uuid))
+  const health = deviceHealth(device, { recentMs: recentDataMs(running ? configurationProfile(running).parameters : []) })
+  const place = device.entity?.name ?? device.site?.name
+  return (
+    <>
+      <StatusMark tone={health.tone}>{health.label}</StatusMark>
+      {place && <span className="min-w-0 break-words text-muted-foreground">{place}</span>}
+      {health.key !== "online" && device.last_seen_at && (
+        <span className="text-muted-foreground">
+          Last seen <RelativeTime at={device.last_seen_at} />
+        </span>
+      )}
+    </>
   )
 }
 

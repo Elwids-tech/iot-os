@@ -486,7 +486,31 @@ device's ID. The Overview itself is one column, with nothing beside the readings
 3. **Activity**: active alerts, then the alerts and commands of the last seven days. It is
    not drawn when there are none.
 
-On a phone the line under the name comes last, as **Details**, so the readings come first.
+### On a phone
+
+The Overview ([`PhoneOverview.tsx`](../../apps/portal/src/devices/PhoneOverview.tsx)) is in the
+order of what one asks first:
+
+1. The most severe open automation alert, with the same row and check as in
+   [Alerts](alerts.md#on-a-phone), and how many more there are. That the device is offline
+   is in the notice over the tabs.
+2. The main reading: the same one as in the device's row in the list
+   ([`device-readings`](#measurements-and-history)), with its value, age, range and chart. The chart
+   draws the thresholds and the limit of the alert that watches it. Its range, 6 hours at
+   first, holds for every trend on the page.
+3. The other readings as tiles, twelve at most, then **All 31 readings**, which opens
+   **Data**. A tile gives its age when the reading lags, and its quality when that is not
+   good. Writable parameters have no tile, since their control shows the value. Tapping a
+   reading opens a sheet with its chart, lowest and highest value and thresholds, and
+   **Set thresholds** and **Add to dashboard**.
+4. **Controls**, only for a device with writable parameters. There is no Control tab:
+   `/control` and `/controls` open the Overview at the controls, and **Commands and
+   history** opens `/commands`, a screen of its own.
+5. Activity, location and **Details** (code, place, profile, dashboards, state).
+
+**Data** lists every reading, with a search from thirteen on, and charts the ones you
+choose together. Every action of the device is in **More actions**, and one that cannot be
+used now says why.
 
 ## Offline detection
 

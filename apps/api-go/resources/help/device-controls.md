@@ -20,7 +20,7 @@
   "required_capabilities": [
     "devices.view"
   ],
-  "revision": 2,
+  "revision": 3,
   "summary": "The **Controls** tab offers supported controls for writable parameters from the applied device configuration.",
   "questions": [
     "How do I change a device setting?",
@@ -39,6 +39,8 @@ You need device command permission and an applied configuration with supported w
 2. Change it. A switch or a choice is sent at once, and a slider when you let go.
 3. For a number, a text or a colour, choose the value and select **Set**, or press Enter. **Cancel** or Escape keeps the current value. Leaving the field sends nothing.
 4. Wait while the tile says **Setting to…**. The value changes when the device reports it.
+
+On a phone there is no **Controls** tab: the controls are on **Overview**, under the readings. **Commands and history** there shows what was sent and what became of it.
 
 To pick a colour, select the colour bar. Type a code such as `#2F80ED`, move over the colours, or select one of the ready ones, then select **Set**.
 

@@ -18,6 +18,7 @@ export function EntityPage({
   status,
   tabs,
   helpContext,
+  phoneAction,
   notices,
   rail,
   children,
@@ -35,6 +36,8 @@ export function EntityPage({
   /** A boxed TabsList above the content; keep to five tabs or fewer. */
   tabs?: React.ReactNode
   helpContext?: string
+  /** See PageHeader: false puts every action behind More actions on a phone. */
+  phoneAction?: boolean
   notices?: React.ReactNode
   /** Panels for the properties rail; omit for full-width content. */
   rail?: React.ReactNode
@@ -59,6 +62,7 @@ export function EntityPage({
         meta={code ? <span className="font-mono text-code">{code}</span> : undefined}
         actions={actions}
         helpContext={helpContext}
+        phoneAction={phoneAction}
       >
         {status && (
           <div

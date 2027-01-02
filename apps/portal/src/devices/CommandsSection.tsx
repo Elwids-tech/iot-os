@@ -1,7 +1,7 @@
 import { Status } from "@iot-os/ui/components/status-mark"
 import { RelativeTime } from "@iot-os/ui/components/freshness"
 import { formatDateTime } from "@iot-os/ui/lib/format"
-import { useRef, useState } from "react"
+import { useRef, useState, type ReactNode } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   configurationProfile,
@@ -24,6 +24,7 @@ import {
   AlertTitle,
   AlertDescription,
 } from "@iot-os/ui/components/alert"
+import { useIsMobile } from "@iot-os/ui/hooks/use-mobile"
 import { api } from "../lib/api"
 import { useUnsaved } from "../lib/unsaved"
 import { Choice, RequestError, Confirm } from "../components/forms"
@@ -35,6 +36,7 @@ import {
   Section,
 } from "./shared"
 import type { DeviceOperation } from "./DeviceWorkspace"
+import { clock } from "../alerts/shared"
 import { clientId } from "../lib/client-id"
 
 const outstanding = (c: DeviceCommand) =>
@@ -51,6 +53,45 @@ function problem(parameter: DeviceProfileParameter, text: string) {
   }
 }
 
+/** Who asked: the platform releases an override whose time ended for the person who made it. */
+const askedBy = (c: DeviceCommand) =>
+  c.origin === "override_release" ? `The platform, for ${c.actor_name}` : c.application ? `${c.actor_name} through ${c.application.name}` : c.actor_name
+
+/** One command of the history at phone width: what it set, how that went, and by whom. */
+function PhoneCommand({ command: c, device, children }: { command: DeviceCommand; device: DeviceDetail; children: ReactNode }) {
+  const configuration = device.configurations.find((one) => one.uuid === c.configuration_uuid)
+  const parameter = configuration && configurationProfile(configuration).parameters.find((p) => p.uuid === c.parameter_uuid)
+  const words = (value: unknown) => `${formatValue(value)}${parameter?.unit ? ` ${parameter.unit}` : ""}`
+  return (
+    <li className="flex flex-col gap-0.5 py-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <span className="min-w-0 font-medium break-words">
+          {parameter?.label ?? c.parameter_uuid} to {words(c.value)}
+        </span>
+        <RelativeTime at={c.created_at} className="text-meta text-muted-foreground" />
+      </div>
+      <p className="flex flex-wrap items-center gap-x-3">
+        <Status value={c.status} />
+        <span className="text-muted-foreground">{askedBy(c)}</span>
+      </p>
+      {c.diagnostic && <p className="text-muted-foreground">{c.diagnostic}</p>}
+      <p className="text-meta text-muted-foreground">
+        {[
+          c.previous_value !== null && c.previous_value !== undefined && `Was ${words(c.previous_value)}`,
+          c.origin === "override_release" && "Released an override whose time ended",
+          c.override_duration && `Override ${c.override_release_at ? `until ${formatDateTime(c.override_release_at)}` : "until released"}`,
+          c.confirmed_at && `Confirmed ${clock(c.confirmed_at)}`,
+          c.completed_at && `Completed ${clock(c.completed_at)}`,
+          `Configuration ${configuration?.revision ?? "historical"}`,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </p>
+      {children}
+    </li>
+  )
+}
+
 export function CommandsSection({
   org,
   device,
@@ -64,6 +105,7 @@ export function CommandsSection({
   run: DeviceOperation
   busy: boolean
 }) {
+  const phone = useIsMobile()
   const cache = useQueryClient(),
     [parameterUuid, setParameter] = useState(""),
     [value, setValue] = useState(""),
@@ -238,6 +280,23 @@ export function CommandsSection({
               title="No commands yet"
               description="Prepared requests, confirmations, and outcomes will appear here."
             />
+          ) : phone ? (
+            <ul aria-label="Command history" className="-my-2 divide-y">
+              {query.data.map((c) => (
+                <PhoneCommand key={c.uuid} command={c} device={device}>
+                  {allowed && c.status === "prepared" && (
+                    <div className="flex flex-wrap gap-2 pt-2">
+                      <Button variant="outline" size="sm" disabled={busy || !ready} onClick={() => setReview(c)}>
+                        Review
+                      </Button>
+                      <Button variant="ghost" size="sm" disabled={busy} onClick={() => setCancel(c)}>
+                        Cancel request
+                      </Button>
+                    </div>
+                  )}
+                </PhoneCommand>
+              ))}
+            </ul>
           ) : (
             <Table>
               <TableHeader>
@@ -264,8 +323,7 @@ export function CommandsSection({
                       <TableCell>
                         <RelativeTime at={c.created_at} />
                         <p className="text-xs text-muted-foreground">
-                          {/* The platform's release of an override whose time ended is sent for the person who made it. */}
-                          {c.origin === "override_release" ? `The platform, for ${c.actor_name}` : c.application ? `${c.actor_name} through ${c.application.name}` : c.actor_name}
+                          {askedBy(c)}
                         </p>
                         <p className="text-xs text-muted-foreground">
                           Configuration {config?.revision ?? "historical"}
