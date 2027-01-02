@@ -17,18 +17,18 @@ then `conformance/ported.json`. A changed help guide or prompt also needs an SQL
 ## Phase 1: Setup (PR 0, documents)
 
 - [x] T001 Write the spec, plan, research, data model, contracts, quickstart, tasks, `docs/adr/ADR-080-alerts-escalate-until-answered.md` and `docs/adr/ADR-081-alert-channels-an-organization-chooses.md`
-- [ ] T002 Run `python3 tooling/docs/check_links.py`; the owner reviews and merges the documents pull request
+- [x] T002 Run `python3 tooling/docs/check_links.py`; the owner reviews and merges the documents pull request
 
 ## Phase 2: Foundational (PR 1, anyone told may acknowledge)
 
 **Blocks every story**: an escalation must not wake a person who cannot answer it.
 
-- [ ] T003 [US1] Write `apps/api-go/tests/feature/alert_told_test.go`: a viewer the alert told acknowledges it; not one it did not tell, nor after losing `Device.view` or membership; several at once only when each told them; assigning, commenting, retrying and the workflow form still need `Device.manage`; another organization gets 404; the integration API's rule is unchanged
-- [ ] T004 [US1] Describe `may_acknowledge` on `GET alerts` and `GET alerts/{alert}`, and the new rule on both acknowledge operations, in `contracts/openapi/openapi.json` and `packages/api-client/src/alerts.ts`
-- [ ] T005 [US1] In `apps/api-go/domain/devices/alerts.go`, let `AcknowledgeAlert` and `AcknowledgeAlerts` accept a person whom a delivery of the alert names and who can still view devices, and answer `may_acknowledge` in the list and the detail with one query for the page
-- [ ] T006 [US1] Show **Acknowledge** by `may_acknowledge` in `apps/portal/src/alerts/AlertDetail.tsx`, `Alerts.tsx` (the bulk action covers only alerts that allow it) and `alerts/bell/AlertBell.tsx`
-- [ ] T007 [P] Add `contracts/push/v2/` (schema, fixture, cases) with the kind `escalated` and `next`, and make `apps/portal/src/pwa/notification.ts` and `sw.ts` accept versions 1 and 2, with `notification.test.ts`. If spec 048's T055 has made v2, add the kind to it
-- [ ] T008 [US1] Extend `apps/portal/e2e/alerts.spec.ts` and `alert-bell.spec.ts` with a viewer who was told and one who was not; say who may acknowledge in `docs/features/alerts.md` and `apps/api-go/resources/help/alerts.md`
+- [x] T003 [US1] Write `apps/api-go/tests/feature/alert_told_test.go`: a viewer the alert told acknowledges it; not one it did not tell, nor after losing `Device.view` or membership; several at once only when each told them; assigning, commenting, retrying and the workflow form still need `Device.manage`; another organization gets 404; the integration API's rule is unchanged
+- [x] T004 [US1] Describe `may_acknowledge` on `GET alerts` and `GET alerts/{alert}`, and the new rule on both acknowledge operations, in `contracts/openapi/openapi.json` and `packages/api-client/src/alerts.ts`
+- [x] T005 [US1] In `apps/api-go/domain/devices/alerts.go`, let `AcknowledgeAlert` and `AcknowledgeAlerts` accept a person whom a delivery of the alert names and who can still view devices, and answer `may_acknowledge` in the list and the detail with one query for the page
+- [x] T006 [US1] Show **Acknowledge** by `may_acknowledge` in `apps/portal/src/alerts/AlertDetail.tsx`, `Alerts.tsx` (the bulk action covers only alerts that allow it) and `alerts/bell/AlertBell.tsx`
+- [x] T007 [P] Add `contracts/push/v2/` (schema, fixture, cases) with the kind `escalated` and `next`, and make `apps/portal/src/pwa/notification.ts` and `sw.ts` accept versions 1 and 2, with `notification.test.ts`. If spec 048's T055 has made v2, add the kind to it
+- [x] T008 [US1] Extend `apps/portal/e2e/alerts.spec.ts` and `alert-bell.spec.ts` with a viewer who was told and one who was not; say who may acknowledge in `docs/features/alerts.md` and `apps/api-go/resources/help/alerts.md`
 
 **Checkpoint**: a viewer opens an alert email, acknowledges that alert, and can change nothing else.
 

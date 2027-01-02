@@ -32,6 +32,12 @@ it cleared (`cleared_at`).
 - **Acknowledgement** records the first actor and time and is idempotent. It does
   not clear the condition or stop notifications. Several alerts can be
   acknowledged at once.
+- **Who may acknowledge** (spec 053): people with `Device.manage`, and anyone the alert
+  told, while they are a member with `Device.view`. *Told* is a delivery of that alert to
+  them, whatever became of its email or push, since the bell's copy is written with it.
+  It gives acknowledging that alert and nothing else: assigning, commenting, deliveries and
+  acknowledging by automation and device still need `Device.manage`. `may_acknowledge` on
+  an alert, and on the alert of a bell notification, is the answer for the person asking.
 - **Assignment**: at most one assignee, who must be an organization member
   (`PUT alerts/{alert}/assignee` with `{user_id}` or `null`). Recorded in the
   audit log only.
@@ -69,9 +75,11 @@ and the limit, when it was last heard, or the kind), where, how long and who has
 from `alert-readings` after the list; when they cannot be read the list says so once.
 
 The check on a row acknowledges it, by alert UUID. A row of several asks the API for their UUIDs
-with the list's own filters first, so **For you** never acknowledges somebody else's alerts. The
-check turns until the API has answered, and a refusal stays on the row: nothing is shown as
-acknowledged before it is.
+with the list's own filters first, so **For you** never acknowledges somebody else's alerts. Without
+`Device.manage` a row has a check when its newest alert told you; a row of several has one only in
+**For you**, and leaves out an alert that is there because it is assigned to you. The check turns
+until the API has answered, and a refusal stays on the row: nothing is shown as acknowledged before
+it is.
 
 Search and filters are icons in the header. **More actions** has **What I was told** (the
 [bell](#in-app-notifications)'s list, sound, **Mark all read** and push), the event log, **Select**,
@@ -352,7 +360,8 @@ otherwise the event changes nothing.
   an `opened` it already has is ignored, and a `cleared` or `stopped` whose `opened`
   never arrived records a historical alert.
 - Acknowledging, assigning and commenting work as for automation alerts, with the
-  same permissions. Acknowledging never clears or silences the episode.
+  same permissions (offline alerts tell nobody yet, so acknowledging one needs
+  `Device.manage`). Acknowledging never clears or silences the episode.
 
 ## Email
 
@@ -444,6 +453,9 @@ first, 20 at a time with **Show older**: automation, device, **Activated** or
   the Alerts page) or **Mark all read** marks it read. Mark all read stops at the
   newest one listed, so an alert that arrives meanwhile stays unread. The sidebar's
   **Alerts** badge is different: it counts the organization's unacknowledged alerts.
+- **Acknowledge** on a notification whose alert is active and that nobody has
+  acknowledged, for a person who may. It also reads that alert's notifications, and the
+  list stays open.
 - **Waiting for you**: the API also answers how many active, unacknowledged alerts you
   were told of or are assigned (`waiting`), whether or not you read their
   notifications. Once a notification is removed (see Retention), an alert that is not
@@ -508,6 +520,9 @@ while the deployment has a push key (`WEBPUSH_VAPID_*`,
   organization, severity, automation, device, transition and time; never readings.
   `Topic` per alert (or organization for a summary) lets a push service replace an
   undelivered push with the next one.
+  [`alert-push.v2`](../../contracts/push/v2/alert-push.v2.schema.json) adds `escalated`,
+  *Nobody has answered*, with who is told next (spec 053). The service worker already reads
+  both; the API sends version 1 only.
 
 Code: API [`alertpush.go`](../../apps/api-go/domain/devices/alertpush.go),
 [`pushdevices.go`](../../apps/api-go/domain/devices/pushdevices.go).
@@ -586,9 +601,9 @@ Under `/api/v1/organizations/{organization}`:
 | Method and path | Purpose | Permission |
 | --- | --- | --- |
 | `GET alerts` | List; `condition=active\|cleared`, `acknowledged=0\|1`, `device`, `workflow`, `assignee`, `search` (automation, kind, device, gateway, adapter or place), `for=me` (only the alerts you were told of or are assigned; counts of a group too), `sort=activated\|-activated\|-severity` (default newest first; `-severity` is the most severe first, newest first within each, and does not go with `group`), repeatable `kind[]` (`workflow`, `device_offline`, `gateway_offline`, `connection_lost`, `override_unreleased`), `muted=0\|1` (default 0 hides the alerts a [mute](#muting-offline-alerts) keeps out of sight, 1 lists only those), `per_page` 1–100 | `Device.view` |
-| `GET alerts/{uuid}`, `GET alerts/{uuid}/comments` | Detail (`kind`, `severity`, device, the devices it concerns as `devices` (at most 100, by name) with `devices_total`, acknowledgement, assignee, stop reason, and `trigger` for automation alerts ([what the detail shows](#what-the-detail-shows))), comments; the workflow fields are null for other kinds. `place` is `{uuid, name, path}` of where the device or gateway stands, or the one place all listed devices share, else null; list rows have it too. Offline alerts add `subject` (`{type, uuid, name}` of the device, gateway or adapter; `uuid` is null for another organization's gateway that serves hosted devices), `site`, `cause`, `offline_since`, `last_seen_at`, `last_observed_at`, `threshold_seconds`, `threshold_automatic`, `reporting_interval_seconds`, `poll_interval_seconds`, `grace_seconds`, `stopped_reason`, `muted`, `held` and `held_count`; these are null (or false and 0) for automation alerts | `Device.view` |
+| `GET alerts/{uuid}`, `GET alerts/{uuid}/comments` | Detail (`kind`, `severity`, device, the devices it concerns as `devices` (at most 100, by name) with `devices_total`, acknowledgement, assignee, stop reason, and `trigger` for automation alerts ([what the detail shows](#what-the-detail-shows))), comments; the workflow fields are null for other kinds. `place` is `{uuid, name, path}` of where the device or gateway stands, or the one place all listed devices share, else null; list rows have it too. `may_acknowledge` says whether the person asking may acknowledge it. Offline alerts add `subject` (`{type, uuid, name}` of the device, gateway or adapter; `uuid` is null for another organization's gateway that serves hosted devices), `site`, `cause`, `offline_since`, `last_seen_at`, `last_observed_at`, `threshold_seconds`, `threshold_automatic`, `reporting_interval_seconds`, `poll_interval_seconds`, `grace_seconds`, `stopped_reason`, `muted`, `held` and `held_count`; these are null (or false and 0) for automation alerts | `Device.view` |
 | `GET alert-readings?alerts[]=…` | For 1–100 alerts: the reading each `watched` (device, name, unit, precision, `limit`, `sustained_seconds`) and that `reading` now (`value`, `quality`, `uncertain`, `source_bad`, `observed_at`, `received_at`). `limit` and `reading` are null unless one comparison of one reading decides the alert; `meta.readings_available` is false when the runtime did not answer, and the rest is still sent. A list asks for this after its rows, and never waits for it | `Device.view` |
-| `POST alerts/{uuid}/acknowledge`, `POST alerts/acknowledge` | Acknowledge one, or several | `Device.manage` |
+| `POST alerts/{uuid}/acknowledge`, `POST alerts/acknowledge` | Acknowledge one, or several: `{alert_uuids}`, or every one of `{workflow_uuid, device_uuid}` | `Device.manage`; or `Device.view` for alerts that told the person, by `alert_uuids` only (one that did not refuses them all) |
 | `PUT alerts/{uuid}/assignee`, `POST alerts/{uuid}/comments` | Assign, comment (max 5000 characters) | `Device.manage` |
 | `GET alerts/{uuid}/deliveries`, `POST .../deliveries/{d}/retry` | Delivery history by `channel` (`email` or `push`; push rows add `devices_total`, `devices_reached` and one history row per device with `device_label` and `response_status`), retry with `{retry_generation}` on the delivery's own channel | `Device.manage` |
 | `GET connectivity/mutes` | The [mutes](#muting-offline-alerts) in effect (`target_type` and `target_uuid` for one target, `include_ended=1` for past ones too) | `Device.view` |
@@ -596,7 +611,7 @@ Under `/api/v1/organizations/{organization}`:
 | `POST connectivity/mutes/{uuid}/end` | End a mute early | `Device.manage` |
 | `GET workflows?kind=all` | Geofence workflows and DAG automations, each with `kind` (`geofence` or `automation`); without `kind=all`, geofence workflows only | `Device.view` |
 | `GET/PUT workflows/{uuid}/notifications`, `GET workflows/{uuid}/notification-recipients` | Recipients and options (`{revision, enabled, notify_on_clear, recipient_ids}`; reads also return `workflow_kind`) | `Device.manage` |
-| `GET alert-notifications` | Your own alert notifications here, newest first, 20 per `page`, with `meta.unread` and each alert's condition now; each has the alert's `kind`, a `subject` (`{type, uuid, name}`, null for workflow alerts) and a `workflow` (null for other kinds) | Member with `Device.view` |
+| `GET alert-notifications` | Your own alert notifications here, newest first, 20 per `page`, with `meta.unread` and each alert's condition, `acknowledged_at` and `may_acknowledge` now; each has the alert's `kind`, a `subject` (`{type, uuid, name}`, null for workflow alerts) and a `workflow` (null for other kinds) | Member with `Device.view` |
 | `GET alert-notifications/summary` | `{unread, newest_unread_activation_id, waiting}`, polled by the bell; `waiting` counts the active, unacknowledged alerts of `for=me`, without the offline alerts a [mute](#muting-offline-alerts) keeps out of sight | Member with `Device.view` |
 | `POST alert-notifications/read` | Mark read with exactly one of `{ids}` (1–100), `{up_to}` (every id up to it) or `{alert_uuid}`; answers with the summary | Member with `Device.view` |
 

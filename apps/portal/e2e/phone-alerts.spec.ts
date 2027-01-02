@@ -16,7 +16,7 @@ const workflow = "b0000000-0000-4000-8000-000000000001"
 const parameter = "9e000000-0000-4000-8000-000000000001"
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
 
-type Item = Record<string, unknown> & { uuid: string; kind: string; condition: string; device_uuid: string | null; acknowledged_at: string | null; mine?: boolean }
+type Item = Record<string, unknown> & { uuid: string; kind: string; condition: string; device_uuid: string | null; acknowledged_at: string | null; mine?: boolean; may_acknowledge?: boolean }
 const shared = {
   severity: "warning", condition: "active", cleared_at: null, acknowledged_at: null, acknowledged_by: null, acknowledged_by_name: null,
   assignee: null, assigned_at: null, execution_stopped_reason: null, stopped_reason: null, muted: false, held: false, held_count: 0,
@@ -51,7 +51,7 @@ const plant = (): Item[] => [
 type Options = { alerts?: Item[]; manage?: boolean; readings?: boolean; assistant?: boolean; told?: number }
 async function setup(page: Page, { alerts = plant(), manage = true, readings = true, assistant = true, told = 3 }: Options = {}) {
   const state = {
-    alerts, acknowledgements: [] as Record<string, unknown>[], read: [] as Record<string, unknown>[], lists: 0, value: 8.44,
+    alerts: alerts.map((alert) => ({ may_acknowledge: manage, ...alert })), acknowledgements: [] as Record<string, unknown>[], read: [] as Record<string, unknown>[], lists: 0, value: 8.44,
     /** Held until called, or refused with this status. */
     hold: null as Promise<void> | null, refuse: 0,
     errors: [] as string[],
@@ -135,6 +135,8 @@ async function setup(page: Page, { alerts = plant(), manage = true, readings = t
     if (path === "/alerts/acknowledge") {
       state.acknowledgements.push(body)
       const items = state.alerts.filter((alert) => body.alert_uuids?.includes(alert.uuid))
+      // One that the person may not acknowledge refuses them all.
+      if (items.some((item) => !item.may_acknowledge)) return json({ message: "" }, 403)
       return (await acknowledge(items)) || json({ data: { acknowledged: items.length } })
     }
     const one = path.match(/^\/alerts\/([0-9a-f-]{36})(\/.*)?$/)
@@ -345,6 +347,36 @@ test("when readings cannot be read the list still says what it knows", async ({ 
   await expect(page.getByText("Readings cannot be read right now.")).toBeVisible()
   await expect(open(page).getByRole("listitem").first()).toContainText("Limit 5.0 °C")
   await expectPhoneFit(page)
+})
+
+test("a viewer acknowledges what told them, a repeat among their own too", async ({ page }) => {
+  const told = { mine: true, may_acknowledge: true }
+  const state = await setup(page, {
+    manage: false,
+    alerts: [
+      warm(11, "Cold room 2", { ...told, device_uuid: device(1) }),
+      warm(12, "Cold room 2", { ...told, device_uuid: device(1), activated_at: ago(30) }),
+      // Assigned to them, which tells nobody: it is theirs, but not theirs to acknowledge.
+      warm(13, "Cold room 2", { mine: true, device_uuid: device(1), activated_at: ago(50) }),
+      warm(14, "Cold room 4"),
+    ],
+  })
+  await page.goto(`${base}?for=me`)
+  await open(page).getByRole("button", { name: /^Acknowledge .*Cold room 2$/ }).click()
+  await expect(page.getByText("Acknowledged 2 alerts.")).toBeVisible()
+  expect(state.acknowledgements).toEqual([{ alert_uuids: [id(11), id(12)] }])
+
+  // Among everybody's, a source of several can hold some that did not tell them.
+  for (const alert of state.alerts) alert.acknowledged_at = null
+  await page.goto(`${base}?condition=active`)
+  await expect(page.getByRole("link", { name: /Cold room 4/ })).toBeVisible()
+  await expect(page.getByRole("button", { name: /^Acknowledge/ })).toHaveCount(0)
+
+  await page.goto(`${base}/${id(11)}`)
+  await page.getByRole("button", { name: "Acknowledge alert" }).click()
+  await expect(page.getByRole("status").filter({ hasText: /Acknowledged by Sam, / })).toBeVisible()
+  await expect(page.getByRole("combobox", { name: "Assignee" })).toHaveCount(0)
+  expect(state.errors).toEqual([])
 })
 
 test("one alert says what happened first, and is acknowledged under the thumb", async ({ page }) => {

@@ -16,12 +16,21 @@ type Notification = {
   occurred_at: string;
   created_at: string;
   read_at: string | null;
-  alert: { uuid: string; episode: number; condition: "active" | "cleared" };
+  alert: { uuid: string; episode: number; condition: "active" | "cleared"; acknowledged_at: string | null; may_acknowledge: boolean };
   kind: "workflow" | "device_offline" | "gateway_offline" | "connection_lost";
   subject: { type: "device" | "gateway" | "adapter"; uuid: string; name: string } | null;
   workflow: { uuid: string; name: string } | null;
   device: { uuid: string; name: string } | null;
 };
+
+const about = (n: number, extra: Partial<Notification["alert"]> = {}): Notification["alert"] => ({
+  uuid: alertId(n),
+  episode: n,
+  condition: "active",
+  acknowledged_at: null,
+  may_acknowledge: true,
+  ...extra,
+});
 
 const notification = (n: number, extra: Partial<Notification> = {}): Notification => ({
   id: nid(n),
@@ -29,7 +38,7 @@ const notification = (n: number, extra: Partial<Notification> = {}): Notificatio
   occurred_at: ago(60 - n),
   created_at: ago(60 - n),
   read_at: null,
-  alert: { uuid: alertId(n), episode: n, condition: "active" },
+  alert: about(n),
   kind: "workflow",
   subject: null,
   workflow: { uuid: "b0000000-0000-4000-8000-000000000001", name: `Cold room door open ${n}` },
@@ -66,12 +75,13 @@ const notes = (page: Page) => page.evaluate(() => (window as unknown as { __audi
 type State = {
   notifications: Notification[];
   reads: Record<string, unknown>[];
+  acknowledged: string[];
   summaries: number;
   lists: number;
 };
 
 async function setup(page: Page, { view = true, manage = true, notifications = [] as Notification[] } = {}) {
-  const state: State = { notifications, reads: [], summaries: 0, lists: 0 };
+  const state: State = { notifications, reads: [], acknowledged: [], summaries: 0, lists: 0 };
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.addInitScript(stubAudio);
@@ -133,7 +143,12 @@ async function setup(page: Page, { view = true, manage = true, notifications = [
     const detail = path.match(/^\/alerts\/([0-9a-f-]{36})(\/.*)?$/);
     if (detail) {
       if (detail[2] === "/comments") return reply({ data: [], meta: { current_page: 1, last_page: 1, total: 0 } });
-      if (detail[2]) return reply({ data: [] });
+      const told = state.notifications.find((n) => n.alert.uuid === detail[1]);
+      if (detail[2] === "/acknowledge") {
+        state.acknowledged.push(detail[1]);
+        if (!told?.alert.may_acknowledge) return reply({ message: "" }, 403);
+        told.alert.acknowledged_at = new Date().toISOString();
+      } else if (detail[2]) return reply({ data: [] });
       return reply({
         data: {
           uuid: detail[1],
@@ -148,7 +163,8 @@ async function setup(page: Page, { view = true, manage = true, notifications = [
           condition: "active",
           activated_at: ago(5),
           cleared_at: null,
-          acknowledged_at: null,
+          acknowledged_at: told?.alert.acknowledged_at ?? null,
+          may_acknowledge: told?.alert.may_acknowledge ?? manage,
           acknowledged_by: null,
           acknowledged_by_name: null,
           assignee: null,
@@ -179,9 +195,9 @@ async function poll(page: Page, state: State) {
 test("the bell counts unread alerts, lists them newest first and opens one", async ({ page }) => {
   const { state, errors } = await setup(page, {
     notifications: [
-      notification(1, { read_at: ago(30), alert: { uuid: alertId(1), episode: 1, condition: "cleared" } }),
+      notification(1, { read_at: ago(30), alert: about(1, { condition: "cleared" }) }),
       notification(2, { device: null }),
-      notification(3, { transition: "cleared", alert: { uuid: alertId(3), episode: 3, condition: "cleared" } }),
+      notification(3, { transition: "cleared", alert: about(3, { condition: "cleared" }) }),
     ],
   });
   await page.goto(`${base}/alerts`);
@@ -209,6 +225,39 @@ test("the bell counts unread alerts, lists them newest first and opens one", asy
   await expect(list(page)).toBeHidden();
   await expect.poll(() => state.reads).toEqual([{ ids: [nid(2)] }, { alert_uuid: alertId(2) }]);
   await expect(bell(page)).toHaveAccessibleName("Notifications, 1 unread");
+  expect(errors).toEqual([]);
+});
+
+test("a viewer acknowledges from the bell the alerts that told them", async ({ page }) => {
+  const { state, errors } = await setup(page, {
+    manage: false,
+    notifications: [
+      notification(1, { read_at: ago(30), alert: about(1, { condition: "cleared" }) }),
+      notification(2, { read_at: ago(20), alert: about(2, { acknowledged_at: ago(15) }) }),
+      notification(3, { alert: about(3, { may_acknowledge: false }) }),
+      notification(4),
+    ],
+  });
+  await page.goto(`${base}/alerts`);
+  await bell(page).click();
+  // Only the active alert that still waits for somebody, and that they may acknowledge.
+  const buttons = list(page).getByRole("button", { name: /^Acknowledge/ });
+  await expect(buttons).toHaveCount(1);
+  await expect(buttons).toHaveAccessibleName("Acknowledge Cold room door open 4");
+  await expect(list(page).getByRole("link", { name: /door open 2/ })).toContainText("Still active, acknowledged");
+  await settled(page);
+  expect((await new AxeBuilder({ page }).include('[data-slot="popover-content"]').analyze()).violations).toEqual([]);
+
+  // It acknowledges and reads that alert, and the list stays open with the focus on its row.
+  await buttons.press("Enter");
+  await expect(page.getByText("Alert acknowledged.")).toBeVisible();
+  await expect(buttons).toHaveCount(0);
+  await expect(list(page).getByRole("link", { name: /door open 4/ })).toContainText("Still active, acknowledged");
+  await expect(list(page).getByRole("link", { name: /door open 4/ })).not.toContainText("Unread");
+  await expect(list(page).getByRole("link", { name: /door open 4/ })).toBeFocused();
+  await expect(page).toHaveURL(`${base}/alerts`);
+  expect(state.acknowledged).toEqual([alertId(4)]);
+  await expect.poll(() => state.reads).toEqual([{ alert_uuid: alertId(4) }]);
   expect(errors).toEqual([]);
 });
 

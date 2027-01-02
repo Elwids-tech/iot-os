@@ -23,6 +23,8 @@ export type NotificationBellItem = {
   detail?: React.ReactNode
   to: To
   unread: boolean
+  /** A small button of its own at the row's lower right, such as Acknowledge. It does not follow the link. */
+  action?: React.ReactNode
 }
 
 /** The badge text: the count, or "9+" above nine. */
@@ -124,7 +126,7 @@ function NotificationBell({
           ) : (
             <ul className="flex flex-col py-1">
               {items.map((item) => (
-                <li key={item.id}>
+                <li key={item.id} className="relative hover:bg-muted">
                   <Link
                     to={item.to}
                     data-unread={item.unread || undefined}
@@ -132,7 +134,7 @@ function NotificationBell({
                       onSelect?.(item)
                       onOpenChange(false)
                     }}
-                    className="flex gap-2.5 px-3 py-2 outline-none hover:bg-muted focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
+                    className="flex gap-2.5 px-3 py-2 outline-none focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
                   >
                     <ColorMark className={cn("mt-1.5 size-2", item.unread ? "bg-primary" : "bg-transparent")} />
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -146,16 +148,25 @@ function NotificationBell({
                         )}
                       </span>
                       {item.description && (
-                        <span className="truncate text-meta text-muted-foreground">{item.description}</span>
+                        <span className={cn("truncate text-meta text-muted-foreground", item.action && "pr-26")}>{item.description}</span>
                       )}
                       {(item.status || item.detail) && (
-                        <span className="flex flex-wrap items-center gap-x-2 text-meta text-muted-foreground">
+                        <span className={cn("flex flex-wrap items-center gap-x-2 text-meta text-muted-foreground", item.action && "pr-26")}>
                           {item.status && <Status value={item.status} domain={item.domain} className="text-foreground" />}
                           {item.detail}
                         </span>
                       )}
                     </span>
                   </Link>
+                  {item.action && (
+                    <div
+                      className="absolute right-3 bottom-2"
+                      // The row takes the focus: its button may go once it has done its work.
+                      onClick={(event) => event.currentTarget.parentElement?.querySelector("a")?.focus({ preventScroll: true })}
+                    >
+                      {item.action}
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>

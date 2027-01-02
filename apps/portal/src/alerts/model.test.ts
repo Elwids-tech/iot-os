@@ -17,6 +17,7 @@ import {
   legacyNotificationPath,
   limitText,
   mayAcknowledge,
+  mayAcknowledgeRow,
   readingText,
   sameSubject,
   sourceKey,
@@ -263,6 +264,25 @@ describe("Alerts on a phone (spec 056)", () => {
     expect(mayAcknowledge({ acknowledged_at: null }, { manage: true })).toBe(true);
     expect(mayAcknowledge({ acknowledged_at: null }, { manage: false })).toBe(false);
     expect(mayAcknowledge({ acknowledged_at: "2026-10-09T10:00:00Z" }, { manage: true })).toBe(false);
+  });
+
+  it("lets the alert say who may, once the API answers it (spec 053)", () => {
+    expect(mayAcknowledge({ acknowledged_at: null, may_acknowledge: true }, { manage: false })).toBe(true);
+    expect(mayAcknowledge({ acknowledged_at: null, may_acknowledge: false }, { manage: false })).toBe(false);
+    expect(mayAcknowledge({ acknowledged_at: "2026-10-09T10:00:00Z", may_acknowledge: true }, { manage: false })).toBe(false);
+  });
+
+  it("offers a source of several only to managers, and to a viewer among their own", () => {
+    const row = (told: boolean, occurrences: number | null) =>
+      ({
+        key: "a",
+        alert: { acknowledged_at: null, may_acknowledge: told },
+        source: occurrences && { occurrences, unacknowledged: occurrences },
+      }) as never;
+    const viewer = { manage: false };
+    expect([row(true, null), row(true, 1), row(true, 3), row(false, 1)].map((item) => mayAcknowledgeRow(item, viewer))).toEqual([true, true, false, false]);
+    expect([row(true, 3), row(false, 3)].map((item) => mayAcknowledgeRow(item, viewer, true))).toEqual([true, false]);
+    expect(mayAcknowledgeRow(row(true, 3), { manage: true })).toBe(true);
   });
 
   it("counts what a row still has to have acknowledged", () => {

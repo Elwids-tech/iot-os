@@ -221,7 +221,7 @@ func AgentListAlerts(ctx context.Context, in *access.Context, portalURL string, 
 	if err != nil {
 		return nil, nil, err
 	}
-	views, err := alertViews(ctx, in.OrganizationID, found)
+	views, err := alertViewsFor(ctx, in, found)
 	if err != nil {
 		return nil, nil, err
 	}

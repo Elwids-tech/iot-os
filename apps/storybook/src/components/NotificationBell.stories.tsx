@@ -52,6 +52,27 @@ export const Read: StoryObj = { render: () => <Bell count={0} items={items.map((
 /** Above nine the badge reads 9+, while the accessible name keeps the number. */
 export const ManyUnread: StoryObj = { render: () => <Bell count={57} /> }
 
+/** A row may carry a small button of its own. It sits beside the link, so choosing it does not open the item. */
+export const WithActions: StoryObj = {
+  render: () => (
+    <Bell
+      items={[
+        { ...items[0], action: <Button variant="outline" size="xs" aria-label="Acknowledge Cold room door open">Acknowledge</Button> },
+        { ...items[1] },
+        {
+          ...items[2],
+          title: "Compressor discharge temperature above the high-limit setpoint",
+          description: "Refrigeration plant 3 · Rack B · Compressor 4 discharge line sensor",
+          detail: "Still active",
+          unread: true,
+          action: <Button variant="outline" size="xs" aria-label="Acknowledge Compressor discharge temperature">Acknowledge</Button>,
+        },
+        { ...items[3], detail: "Still active, acknowledged" },
+      ]}
+    />
+  ),
+}
+
 export const Empty: StoryObj = {
   render: () => (
     <Bell

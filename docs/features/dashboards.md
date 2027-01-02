@@ -381,7 +381,7 @@ browser time zone and a five-second refresh; absolute ranges are limited to 400
 days. **Kiosk** (`?kiosk=1`) hides the shell and enlarges values, and keeps **Time range**
 beside **Exit kiosk**; it is client-only.
 The context rail (active alerts, recent commands, device presence) polls every 30
-seconds; acknowledging from it needs `Device.manage`. **Download CSV** exports
+seconds; **Acknowledge** shows for [the people who may](alerts.md#episodes). **Download CSV** exports
 loaded data with formula-like cells neutralized; line breaks are not exported.
 
 ## Access and sharing

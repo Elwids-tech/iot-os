@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { initialChime, nextChime, notificationNames, pollInterval } from "./model";
+import { canAcknowledge, conditionNow, initialChime, nextChime, notificationNames, pollInterval } from "./model";
 
 // UUIDv7 ids in time order.
 const [first, second, third] = [
@@ -58,5 +58,29 @@ describe("notification names", () => {
     expect(
       notificationNames({ kind: "gateway_offline", subject: { type: "gateway", uuid: device.uuid, name: "Line 2 gateway" }, workflow: null, device: null }),
     ).toEqual({ title: "Gateway offline · Line 2 gateway" });
+  });
+});
+
+describe("acknowledging from the bell", () => {
+  const waiting = {
+    transition: "activated" as const,
+    alert: { uuid: "a", episode: 1, condition: "active" as const, acknowledged_at: null, may_acknowledge: true },
+  };
+
+  it("offers it while the alert is active and waits for somebody", () => {
+    expect([conditionNow(waiting), canAcknowledge(waiting)]).toEqual(["Still active", true]);
+  });
+
+  it("does not once somebody has it, it cleared, or it is not yours to acknowledge", () => {
+    const taken = { ...waiting, alert: { ...waiting.alert, acknowledged_at: "2026-12-29T02:14:03Z" } };
+    const cleared = { ...waiting, alert: { ...waiting.alert, condition: "cleared" as const } };
+    const refused = { ...waiting, alert: { ...waiting.alert, may_acknowledge: false } };
+    expect([taken, cleared, refused].map(conditionNow)).toEqual(["Still active, acknowledged", "Cleared since", "Still active"]);
+    expect([taken, cleared, refused].map(canAcknowledge)).toEqual([false, false, false]);
+  });
+
+  it("says nothing more of a notification that an alert cleared", () => {
+    const clear = { ...waiting, transition: "cleared" as const };
+    expect([conditionNow(clear), canAcknowledge(clear)]).toEqual([undefined, false]);
   });
 });
