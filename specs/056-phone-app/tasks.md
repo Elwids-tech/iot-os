@@ -17,7 +17,7 @@ needs an SQL file in `apps/api-go/tests/template/changes`. New kit components ge
 ## Phase 1: Setup (PR 0, documents)
 
 - [x] T001 Write the spec, drawings, plan, research, data model, contracts, quickstart and tasks
-- [ ] T002 Run `python3 tooling/docs/check_links.py`; the owner reviews and merges the documents pull request
+- [X] T002 Run `python3 tooling/docs/check_links.py`; the owner reviews and merges the documents pull request
 
 ## Phase 2: Foundational
 
@@ -123,12 +123,12 @@ needs an SQL file in `apps/api-go/tests/template/changes`. New kit components ge
 
 ## Phase 7: Finish (PR 9)
 
-- [ ] T054 Turn the "Today, then" tables of [screens.md](contracts/screens.md) into `apps/portal/e2e/phone-inventory.spec.ts` (SC-004, SC-005)
-- [ ] T055 Check every palette of Forge, the older looks, and a customer's brand at phone width with axe (FR-038, SC-008)
-- [ ] T056 Check that the events of spec 055 are recorded from the new screens, if its portal part has merged
+- [X] T054 Turn the "Today, then" tables of [screens.md](contracts/screens.md) into `apps/portal/e2e/phone-inventory.spec.ts` (SC-004, SC-005)
+- [X] T055 Check every palette of Forge, the older looks, and a customer's brand at phone width with axe (FR-038, SC-008)
+- [X] T056 Check that the events of spec 055 are recorded from the new screens, if its portal part has merged. Not merged when this spec was frozen: spec 055 records them from these screens with its own portal part
 - [ ] T057 Run the whole quickstart on the pilot's release with an iPhone and an Android phone, together with spec 033's T102 and T116; record SC-010 with five people and the count of poor main readings
-- [ ] T058 Rewrite `docs/features/portal-on-phones.md` and `apps/api-go/resources/help/phone-app.md`; update `docs/roadmap.md` with the store app as the next spec; add what surprised us to `docs/dev/gotchas.md`
-- [ ] T059 Freeze the spec
+- [X] T058 Rewrite `docs/features/portal-on-phones.md` and `apps/api-go/resources/help/phone-app.md`; update `docs/roadmap.md` with the store app as the next spec; add what surprised us to `docs/dev/gotchas.md`
+- [X] T059 Freeze the spec
 
 ## Dependencies and order
 

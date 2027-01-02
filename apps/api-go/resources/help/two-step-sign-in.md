@@ -35,7 +35,7 @@
     "fingerprint"
   ],
   "required_capabilities": [],
-  "revision": 3,
+  "revision": 4,
   "summary": "Turn on two-step sign-in so that, after your password, signing in also asks for a code from an authenticator app on your phone. Save recovery codes for the day you can't use your phone. Or add a passkey and sign in with your fingerprint, face or screen lock alone.",
   "questions": [
     "How do I turn on two-step sign-in?",
@@ -55,7 +55,7 @@ Two-step sign-in protects your account if someone learns your password. After yo
 Install an authenticator app on your phone, such as Google Authenticator, Microsoft Authenticator or 1Password. You need your password: changing how you sign in asks for it again when you last entered it more than 15 minutes ago.
 
 ## Steps
-1. **Open the security page.** Open your user menu and choose **Security**. In the administration app, choose **Security settings**.
+1. **Open the security page.** Open your user menu, or the menu on a phone, and choose **Security**. In the administration app, choose **Security settings**.
 2. **Set up the app.** Under **Two-step sign-in**, select **Set up** and confirm your password. In your authenticator app, add an account and scan the QR code. If you can't scan it, type the setup key instead.
 3. **Confirm a code.** Enter the six-digit code the app shows. Two-step sign-in is on from this moment, and you are signed out on your other devices.
 4. **Save your recovery codes.** You see eight recovery codes once. Select **Copy** or **Download** and keep them somewhere safe, away from your phone, such as a password manager. Tick **I have saved these codes** and select **Done**.

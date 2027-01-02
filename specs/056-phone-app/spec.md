@@ -4,7 +4,7 @@
 
 **Created**: 2027-01-01
 
-**Status**: Draft; direction and decisions D1–D4 approved by the owner on 2027-01-01
+**Status**: Built and frozen (2027-01-02), but for the check on real phones (T053, T057). Lasting behaviour: [portal on phones](../../docs/features/portal-on-phones.md)
 
 **Input**: "Shall we look into developing nice mobile apps." Agreed direction: redesign what
 the installed portal looks like on a phone first, as an app built around a few jobs, then wrap

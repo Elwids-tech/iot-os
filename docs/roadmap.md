@@ -241,12 +241,13 @@ Grouped by area. Links point at the decision or doc that explains the item.
 
 ### UI
 
-- **Portal on phones** ([spec 033](../specs/033-pwa-web-push/spec.md),
-  [ADR-047](adr/ADR-047-progressive-web-app-before-native-apps.md)): phone layouts
-  for alerts, devices and dashboards, an installable app, push alerts that follow the
-  bell, and **Keep me signed in**. Native apps wait for one of four triggers: Bluetooth
-  provisioning from a phone, Critical Alerts, a store or managed install requirement,
-  or iOS push without installing.
+- **The store app.** The next step after [the portal on phones](features/portal-on-phones.md)
+  ([spec 056](../specs/056-phone-app/spec.md)), in a spec of its own: the same screens in a
+  Capacitor shell for the Apple App Store and Google Play, with the phone's own push, alerts
+  through Do Not Disturb, unlocking with face or fingerprint, scanning codes and setting
+  devices up over Bluetooth. It needs developer accounts, store review and a decision about
+  customers' own brands in the stores
+  ([ADR-047](adr/ADR-047-progressive-web-app-before-native-apps.md) says when it is worth it).
 - **Smaller components.** Split the `App` shell (session, login, sidebar, recovery)
   and the largest components (`DashboardWorkspace`, `ConfigurationSection`,
   `Integrations`) into hooks and reducers.
