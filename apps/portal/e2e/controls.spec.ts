@@ -332,9 +332,7 @@ test("view-only controls show the state with nothing to press, and stay accessib
   const results = await new AxeBuilder({ page }).analyze()
   expect(results.violations).toEqual([])
   await page.setViewportSize({ width: 390, height: 844 })
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth,
-    ),
-  ).toBe(true)
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    .toBe(true)
 })

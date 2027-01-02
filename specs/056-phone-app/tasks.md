@@ -101,12 +101,12 @@ needs an SQL file in `apps/api-go/tests/template/changes`. New kit components ge
 
 **Independent test**: quickstart 10 and 11.
 
-- [ ] T042 [US4] Draw what [One device](contracts/screens.md#one-device) has to draw; the owner looks at them
-- [ ] T043 [P] [US4] Add `packages/ui/src/components/reading-tile.tsx` with its story: name, value, age, trend, quality
-- [ ] T044 [US4] Arrange `apps/portal/src/devices/DeviceOverview.tsx` at phone width: the open alert, the main reading, twelve tiles at most and how many more, a reading's sheet with chart, threshold and **Add to dashboard**
-- [ ] T045 [US5] Put `DeviceControls` under the readings at phone width, with no heading when there are none; drop the Control tab there, open `/control` at the controls, and make `/commands` an inner screen in `apps/portal/src/devices/DeviceWorkspace.tsx` ([R14](research.md#r14-controls-on-the-overview))
-- [ ] T046 [US5] Add `apps/portal/e2e/phone-device.spec.ts`: order, tiles and the rest, a switch, a number and a choice, nothing shown as set before the device reports it (SC-007), uncertain, no permission, old addresses; run `building-controls.spec.ts` and `device-control-tiles.spec.ts`
-- [ ] T047 [US4] Say how devices look on a phone in `docs/features/devices.md`, `apps/api-go/resources/help/devices.md` and `device-controls.md`
+- [x] T042 [US4] Draw what [One device](contracts/screens.md#one-device) has to draw; the owner looks at them
+- [x] T043 [P] [US4] Add `packages/ui/src/components/reading-tile.tsx` with its story: name, value, age, trend, quality
+- [x] T044 [US4] Arrange `apps/portal/src/devices/DeviceOverview.tsx` at phone width: the open alert, the main reading, twelve tiles at most and how many more, a reading's sheet with chart, threshold and **Add to dashboard**
+- [x] T045 [US5] Put `DeviceControls` under the readings at phone width, with no heading when there are none; drop the Control tab there, open `/control` at the controls, and make `/commands` an inner screen in `apps/portal/src/devices/DeviceWorkspace.tsx` ([R14](research.md#r14-controls-on-the-overview))
+- [x] T046 [US5] Add `apps/portal/e2e/phone-device.spec.ts`: order, tiles and the rest, a switch, a number and a choice, nothing shown as set before the device reports it (SC-007), uncertain, no permission, old addresses; run `building-controls.spec.ts` and `device-control-tiles.spec.ts`
+- [x] T047 [US4] Say how devices look on a phone in `docs/features/devices.md`, `apps/api-go/resources/help/devices.md` and `device-controls.md`
 
 ## Phase 6: User Stories 6 and 7 (P2, P3, PR 8)
 

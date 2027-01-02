@@ -102,6 +102,7 @@ export function PageHeader({
   actions,
   phoneTools,
   phoneTitle = true,
+  phoneAction = true,
   children,
   className,
   helpContext,
@@ -115,6 +116,8 @@ export function PageHeader({
   phoneTools?: React.ReactNode
   /** False when the page draws its own h1 under a phone's one-row header. */
   phoneTitle?: boolean
+  /** False when an inner screen's actions all wait behind **More actions** in the one-row header. */
+  phoneAction?: boolean
   children?: React.ReactNode
   className?: string
   helpContext?: string
@@ -155,7 +158,7 @@ export function PageHeader({
   if (phone && phoneBar) {
     const inner = Boolean(back)
     // A main screen has room for icons only, so an action without one that is not the main one waits in the list.
-    const shown = inner || isPrimary(kept) ? kept : undefined
+    const shown = phoneAction && (inner || isPrimary(kept)) ? kept : undefined
     const others = shown === undefined ? listed : rest
     return (
       <header data-slot="page-header" data-phone-bar={inner ? "inner" : "main"} className={className}>
@@ -205,7 +208,12 @@ export function PageHeader({
         </div>
         {/* A main screen says it in its content. */}
         {inner && meta && <div className="px-4 pb-2 text-meta text-muted-foreground">{meta}</div>}
-        {children && <div className="flex min-h-10 flex-wrap items-center gap-2 px-4 py-1">{children}</div>}
+        {children && (
+          // A record's status reads as one with its name.
+          <div className="flex min-h-10 flex-wrap items-center gap-2 px-4 py-1 has-[>[data-slot=entity-status]]:-mt-1 has-[>[data-slot=entity-status]]:min-h-0 has-[>[data-slot=entity-status]]:py-0">
+            {children}
+          </div>
+        )}
         {help?.notice}
       </header>
     )

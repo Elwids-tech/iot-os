@@ -1,8 +1,8 @@
 import { Status } from "@iot-os/ui/components/status-mark"
 import { RelativeTime } from "@iot-os/ui/components/freshness"
-import { lazy, Suspense, useMemo, useState } from "react"
+import { lazy, Suspense, useMemo, useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
-import { useQueries, useQuery } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query"
 import {
   configurationProfile,
   type DeviceDetail,
@@ -11,7 +11,7 @@ import {
   type Measurement,
 } from "@iot-os/api-client"
 import { Button } from "@iot-os/ui/components/button"
-import { EChart, timeSeriesOption, useChartTheme, type TimeLine } from "@iot-os/charts"
+import { EChart, timeSeriesOption, useChartTheme, type TimeLine, type TimeSeriesInput } from "@iot-os/charts"
 import { Skeleton } from "@iot-os/ui/components/skeleton"
 import { StatusMark } from "@iot-os/ui/components/status-mark"
 import {
@@ -25,19 +25,17 @@ import {
 import { SearchableMultiSelect } from "@iot-os/ui/components/searchable-select"
 import { SegmentedControl, SegmentedControlItem } from "@iot-os/ui/components/segmented-control"
 import { formatDateTime, formatNumber } from "@iot-os/ui/lib/format"
-import { useIsMobile } from "@iot-os/ui/hooks/use-mobile"
 import { GaugeIcon, LayoutDashboardIcon } from "lucide-react"
 import { toast } from "sonner"
 import { api } from "../lib/api"
 import { RequestError } from "../components/forms"
-import { telemetryRequest } from "../dashboards/requests"
 import {
   bindingConfiguration,
   LocationBindingSheet,
   useSaveLocationBinding,
 } from "../geospatial/LocationBindingSheet"
 import { DeviceActivity } from "./DeviceActivity"
-import { DeviceFacts } from "./DeviceFacts"
+import { aboutReadings, numericReading, ranges, useLatest, useTrends, type Charting, type Point, type Range } from "./latest"
 import { DeviceThresholdSheet, ThresholdCell, useDeviceThresholds, useThresholdReadings } from "../thresholds/DeviceThresholds"
 import {
   CHART_MAXIMUM,
@@ -56,77 +54,33 @@ import {
   Section,
 } from "./shared"
 
-const ranges = {
-  "15m": { label: "15 min", ms: 900_000 },
-  "1h": { label: "1 h", ms: 3_600_000 },
-  "6h": { label: "6 h", ms: 21_600_000 },
-  "24h": { label: "24 h", ms: 86_400_000 },
-  "7d": { label: "7 d", ms: 604_800_000 },
-}
-type Range = keyof typeof ranges
-type Point = { time: number; value: number }
-
 /** Row actions stay in view while a wide table scrolls under them. */
 const PINNED = "sticky right-0 bg-card text-right whitespace-nowrap"
-/** A long name wraps on a phone, so the value beside it is not under the pinned actions. */
-const NAME = "max-md:min-w-32 max-md:whitespace-normal"
 
-/** Readings of one report can be a few minutes apart; one further behind than this says so. */
-const LAG_MS = 5 * 60_000
-
-const numericReading = (r: Measurement) =>
-  ["number", "integer"].includes(r.data_type)
 const LocationMap = lazy(() =>
   import("../geospatial/LocationMap").then((module) => ({ default: module.LocationMap })),
 )
 
-/** Latest readings of the applied (else last working) configuration; one shared request. */
-function useLatest(org: string, device: DeviceDetail) {
-  const configuration =
-    device.applied_configuration_uuid ?? device.last_applied_configuration_uuid
-  return useQuery({
-    queryKey: ["device-latest", org, device.uuid, configuration, device.lifecycle],
-    queryFn: () => api.deviceLatest(org, device.uuid),
-    enabled: Boolean(configuration),
-    refetchInterval: 5000,
-    refetchIntervalInBackground: false,
-  })
-}
-const newest = (readings: Measurement[]) =>
-  readings.reduce<string | null>(
-    (latest, r) =>
-      !latest || Date.parse(r.observed_at) > Date.parse(latest) ? r.observed_at : latest,
-    null,
-  )
-
+/** The Overview from 768 px; a phone has one of its own (PhoneOverview). */
 export function DeviceOverview({
   org,
   device,
   editable,
   onAddToDashboard,
+  charting,
 }: {
   org: string
   device: DeviceDetail
   editable: boolean
   /** Starts Add to dashboard with this parameter selected. */
   onAddToDashboard?: (parameterUuid: string) => void
+  charting: Charting
 }) {
-  // Phones read status and last seen (in the header), the latest readings, then what
-  // happened, before the rest (spec 033, FR-007). The order changes in the document, not
-  // only on screen, so reading and tabbing follow it.
-  const phone = useIsMobile()
-  const location = <DeviceLocation org={org} device={device} editable={editable && device.lifecycle !== "archived"} />
   return (
     <div className="flex min-w-0 flex-col gap-(--panel-gap)">
-      <LatestReadout key={device.uuid} org={org} device={device} editable={editable} onAdd={onAddToDashboard} />
-      {!phone && location}
+      <LatestReadout key={device.uuid} org={org} device={device} editable={editable} charting={charting} onAdd={onAddToDashboard} />
+      <DeviceLocation org={org} device={device} editable={editable && device.lifecycle !== "archived"} />
       <DeviceActivity org={org} device={device} />
-      {phone && location}
-      {phone && (
-        <Section title="Details">
-          <DeviceFacts org={org} device={device} />
-        </Section>
-      )}
     </div>
   )
 }
@@ -135,11 +89,13 @@ function LatestReadout({
   org,
   device,
   editable,
+  charting,
   onAdd,
 }: {
   org: string
   device: DeviceDetail
   editable: boolean
+  charting: Charting
   onAdd?: (parameterUuid: string) => void
 }) {
   const configured = Boolean(
@@ -148,60 +104,21 @@ function LatestReadout({
   const [range, setRange] = useState<Range>("1h")
   const latest = useLatest(org, device)
   const readings = latest.data?.data ?? []
-  const latestAt = newest(readings)
-  const lastReading = latestAt ?? device.last_seen_at
-  // One reason behind every reading is said once, in the header.
-  const shared =
-    readings.length > 1 &&
-    readings[0].quality !== "good" &&
-    readings.every((r) => r.quality === readings[0].quality && r.diagnostic === readings[0].diagnostic)
-      ? readings[0]
-      : null
-  const lags = (r: Measurement) => latestAt !== null && Date.parse(latestAt) - Date.parse(r.observed_at) > LAG_MS
+  const { newest, shared, lags } = aboutReadings(readings)
+  const lastReading = newest ?? device.last_seen_at
   const numeric = readings.filter(numericReading)
   // Until someone chooses, the chart shows the readings that compare best. Decided again only when
   // the device reports other readings, so a changing value never swaps the lines.
   const known = numeric.map((r) => r.parameter_uuid).join()
   const suggested = useMemo(() => chartedByDefault(numeric), [known])
-  const [chosen, setChosen] = useState<string[]>()
+  const [chosen, setChosen] = charting
   const charted = (chosen ?? suggested).flatMap((uuid) => numeric.find((r) => r.parameter_uuid === uuid) ?? [])
   // Rows draw the first twelve trends; a charted reading is asked for wherever it stands.
   const drawn = numeric.filter((r, index) => index < 12 || charted.includes(r))
-  const trends = useQueries({
-    queries: drawn.map((r) => ({
-      queryKey: ["device-trend", org, device.uuid, r.parameter_uuid, range],
-      queryFn: ({ signal }: { signal: AbortSignal }) =>
-        telemetryRequest(signal, () => {
-          const to = Date.now()
-          return api.deviceHistory(
-            org,
-            device.uuid,
-            {
-              parameter_uuid: r.parameter_uuid,
-              from: new Date(to - ranges[range].ms).toISOString(),
-              to: new Date(to).toISOString(),
-              max_points: 120,
-            },
-            signal,
-          )
-        }),
-      staleTime: 30_000,
-      refetchInterval: 60_000,
-      refetchIntervalInBackground: false,
-    })),
-  })
-  const points = new Map<string, Point[]>(
-    drawn.map((r, index) => [
-      r.parameter_uuid,
-      (trends[index]?.data ?? [])
-        .flatMap((series) => series.points)
-        .map((p) => ({ time: Date.parse(p.at), value: Number(p.value) }))
-        .filter((p) => Number.isFinite(p.value))
-        .sort((a, b) => a.time - b.time),
-    ]),
-  )
-  const loading = drawn.some((r, index) => trends[index]?.isPending && charted.includes(r))
-  const failed = drawn.some((r, index) => trends[index]?.isError && charted.includes(r))
+  const trends = useTrends(org, device, drawn.map((r) => r.parameter_uuid), range)
+  const { points } = trends
+  const loading = charted.some((r) => trends.pending(r.parameter_uuid))
+  const failed = charted.some((r) => trends.failed(r.parameter_uuid))
   const precision = parameterPrecisions(device)
   // The column appears once a reading of this device has thresholds.
   const thresholds = useDeviceThresholds(org, device)
@@ -310,11 +227,10 @@ function LatestReadout({
             <TableHeader>
               <TableRow>
                 {/* Set widths keep a value near its name on a wide screen. */}
-                <TableHead className="md:w-1/4">Parameter</TableHead>
-                <TableHead className="text-right md:w-1/5">Value</TableHead>
-                <TableHead className="md:pl-8">
-                  <span className="max-md:hidden">{ranges[range].label} </span>
-                  <span className="max-md:first-letter:uppercase max-md:inline-block">trend</span>
+                <TableHead className="w-1/4">Parameter</TableHead>
+                <TableHead className="text-right w-1/5">Value</TableHead>
+                <TableHead className="pl-8">
+                  {ranges[range].label} trend
                 </TableHead>
                 {thresholds.size > 0 && <TableHead>Threshold</TableHead>}
                 {actions && <TableHead className="sticky right-0 w-0 bg-sunken"><span className="sr-only">Actions</span></TableHead>}
@@ -323,9 +239,9 @@ function LatestReadout({
             <TableBody>
               {readings.map((r) => (
                 <TableRow key={r.parameter_uuid}>
-                  <TableCell className={NAME}>
+                  <TableCell>
                     {r.label}
-                    <p className="font-mono text-xs text-muted-foreground max-md:hidden">{r.key}</p>
+                    <p className="font-mono text-xs text-muted-foreground">{r.key}</p>
                   </TableCell>
                   <TableCell className="max-w-56 text-right" title={r.diagnostic || undefined}>
                     <span className="block truncate font-mono tabular-nums">
@@ -346,7 +262,7 @@ function LatestReadout({
                       </span>
                     )}
                   </TableCell>
-                  <TableCell className="md:pl-8">
+                  <TableCell className="pl-8">
                     {numericReading(r) && (
                       <Sparkline points={points.get(r.parameter_uuid) ?? []} />
                     )}
@@ -376,9 +292,9 @@ function LatestReadout({
               ))}
               {unreported.map((parameter) => (
                 <TableRow key={parameter.uuid}>
-                  <TableCell className={NAME}>
+                  <TableCell>
                     {parameter.label}
-                    <p className="font-mono text-xs text-muted-foreground max-md:hidden">{parameter.key}</p>
+                    <p className="font-mono text-xs text-muted-foreground">{parameter.key}</p>
                   </TableCell>
                   <TableCell className="text-right text-muted-foreground">{latest.data ? "No reading yet" : "Unavailable"}</TableCell>
                   <TableCell />
@@ -447,15 +363,27 @@ function Sparkline({ points }: { points: Point[] }) {
   )
 }
 
+/** Hours for a day's chart, dates for a longer one. */
+export const tickOf = (from: number, to: number) => (time: number) =>
+  new Date(time).toLocaleString(
+    [],
+    to - from > 36 * 3_600_000
+      ? { month: "short", day: "numeric" }
+      : { hour: "2-digit", minute: "2-digit", hourCycle: "h23" },
+  )
+
 /** The lines of the trend chart; split out so the hooks run after TrendChart's early returns. */
-function TrendPlot({
+export function TrendPlot({
   lines,
   unit,
   precision,
   formatTick,
   from,
   to,
-  stacked,
+  stacked = false,
+  thresholds,
+  limits,
+  className = stacked ? "h-44 w-full" : "h-64 w-full",
 }: {
   lines: TimeLine[]
   unit: string | null | undefined
@@ -464,8 +392,9 @@ function TrendPlot({
   from: number
   to: number
   /** One of several plots: shorter, with a set margin so their time axes line up. */
-  stacked: boolean
-}) {
+  stacked?: boolean
+  className?: string
+} & Pick<TimeSeriesInput, "thresholds" | "limits">) {
   const theme = useChartTheme()
   const option = useMemo(
     () => ({
@@ -473,22 +402,24 @@ function TrendPlot({
         lines,
         from,
         to,
+        thresholds,
+        limits,
         formatTick,
         formatTime: (time) => formatDateTime(new Date(time).toISOString()),
         formatValue: (value, line) => `${formatNumber(value, precision.get(line.key))}${unit ? ` ${unit}` : ""}`,
       }),
       ...(stacked && { grid: { left: 52, right: 12, top: 12, bottom: 24, containLabel: false } }),
     }),
-    [theme, JSON.stringify(lines), unit, from, to, stacked],
+    [theme, JSON.stringify([lines, thresholds, limits]), unit, from, to, stacked],
   )
-  return <EChart option={option} label={`Readings${unit ? ` in ${unit}` : ""} over time`} className={stacked ? "h-44 w-full" : "h-64 w-full"} />
+  return <EChart option={option} label={`Readings${unit ? ` in ${unit}` : ""} over time`} className={className} />
 }
 
 /**
  * The chosen readings over time, any of the device's numeric ones. Each unit has its own
  * plot, so one axis never flattens the lines of another; all plots share one time range.
  */
-function TrendChart({
+export function TrendChart({
   readings,
   charted,
   onChange,
@@ -497,6 +428,7 @@ function TrendChart({
   points,
   precision,
   range,
+  tools,
 }: {
   readings: Measurement[]
   charted: Measurement[]
@@ -506,23 +438,21 @@ function TrendChart({
   points: Map<string, Point[]>
   precision: Map<string, number | undefined>
   range: string
+  /** Before the picker, such as the range where nothing above sets it. */
+  tools?: ReactNode
 }) {
   if (!readings.length) return null
   const lines = charted.map((r, index) => ({ r, color: `var(--series-${index + 1})`, points: points.get(r.parameter_uuid) ?? [] }))
   const units = [...new Set(charted.map((r) => r.unit ?? ""))]
   const times = lines.flatMap((line) => line.points.map((p) => p.time))
   const [t0, t1] = [Math.min(...times), Math.max(...times)]
-  const tick = (value: number) =>
-    new Date(value).toLocaleString([], {
-      ...(t1 - t0 > 36 * 3_600_000
-        ? { month: "short", day: "numeric" }
-        : { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }),
-    })
   return (
     <Section
       title={units.length === 1 && units[0] ? `Readings in ${units[0]}` : "Readings over time"}
       meta={`Last ${range}`}
       actions={
+        <>
+        {tools}
         <SearchableMultiSelect
           label="Charted readings"
           labelHidden
@@ -539,6 +469,7 @@ function TrendChart({
           }))}
           onChange={onChange}
         />
+        </>
       }
     >
       {!charted.length ? (
@@ -570,7 +501,7 @@ function TrendChart({
                     }))}
                   unit={unit}
                   precision={precision}
-                  formatTick={tick}
+                  formatTick={tickOf(t0, t1)}
                   from={t0}
                   to={t1}
                 />
@@ -625,7 +556,7 @@ function TrendChart({
  * Last known position on a small map, from the location binding or the profile's
  * latitude/longitude, and the binding itself: maps and geofences only see saved ones.
  */
-function DeviceLocation({
+export function DeviceLocation({
   org,
   device,
   editable,

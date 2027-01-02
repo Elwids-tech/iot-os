@@ -132,8 +132,8 @@ export function DeviceActivity({ org, device }: { org: string; device: DeviceDet
       {entries.length > 0 && (
         <ul className="flex flex-col divide-y text-sm">
           {entries.map((entry) => (
-            <li key={entry.key} className="flex items-baseline gap-3 py-2 first:pt-0 last:pb-0 max-md:py-3">
-              <div className="flex min-w-0 flex-1 flex-wrap gap-x-3">
+            <li key={entry.key} className="flex items-baseline gap-3 py-2 first:pt-0 last:pb-0 max-md:flex-wrap max-md:gap-y-1 max-md:py-3">
+              <div className="flex min-w-0 flex-1 flex-wrap gap-x-3 max-md:basis-40">
                 <span className="min-w-0 break-words">{entry.name}</span>
                 <span className="text-muted-foreground">{entry.about}</span>
               </div>

@@ -651,9 +651,13 @@ test("the overview's chart shows any reading, each unit on its own plot", async 
   await expect(page.getByText("Choose up to 6 readings to chart.")).toBeVisible()
   await expect(picker).toHaveText("Choose readings")
 
-  // A phone keeps the picker on screen.
+  // A phone compares readings on Data, with the picker on screen.
   await page.setViewportSize({ width: 320, height: 700 })
-  await expect(picker).toBeVisible()
+  await page.getByRole("tab", { name: "Data" }).click()
+  // The choice made on the wide page is still there.
+  await expect(picker).toHaveText("Choose readings")
+  await page.getByRole("tab", { name: "Overview" }).click()
+  await page.getByRole("tab", { name: "Data" }).click()
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await picker.click()
   await page.getByRole("option", { name: /Imported energy/ }).click()
@@ -1730,11 +1734,10 @@ test("a reading says its quality and its own age only when they differ from the 
   await expect(rows.nth(1)).toContainText(first.label)
   await expect(page.getByText("No communication with the device")).toHaveCount(1)
   await expect(page.getByRole("table").first()).not.toContainText("No communication with the device")
-  // On a phone a wide value still clears the pinned row actions.
+  // On a phone too: with the main reading, and not on each tile.
   await page.setViewportSize({ width: 375, height: 812 })
-  const value = (await rows.nth(1).getByText("230.0", { exact: false }).boundingBox())!
-  const action = (await rows.nth(1).getByRole("button").first().boundingBox())!
-  expect(value.x + value.width).toBeLessThanOrEqual(action.x)
+  await expect(page.getByRole("list", { name: "Other readings" }).getByRole("listitem")).toHaveCount(2)
+  await expect(page.getByText("No communication with the device")).toHaveCount(1)
   expect(state.errors).toEqual([])
 })
 
@@ -1825,20 +1828,20 @@ test("a reading's thresholds are set from its row, before it first reports too, 
   expect(saves).toMatchObject([{ profile: profileId, parameter: first.uuid, device: meterId, revision: 0 }])
   await expect(table.getByRole("row", { name: new RegExp(first.label) })).toContainText("This device’s own values")
 
-  // On a phone the table is wider than the page: the action stays on screen and leaves the value in view.
+  // On a phone they are behind the reading, which says them.
   await page.setViewportSize({ width: 375, height: 812 })
-  const change = table.getByRole("button", { name: `Change thresholds for ${first.label}` })
-  const box = (await change.boundingBox())!
-  expect(box.x + box.width).toBeLessThanOrEqual(375)
-  const value = (await table.getByRole("row", { name: new RegExp(first.label) }).getByRole("cell").nth(1).boundingBox())!
-  expect(value.x + value.width).toBeLessThanOrEqual(box.x)
+  const open = page.locator('[aria-label="Main reading"]').getByRole("button", { name: new RegExp(first.label) })
+  const reading = page.getByRole("dialog", { name: new RegExp(`^${first.label}`) })
+  await open.click()
+  await expect(reading).toContainText("This device’s own values")
   await axe(page)
-  await change.click()
+  await reading.getByRole("button", { name: "Change thresholds" }).click()
   await sheet.getByRole("button", { name: "Follow the profile" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "Follow the profile" }).click()
   await expect(sheet).toBeHidden()
   expect(removed).toEqual(["own-set"])
-  await expect(table.getByRole("button", { name: `Set thresholds for ${first.label}` })).toBeVisible()
+  await open.click()
+  await expect(reading.getByRole("button", { name: "Set thresholds" })).toBeVisible()
   expect(state.errors).toEqual([])
 })
 

@@ -606,10 +606,10 @@ for (const viewport of viewports) {
       await page.goto(`${base}/devices/${meterId}`)
       const top = async (name: string) =>
         (await page.getByRole("heading", { name, exact: true }).first().boundingBox())!.y
-      await expect(page.getByRole("heading", { name: "Latest measurements" })).toBeVisible()
+      await expect(page.locator('[aria-label="Main reading"]')).toBeVisible()
       await expect(page.getByRole("heading", { name: "Activity", exact: true })).toBeVisible()
       await expect(page.getByText("Online").first()).toBeVisible()
-      const order = [await top("Latest measurements"), await top("Activity"), await top("Details")]
+      const order = [(await page.locator('[aria-label="Main reading"]').boundingBox())!.y, await top("Activity"), await top("Details")]
       expect(order).toEqual([...order].sort((a, b) => a - b))
       await expectPhoneFit(page)
       expect(state.errors).toEqual([])
