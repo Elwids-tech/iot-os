@@ -255,6 +255,10 @@ function AlertsPage() {
         : individual.data?.data.map((alert) => ({ key: alert.uuid, alert, source: null })),
     [grouped, sources.data, individual.data],
   );
+  // Without permission to manage devices, a person acknowledges the alerts that told them,
+  // one by one: a source of several can hold some that did not.
+  const mayAcknowledge = (row: Row) =>
+    capabilities.manage || (row.alert.may_acknowledge && (!row.source || row.source.occurrences === 1));
   // Selection belongs to one list: changing filters, page or grouping starts over.
   const listKey = `${grouped}:${server}`;
   const [picked, setPicked] = useState({ key: "", ids: [] as string[] });
@@ -263,8 +267,8 @@ function AlertsPage() {
   const [confirm, setConfirm] = useState(false);
   const acknowledge = useMutation({
     mutationFn: async () => {
-      if (!grouped)
-        return (await api.acknowledgeAlerts(org, { alert_uuids: chosen.map((row) => row.key) }))
+      if (!grouped || !capabilities.manage)
+        return (await api.acknowledgeAlerts(org, { alert_uuids: chosen.map((row) => row.alert.uuid) }))
           .acknowledged;
       // Each source acknowledges what the list counted: the same condition and assignee filters.
       const assignee = server.get("assignee");
@@ -744,8 +748,8 @@ function AlertsPage() {
               onPageChange: (next) => url.set({ page: next > 1 ? String(next) : null }),
               onPageSizeChange: (next) => url.set({ per_page: next === 25 ? null : String(next) }),
             }}
-            selectable={capabilities.manage}
-            canSelect={(row) => waiting(row) > 0 && !acknowledge.isPending}
+            selectable={capabilities.manage || Boolean(rows?.some(mayAcknowledge))}
+            canSelect={(row) => waiting(row) > 0 && mayAcknowledge(row) && !acknowledge.isPending}
             selection={{
               value: chosen.map((row) => row.key),
               onChange: (ids) => setPicked({ key: listKey, ids }),
@@ -768,7 +772,7 @@ function AlertsPage() {
             open={confirm}
             title={`Acknowledge ${plural(pending, "alert")}?`}
             description={
-              grouped
+              grouped && capabilities.manage
                 ? `Acknowledges every unacknowledged ${condition === "all" ? "" : `${condition} `}alert of the ${plural(chosen.length, "selected source")}. This records that you have seen them; it does not clear active conditions.`
                 : "This records that you have seen the selected alerts; it does not clear active conditions."
             }

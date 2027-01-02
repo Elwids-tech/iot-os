@@ -26,8 +26,8 @@ Code: portal [`src/alerts`](../../apps/portal/src/alerts),
 | --- | --- |
 | Sign-in, password reset, invitation | The card spans the screen with 16 px sides. An alert link opened while signed out signs in and then opens that alert. |
 | Home | Compact summary tiles, two to a row, so **Needs attention** is near the top; panels below in one column. |
-| Alerts | One stacked row per alert or source: title, device, state and time. **Filters** opens every filter in a sheet (below). Titles wrap to two lines. With manage access, selecting rows brings up **Acknowledge selected** in a bar at the bottom of the screen. |
-| Alert detail | **Acknowledge alert** in a bar at the bottom of the screen, one tap away while reading. The assignee picker is full width and the facts read as label and value rows. Email deliveries are cards with the recipient, status and attempts, and **Retry email** on a failed one. A link to an alert that is gone, or that you can no longer see, says *This alert isn't available* and nothing more. |
+| Alerts | One stacked row per alert or source: title, device, state and time. **Filters** opens every filter in a sheet (below). Titles wrap to two lines. Where you may acknowledge, selecting rows brings up **Acknowledge selected** in a bar at the bottom of the screen. |
+| Alert detail | **Acknowledge alert** in a bar at the bottom of the screen, one tap away while reading, for people who manage devices and anyone the alert told. The assignee picker is full width and the facts read as label and value rows. Email deliveries are cards with the recipient, status and attempts, and **Retry email** on a failed one. A link to an alert that is gone, or that you can no longer see, says *This alert isn't available* and nothing more. |
 | Devices | Cards, with the status tabs, search and **Filters** above them. |
 | Device detail | Status and last seen in the header, then the latest readings with their age, then the device's alerts, then location, details, connectivity, installation, dashboards it is used in and recent commands. |
 | Dashboards | The list as cards. |

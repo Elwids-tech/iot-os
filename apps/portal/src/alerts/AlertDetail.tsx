@@ -795,7 +795,7 @@ export function AlertDetail({
                 onChange={(value) => assign.mutate(value ? Number(value) : null)}
               />
             )}
-            {capabilities.manage && !alert.acknowledged_at && !phone && (
+            {alert.may_acknowledge && !alert.acknowledged_at && !phone && (
               <Button
                 disabled={acknowledge.isPending}
                 onClick={() => acknowledge.mutate()}
@@ -1019,7 +1019,7 @@ export function AlertDetail({
             </Collapsible>
           )}
           {/* Phones keep Acknowledge under the thumb: a bar stuck to the bottom of the screen. */}
-          {capabilities.manage && !alert.acknowledged_at && phone && (
+          {alert.may_acknowledge && !alert.acknowledged_at && phone && (
             <div
               ref={keepToastsAbove}
               data-sticky-bar=""

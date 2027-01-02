@@ -71,7 +71,7 @@ type bellRow struct {
 }
 
 // bellNotification is AlertNotificationResource: names as they were when it arrived,
-// the alert's condition as it is now.
+// the alert's condition and acknowledgement as they are now.
 type bellNotification struct {
 	ID         string       `json:"id"`
 	Transition string       `json:"transition"`
@@ -86,9 +86,41 @@ type bellNotification struct {
 }
 
 type bellAlert struct {
-	UUID      string `json:"uuid"`
-	Episode   int64  `json:"episode"`
-	Condition string `json:"condition"`
+	UUID           string  `json:"uuid"`
+	Episode        int64   `json:"episode"`
+	Condition      string  `json:"condition"`
+	AcknowledgedAt *string `json:"acknowledged_at"`
+	MayAcknowledge bool    `json:"may_acknowledge"`
+}
+
+// bellState is an alert as it is now.
+type bellState struct {
+	ID             int64
+	UUID           string
+	ClearedAt      *time.Time
+	AcknowledgedAt *time.Time
+}
+
+// bellStates reads the alerts a page of the bell names, and which the person may
+// acknowledge. One that is gone, or in another organization since, is in neither.
+func bellStates(ctx context.Context, in *access.Context, uuids []string) (map[string]bellState, map[int64]bool, error) {
+	states := map[string]bellState{}
+	if len(uuids) == 0 {
+		return states, nil, nil
+	}
+	alerts, err := db.Select[bellState](ctx, `select id, uuid::text as uuid, cleared_at, acknowledged_at from public.automation_alerts
+		where organization_id = ? and uuid::text in (?)`, in.OrganizationID, many(uuids))
+	if err != nil {
+		return nil, nil, err
+	}
+	ids := make([]int64, 0, len(alerts))
+	for _, alert := range alerts {
+		states[alert.UUID] = alert
+		ids = append(ids, alert.ID)
+	}
+	may, err := mayAcknowledge(ctx, in, ids)
+
+	return states, may, err
 }
 
 type bellSubject struct {
@@ -111,7 +143,7 @@ func bellData(row bellRow) *php.Object {
 	return php.NewObject()
 }
 
-func bellItem(row bellRow, conditions map[string]string) bellNotification {
+func bellItem(row bellRow, states map[string]bellState, may map[int64]bool) bellNotification {
 	data := bellData(row)
 	get := func(key string) php.Value { value, _ := data.Get(key); return value }
 
@@ -127,8 +159,15 @@ func bellItem(row bellRow, conditions map[string]string) bellNotification {
 		at := zulu(*row.ReadAt)
 		item.ReadAt = &at
 	}
-	if conditions[item.Alert.UUID] == "active" {
-		item.Alert.Condition = "active"
+	if alert, known := states[item.Alert.UUID]; known {
+		if alert.ClearedAt == nil {
+			item.Alert.Condition = "active"
+		}
+		if alert.AcknowledgedAt != nil {
+			at := zulu(*alert.AcknowledgedAt)
+			item.Alert.AcknowledgedAt = &at
+		}
+		item.Alert.MayAcknowledge = may[alert.ID]
 	}
 	// Notifications written before spec 018 carry no kind; they are all workflow alerts.
 	if named, isText := get("kind").(string); isText {
@@ -200,25 +239,13 @@ func AlertNotifications(r *web.Request) *web.Response {
 		uuid, _ := bellData(row).Get("alert_uuid")
 		alertUUIDs = append(alertUUIDs, rules.String(uuid))
 	}
-	conditions := map[string]string{}
-	if len(alertUUIDs) > 0 {
-		alerts, err := db.Select[struct {
-			UUID    string
-			Cleared bool
-		}](ctx, `select uuid::text as uuid, cleared_at is not null as cleared from public.automation_alerts where organization_id = ? and uuid::text in (?)`, in.OrganizationID, many(alertUUIDs))
-		if err != nil {
-			return web.Fail(err)
-		}
-		for _, alert := range alerts {
-			conditions[alert.UUID] = "active"
-			if alert.Cleared {
-				conditions[alert.UUID] = "cleared"
-			}
-		}
+	states, may, err := bellStates(ctx, in, alertUUIDs)
+	if err != nil {
+		return web.Fail(err)
 	}
 	items := make([]bellNotification, 0, len(found))
 	for _, row := range found {
-		items = append(items, bellItem(row, conditions))
+		items = append(items, bellItem(row, states, may))
 	}
 	summary, err := summarizeBell(ctx, in)
 	if err != nil {

@@ -46,7 +46,7 @@ const view = (workflow: Record<string, unknown>, op: Operation) => ({
   completed_at: op.status === "pending" ? null : new Date().toISOString(),
 });
 /** Device offline alerts (spec 018): a device, a gateway listing two devices, and one monitoring stopped. */
-const offlineAlerts = (): Alert[] => {
+const offlineAlerts = (manage: boolean): Alert[] => {
   const base = {
     severity: "warning",
     workflow_uuid: null,
@@ -73,6 +73,7 @@ const offlineAlerts = (): Alert[] => {
     muted: false,
     held: false,
     held_count: 0,
+    may_acknowledge: manage,
   };
   return [
     {
@@ -160,6 +161,7 @@ async function setup(page: Page, manage = true, offline = false) {
     devices: [{ uuid: device, name: device === gps ? "GPS tracker" : "Energy meter" }],
     devices_total: 1,
     place: null,
+    may_acknowledge: manage,
     ...extra,
   });
   const state = {
@@ -180,7 +182,7 @@ async function setup(page: Page, manage = true, offline = false) {
         assignee: members[1],
         assigned_at: ago(290),
       }),
-      ...(offline ? offlineAlerts() : []),
+      ...(offline ? offlineAlerts(manage) : []),
     ],
     comments: [] as Record<string, unknown>[],
     queries: [] as URLSearchParams[],
@@ -976,6 +978,44 @@ test("viewers read alerts without management actions", async ({ page }) => {
   await page.goto(`${base}/notifications`);
   await expect(page).toHaveURL(new RegExp(`${settings}$`));
   await expect(page.getByText("Settings unavailable")).toBeVisible();
+});
+
+test("a viewer acknowledges the alerts that told them, and no others", async ({ page }) => {
+  const { state, errors } = await setup(page, false);
+  Object.assign(state.alerts[0], { may_acknowledge: true });
+
+  // A source of several alerts can hold some that did not tell them, so there is nothing to select.
+  await page.goto(`${base}?condition=all`);
+  await expect(alertRows(page).first()).toContainText("2 unacknowledged");
+  const source = page.getByRole("checkbox", { name: "Select GPS demo geofence — GPS tracker" });
+  await expect(source).toHaveCount(0);
+
+  await page.goto(`${base}?condition=all&view=individual`);
+  await expect(page.getByRole("checkbox", { name: "Select GPS demo geofence — GPS tracker, occurrence 1" })).toBeDisabled();
+  await page.getByRole("checkbox", { name: "Select all rows on this page" }).check();
+  await page.getByRole("button", { name: "Acknowledge selected (1)" }).click();
+  await expect(page.getByText("Acknowledged 1 alert.")).toBeVisible();
+  expect(state.acknowledgements).toEqual([{ alert_uuids: [alertIds.a3] }]);
+
+  // A source of the one alert that told them goes by that alert, never by its automation.
+  Object.assign(state.alerts[0], { acknowledged_at: null, acknowledged_by: null, acknowledged_by_name: null });
+  await page.goto(base);
+  await source.check();
+  await page.getByRole("button", { name: "Acknowledge selected (1)" }).click();
+  await expect.poll(() => state.acknowledgements.at(-1)).toEqual({ alert_uuids: [alertIds.a3] });
+  expect(state.acknowledgements).toHaveLength(2);
+
+  // The alert's own page: acknowledging, and nothing else a manager has.
+  Object.assign(state.alerts[0], { acknowledged_at: null, acknowledged_by: null, acknowledged_by_name: null });
+  await page.goto(`${base}/${alertIds.a3}`);
+  const detail = page.getByRole("region", { name: "Alert detail" });
+  await expect(detail.getByRole("combobox", { name: "Assignee" })).toHaveCount(0);
+  await expect(detail.getByLabel("Add a comment")).toHaveCount(0);
+  await detail.getByRole("button", { name: "Acknowledge alert" }).click();
+  await expect(detail.getByRole("button", { name: "Acknowledge alert" })).toHaveCount(0);
+  expect(state.alerts[0].acknowledged_at).toBeTruthy();
+  expect(errors).toEqual([]);
+  await expectAccessible(page);
 });
 
 test("an automation alert says what crossed its limit and charts the reading around it", async ({ page }) => {

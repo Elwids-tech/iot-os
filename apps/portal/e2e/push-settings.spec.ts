@@ -250,6 +250,7 @@ async function setup(
           activated_at: ago(10),
           cleared_at: null,
           acknowledged_at: null,
+          may_acknowledge: true,
           acknowledged_by: null,
           acknowledged_by_name: null,
           assignee: null,

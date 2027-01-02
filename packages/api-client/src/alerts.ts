@@ -40,6 +40,8 @@ type AlertBase = {
   site: { uuid: string; name: string; timezone: string } | null;
   /** Where the device stands in the hierarchy; for a gateway or connection, the place all its devices share. */
   place: { uuid: string; name: string; path: string } | null;
+  /** Whether you may acknowledge it: you manage devices, or it told you. It stays the same once acknowledged. */
+  may_acknowledge: boolean;
   cause: ConnectivityCause | null;
   /** When the offline condition began (receipt time). */
   offline_since: string | null;
@@ -177,8 +179,14 @@ export type AlertNotification = {
   occurred_at: string;
   created_at: string;
   read_at: string | null;
-  /** `condition` is the alert's condition now. */
-  alert: { uuid: string; episode: number; condition: "active" | "cleared" };
+  /** The alert as it is now; `may_acknowledge` says whether you may acknowledge it. */
+  alert: {
+    uuid: string;
+    episode: number;
+    condition: "active" | "cleared";
+    acknowledged_at: string | null;
+    may_acknowledge: boolean;
+  };
   kind: AlertKind;
   /** Null for automation alerts. */
   subject: AlertSubject | null;

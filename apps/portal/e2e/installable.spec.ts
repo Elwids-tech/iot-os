@@ -35,6 +35,7 @@ async function mockApi(context: BrowserContext): Promise<Api> {
     activated_at: new Date(Date.now() - 5 * 60000).toISOString(),
     cleared_at: null,
     acknowledged_at: null as string | null,
+    may_acknowledge: true,
     acknowledged_by: null as number | null,
     acknowledged_by_name: null as string | null,
     assignee: null,

@@ -20779,6 +20779,7 @@
     "/v1/organizations/{organization}/alerts": {
       "get": {
         "operationId": "alert.index",
+        "summary": "The organization's alerts, one by one or by source",
         "tags": [
           "Alert"
         ],
@@ -20925,11 +20926,40 @@
         ],
         "responses": {
           "200": {
-            "description": "",
+            "description": "A page of alerts, newest first",
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "Not described yet: this operation is on contracts/openapi/pending-schemas.json, so only its status codes are checked."
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/CompactPage"
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "data"
+                      ],
+                      "properties": {
+                        "data": {
+                          "description": "Alerts, or their sources with `group=source`.",
+                          "anyOf": [
+                            {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/components/schemas/Alert"
+                              }
+                            },
+                            {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/components/schemas/AlertSource"
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
@@ -20953,14 +20983,14 @@
           }
         ],
         "x-audience": "organization",
-        "x-organization-scoped": true,
-        "x-schema-status": "pending"
+        "x-organization-scoped": true
       }
     },
     "/v1/organizations/{organization}/alerts/acknowledge": {
       "post": {
         "operationId": "alert.acknowledgeMany",
-        "summary": "Acknowledges listed alerts, or every unacknowledged alert of one workflow and device. Already acknowledged alerts are left as they are",
+        "summary": "Acknowledges listed alerts, or every unacknowledged alert of one workflow and device",
+        "description": "Needs permission to manage devices. A person without it may list alerts in `alert_uuids`, all of which told them (spec 053); one that did not refuses them all with 403, and nothing is acknowledged. Alerts already acknowledged are left as they are.",
         "tags": [
           "Alert"
         ],
@@ -21018,11 +21048,29 @@
         },
         "responses": {
           "200": {
-            "description": "",
+            "description": "How many were acknowledged",
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "Not described yet: this operation is on contracts/openapi/pending-schemas.json, so only its status codes are checked."
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "acknowledged"
+                      ],
+                      "properties": {
+                        "acknowledged": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "How many were not acknowledged before."
+                        }
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -21049,13 +21097,13 @@
           }
         ],
         "x-audience": "organization",
-        "x-organization-scoped": true,
-        "x-schema-status": "pending"
+        "x-organization-scoped": true
       }
     },
     "/v1/organizations/{organization}/alerts/{alert}": {
       "get": {
         "operationId": "alert.show",
+        "summary": "One alert",
         "tags": [
           "Alert"
         ],
@@ -21083,11 +21131,19 @@
         ],
         "responses": {
           "200": {
-            "description": "",
+            "description": "The alert",
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "Not described yet: this operation is on contracts/openapi/pending-schemas.json, so only its status codes are checked."
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AlertDetail"
+                    }
+                  }
                 }
               }
             }
@@ -21108,13 +21164,14 @@
           }
         ],
         "x-audience": "organization",
-        "x-organization-scoped": true,
-        "x-schema-status": "pending"
+        "x-organization-scoped": true
       }
     },
     "/v1/organizations/{organization}/alerts/{alert}/acknowledge": {
       "post": {
         "operationId": "alert.acknowledge",
+        "summary": "Acknowledges an alert",
+        "description": "Needs permission to manage devices, or to have been told: a person whom this alert notified may acknowledge it while they can view devices, and nothing else about it (spec 053). `may_acknowledge` on the alert says which. An alert already acknowledged is left as it is.",
         "tags": [
           "Alert"
         ],
@@ -21142,11 +21199,19 @@
         ],
         "responses": {
           "200": {
-            "description": "",
+            "description": "The alert, acknowledged",
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "Not described yet: this operation is on contracts/openapi/pending-schemas.json, so only its status codes are checked."
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AlertDetail"
+                    }
+                  }
                 }
               }
             }
@@ -21170,13 +21235,13 @@
           }
         ],
         "x-audience": "organization",
-        "x-organization-scoped": true,
-        "x-schema-status": "pending"
+        "x-organization-scoped": true
       }
     },
     "/v1/organizations/{organization}/alerts/{alert}/assignee": {
       "put": {
         "operationId": "alert.assign",
+        "summary": "Assigns an alert to a member, or to nobody",
         "tags": [
           "Alert"
         ],
@@ -21225,11 +21290,19 @@
         },
         "responses": {
           "200": {
-            "description": "",
+            "description": "The alert, assigned",
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "Not described yet: this operation is on contracts/openapi/pending-schemas.json, so only its status codes are checked."
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AlertDetail"
+                    }
+                  }
                 }
               }
             }
@@ -21256,8 +21329,7 @@
           }
         ],
         "x-audience": "organization",
-        "x-organization-scoped": true,
-        "x-schema-status": "pending"
+        "x-organization-scoped": true
       }
     },
     "/v1/organizations/{organization}/alerts/{alert}/comments": {
@@ -54242,6 +54314,374 @@
           }
         }
       },
+      "Alert": {
+        "type": "object",
+        "description": "One occurrence of an alert, as the person asking sees it.",
+        "required": [
+          "uuid",
+          "episode",
+          "activated_at",
+          "cleared_at",
+          "acknowledged_at",
+          "acknowledged_by",
+          "assigned_at",
+          "activation_transition_id",
+          "clear_transition_id",
+          "kind",
+          "severity",
+          "workflow_uuid",
+          "workflow_name",
+          "operation_uuid",
+          "device_uuid",
+          "device_name",
+          "devices",
+          "devices_total",
+          "acknowledged_by_name",
+          "assignee",
+          "condition",
+          "execution_stopped_reason",
+          "subject",
+          "site",
+          "cause",
+          "offline_since",
+          "last_seen_at",
+          "last_observed_at",
+          "threshold_seconds",
+          "threshold_automatic",
+          "reporting_interval_seconds",
+          "poll_interval_seconds",
+          "grace_seconds",
+          "stopped_reason",
+          "muted",
+          "held",
+          "held_count",
+          "place",
+          "may_acknowledge"
+        ],
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "episode": {
+            "type": "integer",
+            "description": "Counts the occurrences of one source."
+          },
+          "activated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "cleared_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the condition cleared, or monitoring of it ended (`stopped_reason`)."
+          },
+          "acknowledged_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "acknowledged_by": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The `user_id` of who acknowledged it."
+          },
+          "assigned_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "activation_transition_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "clear_transition_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "description": "What raised it: an automation, device connectivity monitoring, or an override whose release did not arrive.",
+            "enum": [
+              "workflow",
+              "device_offline",
+              "gateway_offline",
+              "connection_lost",
+              "override_unreleased"
+            ]
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "warning",
+              "info"
+            ]
+          },
+          "workflow_uuid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The automation that raised it; null for the other kinds."
+          },
+          "workflow_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "operation_uuid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The execution of the automation that raised it."
+          },
+          "device_uuid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The device its automation is bound to, or the device it is about; null for a gateway or a connection."
+          },
+          "device_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null when the device record is gone."
+          },
+          "devices": {
+            "type": "array",
+            "description": "The devices it concerns, at most 100 by name.",
+            "items": {
+              "type": "object",
+              "required": [
+                "uuid",
+                "name"
+              ],
+              "properties": {
+                "uuid": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "devices_total": {
+            "type": "integer",
+            "description": "How many devices it concerns."
+          },
+          "acknowledged_by_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "assignee": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "id",
+              "name"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "description": "A `user_id`."
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          "condition": {
+            "type": "string",
+            "enum": [
+              "active",
+              "cleared"
+            ]
+          },
+          "execution_stopped_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the execution that raised it stopped; the alert then keeps its last condition."
+          },
+          "subject": {
+            "description": "What a connectivity alert is about; null for an automation.",
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OfflineAlertSubject"
+              }
+            ]
+          },
+          "site": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The device's site, or the one site all its devices share.",
+            "required": [
+              "uuid",
+              "name",
+              "timezone"
+            ],
+            "properties": {
+              "uuid": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              },
+              "timezone": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "cause": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why a connectivity alert was raised."
+          },
+          "offline_since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "last_seen_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the platform last heard from what it is about."
+          },
+          "last_observed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The time of the device's newest reading, as the device reported it."
+          },
+          "threshold_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The offline limit in effect when it was raised; null while it was still being learned."
+          },
+          "threshold_automatic": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether that limit came from the reporting and poll intervals rather than a setting."
+          },
+          "reporting_interval_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "poll_interval_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "grace_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "stopped_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why monitoring ended a connectivity alert, which then reads as cleared."
+          },
+          "muted": {
+            "type": "boolean",
+            "description": "Raised while its source was muted, so nobody was told."
+          },
+          "held": {
+            "type": "boolean",
+            "description": "Raised while its subject kept going on and off, so nobody was told."
+          },
+          "held_count": {
+            "type": "integer"
+          },
+          "place": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Where the device stands in the hierarchy, or the one place all its devices share.",
+            "required": [
+              "uuid",
+              "name",
+              "path"
+            ],
+            "properties": {
+              "uuid": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              }
+            }
+          },
+          "may_acknowledge": {
+            "type": "boolean",
+            "description": "Whether the person asking may acknowledge this alert: they may manage devices, or this alert told them (spec 053). It stays the same once it is acknowledged."
+          }
+        }
+      },
       "AlertDelivery": {
         "type": "object",
         "additionalProperties": false,
@@ -54367,6 +54807,33 @@
             "description": "Push only, the push service's HTTP status; null when it never answered."
           }
         }
+      },
+      "AlertDetail": {
+        "description": "One alert with what its automation watches.",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Alert"
+          },
+          {
+            "type": "object",
+            "required": [
+              "trigger"
+            ],
+            "properties": {
+              "trigger": {
+                "description": "Null when the execution has no steps to read, and for the other kinds.",
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AlertTrigger"
+                  }
+                ]
+              }
+            }
+          }
+        ]
       },
       "AlertIntegrationEvent": {
         "type": "object",
@@ -54582,12 +55049,26 @@
                   "active",
                   "cleared"
                 ]
+              },
+              "acknowledged_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "When the alert was acknowledged, as it is now."
+              },
+              "may_acknowledge": {
+                "type": "boolean",
+                "description": "Whether you may acknowledge the alert. False for one that is gone."
               }
             },
             "required": [
               "uuid",
               "episode",
-              "condition"
+              "condition",
+              "acknowledged_at",
+              "may_acknowledge"
             ]
           },
           "kind": {
@@ -54698,6 +55179,198 @@
           "newest_unread_activation_id"
         ],
         "title": "AlertNotificationSummaryResource"
+      },
+      "AlertSource": {
+        "type": "object",
+        "description": "One source of alerts: an automation on a device, or one thing that went offline.",
+        "required": [
+          "kind",
+          "workflow_uuid",
+          "device_uuid",
+          "occurrences",
+          "unacknowledged",
+          "active",
+          "first_activated_at",
+          "last_activated_at",
+          "latest"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "workflow",
+              "device_offline",
+              "gateway_offline",
+              "connection_lost",
+              "override_unreleased"
+            ]
+          },
+          "workflow_uuid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "device_uuid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "occurrences": {
+            "type": "integer",
+            "description": "Of the alerts the filters match."
+          },
+          "unacknowledged": {
+            "type": "integer"
+          },
+          "active": {
+            "type": "integer"
+          },
+          "first_activated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "last_activated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "latest": {
+            "$ref": "#/components/schemas/Alert"
+          }
+        }
+      },
+      "AlertTrigger": {
+        "type": "object",
+        "description": "What an automation alert watches, read from the execution that raised it. It names what was compared, never what the reading was.",
+        "required": [
+          "readings",
+          "condition",
+          "sustained_seconds",
+          "window"
+        ],
+        "properties": {
+          "readings": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "type": "object",
+              "required": [
+                "device_uuid",
+                "parameter_uuid",
+                "name",
+                "unit"
+              ],
+              "properties": {
+                "device_uuid": {
+                  "type": "string"
+                },
+                "parameter_uuid": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Null for a device that is gone or not yours."
+                },
+                "unit": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "condition": {
+            "description": "The comparison, when one comparison of one reading decides the alert.",
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "operator",
+                  "value"
+                ],
+                "properties": {
+                  "kind": {
+                    "const": "compare"
+                  },
+                  "operator": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "number"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "activate_above",
+                  "clear_below"
+                ],
+                "properties": {
+                  "kind": {
+                    "const": "hysteresis"
+                  },
+                  "activate_above": {
+                    "type": "number"
+                  },
+                  "clear_below": {
+                    "type": "number"
+                  }
+                }
+              }
+            ]
+          },
+          "sustained_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "How long the comparison has to hold before the alert is raised."
+          },
+          "window": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Set when the comparison reads an aggregate over a window.",
+            "required": [
+              "aggregate",
+              "duration_seconds"
+            ],
+            "properties": {
+              "aggregate": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "duration_seconds": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            }
+          }
+        }
       },
       "AllowanceResource": {
         "type": "object",

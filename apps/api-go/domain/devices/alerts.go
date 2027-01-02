@@ -171,7 +171,8 @@ type alertPlace struct {
 	Path string `json:"path"`
 }
 
-// alertView is AlertQuery::view, its keys in the PHP application's order; place came after.
+// alertView is AlertQuery::view, its keys in the PHP application's order; place and
+// may_acknowledge came after.
 type alertView struct {
 	UUID                     string         `json:"uuid"`
 	Episode                  int64          `json:"episode"`
@@ -211,6 +212,7 @@ type alertView struct {
 	Held                     bool           `json:"held"`
 	HeldCount                int64          `json:"held_count"`
 	Place                    *alertPlace    `json:"place"`
+	MayAcknowledge           bool           `json:"may_acknowledge"`
 }
 
 // alertDetail is one alert as the portal's detail shows it: the view and its trigger.
@@ -242,8 +244,37 @@ func loadAlerts(ctx context.Context, ids []int64) ([]alertRecord, error) {
 	return ordered, nil
 }
 
-// alertViews is AlertQuery::views.
-func alertViews(ctx context.Context, organization int64, alerts []alertRecord) ([]alertView, error) {
+// mayAcknowledge is which of the alerts the person may acknowledge: every one with
+// permission to manage devices, and otherwise those that told them, while they may view
+// devices (spec 053, FR-040). A delivery names each person an alert told, whatever became
+// of it, since the bell's copy is written with it.
+func mayAcknowledge(ctx context.Context, in *access.Context, alerts []int64) (map[int64]bool, error) {
+	may := make(map[int64]bool, len(alerts))
+	if in.Can(authorization.DeviceManage) {
+		for _, id := range alerts {
+			may[id] = true
+		}
+
+		return may, nil
+	}
+	if len(alerts) == 0 || !in.Can(authorization.DeviceView) {
+		return may, nil
+	}
+	told, err := db.Select[int64](ctx, `select distinct automation_alert_id from public.automation_alert_deliveries
+		where recipient_id = ? and automation_alert_id in (?)`, in.User.ID, many(alerts))
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range told {
+		may[id] = true
+	}
+
+	return may, nil
+}
+
+// alertViews is AlertQuery::views, as the person asking sees them.
+func alertViews(ctx context.Context, in *access.Context, alerts []alertRecord) ([]alertView, error) {
+	organization := in.OrganizationID
 	views := make([]alertView, 0, len(alerts))
 	if len(alerts) == 0 {
 		return views, nil
@@ -346,6 +377,11 @@ func alertViews(ctx context.Context, organization int64, alerts []alertRecord) (
 		}
 	}
 
+	may, err := mayAcknowledge(ctx, in, ids)
+	if err != nil {
+		return nil, err
+	}
+
 	for _, a := range alerts {
 		view := alertView{
 			UUID: a.UUID, Episode: a.Episode, ActivatedAt: api.StampOrNull(a.ActivatedAt), ClearedAt: api.StampOrNull(a.ClearedAt),
@@ -358,7 +394,7 @@ func alertViews(ctx context.Context, organization int64, alerts []alertRecord) (
 			Cause: a.Cause, OfflineSince: api.StampOrNull(a.OfflineSince), LastSeenAt: api.StampOrNull(a.LastSeenAt),
 			LastObservedAt: api.StampOrNull(a.LastObservedAt), ThresholdSeconds: a.ThresholdSeconds, ThresholdAutomatic: a.ThresholdAutomatic,
 			ReportingIntervalSeconds: a.ReportingIntervalSeconds, PollIntervalSeconds: a.PollIntervalSeconds, GraceSeconds: a.GraceSeconds,
-			StoppedReason: a.StoppedReason, Muted: a.SuppressedAt != nil,
+			StoppedReason: a.StoppedReason, Muted: a.SuppressedAt != nil, MayAcknowledge: may[a.ID],
 		}
 		if a.Kind != nil {
 			view.Kind = *a.Kind
@@ -443,16 +479,16 @@ func derefText(text *string) string {
 }
 
 // alertDetailOf is AlertController::detail.
-func alertDetailOf(ctx context.Context, organization int64, id int64) (alertDetail, error) {
+func alertDetailOf(ctx context.Context, in *access.Context, id int64) (alertDetail, error) {
 	found, err := loadAlerts(ctx, []int64{id})
 	if err != nil {
 		return alertDetail{}, err
 	}
-	views, err := alertViews(ctx, organization, found)
+	views, err := alertViews(ctx, in, found)
 	if err != nil {
 		return alertDetail{}, err
 	}
-	trigger, err := alertTrigger(ctx, organization, found[0])
+	trigger, err := alertTrigger(ctx, in.OrganizationID, found[0])
 	if err != nil {
 		return alertDetail{}, err
 	}
@@ -623,12 +659,22 @@ func fieldText(fields *php.Object, name string) string {
 
 /* ------------------------------------------------------------------ routes */
 
-// alertAllowed is DeviceAuthorization::authorize with the path's alert: 404 for an
-// alert of another organization, then 403 without the permission.
-func alertAllowed(r *web.Request, permission string) (*access.Context, *web.Response) {
+// alertHere is the request's organization, or 404 when the path's alert is another's.
+func alertHere(r *web.Request) (*access.Context, *web.Response) {
 	in := access.In(r.Context())
 	if in.Alert != nil && in.Alert.OrganizationID != in.OrganizationID {
 		return nil, api.Message(http.StatusNotFound, "")
+	}
+
+	return in, nil
+}
+
+// alertAllowed is DeviceAuthorization::authorize with the path's alert: 404 for an
+// alert of another organization, then 403 without the permission.
+func alertAllowed(r *web.Request, permission string) (*access.Context, *web.Response) {
+	in, refused := alertHere(r)
+	if refused != nil {
+		return nil, refused
 	}
 	if refused := access.Authorize(r.Context(), permission); refused != nil {
 		return nil, refused
@@ -711,7 +757,7 @@ func Alerts(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	views, err := alertViews(ctx, in.OrganizationID, found)
+	views, err := alertViews(ctx, in, found)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -767,7 +813,7 @@ func alertSources(r *web.Request, in *access.Context, where string, args []any, 
 	if err != nil {
 		return web.Fail(err)
 	}
-	views, err := alertViews(ctx, in.OrganizationID, found)
+	views, err := alertViews(ctx, in, found)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -794,7 +840,7 @@ func ShowAlert(r *web.Request) *web.Response {
 	if refused != nil {
 		return refused
 	}
-	detail, err := alertDetailOf(r.Context(), in.OrganizationID, in.Alert.ID)
+	detail, err := alertDetailOf(r.Context(), in, in.Alert.ID)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -853,13 +899,21 @@ func journalAlertByID(ctx context.Context, id int64, change string, now time.Tim
 	return journalAlert(ctx, target, alert, change, now)
 }
 
-// AcknowledgeAlert answers POST .../alerts/{alert}/acknowledge.
+// AcknowledgeAlert answers POST .../alerts/{alert}/acknowledge, for a person who may
+// manage devices or whom the alert told.
 func AcknowledgeAlert(r *web.Request) *web.Response {
-	in, refused := alertAllowed(r, authorization.DeviceManage)
+	in, refused := alertHere(r)
 	if refused != nil {
 		return refused
 	}
-	err := db.Transaction(r.Context(), func(ctx context.Context) error {
+	may, err := mayAcknowledge(r.Context(), in, []int64{in.Alert.ID})
+	if err != nil {
+		return web.Fail(err)
+	}
+	if !may[in.Alert.ID] {
+		return api.Message(http.StatusForbidden, "")
+	}
+	err = db.Transaction(r.Context(), func(ctx context.Context) error {
 		if _, err := db.Exec(ctx, `select id from public.automation_alerts where id = ? for update`, in.Alert.ID); err != nil {
 			return err
 		}
@@ -869,7 +923,7 @@ func AcknowledgeAlert(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	detail, err := alertDetailOf(r.Context(), in.OrganizationID, in.Alert.ID)
+	detail, err := alertDetailOf(r.Context(), in, in.Alert.ID)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -878,13 +932,16 @@ func AcknowledgeAlert(r *web.Request) *web.Response {
 }
 
 // AcknowledgeAlerts answers POST .../alerts/acknowledge: the listed alerts, or every
-// unacknowledged alert of one workflow and device.
+// unacknowledged alert of one workflow and device. A person who may not manage devices
+// may list alerts, when each of them told them.
 func AcknowledgeAlerts(r *web.Request) *web.Response {
-	in, refused := alertAllowed(r, authorization.DeviceManage)
-	if refused != nil {
-		return refused
-	}
+	in := access.In(r.Context())
 	fields := commandFields(r)
+	if _, listed := fields.Get("alert_uuids"); !listed || !in.Can(authorization.DeviceView) {
+		if refused := access.Authorize(r.Context(), authorization.DeviceManage); refused != nil {
+			return refused
+		}
+	}
 	if invalid := rules.Validate(fields, [][2]string{
 		{"alert_uuids", "required_without:workflow_uuid|prohibits:workflow_uuid,device_uuid,condition,assignee|array|min:1|max:500"},
 		{"alert_uuids.*", "uuid|distinct"},
@@ -910,6 +967,13 @@ func AcknowledgeAlerts(r *web.Request) *web.Response {
 		// All or nothing: an alert of another organization is indistinguishable from a missing one.
 		if len(found) != len(asked) {
 			return api.Message(http.StatusNotFound, "")
+		}
+		may, err := mayAcknowledge(ctx, in, found)
+		if err != nil {
+			return web.Fail(err)
+		}
+		if len(may) != len(found) {
+			return api.Message(http.StatusForbidden, "")
 		}
 		ids = found
 	} else {
@@ -1002,7 +1066,7 @@ func AssignAlert(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	detail, err := alertDetailOf(ctx, in.OrganizationID, in.Alert.ID)
+	detail, err := alertDetailOf(ctx, in, in.Alert.ID)
 	if err != nil {
 		return web.Fail(err)
 	}

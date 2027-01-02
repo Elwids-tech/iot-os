@@ -175,13 +175,10 @@ export function DashboardWorkspace({
   org,
   saved,
   capabilities,
-  canManageDevices,
 }: {
   org: string
   saved: Dashboard
   capabilities: DashboardCapabilities
-  /** Acknowledging alerts in the context rail is a device action. */
-  canManageDevices: boolean
 }) {
   const abilities = dashboardAbilities(saved, capabilities)
   const canEdit = abilities.edit
@@ -1223,7 +1220,6 @@ export function DashboardWorkspace({
             <ContextRail
               org={org}
               dashboard={saved}
-              canManage={canManageDevices}
               timezone={view.timezone}
             />
           </div>
