@@ -348,6 +348,11 @@ function download(name: string, csv: string) {
   URL.revokeObjectURL(url)
 }
 
+/** Saves rows as `<name>-<date>.csv`, one column for each that has a `value`, as a table's own export does. */
+export function exportRows<T>(name: string, columns: DataColumn<T>[], rows: T[]) {
+  download(name, toCsv(columns, rows))
+}
+
 /**
  * Filament's table structure on TanStack Table. Saved views are boxed tabs above one
  * Panel, which holds, from the top: the toolbar (Bulk actions and Group by on the left;

@@ -44,8 +44,8 @@ export const plant = (): Item[] => [
   warm(5, "Cold room 2", { device_uuid: device(1), condition: "cleared", activated_at: ago(300), cleared_at: ago(289) }),
 ]
 
-export type Options = { alerts?: Item[]; manage?: boolean; readings?: boolean; assistant?: boolean; told?: number; overview?: Record<string, unknown>; dashboards?: Record<string, unknown>[] }
-export async function setup(page: Page, { alerts = plant(), manage = true, readings = true, assistant = true, told = 3, overview = {}, dashboards }: Options = {}) {
+export type Options = { alerts?: Item[]; manage?: boolean; readings?: boolean; assistant?: boolean; told?: number; overview?: Record<string, unknown>; dashboards?: Record<string, unknown>[]; capabilities?: Record<string, unknown> }
+export async function setup(page: Page, { alerts = plant(), manage = true, readings = true, assistant = true, told = 3, overview = {}, dashboards, capabilities: more = {} }: Options = {}) {
   const state = {
     alerts: alerts.map((alert) => ({ may_acknowledge: manage, ...alert })), acknowledgements: [] as Record<string, unknown>[], read: [] as Record<string, unknown>[], lists: 0, value: 8.44,
     /** Held until called, or refused with this status. */
@@ -55,7 +55,7 @@ export async function setup(page: Page, { alerts = plant(), manage = true, readi
     errors: [] as string[],
   }
   page.on("pageerror", (error) => state.errors.push(error.message))
-  const capabilities = { devices: { view: true, manage, activate: manage, connections: false, command: false }, dashboards: { view: true } }
+  const capabilities = { devices: { view: true, manage, activate: manage, connections: false, command: false }, dashboards: { view: true }, ...more }
   const context = { uuid: org, name: "Acme Plant Operations", slug: "acme", capabilities }
   const notification = (number: number, index: number) => ({
     id: `01J0000000000000000000000${9 - index}`, transition: index === 1 ? "cleared" : "activated", occurred_at: index < 2 ? ago(11 + index) : ago(60 * 30), read_at: index ? ago(1) : null,

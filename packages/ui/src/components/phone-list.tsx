@@ -1,6 +1,6 @@
 import * as React from "react"
 import { Link } from "react-router-dom"
-import { ChevronRightIcon, SearchIcon, SearchXIcon, XIcon } from "lucide-react"
+import { ArrowDownUpIcon, ChevronRightIcon, SearchIcon, SearchXIcon, XIcon } from "lucide-react"
 
 import { Button } from "@iot-os/ui/components/button"
 import { Checkbox } from "@iot-os/ui/components/checkbox"
@@ -8,6 +8,17 @@ import { ActiveFilters, type DataFilter, type DataView } from "@iot-os/ui/compon
 import { EmptyState } from "@iot-os/ui/components/empty-state"
 import { FilterSearch } from "@iot-os/ui/components/filter-bar"
 import { Panel } from "@iot-os/ui/components/panel"
+import { RadioGroup, RadioGroupItem } from "@iot-os/ui/components/radio-group"
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@iot-os/ui/components/sheet"
 import { Skeleton } from "@iot-os/ui/components/skeleton"
 import { keepToastsAbove } from "@iot-os/ui/components/sonner"
 import { ViewTabs } from "@iot-os/ui/components/view-tabs"
@@ -23,8 +34,10 @@ export type PhoneRow = {
   badge?: React.ReactNode
   /** The first line is in ink, the rest are quiet. */
   lines: React.ReactNode[]
-  /** One thing to do with the row, or its value, at the right. Gone while selecting. */
+  /** One thing to do with the row, at the right. Gone while selecting. */
   end?: React.ReactNode
+  /** What the row reads now, at the right; a tap on it opens the row. Gone while selecting. */
+  value?: React.ReactNode
   /** The title is a sentence that leads elsewhere: never cut, with an arrow after it. */
   leads?: boolean
   /** Why the last thing done to this row did not happen. */
@@ -57,6 +70,7 @@ export function PhoneList<T>({
   filters = [],
   filtered = false,
   onReset,
+  lead,
   notice,
   sections,
   rowKey,
@@ -79,6 +93,8 @@ export function PhoneList<T>({
   filters?: DataFilter<T>[]
   filtered?: boolean
   onReset?: () => void
+  /** Under the views, such as a link to what waits to be added. */
+  lead?: React.ReactNode
   /** One line over the rows, such as readings that cannot be read now. */
   notice?: React.ReactNode
   sections: PhoneSection<T>[]
@@ -112,6 +128,7 @@ export function PhoneList<T>({
         />
       )}
       <ActiveFilters filters={filters} onReset={onReset} />
+      {lead}
       {notice && <p role="status" className="text-body text-muted-foreground">{notice}</p>}
       {error ? (
         <Panel className="p-4">{error}</Panel>
@@ -289,6 +306,7 @@ function Row({
           {row.leads && lead(<ChevronRightIcon aria-hidden="true" className="mr-1.5 size-4 text-muted-foreground" />)}
         </div>
       )}
+      {row.value && !box && <div className="ml-auto flex shrink-0 justify-end py-1.5 pr-1.5 text-right">{row.value}</div>}
       {/* Above the link that fills the row, so a tap on it does not open the row. */}
       {row.end && !box && <div className="relative z-10 ml-auto flex shrink-0 items-center py-1">{row.end}</div>}
     </li>
@@ -340,6 +358,54 @@ export function usePhoneSearch({ label, placeholder, value, onChange }: { label:
       </div>
     ),
   }
+}
+
+/**
+ * How a phone list is ordered: an entry of **More actions** that says the order and opens the
+ * choices in a sheet. The list changes as one is picked.
+ */
+export function PhoneSort({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  /** What is sorted, e.g. "devices". */
+  label: string
+  value: string
+  options: { value: string; label: string }[]
+  onChange: (value: string) => void
+}) {
+  const id = React.useId()
+  return (
+    <Sheet>
+      <SheetTrigger asChild>
+        <Button variant="ghost" size="sm" className="h-auto py-2 text-left whitespace-normal">
+          <ArrowDownUpIcon data-icon="inline-start" />
+          <span className="min-w-0">Sort: {options.find((option) => option.value === value)?.label ?? "as listed"}</span>
+        </Button>
+      </SheetTrigger>
+      <SheetContent side="bottom" className="max-h-[85dvh] gap-0 rounded-t-panel">
+        <SheetHeader className="border-b pr-14">
+          <SheetTitle className="text-heading">Sort {label}</SheetTitle>
+          <SheetDescription className="sr-only">The list changes as you pick one.</SheetDescription>
+        </SheetHeader>
+        <RadioGroup aria-label={`Sort ${label}`} value={value} onValueChange={onChange} className="min-h-0 flex-1 gap-0 overflow-y-auto px-4 py-2">
+          {options.map((option) => (
+            <label key={option.value} htmlFor={`${id}-${option.value}`} className="flex min-h-11 items-center gap-3 py-1">
+              <RadioGroupItem id={`${id}-${option.value}`} value={option.value} />
+              {option.label}
+            </label>
+          ))}
+        </RadioGroup>
+        <SheetFooter className="border-t">
+          <SheetClose asChild>
+            <Button>Done</Button>
+          </SheetClose>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
+  )
 }
 
 /** The header while rows are being selected: stop, how many, and every row at once. */
