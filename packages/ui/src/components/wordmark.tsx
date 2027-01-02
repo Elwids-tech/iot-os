@@ -2,7 +2,7 @@ import * as React from "react"
 
 import { cn } from "@iot-os/ui/lib/utils"
 
-import elwidsWordmark from "../assets/elwids-wordmark.png"
+import elwidsWordmark from "../assets/elwids-wordmark.webp"
 
 // Michroma has one weight; the scale's semibold would be drawn as a fake bold.
 const sizes = { sm: "text-heading", md: "text-title", lg: "text-display" }
