@@ -169,6 +169,10 @@ takes both. An odd one left over takes both. Where half the width is under 8.5 r
 saves it, so this changes one function. On a 320 px screen, less the page's margins and the gap, half is about 139 px, or
 8.7 rem. The tests at 320 px decide whether a gauge can be read there; if not, the least width goes up.
 
+**As built**: a gauge and a figure read well at half of 320 px, so 8.5 rem stays. Only panels with one
+reading go two to a row; rows, a board and two figures take the full width. Panels also grow with the
+phone's text, figures up to twice as tall, because at 200% text the last line of a gauge was cut off.
+
 **Alternatives**: a saved phone layout (another thing to edit, on screens where editing is off).
 
 ## R12: Back, when a push opened the app

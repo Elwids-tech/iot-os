@@ -229,9 +229,12 @@ test("on a phone the panel gives way to the page and its marker", async ({ page 
   await page.goto(`${base}/assistant/c-1`)
   await page.getByRole("button", { name: "Show me" }).click()
   await expect(page).toHaveURL(new RegExp(`/dashboards/${board}`))
-  await expect(marked(page)).toBeVisible()
+  // A phone keeps Share behind More actions: the step says so, and marks it once the list is open.
   await expect(marker(page, 1)).toContainText("Choose Share.")
-  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await expect(marker(page, 1)).toContainText("Look under More actions")
+  await expect(page.getByRole("dialog", { name: "Assistant" })).toHaveCount(0)
+  await page.getByRole("button", { name: "More actions" }).click()
+  await expect(marked(page)).toHaveText("Share")
   const box = (await marker(page, 1).boundingBox())!
   expect(box.x).toBeGreaterThanOrEqual(0)
   expect(box.x + box.width).toBeLessThanOrEqual(390)

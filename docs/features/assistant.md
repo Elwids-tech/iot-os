@@ -25,6 +25,15 @@ Before anything is asked, Ask offers work that fits the page and that the person
 questions about the page. Pages start work with `useAssistantActions()`: `start` for a new
 conversation, `continueHere` for the latest one about the page's own item.
 
+### On a phone
+
+The assistant is a tab of the bar at the bottom, and opens over other pages from **Ask why**
+and **Ask the assistant**. Its header has **All conversations**, **New conversation** and, under
+**More actions**, renaming and deleting. iOS lays the keyboard over the page instead of making
+the page smaller, so the page and the panel follow the part that stays visible (`useVisiblePart`
+in [`use-keyboard.ts`](../../packages/ui/src/hooks/use-keyboard.ts)), which keeps the message box
+above the keyboard.
+
 ### What it sees of the page
 
 Beside a page, the line above the message box says in words what goes with a message: the

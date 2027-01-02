@@ -12,10 +12,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@iot-os/ui/components/dropdown-menu"
-import { DataTable, RowLink, type DataColumn } from "@iot-os/ui/components/data-table"
+import { DataTable, RowLink, type DataColumn, type DataFilter } from "@iot-os/ui/components/data-table"
 import { EmptyState } from "@iot-os/ui/components/empty-state"
 import { Status } from "@iot-os/ui/components/status-mark"
 import { CollectionPage } from "@iot-os/ui/templates/collection-page"
+import { useIsMobile } from "@iot-os/ui/hooks/use-mobile"
 import { cn } from "@iot-os/ui/lib/utils"
 import {
   ArchiveIcon,
@@ -35,6 +36,7 @@ import { api } from "../lib/api"
 import { usePortalOrigin } from "../lib/portal-origin"
 import { Confirm, errorMessage, RequestError } from "../components/forms"
 import { dashboardPath } from "./model"
+import { PhoneLibrary } from "./PhoneLibrary"
 import { dashboardAbilities } from "./access"
 import { ShareDialog } from "./ShareDialog"
 import { downloadJson, exported } from "./importExport"
@@ -309,8 +311,207 @@ export function DashboardLibrary({
         ? "No recently viewed dashboards"
         : "No dashboards created by you"
 
+  const views = {
+    label: "View",
+    value: view,
+    onChange: (value: string) => setParams(patch(params, { view: value === "all" ? null : value }), { replace: true }),
+    options: (Object.keys(VIEWS) as View[]).map((value) => ({
+      value,
+      label: VIEWS[value],
+      count: query.isPending ? undefined : byView[value].length,
+    })),
+  }
+  const failed = query.error ? (
+    <RequestError error={query.error}>
+      <Button variant="outline" onClick={() => query.refetch()}>
+        Retry dashboards
+      </Button>
+    </RequestError>
+  ) : undefined
+  const searching = {
+    label: "Search dashboards",
+    placeholder: "Search name, tag or device",
+    value: search,
+    onChange: (value: string) => setParams(patch(params, { q: value || null }), { replace: true }),
+  }
+  const filters: DataFilter<Dashboard>[] = [
+    ...(folders.length
+      ? [
+          {
+            id: "folder",
+            label: "Folder",
+            options: [
+              ...folders.map((name) => ({ value: name, label: name })),
+              ...(unfiled ? [{ value: UNFILED, label: "Unfiled" }] : []),
+            ],
+            value: folder === null ? [] : [folder || UNFILED],
+            onChange: (next: string[]) => setParams(patch(params, { folder: next[0] ?? null }), { replace: true }),
+          },
+        ]
+      : []),
+    {
+      id: "tags",
+      label: "Tags",
+      multiple: true,
+      options: allTags.map((t) => ({ value: t, label: t })),
+      value: tags,
+      onChange: (next) => setParams(patch(params, { tag: next }), { replace: true }),
+    },
+    {
+      id: "device",
+      label: "Device",
+      multiple: true,
+      options: [...allDevices].map(([value, label]) => ({ value, label })),
+      value: devices,
+      onChange: (next) => setParams(patch(params, { device: next }), { replace: true }),
+    },
+    // Libraries that never archive keep their filters as they were.
+    ...(archivedTotal || archived
+      ? [
+          {
+            id: "archived",
+            label: "Archived",
+            anyLabel: "Not archived",
+            options: (Object.keys(ARCHIVED) as Archived[]).map((value) => ({ value, label: ARCHIVED[value] })),
+            value: archived ? [archived] : [],
+            onChange: (next: string[]) => setParams(patch(params, { archived: next[0] ?? null }), { replace: true }),
+          },
+        ]
+      : []),
+  ]
+  const reset = () => setParams(patch(params, { q: null, tag: null, device: null, folder: null, archived: null }))
+  const archivedNote = hiddenArchived > 0 && (
+    <>
+      {hiddenArchived.toLocaleString()} archived {hiddenArchived === 1 ? "dashboard" : "dashboards"} hidden{" "}
+      <Button
+        variant="link"
+        size="sm"
+        className="h-auto p-0 text-meta"
+        aria-label="Show archived dashboards"
+        onClick={showArchived}
+      >
+        Show
+      </Button>
+    </>
+  )
+  const bulkActions = (chosen: Dashboard[]) => (
+    <>
+      <DropdownMenuItem onSelect={() => exportRows(chosen)}>
+        <FileDownIcon />
+        Export JSON
+      </DropdownMenuItem>
+      {chosen.every((d) => dashboardAbilities(d, capabilities).delete) && (
+        <>
+          {chosen.every((d) => !d.archived_at) && (
+            <DropdownMenuItem onSelect={() => void setArchived(chosen, true)}>
+              <ArchiveIcon />
+              Archive
+            </DropdownMenuItem>
+          )}
+          {chosen.every((d) => d.archived_at) && (
+            <DropdownMenuItem onSelect={() => void setArchived(chosen, false)}>
+              <ArchiveRestoreIcon />
+              Restore
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem
+            variant="destructive"
+            onSelect={() => setOpen({ kind: "delete", uuids: chosen.map((d) => d.uuid) })}
+          >
+            <Trash2Icon />
+            Delete
+          </DropdownMenuItem>
+        </>
+      )}
+    </>
+  )
+  /** What can be done with one dashboard, besides opening it. */
+  const actionsFor = (d: Dashboard) => (
+    <>
+      {dashboardAbilities(d, capabilities).share && (
+        <DropdownMenuItem onSelect={() => setOpen({ kind: "share", uuid: d.uuid })}>Share</DropdownMenuItem>
+      )}
+      {canCreate && <DropdownMenuItem onSelect={() => setOpen({ kind: "duplicate", uuid: d.uuid })}>Duplicate</DropdownMenuItem>}
+      {dashboardAbilities(d, capabilities).edit && (
+        <>
+          <DropdownMenuItem onSelect={() => setOpen({ kind: "settings", uuid: d.uuid })}>Settings</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setOpen({ kind: "move", uuid: d.uuid })}>Move to folder</DropdownMenuItem>
+        </>
+      )}
+      <DropdownMenuItem onSelect={() => exportRows([d])}>Export JSON</DropdownMenuItem>
+      {dashboardAbilities(d, capabilities).delete && (
+        <>
+          <DropdownMenuSeparator />
+          {/* Archiving needs what deleting does: the owner or Dashboard.manage. */}
+          <DropdownMenuItem onSelect={() => void setArchived([d], !d.archived_at)}>
+            {d.archived_at ? "Restore" : "Archive"}
+          </DropdownMenuItem>
+          <DropdownMenuItem variant="destructive" onSelect={() => setOpen({ kind: "delete", uuids: [d.uuid] })}>
+            Delete
+          </DropdownMenuItem>
+        </>
+      )}
+    </>
+  )
+  const nothing = (
+    <EmptyState
+      inset
+      icon={hiddenArchived ? <ArchiveIcon /> : <LayoutDashboardIcon />}
+      title={emptyTitle}
+      description={
+        hiddenArchived
+          ? `${hiddenArchived.toLocaleString()} archived ${hiddenArchived === 1 ? "dashboard is" : "dashboards are"} hidden from this list.`
+          : !everything.length
+            ? canCreate
+              ? "Start blank, from a template or from a device profile."
+              : "People who can create dashboards add them here."
+            : undefined
+      }
+      action={
+        hiddenArchived ? (
+          <Button variant="outline" size="sm" onClick={showArchived}>
+            Show archived dashboards
+          </Button>
+        ) : (
+          !everything.length &&
+          canCreate && (
+            <>
+              <Button size="sm" onClick={() => setOpen({ kind: "blank" })}>
+                <PlusIcon data-icon="inline-start" />
+                New dashboard
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => setOpen({ kind: "templates" })}>
+                Browse templates
+              </Button>
+            </>
+          )
+        )
+      }
+    />
+  )
+  const phone = useIsMobile()
+
   return (
     <>
+      {phone ? (
+        <PhoneLibrary
+          org={org}
+          loading={query.isPending}
+          rows={rows}
+          views={views}
+          search={searching}
+          filters={filters}
+          filtered={filtered}
+          onReset={reset}
+          sort={{ value: sort, onChange: (id) => setParams(patch(params, { sort: id === "viewed" ? null : id }), { replace: true }) }}
+          error={failed}
+          empty={nothing}
+          note={archivedNote}
+          onStar={star}
+          onCreate={canCreate ? (kind) => setOpen({ kind }) : undefined}
+          actions={(chosen) => (chosen.length === 1 ? actionsFor(chosen[0]) : bulkActions(chosen))}
+        />
+      ) : (
       <CollectionPage
         title="Dashboards"
         actions={
@@ -354,94 +555,13 @@ export function DashboardLibrary({
           rowLabel={(d) => d.name}
           rowHref={(d) => dashboardPath(org, d.uuid)}
           columns={columns}
-          views={{
-            label: "View",
-            value: view,
-            onChange: (value) => setParams(patch(params, { view: value === "all" ? null : value }), { replace: true }),
-            options: (Object.keys(VIEWS) as View[]).map((value) => ({
-              value,
-              label: VIEWS[value],
-              count: query.isPending ? undefined : byView[value].length,
-            })),
-          }}
-          error={
-            query.error ? (
-              <RequestError error={query.error}>
-                <Button variant="outline" onClick={() => query.refetch()}>
-                  Retry dashboards
-                </Button>
-              </RequestError>
-            ) : undefined
-          }
-          search={{
-            label: "Search dashboards",
-            placeholder: "Search name, tag or device",
-            value: search,
-            onChange: (value) => setParams(patch(params, { q: value || null }), { replace: true }),
-          }}
-          filters={[
-            ...(folders.length
-              ? [
-                  {
-                    id: "folder",
-                    label: "Folder",
-                    options: [
-                      ...folders.map((name) => ({ value: name, label: name })),
-                      ...(unfiled ? [{ value: UNFILED, label: "Unfiled" }] : []),
-                    ],
-                    value: folder === null ? [] : [folder || UNFILED],
-                    onChange: (next: string[]) => setParams(patch(params, { folder: next[0] ?? null }), { replace: true }),
-                  },
-                ]
-              : []),
-            {
-              id: "tags",
-              label: "Tags",
-              multiple: true,
-              options: allTags.map((t) => ({ value: t, label: t })),
-              value: tags,
-              onChange: (next) => setParams(patch(params, { tag: next }), { replace: true }),
-            },
-            {
-              id: "device",
-              label: "Device",
-              multiple: true,
-              options: [...allDevices].map(([value, label]) => ({ value, label })),
-              value: devices,
-              onChange: (next) => setParams(patch(params, { device: next }), { replace: true }),
-            },
-            // Libraries that never archive keep their filters as they were.
-            ...(archivedTotal || archived
-              ? [
-                  {
-                    id: "archived",
-                    label: "Archived",
-                    anyLabel: "Not archived",
-                    options: (Object.keys(ARCHIVED) as Archived[]).map((value) => ({ value, label: ARCHIVED[value] })),
-                    value: archived ? [archived] : [],
-                    onChange: (next: string[]) => setParams(patch(params, { archived: next[0] ?? null }), { replace: true }),
-                  },
-                ]
-              : []),
-          ]}
+          views={views}
+          error={failed}
+          search={searching}
+          filters={filters}
           filtered={filtered}
-          onReset={() => setParams(patch(params, { q: null, tag: null, device: null, folder: null, archived: null }))}
-          note={
-            hiddenArchived > 0 && (
-              <>
-                {hiddenArchived.toLocaleString()} archived {hiddenArchived === 1 ? "dashboard" : "dashboards"} hidden{" "}
-                <Button
-                  variant="link"
-                  size="sm"
-                  className="h-auto p-0 text-meta"
-                  aria-label="Show archived dashboards"
-                  onClick={showArchived}
-                >
-                  Show
-                </Button>
-              </>
-            )
-          }
+          onReset={reset}
+          note={archivedNote}
           sort={{
             value: sortState,
             onChange: (next) => {
@@ -454,105 +574,19 @@ export function DashboardLibrary({
             { id: "owner", label: "Owner", value: (d) => d.created_by_name },
           ]}
           selectable
-          bulkActions={({ rows: chosen }) => (
-            <>
-              <DropdownMenuItem onSelect={() => exportRows(chosen)}>
-                <FileDownIcon />
-                Export JSON
-              </DropdownMenuItem>
-              {chosen.every((d) => dashboardAbilities(d, capabilities).delete) && (
-                <>
-                  {chosen.every((d) => !d.archived_at) && (
-                    <DropdownMenuItem onSelect={() => void setArchived(chosen, true)}>
-                      <ArchiveIcon />
-                      Archive
-                    </DropdownMenuItem>
-                  )}
-                  {chosen.every((d) => d.archived_at) && (
-                    <DropdownMenuItem onSelect={() => void setArchived(chosen, false)}>
-                      <ArchiveRestoreIcon />
-                      Restore
-                    </DropdownMenuItem>
-                  )}
-                  <DropdownMenuItem
-                    variant="destructive"
-                    onSelect={() => setOpen({ kind: "delete", uuids: chosen.map((d) => d.uuid) })}
-                  >
-                    <Trash2Icon />
-                    Delete
-                  </DropdownMenuItem>
-                </>
-              )}
-            </>
-          )}
+          bulkActions={({ rows: chosen }) => bulkActions(chosen)}
           rowActions={(d) => (
             <>
               <DropdownMenuItem asChild>
                 <Link to={dashboardPath(org, d.uuid)}>Open</Link>
               </DropdownMenuItem>
-              {dashboardAbilities(d, capabilities).share && (
-                <DropdownMenuItem onSelect={() => setOpen({ kind: "share", uuid: d.uuid })}>Share</DropdownMenuItem>
-              )}
-              {canCreate && <DropdownMenuItem onSelect={() => setOpen({ kind: "duplicate", uuid: d.uuid })}>Duplicate</DropdownMenuItem>}
-              {dashboardAbilities(d, capabilities).edit && (
-                <>
-                  <DropdownMenuItem onSelect={() => setOpen({ kind: "settings", uuid: d.uuid })}>Settings</DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => setOpen({ kind: "move", uuid: d.uuid })}>Move to folder</DropdownMenuItem>
-                </>
-              )}
-              <DropdownMenuItem onSelect={() => exportRows([d])}>Export JSON</DropdownMenuItem>
-              {dashboardAbilities(d, capabilities).delete && (
-                <>
-                  <DropdownMenuSeparator />
-                  {/* Archiving needs what deleting does: the owner or Dashboard.manage. */}
-                  <DropdownMenuItem onSelect={() => void setArchived([d], !d.archived_at)}>
-                    {d.archived_at ? "Restore" : "Archive"}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem variant="destructive" onSelect={() => setOpen({ kind: "delete", uuids: [d.uuid] })}>
-                    Delete
-                  </DropdownMenuItem>
-                </>
-              )}
+              {actionsFor(d)}
             </>
           )}
-          empty={
-            <EmptyState
-              inset
-              icon={hiddenArchived ? <ArchiveIcon /> : <LayoutDashboardIcon />}
-              title={emptyTitle}
-              description={
-                hiddenArchived
-                  ? `${hiddenArchived.toLocaleString()} archived ${hiddenArchived === 1 ? "dashboard is" : "dashboards are"} hidden from this list.`
-                  : !everything.length
-                    ? canCreate
-                      ? "Start blank, from a template or from a device profile."
-                      : "People who can create dashboards add them here."
-                    : undefined
-              }
-              action={
-                hiddenArchived ? (
-                  <Button variant="outline" size="sm" onClick={showArchived}>
-                    Show archived dashboards
-                  </Button>
-                ) : (
-                  !everything.length &&
-                  canCreate && (
-                    <>
-                      <Button size="sm" onClick={() => setOpen({ kind: "blank" })}>
-                        <PlusIcon data-icon="inline-start" />
-                        New dashboard
-                      </Button>
-                      <Button size="sm" variant="outline" onClick={() => setOpen({ kind: "templates" })}>
-                        Browse templates
-                      </Button>
-                    </>
-                  )
-                )
-              }
-            />
-          }
+          empty={nothing}
         />
       </CollectionPage>
+      )}
 
       {open?.kind === "blank" && (
         <BlankDialog

@@ -3,33 +3,7 @@ import { Link, type To } from "react-router-dom"
 
 import { cn } from "@iot-os/ui/lib/utils"
 import { keepToastsAbove } from "@iot-os/ui/components/sonner"
-
-/** At least this much shorter than the window, the visible part has a keyboard under it. */
-const KEYBOARD = 150
-
-const typing = () =>
-  document.activeElement instanceof HTMLElement &&
-  document.activeElement.matches("input:not([type=checkbox], [type=radio], [type=range], [type=button]), textarea, select, [contenteditable=true], [contenteditable='']")
-
-/** True while a field has the focus and the phone's keyboard covers part of the page. */
-export function useKeyboardOpen() {
-  const [open, setOpen] = React.useState(false)
-  React.useEffect(() => {
-    const view = window.visualViewport
-    if (!view) return
-    // Measured at 1×: pinching makes the visible part smaller too.
-    const look = () => setOpen(window.innerHeight - view.height * view.scale >= KEYBOARD && typing())
-    view.addEventListener("resize", look)
-    document.addEventListener("focusin", look)
-    document.addEventListener("focusout", look)
-    return () => {
-      view.removeEventListener("resize", look)
-      document.removeEventListener("focusin", look)
-      document.removeEventListener("focusout", look)
-    }
-  }, [])
-  return open
-}
+import { useKeyboardOpen } from "@iot-os/ui/hooks/use-keyboard"
 
 export type TabBarItem = {
   id: string

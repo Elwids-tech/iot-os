@@ -18,7 +18,7 @@
     "draft"
   ],
   "required_capabilities": [],
-  "revision": 13,
+  "revision": 14,
   "summary": "The **assistant** answers questions about the portal and prepares device setups, profiles and automations for your review, all in one conversation. The guides explain each page without AI.",
   "questions": [
     "Can the assistant change my device?",
@@ -66,6 +66,8 @@ AI must be enabled on the server and have remaining allowance. Reading guides an
 11. Search **Conversations** to find an earlier one. Rename or delete the open one under **Conversation actions**. Choose **Stop** to end a reply.
 12. Choose **Help** at the top of any page for its guide and what is **New on this page**, or **All guides** to search.
 13. When an answer offers **Show me**, choose it to be taken to the page. The portal marks each control in turn, and you do the step yourself. Press Escape or choose **Stop** to end it.
+
+On a phone, **Assistant** is in the bar at the bottom of the screen. **All conversations** and **New conversation** are at the top of its page, and **More actions** has renaming and deleting. On another page, **Ask the assistant** is under **More actions**. An answer goes on while you are elsewhere.
 
 ## Expected result
 Answers about the portal come from the approved guides and link to them. Proposals wait for your review; a message saying yes does not authorize publication, activation, or commands. Your conversations are private to you.
