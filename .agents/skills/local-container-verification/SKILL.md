@@ -33,24 +33,15 @@ deployment.
 
 ## Current Devices development stack
 
-Run from the repository root. Prefix shell commands with `rtk`.
-Check that these files still exist and match the active stack before use; do not
-print private environment files or expanded configuration containing secrets.
+Rebuild with one command, from the checkout that has the change
+([rebuild-stack](../rebuild-stack/SKILL.md) says what to do when it refuses):
 
 ```bash
-rtk proxy docker compose \
-  --env-file .env \
-  --env-file .local/devices/devices.env \
-  -f deploy/compose/compose.dev.yml \
-  -f deploy/compose/compose.app.yml \
-  -f deploy/compose/compose.devices.yml \
-  up -d --build --no-deps portal admin
+python3 tooling/dev/rebuild_stack.py portal admin
 ```
 
-Replace `portal admin` with the affected services. Use `--no-deps` when the
-required dependencies are already running; include a dependency when the change
-actually requires updating it. Preserve the active overlay when rebuilding
-`api`, particularly its private runtime authentication and broker settings.
+Replace `portal admin` with the affected services. It keeps the stack's env files,
+overlays and settings, and takes the lock that stops two sessions rebuilding at once.
 
 The portal is normally served at `http://localhost:5173`, administration at
 `http://localhost:5174`, and the public API at `http://localhost:8001`.

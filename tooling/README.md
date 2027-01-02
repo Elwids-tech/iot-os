@@ -10,6 +10,12 @@
 
 `claim-api-database` runs before `./taskw stack:up` and `devices:up`; it matters only for a database the PHP application left ([local setup](../docs/dev/local-setup.md#a-database-the-php-application-left)). `api-go/` holds the API's pre-build step, its database role and its test database's script; `api-conformance.mjs` and `contracts/check-openapi.mjs` check the API and its contract ([testing](../docs/dev/testing.md#the-api)).
 
+`dev/` holds what coding sessions share: `rebuild_stack.py` and its lock
+([rebuild one service](../docs/dev/local-setup.md#rebuild-one-service)), and the Claude Code
+hooks that `.claude/settings.json` runs ([hooks.py](dev/hooks.py)): a warning when a
+checkout is behind main, a refusal to touch containers while another session rebuilds, and
+`gofmt` after an edit.
+
 Everything else here is described in the docs: test harnesses (`test-*.mjs`) and
 verification scripts (`verify-*`), the contract checker's tests (`contracts/`) and the
 documentation link checker (`docs/`) in

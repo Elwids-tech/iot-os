@@ -148,30 +148,35 @@ certificates need a test deployment with real DNS.
 
 ## Rebuild one service
 
-After a change, rebuild only what it affects and keep the stack's existing env
-files, overlays and volumes:
+After a change, rebuild only what it affects, from the checkout that has the change:
 
 ```sh
-rtk proxy docker compose --env-file .env --env-file .local/devices/devices.env \
-  -f deploy/compose/compose.dev.yml -f deploy/compose/compose.app.yml \
-  -f deploy/compose/compose.devices.yml \
-  up -d --build --no-deps portal admin
+python3 tooling/dev/rebuild_stack.py --plan portal admin   # what it would do
+python3 tooling/dev/rebuild_stack.py portal admin
 ```
+
+[The command](../../tooling/dev/rebuild_stack.py) reads the overlays and env files from the
+running containers, runs pending migrations with an API rebuild, keeps the replaced images
+as `<image>:previous`, and waits until the new containers run. It refuses, and changes
+nothing, when another session is rebuilding, when a setting would change, when the running
+build holds work this checkout lacks, or when the database is ahead of this checkout.
+
+Settings that are in none of the stack's env files go in `.local/stack.env` of the main
+checkout, which it reads last. What each service was last built from is in
+`.local/stack-builds.jsonl` there.
 
 | You changed | Rebuild |
 | --- | --- |
 | `apps/portal` | `portal` |
 | `apps/admin` | `admin` |
 | `packages/ui`, `packages/charts`, `packages/api-client`, `packages/auth`, `packages/workflow-editor` | `portal admin` |
-| `apps/api-go` | `api` and every service with the API's image in `compose.app.yml`: `automation-worker`, `default-worker`, `alerts-worker`, `webhooks-worker`, `assistant-worker`, `reports-worker`, `scheduler`, plus `adapter-worker` with the adapter overlay |
-| A migration in `apps/api-go/database/platform` | `api-migrate api-role` and the services above, in the same command: `api` then waits for the migration |
+| `apps/api-go` | `api`, which stands for every service with the API's image in `compose.app.yml`: `automation-worker`, `default-worker`, `alerts-worker`, `webhooks-worker`, `assistant-worker`, `reports-worker`, `scheduler`, plus `adapter-worker` with the adapter overlay |
+| A migration in `apps/api-go/database/platform` | `api`: the command runs `api-migrate` and `api-role` with it |
 | `contracts/openapi/openapi.json` | The services above: the image embeds the contract's hashes |
 | `services/runtime` | `runtime` (it also builds `broker-admin` in release) |
 | `services/adapters` | `adapter-manager` and `adapter-runtime-image` (adapter overlay) |
 
-Before rebuilding, check how the running stack was started (the env files and
-overlays may differ from the above) and preserve them
-([gotchas](gotchas.md#local-stack)). Then verify the change in the running app
+Then verify the change in the running app
 ([container verification skill](../../.agents/skills/local-container-verification/SKILL.md)).
 Never run `docker compose down -v` or `demo:seed` to "fix" a stack.
 

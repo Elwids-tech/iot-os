@@ -25,9 +25,12 @@ disagrees with it, fix the doc. New features follow Spec Kit
   `pnpm --filter @iot-os/portal lint` (and admin), `./taskw devices:test`.
 - The API's checks run from `apps/api-go` with `GOWORK=off`, against a throwaway
   PostgreSQL server ([commands](apps/api-go/AGENTS.md#commands)).
-- Rebuild one service, keeping the stack's env files and overlays:
-  `rtk proxy docker compose --env-file .env --env-file .local/devices/devices.env -f deploy/compose/compose.dev.yml -f deploy/compose/compose.app.yml -f deploy/compose/compose.devices.yml up -d --build --no-deps <services>`
-  ([which services](docs/dev/local-setup.md#rebuild-one-service)).
+- Rebuild services of the local stack: `python3 tooling/dev/rebuild_stack.py <services>`
+  ([which services](docs/dev/local-setup.md#rebuild-one-service)). Never rebuild it with
+  `docker compose` by hand: the command holds the lock sessions share and keeps the
+  stack's settings.
+- Skills for the usual work: `next-pr` (the next pull request of a spec), `pr-gate`,
+  `rebuild-stack`, and `ship-pilot`, which only the user starts.
 
 ## Rules
 
