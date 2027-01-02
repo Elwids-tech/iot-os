@@ -12,7 +12,9 @@
 - stops when a service's settings would change, naming them: a setting that was only in
   somebody's shell is otherwise lost. Put such settings in `.local/stack.env` of the main
   checkout (never committed), which is read after the other env files;
-- stops when the running build holds work this checkout does not have, or when the
+- stops when the running build holds work this checkout does not have, uncommitted work
+  included: it keeps a snapshot of every checkout it builds and compares contents, so a
+  merged branch and a checkout that joins several branches pass. It also stops when the
   database has run a migration this checkout does not know;
 - runs pending migrations with an API rebuild;
 - keeps the images it replaces as `<image>:previous` and prints the way back;
@@ -32,6 +34,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -43,6 +46,9 @@ MIGRATIONS = "apps/api-go/database/platform"
 MIGRATION = re.compile(r"^\d{4}_\d\d_\d\d_\d{6}_\w+$")
 # Images a service starts containers from without being a service that stays up.
 ALSO_BUILD = {"adapter-manager": ["adapter-runtime-image"]}
+# No image is built from these, so a difference in them is no lost work.
+NOT_BUILT = re.compile(r"^(docs/|specs/|plan/|tooling/|\.agents/|\.claude/|\.github/|\.specify/|[^/]+\.md$)")
+LOCK_FILES = {"pnpm-lock.yaml", "package-lock.json", "go.sum", "go.work.sum"}
 LOW_DISK = 8 * 10**9
 READY_LIMIT = 150
 
@@ -51,8 +57,8 @@ class Stop(Exception):
     """Something the person has to decide or fix. Nothing was changed."""
 
 
-def run(argv: list[str], cwd: Path | None = None, check: bool = True) -> str:
-    done = subprocess.run(argv, capture_output=True, text=True, cwd=cwd)
+def run(argv: list[str], cwd: Path | None = None, check: bool = True, env: dict[str, str] | None = None) -> str:
+    done = subprocess.run(argv, capture_output=True, text=True, cwd=cwd, env=env)
     if check and done.returncode != 0:
         raise Stop(f"{' '.join(argv[:3])} failed ({done.returncode}): {(done.stderr or done.stdout).strip()[-600:]}")
     return done.stdout
@@ -136,28 +142,55 @@ def pending_migrations(applied: list[str], known: list[str]) -> list[str]:
     return sorted(name for name in known if MIGRATION.match(name) and name not in applied)
 
 
-def contains(tree: Path, commit: str) -> bool:
-    """Whether the checkout's HEAD has the commit's work. A squash merge leaves the commit
-    itself out of main, so what counts is that merging it would change nothing."""
-    def git(*arguments: str) -> subprocess.CompletedProcess:
-        return subprocess.run(["git", *arguments], cwd=tree, capture_output=True, text=True)
+def snapshot(tree: Path) -> str:
+    """A commit of what the checkout holds now, uncommitted and new files included, without
+    touching its branch, index or files."""
+    if not run(["git", "status", "--porcelain"], cwd=tree).strip():
+        return run(["git", "rev-parse", "HEAD"], cwd=tree).strip()
+    with tempfile.TemporaryDirectory() as folder:
+        index = Path(folder) / "index"
+        shutil.copyfile(run(["git", "rev-parse", "--path-format=absolute", "--git-path", "index"], cwd=tree).strip(), index)
+        who = {f"GIT_{role}_{key}": value for role in ("AUTHOR", "COMMITTER") for key, value in (("NAME", "rebuild_stack"), ("EMAIL", "rebuild-stack@example.com"))}
+        env = {**os.environ, **who, "GIT_INDEX_FILE": str(index)}
+        run(["git", "add", "-A"], cwd=tree, env=env)
+        files = run(["git", "write-tree"], cwd=tree, env=env).strip()
+        return run(["git", "commit-tree", files, "-p", "HEAD", "-m", "What the local stack was built from"], cwd=tree, env=env).strip()
 
-    if git("merge-base", "--is-ancestor", commit, "HEAD").returncode == 0:
-        return True
-    merged = git("merge-tree", "--write-tree", "HEAD", commit)
-    return merged.returncode == 0 and merged.stdout.split()[0] == git("rev-parse", "HEAD^{tree}").stdout.strip()
+
+def missing_work(tree: Path, now: str, built: str) -> list[str] | None:
+    """Files in which the commit `built` holds work that `now` does not, or None when `built`
+    is not in this repository. Merging it has to change nothing: that also holds after a
+    squash merge, which leaves the commits themselves out of main, and for a checkout that
+    joins several branches. Files no image is built from do not count, nor does a conflict in
+    a lock file: every later update makes one, and the packages are named beside it."""
+    if subprocess.run(["git", "cat-file", "-e", f"{built}^{{commit}}"], cwd=tree, capture_output=True).returncode != 0:
+        return None
+    merged = subprocess.run(["git", "merge-tree", "--write-tree", "--no-messages", "--name-only", now, built], cwd=tree, capture_output=True, text=True)
+    if merged.returncode not in (0, 1):  # 1 is a conflict: the tree then has its markers
+        return None
+    result, *conflicts = merged.stdout.splitlines()
+    regenerated = {name for name in conflicts if Path(name).name in LOCK_FILES}
+    changed = run(["git", "diff", "--name-only", "--no-renames", now, result], cwd=tree).splitlines()
+    return [name for name in changed if not NOT_BUILT.match(name) and name not in regenerated]
 
 
-def lost_work(last: dict | None, tree: str, has) -> str | None:
-    """Why building from `tree` would take something out of the running service, or None."""
+def lost_work(last: dict | None, tree: str, missing) -> str | None:
+    """Why building from `tree` would take something out of the running service, or None.
+    `missing` is missing_work for a commit."""
     if last is None or last.get("tree") == tree:
         return None
-    what = f"{last.get('branch') or last['commit'][:8]} at {last['commit'][:8]} ({last['time']})"
-    if not has(last["commit"]):
-        return f"runs {what}, which this checkout does not contain"
+    what = f"{last.get('branch') or 'a tree'} at {last['commit'][:8]} ({last['time']})"
     if last.get("uncommitted"):
-        return f"runs {what} with uncommitted work: {last['uncommitted']}"
-    return None
+        what += f" with {last['uncommitted']}"
+    files = missing(last.get("snapshot") or last["commit"])
+    if files is None:
+        return f"runs {what}, which this repository does not have"
+    reasons = []
+    if files:
+        reasons.append("Not in this checkout: " + ", ".join(files[:5]) + (f" and {len(files) - 5} more files" if len(files) > 5 else ""))
+    if last.get("uncommitted") and not last.get("snapshot"):
+        reasons.append("No snapshot of it was kept to compare with")
+    return f"runs {what}. {'. '.join(reasons)}" if reasons else None
 
 
 def read_builds(log: Path) -> dict[str, dict]:
@@ -191,6 +224,7 @@ class Rebuild:
         self.commit = run(["git", "rev-parse", "HEAD"], cwd=tree).strip()
         self.branch = run(["git", "branch", "--show-current"], cwd=tree).strip()
         self.dirty = len(run(["git", "status", "--porcelain"], cwd=tree).splitlines())
+        self.snapshot = snapshot(tree)
         self.pending: list[str] = []
 
     # --- what could go wrong ------------------------------------------------
@@ -213,7 +247,7 @@ class Rebuild:
         last = read_builds(self.log)
         reasons: dict[str, list[str]] = {}
         for name in self.services:
-            reason = lost_work(last.get(name), str(self.tree), lambda commit: contains(self.tree, commit))
+            reason = lost_work(last.get(name), str(self.tree), lambda built: missing_work(self.tree, self.snapshot, built))
             if reason:
                 reasons.setdefault(reason, []).append(name)
         return [f"{', '.join(names)} {reason}" for reason, names in reasons.items()]
@@ -256,10 +290,14 @@ class Rebuild:
             "commit": self.commit,
             "branch": self.branch,
             "tree": str(self.tree),
-            "uncommitted": (self.note or f"{self.dirty} files") if self.dirty or self.note else "",
+            "snapshot": self.snapshot,
+            "uncommitted": (self.note or f"uncommitted files: {self.dirty}") if self.dirty or self.note else "",
         }
         with open(self.log, "a", encoding="utf-8") as log:
             log.write(json.dumps(record) + "\n")
+        # A ref per service keeps the snapshot from git's garbage collection. Never pushed.
+        for name in self.services:
+            run(["git", "update-ref", f"refs/stack-builds/{name}", self.snapshot], cwd=self.tree)
 
     def wait_ready(self) -> list[str]:
         """Wait for the recreated containers and return those that are not well."""
