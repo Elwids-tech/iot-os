@@ -101,9 +101,12 @@ for each row, as the alert page does today (25 requests a page, and 50 for alert
 **Decision**: the API chooses, in `devicereadings.go`:
 
 1. the reading watched by the device's active, unmuted automation alert that is most severe, then newest,
-   if that alert watches a reading of this device;
+   if that alert watches a reading of this device. "Unmuted" is the automation's own mute (spec 047) as it
+   is now. An alert whose execution has stopped is left out: nothing clears it any more, so it would
+   choose the reading for good;
 2. otherwise the first parameter, in the order of the applied profile, or of the last applied one, that
-   the device reports, whose value is a number, a yes or no, or a word, and that has a stored reading;
+   the device reports, whose value is a number, a yes or no, or a word, and that has a stored reading.
+   One that never had a valid value comes after those that have, unless its source calls it bad;
 3. otherwise none, which means it never reported.
 
 **Rationale**: the runtime answers readings ordered by their UUID, so "first" has to come from the

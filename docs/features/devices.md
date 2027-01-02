@@ -956,6 +956,7 @@ Organization routes are under `/api/v1/organizations/{organization}`
 | Resource | Operations |
 | --- | --- |
 | `devices` | List (filters, `sort`; rows carry `offline_alert`), register, read, edit, archive |
+| `device-readings?devices[]=…` | For 1–100 devices: the one `reading` that stands for each, and the `alert` that made it so. It is what the most severe active automation alert watches (not one of an automation that is muted now, or of an execution that has stopped, which nothing clears), or else the first reading in the order of its profile that the device has reported; a location, a list, bytes and a moment are passed over, and a reading that never had a valid value comes last. Null means it never reported, unless `meta.readings_available` is false: then the runtime did not answer. A list asks for this after its rows ([why this reading](../../specs/056-phone-app/research.md#r7-the-main-reading)) |
 | `devices/{d}/connectivity`, `device-profiles/{p}/connectivity` | Read and save the [offline settings](#offline-settings), with the runtime's monitoring state or the profile's reporting check |
 | `device-onboardings`, `devices/{d}/onboarding`, `.../connection-kit` | Guided setup (including a gateway's own source), provisioning, kit download |
 | `devices/{d}/connection-settings`, `devices/{d}/firmware-kit`, `gateways/{g}/connection-settings`, `gateways/{g}/firmware-kit` | Firmware settings and full kits (spec 027) |

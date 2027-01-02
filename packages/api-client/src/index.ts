@@ -72,6 +72,7 @@ export * from "./deviceMoves"
 export * from "./firmware"
 export * from "./telemetry"
 export * from "./alerts"
+export * from "./readings"
 export * from "./connectivity"
 export * from "./notifications"
 export * from "./adapters"
@@ -2537,6 +2538,11 @@ export class ApiClient {
       /** `sort` echoes the applied sort; APIs without server sorting leave it out. */
       meta: { current_page: number; last_page: number; total: number; sort?: string }
     }>(`/api/v1/organizations/${encodeURIComponent(org)}/devices?${search}`)
+  }
+  /** The main reading of up to 100 devices. A device of another organization is left out. */
+  deviceReadings(org: string, devices: string[], signal?: AbortSignal) {
+    const params = new URLSearchParams(devices.map((device) => ["devices[]", device]))
+    return this.request<import("./readings").ReadingsPage<import("./devices").DeviceReading>>(`/api/v1/organizations/${encodeURIComponent(org)}/device-readings?${params}`, { signal })
   }
   /** Canonical units grouped by quantity; custom units remain allowed. */
   units() {

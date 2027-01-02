@@ -459,6 +459,7 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/invitations/{invitation}/resend", Handler: administration.ResendInvitation, SignedIn: true, Throttle: &administration.InvitationLimiter},
 	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/invitations/{invitation}", Handler: administration.RevokeInvitation, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/role-permissions", Handler: administration.RolePermissions, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-readings", Handler: devices.DeviceReadings, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices", Handler: devices.Index, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}/measurements/latest", Handler: devices.Latest, SignedIn: true, Organization: true},
 	// A device's measurements over a range (spec 041, Part 12g).

@@ -33994,6 +33994,91 @@
         "x-schema-status": "pending"
       }
     },
+    "/v1/organizations/{organization}/device-readings": {
+      "get": {
+        "operationId": "deviceReading.index",
+        "summary": "One reading for each device on screen",
+        "tags": [
+          "Device"
+        ],
+        "description": "For up to 100 devices: the main reading of each, and how old it is. Asked for after the list of devices, which never waits for it. A device that is not this organization's is left out. Needs `Device.view`.",
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "devices[]",
+            "in": "query",
+            "required": true,
+            "description": "1 to 100 device UUIDs, each once.",
+            "schema": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 100,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The devices' readings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "maxItems": 100,
+                      "items": {
+                        "$ref": "#/components/schemas/DeviceReading"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ReadingsMeta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true
+      }
+    },
     "/v1/organizations/{organization}/devices": {
       "get": {
         "operationId": "device.index",
@@ -64587,6 +64672,104 @@
           "applications"
         ]
       },
+      "DeviceReading": {
+        "type": "object",
+        "required": [
+          "device_uuid",
+          "reading",
+          "alert"
+        ],
+        "properties": {
+          "device_uuid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reading": {
+            "description": "The one reading that stands for the device: the one its most severe active automation alert watches, the newest of them first, or else the first in its profile's order that it has reported. Null when it never reported, and when readings could not be read.",
+            "anyOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ReadingNow"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "parameter_uuid",
+                      "key",
+                      "label",
+                      "unit",
+                      "data_type",
+                      "precision"
+                    ],
+                    "properties": {
+                      "parameter_uuid": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "key": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "unit": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "data_type": {
+                        "type": "string"
+                      },
+                      "precision": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 0,
+                        "description": "The decimals its profile shows it with."
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "alert": {
+            "description": "The alert that made this the main reading, if one did. One of an automation that is muted now, or of an execution that has stopped, does not.",
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "uuid",
+                  "severity"
+                ],
+                "properties": {
+                  "uuid": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "severity": {
+                    "type": "string",
+                    "enum": [
+                      "critical",
+                      "warning",
+                      "info"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "DeviceThresholds": {
         "type": "object",
         "required": [
@@ -70775,6 +70958,74 @@
             "items": {
               "$ref": "#/components/schemas/PushDevice"
             }
+          }
+        }
+      },
+      "ReadingNow": {
+        "type": "object",
+        "description": "A reading's newest value, how far to trust it, and when it was measured and received.",
+        "required": [
+          "value",
+          "quality",
+          "uncertain",
+          "source_bad",
+          "observed_at",
+          "received_at"
+        ],
+        "properties": {
+          "value": {
+            "type": [
+              "number",
+              "string",
+              "boolean",
+              "null"
+            ],
+            "description": "Null when the source reported no valid value, and for a value of several parts."
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "good",
+              "stale",
+              "uncertain",
+              "invalid",
+              "inactive"
+            ],
+            "description": "`inactive`: the device is not set up or is deactivated, and this is what it last said."
+          },
+          "uncertain": {
+            "type": "boolean",
+            "description": "Its source doubted the value, also once it is stale."
+          },
+          "source_bad": {
+            "type": "boolean",
+            "description": "Its source reported that it has no valid value."
+          },
+          "observed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "received_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "ReadingsMeta": {
+        "type": "object",
+        "required": [
+          "readings_available"
+        ],
+        "properties": {
+          "readings_available": {
+            "type": "boolean",
+            "description": "False when readings could not be read now. Every `reading` is then null, which does not mean never reported."
           }
         }
       },
