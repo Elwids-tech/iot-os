@@ -9,8 +9,9 @@ prefixes shell commands with `rtk` (`rtk proxy …` for unfiltered output).
 - **Required**: Docker with Compose, Git, `curl`, `tar`, a SHA-256 tool, OpenSSL,
   Node.js (for `devices:setup`), macOS or Linux.
 - **For work outside containers**: the versions pinned in
-  [`tooling/versions.env`](../../tooling/versions.env): Node 24 (package.json allows
-  22.12–24), pnpm 11.19, Go 1.27, plus Python 3 for simulators and tooling.
+  [`tooling/versions.env`](../../tooling/versions.env): Node 22.24 (package.json allows
+  22.12–24, but the docs site needs 22.23.4 or later), pnpm 11.19, Go 1.27, plus
+  Python 3 for simulators and tooling.
 
 ```sh
 ./tooling/bootstrap   # installs the pinned Task binary into .tools/bin, creates .env if missing, runs doctor
