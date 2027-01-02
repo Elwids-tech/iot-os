@@ -546,15 +546,19 @@
       "ported_in": "399"
     },
     "alertNotification.read": {
-      "contract": "sha256:4634b45f5b1e022e0eff011ec42100de8ff8f2fd4490d5c60656a26f84bbc208",
+      "contract": "sha256:bc1d4927308be56d8e67791a787960e3eac99dc6db3f527b76042c367f79ca62",
       "ported_in": "399"
     },
     "alertNotification.summary": {
-      "contract": "sha256:ac29483c5de9ea4bbef93a4ca939de4f5ed2d9c93483392406f4fdc423184c12",
+      "contract": "sha256:ecd14b27f91351cde52cacd0cfb9243bb479091155f47403028d984e94e5e7a4",
       "ported_in": "399"
     },
+    "alertReading.index": {
+      "contract": "sha256:19999e43937ce88c08f14a50757e49c9d4ef6c665eab259a11c2acc807aff92a",
+      "ported_in": "683"
+    },
     "alert.index": {
-      "contract": "sha256:8ffbb706c4752d80593e20deb485a2752a6861470d1ac1d71bbf0a29e58ffb8c",
+      "contract": "sha256:90ff8096d3d8544768c77c7049cc4d6e70502372e8a9c596899316ce154b8d4f",
       "ported_in": "400"
     },
     "alert.acknowledgeMany": {

@@ -212,6 +212,7 @@ var isolationBodies = map[string]map[string]any{
 // isolationQueries is the query some reads want before they look at their record, and that
 // some lists want before they show every kind.
 var isolationQueries = map[string]string{
+	"/v1/organizations/{organization}/alert-readings":                               "?alerts[]={alert}&alerts[]={their alert}",
 	"/v1/organizations/{organization}/assistant/conversations":                      "?scope=all",
 	"/v1/organizations/{organization}/entities/search":                              "?q=isolation",
 	"/v1/organizations/{organization}/overrides":                                    "?state=ended",
@@ -356,6 +357,18 @@ func (w *isolationWalk) records(organization, mark string) map[string]string {
 	return made
 }
 
+// query is the operation's isolationQueries, with the records it names filled in: `{device}`
+// is the person's own and `{their device}` the other organization's.
+func (w *isolationWalk) query(path string) string {
+	query := isolationQueries[path]
+	for record, uuid := range w.mine {
+		query = strings.ReplaceAll(query, "{"+record+"}", uuid)
+		query = strings.ReplaceAll(query, "{their "+record+"}", w.theirs[record])
+	}
+
+	return query
+}
+
 // runtime stands in for the device runtime and the adapter manager. It holds a telemetry
 // capture for the organization that took it, as the runtime does.
 func (w *isolationWalk) runtime(res http.ResponseWriter, r *http.Request) {
@@ -410,7 +423,7 @@ func (w *isolationWalk) named(operation routes.Operation, organization string, f
 		records++
 	}
 
-	return "/api" + before + organization + rest + isolationQueries[operation.Path], records
+	return "/api" + before + organization + rest + w.query(operation.Path), records
 }
 
 func (w *isolationWalk) send(operation routes.Operation, path string) *webtest.Response {

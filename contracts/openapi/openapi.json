@@ -21067,6 +21067,91 @@
         "x-organization-scoped": true
       }
     },
+    "/v1/organizations/{organization}/alert-readings": {
+      "get": {
+        "operationId": "alertReading.index",
+        "summary": "What the alerts on screen watch, and its value now",
+        "tags": [
+          "Alert"
+        ],
+        "description": "For up to 100 alerts: the reading each watches, its limit, and the newest value. Asked for after the list of alerts, which never waits for it. An alert that is not this organization's is left out. Needs `Device.view`.",
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "alerts[]",
+            "in": "query",
+            "required": true,
+            "description": "1 to 100 alert UUIDs, each once.",
+            "schema": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 100,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The alerts' readings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "maxItems": 100,
+                      "items": {
+                        "$ref": "#/components/schemas/AlertReading"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ReadingsMeta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true
+      }
+    },
     "/v1/organizations/{organization}/alerts": {
       "get": {
         "operationId": "alert.index",
@@ -21194,6 +21279,17 @@
             }
           },
           {
+            "name": "for",
+            "in": "query",
+            "description": "`me` lists the signed-in person's own alerts: those assigned to them and those they were told of in the last 90 days. Empty for someone who is not a member. With `group`, the counts cover these alone.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "me"
+              ]
+            }
+          },
+          {
             "name": "search",
             "in": "query",
             "description": "Alerts whose automation, kind, device, gateway, connection or place contains this.",
@@ -21205,12 +21301,13 @@
           {
             "name": "sort",
             "in": "query",
-            "description": "`activated` lists the oldest first; the newest come first otherwise.",
+            "description": "`activated` lists the oldest first, and `-severity` the critical ones first, then warnings, then information, the newest first in each. The newest come first otherwise. 422 for `-severity` with `group`.",
             "schema": {
               "type": "string",
               "enum": [
                 "activated",
-                "-activated"
+                "-activated",
+                "-severity"
               ]
             }
           },
@@ -60815,13 +60912,155 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "waiting": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many of the person's own alerts (`GET alerts?for=me`) are active and nobody has acknowledged."
           }
         },
         "required": [
           "unread",
-          "newest_unread_activation_id"
+          "newest_unread_activation_id",
+          "waiting"
         ],
         "title": "AlertNotificationSummaryResource"
+      },
+      "AlertReading": {
+        "type": "object",
+        "required": [
+          "alert_uuid",
+          "watched",
+          "reading"
+        ],
+        "properties": {
+          "alert_uuid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "watched": {
+            "description": "The reading that feeds the alert, the nearest to it when there are several. Null for alerts that watch none, such as offline ones.",
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "device_uuid",
+                  "parameter_uuid",
+                  "name",
+                  "unit",
+                  "precision",
+                  "limit",
+                  "sustained_seconds"
+                ],
+                "properties": {
+                  "device_uuid": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "parameter_uuid": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "name": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Null for a device that is gone."
+                  },
+                  "unit": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "precision": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "description": "The decimals its profile shows it with."
+                  },
+                  "limit": {
+                    "description": "Set only when one comparison of this one reading, over no window, decides the alert.",
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "kind",
+                          "operator",
+                          "value"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "const": "compare"
+                          },
+                          "operator": {
+                            "type": "string",
+                            "enum": [
+                              "gt",
+                              "gte",
+                              "lt",
+                              "lte",
+                              "eq"
+                            ]
+                          },
+                          "value": {
+                            "type": "number"
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "kind",
+                          "activate_above",
+                          "clear_below"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "const": "hysteresis"
+                          },
+                          "activate_above": {
+                            "type": "number"
+                          },
+                          "clear_below": {
+                            "type": "number"
+                          }
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "sustained_seconds": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "description": "How long the comparison has to hold before the alert is raised."
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reading": {
+            "description": "The newest value of the watched reading now, not the value that raised the alert. Null without a `limit`, and when it never reported.",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadingNow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
       },
       "AllowanceResource": {
         "type": "object",
@@ -70775,6 +71014,74 @@
             "items": {
               "$ref": "#/components/schemas/PushDevice"
             }
+          }
+        }
+      },
+      "ReadingNow": {
+        "type": "object",
+        "description": "A reading's newest value, how far to trust it, and when it was measured and received.",
+        "required": [
+          "value",
+          "quality",
+          "uncertain",
+          "source_bad",
+          "observed_at",
+          "received_at"
+        ],
+        "properties": {
+          "value": {
+            "type": [
+              "number",
+              "string",
+              "boolean",
+              "null"
+            ],
+            "description": "Null when the source reported no valid value, and for a value of several parts."
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "good",
+              "stale",
+              "uncertain",
+              "invalid",
+              "inactive"
+            ],
+            "description": "`inactive`: the device is not set up or is deactivated, and this is what it last said."
+          },
+          "uncertain": {
+            "type": "boolean",
+            "description": "Its source doubted the value, also once it is stale."
+          },
+          "source_bad": {
+            "type": "boolean",
+            "description": "Its source reported that it has no valid value."
+          },
+          "observed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "received_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "ReadingsMeta": {
+        "type": "object",
+        "required": [
+          "readings_available"
+        ],
+        "properties": {
+          "readings_available": {
+            "type": "boolean",
+            "description": "False when readings could not be read now. Every `reading` is then null, which does not mean never reported."
           }
         }
       },

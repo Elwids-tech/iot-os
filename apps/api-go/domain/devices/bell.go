@@ -44,6 +44,8 @@ func bellArgs(in *access.Context, more ...any) []any {
 type bellSummary struct {
 	Unread int     `json:"unread"`
 	Newest *string `json:"newest_unread_activation_id"`
+	// Waiting is how many of the person's own alerts are active and nobody has acknowledged.
+	Waiting int `json:"waiting"`
 }
 
 func summarizeBell(ctx context.Context, in *access.Context) (bellSummary, error) {
@@ -58,7 +60,15 @@ func summarizeBell(ctx context.Context, in *access.Context) (bellSummary, error)
 	if len(newest) > 0 {
 		summary.Newest = &newest[0]
 	}
-	summary.Unread, err = db.SelectOne[int](ctx, `select count(*) `+bellRows+` and n.read_at is null`, bellArgs(in)...)
+	if summary.Unread, err = db.SelectOne[int](ctx, `select count(*) `+bellRows+` and n.read_at is null`, bellArgs(in)...); err != nil {
+		return summary, err
+	}
+	no := false
+	where, args, err := alertConditions(ctx, in.OrganizationID, alertFilter{condition: "active", acknowledged: &no, muted: &no, forMe: in})
+	if err != nil {
+		return summary, err
+	}
+	summary.Waiting, err = db.SelectOne[int](ctx, `select count(*) from public.automation_alerts a where `+where, args...)
 
 	return summary, err
 }
