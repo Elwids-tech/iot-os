@@ -14,19 +14,22 @@ import { activeFor, sectionPath, type NavigationItem, type phoneNavigation } fro
 import { useOverview } from "./useOverview"
 
 const row =
-  "flex min-h-12 w-full items-center gap-3 px-3.5 py-2 text-left text-base font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-[current]:bg-muted aria-[current]:[&>svg:first-child]:text-primary"
+  "flex min-h-12 w-full items-center gap-[min(--spacing(3),14px)] px-[min(--spacing(3.5),16px)] py-2 text-left text-base font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-[current]:bg-muted aria-[current]:[&>svg:first-child]:text-primary"
 
 function Row({ icon: Icon, label, note, end }: { icon: LucideIcon; label: string; note?: ReactNode; end?: ReactNode }) {
   return (
     <>
-      <Icon aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
-      <span className="min-w-0 flex-1">{label}</span>
-      {note && <span className="shrink-0 text-meta font-normal text-muted-foreground">{note}</span>}
+      <Icon aria-hidden="true" className="size-[min(--spacing(5),24px)] shrink-0 text-muted-foreground" />
+      {/* With large text the note goes under the name, and the icons leave the words their room. */}
+      <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3">
+        <span className="max-w-full wrap-anywhere">{label}</span>
+        {note && <span className="text-meta font-normal text-muted-foreground">{note}</span>}
+      </span>
       {end}
     </>
   )
 }
-const onward = <ChevronRightIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+const onward = <ChevronRightIcon aria-hidden="true" className="size-[min(--spacing(4),18px)] shrink-0 text-muted-foreground" />
 
 /** A group of the menu: a list with a name, drawn or only said. */
 function Group({ title, quiet = false, children }: { title: string; quiet?: boolean; children: ReactNode[] }) {
@@ -95,9 +98,9 @@ export function PhoneMenu({
         </span>
       ) : (
         <>
-          <Mark text={organization ? initials(organization.name, 1) : "?"} className="size-9 bg-primary/20 text-body text-primary" />
+          <Mark text={organization ? initials(organization.name, 1) : "?"} className="size-[min(--spacing(9),48px)] bg-primary/20 text-body text-primary" />
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-base font-semibold">{name}</span>
+            <span className="line-clamp-2 text-base font-semibold">{name}</span>
             {canSwitch && organization && <span className="block text-meta text-muted-foreground">Switch organization</span>}
           </span>
         </>
@@ -120,10 +123,10 @@ export function PhoneMenu({
           className="gap-0 bg-background data-[side=right]:w-full data-[side=right]:max-w-none data-[side=right]:border-l-0 [&>[data-slot=sheet-close]]:top-[calc(env(safe-area-inset-top)+--spacing(2.5))]"
         >
           <div className="flex min-h-14 items-center pr-14 pl-4">
-            <SheetTitle asChild><h1 className="text-2xl font-semibold tracking-tight">Menu</h1></SheetTitle>
+            <SheetTitle asChild className="text-2xl font-semibold tracking-tight"><h1>Menu</h1></SheetTitle>
             <SheetDescription className="sr-only">Pages without a tab, search, help and your account.</SheetDescription>
           </div>
-          <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto overscroll-contain px-4 pt-1 pb-6">
+          <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto overscroll-contain px-[min(--spacing(4),20px)] pt-1 pb-6 *:shrink-0">
             {canSwitch ? (
               <OrganizationSwitcher
                 organizations={user.organizations}
@@ -181,7 +184,7 @@ export function PhoneMenu({
                     icon={SunMoonIcon}
                     label="Appearance"
                     note={theme.slice(0, 1).toUpperCase() + theme.slice(1)}
-                    end={<ChevronDownIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />}
+                    end={<ChevronDownIcon aria-hidden="true" className="size-[min(--spacing(4),18px)] shrink-0 text-muted-foreground" />}
                   />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="min-w-56"><AppearanceMenuItems /></DropdownMenuContent>

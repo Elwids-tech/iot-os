@@ -51,8 +51,8 @@ needs an SQL file in `apps/api-go/tests/template/changes`. New kit components ge
 - [x] T018 [US1] Write `apps/portal/src/shell/PhoneTabs.tsx` and `PhoneMenu.tsx`: fewer than two tabs leave the menu alone; the number from `waiting`; account items shared with `AccountMenu`; switching organization keeps the section
 - [x] T019 [US1] Use them in `App.tsx` at phone width; do not draw the side menu there; no tab bar in a kiosk, a presented report, or before an organization is open
 - [x] T020 [US1] Write `apps/portal/src/shell/appStart.ts` ([R12](research.md#r12-back-when-a-push-opened-the-app)) with its test, called in `main.tsx` before the router
-- [ ] T021 [US1] Replace `expectShellReachable` in `apps/portal/e2e/phone.spec.ts`; add `apps/portal/e2e/phone-shell.spec.ts`: each tab, memory, back, the menu for a manager and a viewer, the assistant off, unsaved changes, axe in dark and light
-- [ ] T022 [US1] Run the whole portal suite, where the tests at 768 px and wider pass unchanged (SC-009), and make the guide tours and the other phone-width tests reach pages through the new shell
+- [x] T021 [US1] Replace `expectShellReachable` in `apps/portal/e2e/phone.spec.ts`; add `apps/portal/e2e/phone-shell.spec.ts`: each tab, memory, back, the menu for a manager and a viewer, the assistant off, unsaved changes, axe in dark and light
+- [x] T022 [US1] Run the whole portal suite, where the tests at 768 px and wider pass unchanged (SC-009), and make the guide tours and the other phone-width tests reach pages through the new shell
 - [x] T023 [US1] Rewrite the Phones section of `docs/dev/design-system.md` (app bar, tab bar, bottom bars)
 
 **Checkpoint**: everything of today is reachable at phone width, and nothing differs at 768 px.
