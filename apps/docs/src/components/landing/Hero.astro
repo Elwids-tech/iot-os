@@ -4,7 +4,7 @@
 // allowed, a Three.js scene builds the wordmark from data particles as a solid that turns
 // to face the reader, then each letter drops out and opens into its word (src/scripts/hero).
 import { docsConfig } from '../../../docs.config'
-import logo from '../../assets/elwids-wordmark.png'
+import logo from '../../assets/elwids-wordmark.webp'
 
 interface Action { label: string; href: string; tone: 'primary' | 'secondary' | 'plain' }
 interface Fact { label: string; text: string; href: string }
@@ -23,7 +23,7 @@ let letterIndex = 0
 // the heading its size. The animation is made from the logo's picture; these are where
 // one letter ends and the next begins, as fractions of the picture's width.
 const hasLogo = name.trim().toLowerCase() === 'elwids'
-const logoSplits = [0.171, 0.318, 0.588, 0.65, 0.832]
+const logoSplits = [0.169, 0.318, 0.587, 0.648, 0.834]
 ---
 
 <section class="hero not-content" data-hero data-acronym={String(acronym)}>
