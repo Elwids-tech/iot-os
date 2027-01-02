@@ -10,8 +10,21 @@ import (
 	"math"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 )
+
+// profileTexts is every profile text a held definition has, once. It only grows, by the
+// published profile versions devices have run since the process started.
+var profileTexts sync.Map
+
+// ShareProfile lets d use the copy of its profile's text that other held definitions
+// use. The text is the largest part of a definition and the same for every device of a
+// profile: with a copy each, 20,000 devices do not fit in a release's runtime container.
+func (d *Definition) ShareProfile() {
+	held, _ := profileTexts.LoadOrStore(d.ProfileCanonicalJSON, d.ProfileCanonicalJSON)
+	d.ProfileCanonicalJSON = held.(string)
+}
 
 func ParseProfile(d Definition) (Profile, error) {
 	var p Profile

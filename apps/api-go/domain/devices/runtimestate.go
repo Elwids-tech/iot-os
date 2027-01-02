@@ -2,6 +2,7 @@ package devices
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"strconv"
 	"strings"
@@ -20,13 +21,38 @@ import (
 // defaultRetentionDays is `devices.default_retention_days`.
 const defaultRetentionDays = 400
 
-// RuntimeState answers GET /internal/devices/state: the snapshot the runtime
-// reconciles against every 30 seconds (internal.control-state.v1). It is built with a
-// fixed number of queries however many devices and organizations exist; only a
-// pending activation that keeps its source's last readings asks for more.
+// A page of the state holds at most statePageDevices devices, and fewer once the
+// definitions and births its pending devices carry pass statePageBytes, so its size
+// follows neither the number of devices nor how large their profiles are (ADR-086).
+const (
+	statePageDevices = 1000
+	statePageBytes   = 2 << 20
+)
+
+// stateRange is which devices an answer covers, by their number: after, up to and
+// including last. A paged answer carries only the definitions the runtime acts on.
+type stateRange struct {
+	paged       bool
+	after, last int64
+}
+
+// RuntimeState answers GET /internal/devices/state, what the runtime reconciles against
+// every 30 seconds. With `after` it is one page (internal.control-state-page.v1), the
+// devices numbered after it; without, as a runtime from before the pages asks, it is
+// everything (internal.control-state.v1). Either is built with a fixed number of queries
+// however many devices and organizations exist; only a pending adapter-fed activation
+// asks for more.
 func RuntimeState(r *web.Request) *web.Response {
 	ctx := r.Context()
 	now := date.Now(ctx).UTC()
+	within := stateRange{last: math.MaxInt64}
+	if query := r.URL.Query(); query.Has("after") {
+		after, err := strconv.ParseInt(query.Get("after"), 10, 64)
+		if err != nil || after < 0 {
+			return api.Refused("after", "The after field must be the number the page before gave as next.")
+		}
+		within.paged, within.after = true, after
+	}
 
 	organizations, err := db.Select[struct {
 		ID   int64
@@ -40,15 +66,17 @@ func RuntimeState(r *web.Request) *web.Response {
 		organizationUUID[organization.ID] = organization.UUID
 	}
 
-	connections, err := stateConnections(ctx, organizationUUID)
-	if err != nil {
-		return web.Fail(err)
+	// What is not about one device comes with the first page.
+	connections, retention := php.List{}, php.List{}
+	if within.after == 0 {
+		if connections, err = stateConnections(ctx, organizationUUID); err != nil {
+			return web.Fail(err)
+		}
+		if retention, err = stateRetention(ctx, now); err != nil {
+			return web.Fail(err)
+		}
 	}
-	devices, err := stateDevices(ctx, organizationUUID, now)
-	if err != nil {
-		return web.Fail(err)
-	}
-	retention, err := stateRetention(ctx, now)
+	devices, next, err := stateDevices(ctx, organizationUUID, within, now)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -57,6 +85,9 @@ func RuntimeState(r *web.Request) *web.Response {
 	answer.Set("connections", connections)
 	answer.Set("devices", devices)
 	answer.Set("retention", retention)
+	if within.paged {
+		answer.Set("next", next)
+	}
 
 	return raw(answer)
 }
@@ -130,30 +161,71 @@ type stateDevice struct {
 	ConnectivityGeneration   int64
 	ConnectivityOverrides    *string
 	ProfileConnectivity      *string
+	// Carried is the size of the definition and the birth a page carries for it.
+	Carried int64
 }
 
-const stateDevicesScope = `from public.devices where lifecycle != 'archived'`
+// stateCarried is stateDevice.Carried.
+const stateCarried = `case when d.deployment_status = 'pending' then
+		       coalesce((select octet_length(c.definition::text) from public.device_configurations c where c.uuid = d.desired_configuration_uuid), 0)
+		       + coalesce((select octet_length(b.metrics::text) from public.device_discovery_candidates b where b.id = d.device_discovery_candidate_id), 0)
+		       else 0 end`
 
-func stateDevices(ctx context.Context, organizationUUID map[int64]string, now time.Time) (php.List, error) {
+// stateDevices is the devices within a range and, of a page with more after it, the
+// number the next one starts after.
+func stateDevices(ctx context.Context, organizationUUID map[int64]string, within stateRange, now time.Time) (php.List, php.Value, error) {
+	carried, limit := "0", ""
+	if within.paged {
+		carried, limit = stateCarried, " limit "+strconv.Itoa(statePageDevices+1)
+	}
 	rows, err := db.Select[stateDevice](ctx, `select d.id, d.uuid::text as uuid, d.organization_id, d.deployment_generation, d.lifecycle, d.deployment_status,
 		       d.desired_configuration_uuid::text as desired_configuration_uuid, d.applied_configuration_uuid::text as applied_configuration_uuid,
 		       d.device_discovery_candidate_id as discovery_candidate_id,
 		       (select o.uuid::text from public.device_operations o
 		         where o.device_id = d.id and o.generation = d.deployment_generation limit 1) as operation_uuid,
-		       d.connectivity_generation, d.connectivity_overrides::text as connectivity_overrides, profile.connectivity_settings::text as profile_connectivity
-		  from public.devices d `+profileOfDevice+` where d.lifecycle != 'archived' order by d.id`)
+		       d.connectivity_generation, d.connectivity_overrides::text as connectivity_overrides, profile.connectivity_settings::text as profile_connectivity,
+		       `+carried+` as carried
+		  from public.devices d `+profileOfDevice+` where d.lifecycle != 'archived' and d.id > ? and d.id <= ? order by d.id`+limit, within.after, within.last)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
+	var next php.Value
+	if within.paged {
+		if held := statePageOf(rows); held < len(rows) {
+			rows = rows[:held]
+			next = php.Int(rows[held-1].ID)
+		}
+		if len(rows) > 0 {
+			within.last = rows[len(rows)-1].ID
+		}
+	}
+
+	// The runtime acts on the definition of a pending device alone, and holds those it
+	// applied itself, so a page leaves the others out. What to read follows from the rows
+	// above: a device that settles meanwhile would otherwise go out as pending with no
+	// definition, which asks the runtime to stop it.
+	var wanted []string
+	var announced []int64
+	for _, row := range rows {
+		pending := row.DeploymentStatus == "pending"
+		if row.DesiredConfigurationUUID != nil && (pending || !within.paged) {
+			wanted = append(wanted, *row.DesiredConfigurationUUID)
+		}
+		if row.AppliedConfigurationUUID != nil && !within.paged {
+			wanted = append(wanted, *row.AppliedConfigurationUUID)
+		}
+		if row.DiscoveryCandidateID != nil && pending {
+			announced = append(announced, *row.DiscoveryCandidateID)
+		}
+	}
 	stored, err := db.Select[struct {
 		UUID       string
 		Definition string
 	}](ctx, `select uuid::text as uuid, definition::text as definition from public.device_configurations
-		where uuid in (select desired_configuration_uuid `+stateDevicesScope+`
-		         union select applied_configuration_uuid `+stateDevicesScope+`)`)
+		where uuid = any(?::uuid[])`, "{"+strings.Join(wanted, ",")+"}")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	definitions := make(map[string]php.Value, len(stored))
 	for _, configuration := range stored {
@@ -165,9 +237,9 @@ func stateDevices(ctx context.Context, organizationUUID map[int64]string, now ti
 		ID      int64
 		Metrics *string
 	}](ctx, `select id, metrics::text as metrics from public.device_discovery_candidates
-		where id in (select device_discovery_candidate_id `+stateDevicesScope+` and deployment_status = 'pending')`)
+		where id = any(?::bigint[])`, bigints(announced))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	metrics := make(map[int64]php.Value, len(births))
 	for _, birth := range births {
@@ -177,20 +249,23 @@ func stateDevices(ctx context.Context, organizationUUID map[int64]string, now ti
 	}
 
 	// Each device's offline-alert settings (spec 018) take the poll interval of the adapter behind it.
-	polls, err := adapterPolls(ctx)
+	polls, err := adapterPolls(ctx, within)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	devices := make(php.List, 0, len(rows))
 	for _, row := range rows {
 		organization, known := organizationUUID[row.OrganizationID]
 		if !known {
-			return nil, errUnknownOrganization
+			return nil, nil, errUnknownOrganization
 		}
 		var desired, applied php.Value
 		if row.DesiredConfigurationUUID != nil {
 			desired = definitions[*row.DesiredConfigurationUUID]
+			if desired == nil && row.DeploymentStatus == "pending" {
+				return nil, nil, fmt.Errorf("the configuration device %s is to run has no definition", row.UUID)
+			}
 		}
 		if row.AppliedConfigurationUUID != nil {
 			applied = definitions[*row.AppliedConfigurationUUID]
@@ -202,12 +277,16 @@ func stateDevices(ctx context.Context, organizationUUID map[int64]string, now ti
 		device.Set("operation_uuid", orNull(row.OperationUUID))
 		device.Set("lifecycle", row.Lifecycle)
 		device.Set("deployment_status", row.DeploymentStatus)
-		device.Set("desired", desired)
-		device.Set("applied", applied)
+		if !within.paged || row.DeploymentStatus == "pending" {
+			device.Set("desired", desired)
+		}
+		if !within.paged {
+			device.Set("applied", applied)
+		}
 		if row.DeploymentStatus == "pending" && row.DesiredConfigurationUUID != nil && row.DiscoveryCandidateID != nil {
 			birth, err := storedBirth(ctx, desired, metrics[*row.DiscoveryCandidateID], now)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			if birth != nil {
 				device.Set("birth_metrics", birth)
@@ -219,12 +298,26 @@ func stateDevices(ctx context.Context, organizationUUID map[int64]string, now ti
 		devices = append(devices, device)
 	}
 
-	return devices, nil
+	return devices, next, nil
+}
+
+// statePageOf is how many of the rows one page holds: at least one, so a definition larger
+// than a page still goes out, alone.
+func statePageOf(rows []stateDevice) int {
+	var carried int64
+	for i, row := range rows {
+		carried += row.Carried
+		if i == statePageDevices || i > 0 && carried > statePageBytes {
+			return i
+		}
+	}
+
+	return len(rows)
 }
 
 // adapterPolls is ConnectivitySettings::adapters: the poll interval of the adapter
-// behind each device with an open installation, nil where it does not poll.
-func adapterPolls(ctx context.Context) (map[int64]*int64, error) {
+// behind each device of a range with an open installation, nil where it does not poll.
+func adapterPolls(ctx context.Context, within stateRange) (map[int64]*int64, error) {
 	rows, err := db.Select[struct {
 		DeviceID   int64
 		Source     *string
@@ -234,7 +327,7 @@ func adapterPolls(ctx context.Context) (map[int64]*int64, error) {
 		  from public.device_installations i
 		  join public.device_adapter_candidates c on c.id = i.device_adapter_candidate_id
 		  join public.device_adapters a on a.id = c.device_adapter_id
-		 where i.ended_at is null order by i.id`)
+		 where i.ended_at is null and i.device_id > ? and i.device_id <= ? order by i.id`, within.after, within.last)
 	if err != nil {
 		return nil, err
 	}

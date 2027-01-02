@@ -1243,6 +1243,7 @@ func (s *Store) SavedDevices(ctx context.Context) (map[string]devices.DeviceStat
 			if e = Decode(raw, &definition); e != nil {
 				return nil, e
 			}
+			definition.ShareProfile()
 			d.Applied = &definition
 		}
 		result[d.UUID] = d

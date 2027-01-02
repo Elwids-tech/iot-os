@@ -161,15 +161,18 @@ type Connection struct {
 	BrokerURL        string `json:"broker_url"`
 }
 type DeviceState struct {
-	OperationUUID    string      `json:"operation_uuid"`
-	UUID             string      `json:"uuid"`
-	OrganizationUUID string      `json:"organization_uuid"`
-	Generation       int         `json:"generation"`
-	Lifecycle        string      `json:"lifecycle"`
-	DeploymentStatus string      `json:"deployment_status"`
-	Desired          *Definition `json:"desired"`
-	Applied          *Definition `json:"applied"`
-	ReviewRequired   bool        `json:"review_required"`
+	OperationUUID    string `json:"operation_uuid"`
+	UUID             string `json:"uuid"`
+	OrganizationUUID string `json:"organization_uuid"`
+	Generation       int    `json:"generation"`
+	Lifecycle        string `json:"lifecycle"`
+	DeploymentStatus string `json:"deployment_status"`
+	// Desired is what a pending device is to run, nil to stop it. A page of the state
+	// sends it for pending devices alone, so nil says nothing about any other.
+	Desired *Definition `json:"desired"`
+	// Applied is what the runtime saved as applied; a page of the state leaves it out.
+	Applied        *Definition `json:"applied"`
+	ReviewRequired bool        `json:"review_required"`
 	// AppliedGeneration is the generation Applied came with. A refused activation
 	// advances Generation and leaves it (ADR-027).
 	AppliedGeneration int `json:"applied_generation"`
@@ -208,6 +211,9 @@ type ControlState struct {
 	Retention   []Retention   `json:"retention"`
 	// Thresholds are each device's document in effect (spec 048).
 	Thresholds []thresholds.Document `json:"thresholds,omitempty"`
+	// Next is the device number the next page starts after; nil on the last page and
+	// from a control plane that answers with everything at once.
+	Next *int64 `json:"next,omitempty"`
 }
 type Telemetry struct {
 	CaptureID  string     `json:"capture_id,omitempty"`

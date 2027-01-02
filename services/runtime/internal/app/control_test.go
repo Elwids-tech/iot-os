@@ -160,6 +160,70 @@ func TestSyncStateAppliesConnectivitySettingsUnlessOlder(t *testing.T) {
 	}
 }
 
+// The state comes in pages (internal.control-state-page.v1): each is applied before the
+// next is asked for, and the last names no other (ADR-086).
+func TestSyncStateReadsEveryPage(t *testing.T) {
+	organization := storage.UUID()
+	tracker := newConnectivityTracker(trackerStart, nil)
+	var held []string
+	page := func(next *int64, grace int) devices.ControlState {
+		d := devices.Definition{DeviceUUID: storage.UUID(), OrganizationUUID: organization}
+		tracker.define(d, trackerStart)
+		held = append(held, d.DeviceUUID)
+		return devices.ControlState{Next: next, Devices: []devices.DeviceState{{UUID: d.DeviceUUID, OrganizationUUID: organization, Generation: 1, DeploymentStatus: "applied",
+			Connectivity: &devices.ConnectivitySettings{Generation: 1, Enabled: true, Style: styleConnectsReport, GraceSeconds: grace}}}}
+	}
+	second, third := int64(1000), int64(2500)
+	pages := map[string]devices.ControlState{"after=0": page(&second, 1), "after=1000": page(&third, 2), "after=2500": page(nil, 3)}
+	var asked []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.RawQuery)
+		_ = json.NewEncoder(w).Encode(pages[r.URL.RawQuery])
+	}))
+	defer server.Close()
+	a := &Application{ctx: context.Background(), Control: &ControlClient{URL: server.URL, Client: server.Client()}, connectivity: tracker, generations: map[string]int{}, brokers: map[string]*broker{}}
+	if err := a.syncState(); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(asked, " "); got != "after=0 after=1000 after=2500" {
+		t.Fatalf("asked for %s", got)
+	}
+	for i, device := range held {
+		if got := tracker.devices[device].settings.GraceSeconds; got != i+1 {
+			t.Errorf("the device of page %d has grace %d", i+1, got)
+		}
+	}
+
+	// A page that names itself as the next would be asked for without end.
+	pages["after=1000"] = devices.ControlState{Next: &second}
+	if err := a.syncState(); err == nil || !strings.Contains(err.Error(), "the next one follows 1000") {
+		t.Errorf("a page that does not advance answers %v", err)
+	}
+}
+
+// An answer over the limit says so: cut short it decoded as "unexpected EOF", and the
+// runtime gave up without naming a cause.
+func TestAnAnswerOverTheLimitSaysSo(t *testing.T) {
+	size := controlAnswerLimit
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start, end := `{"connections":[`, `],"devices":[],"retention":[]}`
+		_, _ = io.WriteString(w, start+strings.Repeat(" ", size-len(start)-len(end))+end)
+	}))
+	defer server.Close()
+	control := &ControlClient{URL: server.URL, Client: server.Client()}
+	if _, err := control.statePage(context.Background(), 0); err != nil {
+		t.Fatalf("an answer of exactly the limit: %v", err)
+	}
+	size++
+	_, err := control.statePage(context.Background(), 0)
+	if err == nil || !strings.Contains(err.Error(), "GET /state?after=0 is larger than 32 MiB") {
+		t.Fatalf("an answer over the limit says %v", err)
+	}
+	if isPermanent(err) {
+		t.Error("the runtime gives up at once, though a newer control plane may be on its way")
+	}
+}
+
 // A saved setting reaches the tracker at once (device.connectivity-settings.v1), before
 // the next snapshot; one that arrives late changes nothing, and turning alerts off stops
 // an open episode (spec 018, T041).
@@ -245,7 +309,8 @@ func TestConnectivityContractsDecodeIntoTrackerSettings(t *testing.T) {
 			t.Fatalf("%s: applied %+v", name, got)
 		}
 	}
-	for _, example := range consumable(t, "internal.control-state.v1") {
+	// A page reads as the whole state does (internal.control-state-page.v1).
+	for _, example := range append(consumable(t, "internal.control-state.v1"), consumable(t, "internal.control-state-page.v1")...) {
 		var state devices.ControlState
 		if err := storage.Decode(example.Data, &state); err != nil {
 			t.Fatalf("%s: %v", example.Name, err)

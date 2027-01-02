@@ -3,8 +3,8 @@
 The runtime ([`services/runtime`](../../services/runtime)) runs as one active
 process. ADR-046 keeps it that way for now, makes a takeover safe, and names the
 point at which ingestion is split by broker connection. This page holds the rules
-that keep new code from making that split harder, and the measurements that say how
-far one instance goes.
+that keep new code from making that split harder, how the runtime reads the control
+state, and the measurements that say how far one instance goes.
 
 ## Rules for new runtime code
 
@@ -82,6 +82,51 @@ at 20 births a second, about 248 of them onboarded and reporting every 10 s.
   were back in 0.3 s.
 - Not measured: the broker publishing the host's will after a crash, commands in
   flight, and automation timers across the gap.
+
+## Reading the control state
+
+`syncState` ([`application.go`](../../services/runtime/internal/app/application.go))
+reconciles with the API's `GET /api/internal/devices/state` at startup, every 30
+seconds and on `connection.changed.v1`. It reads a page, applies it, and asks for the
+next with `?after=<next>` until a page names none
+([ADR-086](../adr/ADR-086-control-state-in-pages.md)). The daily cleanup reads the
+first page alone, for each organization's retention.
+
+- The API ends a page at 1,000 devices, or once the definitions and births of its
+  pending devices pass 2 MiB (`statePageDevices`, `statePageBytes` in
+  [`runtimestate.go`](../../apps/api-go/domain/devices/runtimestate.go)).
+- Only a pending device carries a definition. The others the runtime applied and saved
+  itself, and loads from its own tables (`SavedDevices`).
+- A failed page ends that read, with the pages before it applied. At startup the read is
+  tried again for two minutes; later, 30 seconds on.
+- The runtime reads at most 32 MiB of any answer, and an error says when one is larger.
+- Call `ShareProfile` on a definition the runtime keeps, so that devices of one profile
+  hold its text once.
+
+Measured on 2027-01-02 on a developer laptop, with a throwaway database and a separate
+API and runtime. Every device had a 5.8 kB definition (the three-phase meter example),
+half were fed by a polling adapter, and there was no broker.
+
+| | Before, 5,000 | After, 5,000 | Before, 20,000 | After, 20,000 |
+| --- | --- | --- | --- | --- |
+| One read, every device applied | 60 MB | 1.9 MB in 5 pages | 238 MB | 7.6 MB in 20 pages |
+| Time the API takes for it | 0.5 s | 0.2 s | 2.1 s | 0.4 to 1.0 s |
+| Slowest page | | 94 ms | | 93 ms |
+| Memory of the API process | 437 MB | 59 MB | 1,613 MB | 60 MB |
+| Memory of the runtime | Does not start | 64 MB | 1,626 MB with the limit raised | 142 to 157 MB |
+| One read, every device pending | 32 MB, 0.7 s | 32 MB in 15 pages | 128 MB, 3 s | 128 MB in 59 pages, 4.9 s, slowest 127 ms |
+
+- Before, the runtime did not start at either size once the devices were applied. With the limit raised it did, and
+  would have been stopped by the release's memory limits (768 MB for the API, 256 MB for
+  the runtime).
+- In a container with 256 MB, as a release gives it, the runtime with pages but a copy of
+  the profile's text for each device was still stopped for memory at 20,000 devices.
+  Sharing the text brought it to 142 MB.
+- The same container activated 20,000 pending devices at once in about 75 seconds and
+  with at most 238 MB, and the API recorded every one. That is close to the limit; a
+  restart afterwards took 157 MB.
+- Not measured: a broker with 20,000 live sources, which adds each source's birth to the
+  runtime's memory.
 
 ## Measuring what one instance carries
 
