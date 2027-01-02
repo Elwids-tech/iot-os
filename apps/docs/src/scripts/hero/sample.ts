@@ -1,43 +1,4 @@
-// Samples the pixels of text as a cloud of points, aligned with the DOM element that
-// shows the same text, so particles can form the words the page displays.
-
-export interface Point {
-  x: number
-  y: number
-}
-
-const canvas = document.createElement('canvas')
-const context = canvas.getContext('2d', { willReadFrequently: true })
-
-/**
- * Returns points (in pixels relative to `origin`) covering the glyphs of `element`'s
- * text, one per `step` pixels. Uses the element's computed font so the samples sit
- * exactly on the rendered text.
- */
-export function sampleElement(element: HTMLElement, origin: DOMRect, step: number): Point[] {
-  if (!context) return []
-  const rect = element.getBoundingClientRect()
-  const width = Math.ceil(rect.width)
-  const height = Math.ceil(rect.height)
-  if (width < 1 || height < 1) return []
-
-  canvas.width = width
-  canvas.height = height
-  context.clearRect(0, 0, width, height)
-  context.fillStyle = '#000'
-  drawText(context, element, 0, 0)
-
-  const pixels = context.getImageData(0, 0, width, height).data
-  const points: Point[] = []
-  for (let y = 0; y < height; y += step) {
-    for (let x = 0; x < width; x += step) {
-      if (pixels[(y * width + x) * 4 + 3] > 140) {
-        points.push({ x: rect.left - origin.left + x, y: rect.top - origin.top + y })
-      }
-    }
-  }
-  return points
-}
+// Helpers for turning the wordmark into points: drawing a heading's text, and choosing points.
 
 /**
  * Draws `element`'s text into `context` in the element's own font, with the element's

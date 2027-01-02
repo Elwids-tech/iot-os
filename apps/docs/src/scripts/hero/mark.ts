@@ -98,14 +98,11 @@ export function buildMark(
   return (logo && logoMark(logo, origin, scale)) || textMark(wordmark, letters, origin, palette, scale)
 }
 
-/**
- * Returns the mark's opaque pixels, one every `step` CSS pixels, grouped by the letter
- * span they fall in (one group when `grouped` is false).
- */
-export function sampleMark(mark: Mark, step: number, grouped: boolean): MarkPoint[][] {
+/** Returns the mark's opaque pixels, one every `step` CSS pixels. */
+export function sampleMark(mark: Mark, step: number): MarkPoint[] {
   const context = mark.canvas.getContext('2d', { willReadFrequently: true })
-  const groups: MarkPoint[][] = grouped ? mark.spans.map(() => []) : [[]]
-  if (!context) return groups
+  const points: MarkPoint[] = []
+  if (!context) return points
   const { width, height } = mark.canvas
   const scale = width / mark.width
   const stride = Math.max(1, Math.round(step * scale))
@@ -114,14 +111,12 @@ export function sampleMark(mark: Mark, step: number, grouped: boolean): MarkPoin
     for (let x = 0; x < width; x += stride) {
       const offset = (y * width + x) * 4
       if (pixels[offset + 3] <= 140) continue
-      const point: MarkPoint = {
+      points.push({
         x: x / scale,
         y: y / scale,
         color: [pixels[offset] / 255, pixels[offset + 1] / 255, pixels[offset + 2] / 255],
-      }
-      const span = grouped ? mark.spans.findIndex((candidate) => point.x >= candidate.from && point.x < candidate.to) : 0
-      groups[span < 0 ? groups.length - 1 : span].push(point)
+      })
     }
   }
-  return groups
+  return points
 }

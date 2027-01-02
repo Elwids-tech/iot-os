@@ -1,7 +1,8 @@
 // The landing hero: data points fly in and build the company's wordmark as a solid
 // that turns to face the reader and lands exactly on the page's own wordmark. Each
-// letter then pours out into its word of the tagline (E → Empowering, L → Life, …),
-// and the scene settles into a slowly drifting constellation of connected nodes.
+// letter then drops out of it and opens into its word of the tagline (E → Empowering,
+// L → Life, …, ./expand), and the scene settles into a slowly drifting constellation
+// of connected nodes.
 //
 // The solid and the particles are both made from one picture of the wordmark as the
 // page shows it (./mark), so they line up with it without knowing its letter shapes.
@@ -31,7 +32,8 @@ import {
 } from 'three'
 import { readPalette, type Palette, type RGB } from './colors'
 import { buildMark, sampleMark } from './mark'
-import { pick, sampleElement } from './sample'
+import { expandAcronym } from './expand'
+import { pick } from './sample'
 
 // Colours come straight from CSS in sRGB; draw them as they are.
 ColorManagement.enabled = false
@@ -109,9 +111,9 @@ const HAND_OVER = 750
 const SOLID_OUT = 350
 const SWEEP_START = 1500
 const SWEEP = 1000
-const POUR = 1250
-const STAGGER = 120
-const SETTLE = 900
+// The tagline starts once the wordmark stands; the points fade as the solid lands.
+const SPELL = TURN + 350
+const POINTS_OUT = 500
 
 const easeOutCubic = (t: number) => 1 - (1 - t) ** 3
 const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2)
@@ -125,13 +127,7 @@ interface Particle {
   offsetY: number
   offsetZ: number
   swirl: number
-  wordX: number
-  wordY: number
-  bendX: number
-  bendY: number
   delay: number
-  pourDelay: number
-  group: number
   color: RGB
 }
 
@@ -182,7 +178,6 @@ function solidGeometry(width: number, height: number, depth: number) {
 export async function playHero(hero: HTMLElement): Promise<void> {
   const canvas = hero.querySelector<HTMLCanvasElement>('[data-hero-canvas]')
   const wordmark = hero.querySelector<HTMLElement>('[data-wordmark]')
-  const slogan = hero.querySelector<HTMLElement>('[data-slogan]')
   const letters = [...hero.querySelectorAll<HTMLElement>('[data-letter]')]
   const words = [...hero.querySelectorAll<HTMLElement>('[data-word]')]
   const finish = () => {
@@ -232,68 +227,39 @@ export async function playHero(hero: HTMLElement): Promise<void> {
   }
   measure()
 
-  // ---------- Intro: the wordmark is built and turned, then pours into the tagline ----------
+  // ---------- Intro: the wordmark is built and turned, then spells out the tagline ----------
   const random = Math.random
   const origin = hero.getBoundingClientRect()
   const mark = intro ? buildMark(wordmark, letters, origin, palette, pixelRatio) : null
   const acronym = hero.dataset.acronym === 'true' && !!mark && mark.spans.length > 1 && mark.spans.length === words.length
-  const sloganSize = slogan ? parseFloat(getComputedStyle(slogan).fontSize) || 24 : 24
-  const wordStep = Math.max(1, Math.round(sloganSize / 13))
-  const targets = acronym ? words.map((word) => [word]) : [words.length ? words : slogan ? [slogan] : []]
-  const fromPoints = mark ? sampleMark(mark, Math.max(2, Math.round(mark.height / 40)), acronym) : []
-  const toPoints = targets.map((group) => group.flatMap((element) => sampleElement(element, origin, wordStep)))
+  const points = mark ? sampleMark(mark, Math.max(2, Math.round(mark.height / 40))) : []
   const centerX = mark ? mark.left + mark.width / 2 : 0
   const centerY = mark ? mark.top + mark.height / 2 : 0
 
-  const budget = width < 640 ? 1500 : 2800
-  const totalTo = toPoints.reduce((sum, points) => sum + points.length, 0) || 1
   const particles: Particle[] = []
-  let lastPour = 0
-  fromPoints.forEach((points, index) => {
-    if (!mark || !points.length) return
-    const landing = toPoints[index] ?? []
-    const count = Math.round((budget / fromPoints.length) * 0.45 + budget * 0.55 * ((landing.length || 1) / totalTo))
-    const sources = pick(points, count, random)
-    const destinations = pick(landing, count, random)
-    for (let item = 0; item < count; item += 1) {
-      const source = sources[item]
-      const x = source.x - mark.width / 2
-      const y = mark.height / 2 - source.y
-      const word = destinations[item]
-      const wordX = word ? word.x - centerX : x
-      const wordY = word ? centerY - word.y : y
-      const pourDelay = index * STAGGER + random() * 180
-      lastPour = Math.max(lastPour, pourDelay)
+  if (mark) {
+    for (const source of pick(points, width < 640 ? 1500 : 2800, random)) {
       // Each point starts somewhere in a wide shell around the wordmark, mostly behind it.
       const angle = random() * Math.PI * 2
       const reach = mark.width * (0.35 + random() * 0.55)
       particles.push({
-        x,
-        y,
+        x: source.x - mark.width / 2,
+        y: mark.height / 2 - source.y,
         offsetX: Math.cos(angle) * reach,
         offsetY: Math.sin(angle) * reach * 0.55,
         offsetZ: -mark.width * (0.15 + random() * 0.9),
         swirl: (random() - 0.5) * 2.4,
-        wordX,
-        wordY,
-        // A control point at the word's height, just under the letter, so particles
-        // drop out of the letter and run along into their word.
-        bendX: x + (wordX - x) * 0.18,
-        bendY: wordY - 14 - random() * 10,
         // The wordmark builds from its first letter to its last.
         delay: (source.x / mark.width) * BUILD_SPREAD + random() * 200,
-        pourDelay,
-        group: index,
         color: source.color,
       })
     }
-  })
+  }
 
   const introStart = performance.now()
-  const pourStart = TURN + 450
-  const settleStart = pourStart + lastPour + POUR
-  const introEnd = settleStart + SETTLE
-  const revealed = new Set<number>()
+  const introEnd = TURN + HAND_OVER + SOLID_OUT
+  const spelling = new AbortController()
+  let spelled = false
 
   const stage = new Group()
   stage.position.set(centerX, -centerY, 0)
@@ -349,7 +315,21 @@ export async function playHero(hero: HTMLElement): Promise<void> {
     solidShape.dispose()
     solidMaterial.dispose()
     solidTexture?.dispose()
-    finish()
+    if (!spelled) finish()
+  }
+
+  // The words open from the letters' own places in the wordmark.
+  const spell = () => {
+    spelled = true
+    if (!acronym || !mark) return finish()
+    const now = hero.getBoundingClientRect()
+    const boxes = mark.spans.map((span) => ({
+      centerX: now.left + mark.left + (span.from + span.to) / 2,
+      centerY: now.top + centerY,
+      height: mark.height,
+    }))
+    const accent = `rgb(${palette.mid.map((part) => Math.round(part * 255)).join(' ')})`
+    void expandAcronym(words, boxes, accent, spelling.signal).finally(finish)
   }
 
   const updateIntro = (now: number) => {
@@ -370,44 +350,22 @@ export async function playHero(hero: HTMLElement): Promise<void> {
     solidMaterial.uniforms.sweep.value = -0.15 + 1.3 * easeInOutCubic(sweep)
     solidMaterial.uniforms.glint.value = (palette.dark ? 0.55 : 0.4) * Math.sin(Math.PI * sweep)
 
+    const pointsOut = 1 - clamp01((elapsed - TURN) / POINTS_OUT)
     for (let index = 0; index < particles.length; index += 1) {
       const particle = particles[index]
-      let x: number
-      let y: number
-      let z = 0
-      let alpha: number
-      if (elapsed < pourStart + particle.pourDelay) {
-        const away = 1 - easeOutCubic(clamp01((elapsed - particle.delay) / BUILD))
-        const spin = particle.swirl * away
-        const cos = Math.cos(spin)
-        const sin = Math.sin(spin)
-        x = particle.x + (particle.offsetX * cos - particle.offsetY * sin) * away
-        y = particle.y + (particle.offsetX * sin + particle.offsetY * cos) * away
-        z = particle.offsetZ * away
-        // The points give way to the solid as it fills in, and come back to pour.
-        const ready = clamp01((elapsed - pourStart - particle.pourDelay + 260) / 260)
-        alpha = Math.max((0.3 + 0.65 * (1 - away)) * (1 - 0.92 * solidIn), 0.95 * ready)
-      } else {
-        const progress = clamp01((elapsed - pourStart - particle.pourDelay) / POUR)
-        const t = easeInOutCubic(progress)
-        const inverse = 1 - t
-        x = inverse * inverse * particle.x + 2 * inverse * t * particle.bendX + t * t * particle.wordX
-        y = inverse * inverse * particle.y + 2 * inverse * t * particle.bendY + t * t * particle.wordY
-        alpha = 0.95
-        if (progress >= 1 && !revealed.has(particle.group)) {
-          revealed.add(particle.group)
-          for (const word of targets[particle.group] ?? []) word.dataset.revealed = ''
-        }
-      }
-      if (elapsed > settleStart) alpha *= 1 - clamp01((elapsed - settleStart) / SETTLE)
-      introPositions[index * 3] = x
-      introPositions[index * 3 + 1] = y
-      introPositions[index * 3 + 2] = z
-      introAlphas[index] = alpha
+      const away = 1 - easeOutCubic(clamp01((elapsed - particle.delay) / BUILD))
+      const spin = particle.swirl * away
+      const cos = Math.cos(spin)
+      const sin = Math.sin(spin)
+      introPositions[index * 3] = particle.x + (particle.offsetX * cos - particle.offsetY * sin) * away
+      introPositions[index * 3 + 1] = particle.y + (particle.offsetX * sin + particle.offsetY * cos) * away
+      introPositions[index * 3 + 2] = particle.offsetZ * away
+      // The points give way to the solid as it fills in.
+      introAlphas[index] = (0.3 + 0.65 * (1 - away)) * (1 - 0.92 * solidIn) * pointsOut
     }
     introGeometry.attributes.position.needsUpdate = true
     introGeometry.attributes.alpha.needsUpdate = true
-    if (elapsed > settleStart && hero.dataset.animate === 'playing') finish()
+    if (elapsed >= SPELL && !spelled) spell()
     if (elapsed >= introEnd) endIntro()
   }
 
@@ -483,7 +441,7 @@ export async function playHero(hero: HTMLElement): Promise<void> {
     { passive: true },
   )
 
-  const ambientStart = intro ? introStart + settleStart - 400 : performance.now()
+  const ambientStart = intro ? introStart + SPELL : performance.now()
   const updateAmbient = (now: number) => {
     const fade = clamp01((now - ambientStart) / 1400)
     pointer.x += (pointer.targetX - pointer.x) * 0.05
@@ -543,6 +501,7 @@ export async function playHero(hero: HTMLElement): Promise<void> {
     measure()
     if (Math.abs(width - lastWidth) < 1) return
     lastWidth = width
+    spelling.abort()
     endIntro()
     buildNodes()
   }).observe(hero)

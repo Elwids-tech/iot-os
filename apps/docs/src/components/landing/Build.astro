@@ -23,8 +23,8 @@ const sample =
     ? [
         `API=${server}${version}`,
         '',
-        `curl "$API${latest.slice(version.length).replace('{organization}', '$ORG').replace('{uuid}', '$DEVICE')}" \\`,
-        '  -H "Authorization: Bearer $TOKEN"',
+        'curl -H "Authorization: Bearer $TOKEN" \\',
+        `  "$API${latest.slice(version.length).replace('{organization}', '$ORG').replace('{uuid}', '$DEVICE')}"`,
       ].join('\n')
     : null
 
@@ -37,8 +37,7 @@ const highlighted = sample
       .replace(/("[^"]*")/g, '<span class="tok-string">$1</span>')
       .replace(/(\$[A-Z]+)/g, '<span class="tok-var">$1</span>')
       .replace(/^([A-Z]+)=/, '<span class="tok-var">$1</span>=')
-      .replace(/^curl\b/, '<span class="tok-command">curl</span>')
-      .replace(/^(\s+)-H\b/, '$1<span class="tok-flag">-H</span>'),
+      .replace(/^curl -H\b/, '<span class="tok-command">curl</span> <span class="tok-flag">-H</span>'),
   )
   .join('\n')
 
@@ -53,20 +52,8 @@ const agents = hostedRelease.features.agent_access && ids.has('docs/developers/a
       <h2 id="build-title">Build on it</h2>
       <p class="intro">
         Connect your own devices and write your own applications on the same platform: an integration API with
-        application tokens, an ordered event feed and signed webhooks.
+        application tokens, a live stream, an ordered event feed and signed webhooks.
       </p>
-      <ul>
-        {
-          links.map((link) => (
-            <li>
-              <a href={link.href}>
-                <span class="title">{link.title}</span>
-                <span class="text">{link.text}</span>
-              </a>
-            </li>
-          ))
-        }
-      </ul>
     </div>
     {
       highlighted && (
@@ -85,6 +72,18 @@ const agents = hostedRelease.features.agent_access && ids.has('docs/developers/a
         </figure>
       )
     }
+    <ul>
+      {
+        links.map((link) => (
+          <li>
+            <a href={link.href}>
+              <span class="title">{link.title}</span>
+              <span class="text">{link.text}</span>
+            </a>
+          </li>
+        ))
+      }
+    </ul>
   </div>
   {
     agents && (
@@ -93,10 +92,10 @@ const agents = hostedRelease.features.agent_access && ids.has('docs/developers/a
           <Icon name="sparkles" size={20} />
         </span>
         <span class="assistant-copy">
-          <span class="title">Ask your AI assistant</span>
+          <span class="title">Bring your own AI agent</span>
           <span class="text">
-            Connect an assistant to your organization over MCP, with only the abilities you grant. For example:
-            “Which devices stopped reporting in the last hour?”
+            Connect Claude, or any other agent that speaks MCP, with only the access you give it. It reads your
+            devices and prepares dashboards and reports. A person decides what goes live.
           </span>
         </span>
       </a>
@@ -108,7 +107,7 @@ const agents = hostedRelease.features.agent_access && ids.has('docs/developers/a
   .build { max-width: 72rem; margin: clamp(4rem, 10vh, 6.5rem) auto 0; padding-inline: 1.5rem; }
   .panel {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
     gap: clamp(1.5rem, 4vw, 3rem);
     align-items: start;
     padding: clamp(1.5rem, 4vw, 2.75rem);
@@ -134,12 +133,13 @@ const agents = hostedRelease.features.agent_access && ids.has('docs/developers/a
     margin: 0.5rem 0 0;
     font-family: var(--font-display);
     font-size: var(--landing-heading);
+    line-height: 1.2;
     font-weight: 600;
     letter-spacing: -0.02em;
     color: var(--foreground);
   }
-  .intro { margin: 0.75rem 0 1.5rem; line-height: 1.65; color: var(--muted-foreground); }
-  ul { display: grid; gap: 0.25rem; margin: 0; padding: 0; list-style: none; }
+  .intro { margin: 0.75rem 0 0; line-height: 1.65; color: var(--muted-foreground); }
+  ul { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 0.5rem 2rem; margin: 0; padding: 0; list-style: none; }
   li { margin: 0; }
   ul a {
     display: grid;

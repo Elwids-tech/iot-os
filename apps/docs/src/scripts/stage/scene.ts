@@ -525,9 +525,9 @@ export function createStageScene(
     context.font = `12px ${fonts.mono}`
     context.textAlign = 'center'
     context.fillText('14:02', W / 2, 26)
-    // A messages screen; the text arrives shortly after the phone does.
-    const smsAt = moments.phoneIn + 450
-    if (time < smsAt) {
+    // A lock screen; the notification arrives shortly after the phone does.
+    const noticeAt = moments.phoneIn + 450
+    if (time < noticeAt) {
       context.font = `300 52px ${fonts.display}`
       context.fillStyle = css(textOn, 0.7)
       context.fillText('14:02', W / 2, 200)
@@ -535,7 +535,7 @@ export function createStageScene(
       context.fillStyle = css(textOn)
       context.font = `600 14px ${fonts.display}`
       context.fillText('Alerts', W / 2, 58)
-      const slide = easeOutCubic(ramp(time, smsAt, 450))
+      const slide = easeOutCubic(ramp(time, noticeAt, 450))
       const y = 96 + 30 * (1 - slide)
       roundRect(context, 14, y, W - 52, 108, 18)
       context.fillStyle = css(mix(screenInk, textOn, 0.16), slide)
@@ -606,7 +606,7 @@ export function createStageScene(
     phone: new Vector3(0.3, 0.5, 1.7),
     mail: new Vector3(2.6, 0.45, 1.6),
   }
-  // The text message bubble sits to the phone's left, over the floor between the alarm
+  // The notification bubble sits to the phone's left, over the floor between the alarm
   // and the phone, its tail at the phone.
   const bubble = host.querySelector<HTMLElement>('[data-bubble]')
   const bubbleAnchor = new Vector3(-0.08, -0.5, 1.7)

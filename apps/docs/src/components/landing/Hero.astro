@@ -2,7 +2,7 @@
 // The landing hero (US4): the company wordmark, the tagline it stands for, what the
 // platform is, the ways in, and three facts that each link to their docs. With motion
 // allowed, a Three.js scene builds the wordmark from data particles as a solid that turns
-// to face the reader, then pours each letter into its word (src/scripts/hero).
+// to face the reader, then each letter drops out and opens into its word (src/scripts/hero).
 import { docsConfig } from '../../../docs.config'
 import logo from '../../assets/elwids-wordmark.png'
 
@@ -76,9 +76,8 @@ const logoSplits = [0.171, 0.318, 0.588, 0.65, 0.832]
     </p>
     <p class="headline">From device data to <span class="headline-accent">decisions you can trust.</span></p>
     <p class="lead">
-      {docsConfig.productName} is the platform {name} builds connected operations on. It takes data from devices,
-      keeps track of its quality and age, and gives people and software the tools to watch it, automate on it and
-      act.
+      Connect your devices, see their data as it arrives, ask questions about it in plain words and act on the
+      answer. {docsConfig.productName} is the IoT platform built and run by {name}.
     </p>
     <div class="actions">
       {actions.map((action) => <a class:list={['action', action.tone]} href={action.href}>{action.label}</a>)}
@@ -215,6 +214,7 @@ const logoSplits = [0.171, 0.318, 0.588, 0.65, 0.832]
   }
 
   .slogan {
+    text-wrap: balance;
     margin: 1.1rem 0 0;
     font-family: var(--font-display);
     font-size: var(--hero-slogan);
@@ -226,9 +226,6 @@ const logoSplits = [0.171, 0.318, 0.588, 0.65, 0.832]
 
   .slogan-word {
     display: inline-block;
-    transition:
-      opacity 600ms var(--ease-standard),
-      transform 600ms var(--ease-standard);
   }
 
   .headline {
@@ -319,7 +316,7 @@ const logoSplits = [0.171, 0.318, 0.588, 0.65, 0.832]
     text-transform: uppercase;
     color: var(--muted-foreground);
   }
-  .fact dd { margin: 0.4rem 0 0; }
+  .fact dd { margin: 0.4rem 0 0; text-wrap: balance; }
   .fact a {
     font-family: var(--font-display);
     font-weight: 500;
@@ -330,8 +327,8 @@ const logoSplits = [0.171, 0.318, 0.588, 0.65, 0.832]
   .fact a:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
   /* While the intro plays: the wordmark steps back for the scene to build it, returns
-     when the scene's copy has landed on it, and each word appears as its particles
-     land. Without JavaScript or with reduced motion none of this applies. */
+     when the scene's copy has landed on it, and then the words open out of its letters.
+     Without JavaScript or with reduced motion none of this applies. */
   .hero[data-animate="pending"] .wordmark {
     opacity: 0.14;
   }
@@ -341,6 +338,5 @@ const logoSplits = [0.171, 0.318, 0.588, 0.65, 0.832]
   }
   .hero:is([data-animate="pending"], [data-animate="playing"]) .slogan-word:not([data-revealed]) {
     opacity: 0;
-    transform: translateY(0.35em);
   }
 </style>

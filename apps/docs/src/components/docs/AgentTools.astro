@@ -1,31 +1,47 @@
 ---
 // The tools an AI agent can call, generated from the hosted commit's agent tool
-// catalogue (FR-011). Used only on the gated agents pages.
+// catalogues (FR-011): the first one, the ones added since and the portal assistant's,
+// which agents have too. Used only on the gated agents pages.
 import { readSource } from '../../lib/sources'
 
-interface Tool { name: string; title?: string; description: string; access_level: string; permission?: string }
-const catalogue = readSource<{ tools: Tool[] }>('contracts/agents/tools.json')
+interface Tool { name: string; title?: string; description: string; access_level: string; permission?: string | null }
+const tools = ['tools', 'go-tools', 'assistant-tools']
+  .flatMap((file) => readSource<{ tools: Tool[] }>(`contracts/agents/${file}.json`).tools)
+  .sort((a, b) => Number(a.access_level !== 'read') - Number(b.access_level !== 'read') || a.name.localeCompare(b.name))
+
+// The descriptions are written for an agent: a person needs the first sentence. The
+// assistant's work tools open with how to call them, so the page says what they are for.
+const work: Record<string, string> = {
+  work_on_automation: 'Finds devices and controls, checks an automation and proposes it.',
+  work_on_data_source: 'Tests decoders, reads samples and proposes a data source or a change to one.',
+  work_on_device_profile: 'Reads and checks a device profile and proposes its sections.',
+}
+const summary = (tool: Tool) => work[tool.name] ?? `${tool.description.split(/[.:;](?:\s|$)/)[0]}.`
 ---
 
-<table class="agent-tools not-content">
+<div class="agent-tools-scroll not-content" tabindex="0" role="region" aria-label="Agent tools">
+<table class="agent-tools">
   <thead>
     <tr><th scope="col">Tool</th><th scope="col">Access</th><th scope="col">Needs</th><th scope="col">What it does</th></tr>
   </thead>
   <tbody>
     {
-      catalogue.tools.map((tool) => (
+      tools.map((tool) => (
         <tr>
           <td><code>{tool.name}</code></td>
           <td>{tool.access_level === 'read' ? 'Read' : 'Read and drafts'}</td>
-          <td>{tool.permission && <code>{tool.permission}</code>}</td>
-          <td>{tool.description}</td>
+          <td>{tool.permission && tool.permission !== 'None' ? <code>{tool.permission}</code> : '–'}</td>
+          <td>{summary(tool)}</td>
         </tr>
       ))
     }
   </tbody>
 </table>
+</div>
 
 <style>
+  .agent-tools td:nth-child(2) { white-space: nowrap; }
+  .agent-tools-scroll { overflow-x: auto; }
   .agent-tools { width: 100%; border-collapse: collapse; font-size: var(--sl-text-sm); }
   .agent-tools th,
   .agent-tools td { padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); text-align: start; vertical-align: top; }

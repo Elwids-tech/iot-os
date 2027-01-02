@@ -1,0 +1,71 @@
+---
+// "Ask your data": the assistant's answer to one question. The words are text on the
+// page; only the chart and its figures are a picture of the portal.
+import { getCollection } from 'astro:content'
+import comparison from '../../assets/product/comparison.webp'
+import comparisonNarrow from '../../assets/product/comparison-narrow.webp'
+import Icon from './Icon.astro'
+import Shot from './Shot.astro'
+
+const ids = new Set((await getCollection('docs', (entry) => !entry.data.draft)).map((entry) => entry.id))
+const can = [
+  { icon: 'chart-line', title: 'Answers with the figures', text: 'Compare machines, periods or whole areas. The platform calculates every number, and the chart comes with it.' },
+  { icon: 'layout-dashboard', title: 'Builds what you describe', text: 'A dashboard, an automation, a report or a data source. You see it with your own readings first.' },
+  { icon: 'user-check', title: 'Changes nothing by itself', text: 'Every proposal waits for a person to save it, and the assistant never sends a command to a device.' },
+]
+---
+
+{
+  ids.has('docs/guides/assistant') && (
+    <section class="landing-section ask not-content reveal" aria-labelledby="ask-title">
+      <div class="copy">
+        <p class="kicker">Ask</p>
+        <h2 id="ask-title">Ask your data a question</h2>
+        <p class="intro">The assistant reads your devices’ history and answers in plain words, with the chart behind it.</p>
+        <ul>
+          {can.map((item) => (
+            <li>
+              <span class="icon"><Icon name={item.icon} size={20} /></span>
+              <span><strong>{item.title}</strong>{item.text}</span>
+            </li>
+          ))}
+        </ul>
+        <p class="links">
+          <a href="/docs/guides/assistant/">How the assistant works</a>
+          {ids.has('docs/developers/agents/connect') && <a href="/docs/developers/agents/connect/">Use Claude or your own agent</a>}
+        </p>
+      </div>
+      <figure class="chat" aria-label="A question and the assistant’s answer">
+        <p class="question">Compare Compressor 1 and Compressor 2 over the last week. Is one of them using more than it should?</p>
+        <div class="answer">
+          <span class="spark"><Icon name="sparkles" size={16} /></span>
+          <div>
+            <p class="finding">Compressor 2 is using more, and it started on Tuesday night.</p>
+            <p>It no longer drops when the shift ends. It stays near 29 kW all night, while Compressor 1 falls to about 10 kW.</p>
+          </div>
+        </div>
+        <Shot src={comparison} narrow={comparisonNarrow} alt="Chart of both compressors’ power over seven days. From Tuesday night Compressor 2 stays near 29 kilowatts overnight. Below it, a table compares their average and highest power." />
+      </figure>
+    </section>
+  )
+}
+
+<style>
+  .ask { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(2rem, 5vw, 4rem); align-items: center; }
+  @media (max-width: 60rem) { .ask { grid-template-columns: minmax(0, 1fr); } }
+  ul { display: grid; gap: 1.25rem; margin: 0; padding: 0; list-style: none; }
+  li { display: grid; grid-template-columns: auto 1fr; gap: 0.9rem; margin: 0; line-height: 1.6; color: var(--muted-foreground); }
+  li strong { display: block; font-family: var(--font-display); font-weight: 600; color: var(--foreground); }
+  .icon { color: var(--brand-accent); padding-top: 0.15rem; }
+  .links { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; margin: 1.75rem 0 0; }
+  .links a { font-family: var(--font-display); font-weight: 600; color: var(--brand-accent); text-decoration: none; }
+  .links a::after { content: '→' / ''; margin-left: 0.4rem; }
+  .links a:hover { text-decoration: underline; text-underline-offset: 0.25em; }
+  .links a:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+  .chat { display: grid; gap: 1.1rem; margin: 0; padding: clamp(1rem, 2.5vw, 1.5rem); border: 1px solid var(--brand-surface-line); border-radius: 1.25rem; background: var(--brand-surface); }
+  .chat p { margin: 0; line-height: 1.6; }
+  .question { justify-self: end; max-width: 85%; padding: 0.7rem 1rem; border-radius: 1rem 1rem 0.25rem 1rem; background: color-mix(in oklab, var(--brand-mid) 18%, var(--brand-surface)); color: var(--foreground); }
+  .answer { display: grid; grid-template-columns: auto 1fr; gap: 0.75rem; color: var(--muted-foreground); }
+  .spark { display: inline-grid; place-items: center; width: 1.9rem; height: 1.9rem; border-radius: 0.6rem; background: color-mix(in oklab, var(--brand-mid) 16%, transparent); color: var(--brand-accent); }
+  .chat .finding { font-weight: 600; color: var(--foreground); text-wrap: balance; }
+</style>

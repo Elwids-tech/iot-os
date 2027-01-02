@@ -1,0 +1,72 @@
+---
+title: Connect devices that speak their own format
+description: Bring in data from a vendor's MQTT broker, a webhook, a REST API or an OPC UA server, and turn it into the same readings as every other device.
+---
+
+Devices that publish Sparkplug B connect directly. For everything else there are **device adapters**. An adapter receives or collects a vendor's own data and turns it into readings with your names and units. From there those devices behave like any other device, on dashboards, in alerts and through the API.
+
+You find them in the portal under **Build → Device adapters**.
+
+## Ways in
+
+| Source | Use it when | What you give |
+| --- | --- | --- |
+| **MQTT devices** | The device can publish MQTT, in its own JSON or bytes | The connection settings you download for the device |
+| **A vendor's MQTT broker** | The vendor offers a broker you can subscribe to | Its address, a sign-in and the topics |
+| **HTTP webhook** | The vendor's cloud can push data to a URL | The URL and secret you get here, entered in the vendor's cloud |
+| **HTTP polling** | The vendor has a REST API to read from | The request, its credentials and where the records are in the answer |
+| **OPC UA** | A building management system, a PLC or a plant server has the points | The server's address and sign-in, and the points to collect |
+
+## Set one up
+
+1. **Source.** Choose how the data arrives, pick the device profile it fills and connect it. Messages that arrive are kept as samples.
+2. **Decode.** Write a short JavaScript function that turns one message into readings, or let the assistant draft it from your samples and the vendor's documentation.
+3. **Deploy.** Test the decoder on your samples, then deploy that tested revision. You can pause it, or go back to an earlier one.
+4. **Devices.** Each serial number the source reports waits for you. Activate the ones you want. Nothing is stored before that.
+
+An OPC UA source needs no decoder. You browse the server and map its points to the readings of your device profile.
+
+## The decoder
+
+A decoder gets one message and returns the device it is about and its readings:
+
+```js
+function decode(input, helpers) {
+  const p = input.payload
+  return {
+    sourceDeviceId: p.serial,
+    observedAt: p.measured_at,
+    metrics: [
+      { name: 'flow_rate', value: p.flow_ml_min / 1000, unit: 'L/min' },
+      { name: 'total_volume', value: p.total_ml / 1000, unit: 'L' },
+    ],
+  }
+}
+```
+
+- `input.payload` is the parsed JSON. For a binary message, read `input.bytes`.
+- **Units** must be those of the device profile, so convert here.
+- **`observedAt`** is when the reading was taken. Return it whenever the vendor sends it; without it, a reading has the time it arrived.
+- **`messageId`** is optional. With it, a message that is delivered twice is stored once.
+- A function may return a list, for a message about several devices.
+- Leave out a reading you don't have. It shows as unknown, never as zero.
+
+It runs on its own, without network access or stored state, and has 100 milliseconds for a message.
+
+## Webhooks
+
+Choose how the vendor proves that a delivery is theirs:
+
+- **HMAC signature** (recommended): SHA-256 over the raw body, in a header you name.
+- **Header token**, sent as a bearer token or as it is.
+- **URL token**, for a cloud that can set neither. It is the weakest of the three.
+
+A delivery that is accepted is answered with `202`. Answers `429` and `503` have a `Retry-After` header; the vendor should send those deliveries again. To change a secret, create the second one first: both work for seven days.
+
+## Polling
+
+A request runs every five minutes unless you choose otherwise, from one minute to a day. It remembers where it stopped, by a timestamp, a page token or a time window, and carries on from there after an interruption. **Fetch now** tries the request and shows what came back before anything is deployed.
+
+## When nothing arrives
+
+The adapter's **Activity** tab counts what was accepted, refused, decoded and stored, with the last reasons. Start there, or ask the assistant on that page.

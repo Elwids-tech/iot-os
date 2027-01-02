@@ -130,3 +130,35 @@ h1#_top {
     transform: none;
   }
 }
+
+/* A section of the landing page: its width, its space above, and its heading. */
+.landing-section {
+  max-width: 72rem;
+  margin: clamp(4rem, 10vh, 6.5rem) auto 0;
+  padding-inline: 1.5rem;
+}
+.landing-section .kicker {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--brand-accent);
+}
+.landing-section h2 {
+  margin: 0.5rem 0 0;
+  font-family: var(--font-display);
+  font-size: var(--landing-heading);
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--foreground);
+  text-wrap: balance;
+}
+.landing-section .intro {
+  max-width: 42rem;
+  margin: 0.75rem 0 2rem;
+  line-height: 1.65;
+  color: var(--muted-foreground);
+}

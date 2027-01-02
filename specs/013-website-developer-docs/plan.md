@@ -185,15 +185,16 @@ Sidebar, in `astro.config.mjs`:
 - **Landing page** (US4, FR-022): `src/pages/index.astro` through Starlight's
   `StarlightPage` with the splash template, served at `/`:
   - a hero with the company name, its tagline and a one-sentence description of the
-    platform. A Three.js scene forms the name from particles and pours each letter into
-    its tagline word, then settles into a drifting constellation
-    (`src/scripts/hero/`). Reduced motion, no WebGL or no JavaScript show the final
+    platform. A Three.js scene forms the name from particles, each letter drops out of
+    it and opens into its tagline word, and the scene settles into a drifting
+    constellation (`src/scripts/hero/`). Reduced motion, no WebGL or no JavaScript show the final
     text at once
   - actions for **Sign in**, **Read the docs** and **API reference**; **Connect a
     device** and **Build an integration** appear once those quickstarts are built and
     not drafts
-  - five-layer cards (Capture, Contextualize, Visualize, Act, Govern) linked to the user
-    guides that describe them
+  - sections on connecting devices, asking the assistant, watching, acting, reporting
+    and the rules behind them, with close-up pictures of single components, linked to
+    the guides that describe them
   - link cards for hardware, developers and user guides
   - "Built and run by <company>", linking to the company website
 
