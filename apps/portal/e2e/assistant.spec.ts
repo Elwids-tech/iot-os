@@ -200,7 +200,8 @@ test("a draft and a reply being written move between the full page and the panel
   await expect(panel).toBeHidden()
   // The closed panel stays in the page, hidden, and may still hold its own box: a role finds only what is shown.
   const box = page.getByRole("textbox", { name: "Message the assistant" })
-  // The panel takes the name "Help" as the full page opens, a moment before it closes.
+  // The panel takes the name "Help" as the full page opens, and shows its own box until it has slid away.
+  await expect(page.getByRole("complementary", { name: "Help" })).toBeHidden()
   await expect(box).toHaveCount(1)
   await expect(box).toHaveValue("And who gets the email?")
   await expect(page.getByRole("button", { name: "Stop" })).toBeVisible()
