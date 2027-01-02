@@ -33,6 +33,9 @@ type Settings struct {
 	// Adapters is whether the deployment runs device adapters (IOT_ADAPTERS_ENABLED); an
 	// organization's clients hide the feature when it does not.
 	Adapters bool
+	// ProductAnalyticsHost is where product analytics is sent instead of PostHog
+	// (IOT_PRODUCT_ANALYTICS_HOST), for the local stack and tests; empty everywhere else.
+	ProductAnalyticsHost string
 	// PlatformRanges are the platform's own networks, which no organization's
 	// connections may reach (IOT_ADAPTER_PLATFORM_RANGES, spec 038).
 	PlatformRanges []string
@@ -376,6 +379,7 @@ func Read(env *config.Env) Settings {
 		Stateful:               stateful(env),
 		SessionDomain:          env.String("SESSION_DOMAIN", ""),
 		Adapters:               truthy(env.String("IOT_ADAPTERS_ENABLED", "")),
+		ProductAnalyticsHost:   strings.TrimRight(env.String("IOT_PRODUCT_ANALYTICS_HOST", ""), "/"),
 		WebhookPublicURL:       env.String("IOT_WEBHOOK_PUBLIC_URL", ""),
 		WritesPerSecond:        phpInt(env.String("IOT_OPCUA_WRITES_PER_SECOND", "10")),
 		WriteBurst:             phpInt(env.String("IOT_OPCUA_WRITE_BURST", "20")),
@@ -442,9 +446,9 @@ func Read(env *config.Env) Settings {
 		AgentActivityDays:      phpInt(env.String("IOT_AGENTS_ACTIVITY_DAYS", "90")),
 		MetricsToken:           env.String("IOT_METRICS_TOKEN", ""),
 		ExpectedWorkers: func() []string {
-			named := strings.Split(env.String("IOT_OPS_WORKERS", "default,alerts,assistant,webhooks,scheduler,automation"), ",")
+			named := strings.Split(env.String("IOT_OPS_WORKERS", "default,alerts,assistant,reports,webhooks,scheduler,automation"), ",")
 			var workers []string
-			for _, worker := range []string{"default", "alerts", "assistant", "webhooks", "scheduler", "automation"} {
+			for _, worker := range []string{"default", "alerts", "assistant", "reports", "webhooks", "scheduler", "automation"} {
 				if slices.Contains(named, worker) {
 					workers = append(workers, worker)
 				}

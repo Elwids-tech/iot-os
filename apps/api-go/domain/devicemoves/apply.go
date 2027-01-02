@@ -625,6 +625,10 @@ func moveDashboard(ctx context.Context, item moveItem, board carriedDashboard, m
 	if _, err := db.Exec(ctx, `delete from public.dashboard_user where dashboard_id = ? and `+notMember, append([]any{board.ID}, arguments...)...); err != nil {
 		return err
 	}
+	// The places that show it stay in the source.
+	if _, err := db.Exec(ctx, `delete from public.entity_dashboards where dashboard_id = ?`, board.ID); err != nil {
+		return err
+	}
 	owner := mover
 	if board.CreatedBy != nil && slices.Contains(members, *board.CreatedBy) {
 		owner = *board.CreatedBy

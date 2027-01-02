@@ -1,16 +1,20 @@
 import calendar
+import io
 import json
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from collections import Counter
+from types import SimpleNamespace
 
 import unittest
 
 from vendor_tracker_api import (
     MAX_BATCH,
     Fleet,
+    TrackerHandler,
     create_server,
     format_time,
     history,
@@ -408,3 +412,37 @@ class TestControls(unittest.TestCase):
         assert call(base, '/_served', key=None)[2] == {'ids': [r['id'] for r in first['data']]}
         assert call(base, '/_served/reset', 'POST', None, {})[0] == 200
         assert call(base, '/_served', key=None)[2] == {'ids': []}
+
+    def test_served_already_lists_the_ids_when_the_answer_arrives(self):
+        base, state, *_ = self.api
+        record = state.record_served
+
+        def record_late(ids):
+            time.sleep(0.3)  # long enough for the client to have read an answer sent first
+            return record(ids)
+
+        state.record_served = record_late
+        answer = call(base, history_path(limit=3))[2]
+        assert call(base, '/_served', key=None)[2] == {'ids': [r['id'] for r in answer['data']]}
+
+    def test_served_leaves_out_an_answer_whose_client_went_away(self):
+        _, state, *_ = self.api
+        kept = state.record_served(['kept'])
+
+        class GoneAfterHeaders(io.BytesIO):
+            writes = 0
+
+            def write(self, data):
+                self.writes += 1
+                if self.writes > 1:
+                    assert len(state.served) == 2  # on the list before the answer is sent
+                    raise BrokenPipeError
+                return len(data)
+
+        handler = TrackerHandler.__new__(TrackerHandler)
+        handler.server = SimpleNamespace(state=state)
+        handler.path, handler.headers = history_path(limit=3), {'x-api-key': KEY}
+        handler.request_version, handler.requestline = 'HTTP/1.1', 'GET'
+        handler.rfile, handler.wfile = io.BytesIO(), GoneAfterHeaders()
+        handler.handle_request('GET')
+        assert handler.wfile.writes == 2 and state.served == [kept]

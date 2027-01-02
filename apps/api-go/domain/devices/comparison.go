@@ -75,6 +75,7 @@ type comparedSeries struct {
 	numbers            *readingSummary
 	buckets            []counterBucket
 	durations          []stateTime
+	timeline           []stateTime
 	changes            *int
 }
 
@@ -94,6 +95,7 @@ type readingSummary struct {
 	From    time.Time  `json:"from"`
 	To      time.Time  `json:"to"`
 	Unit    *string    `json:"unit"`
+	FirstAt *time.Time `json:"first_at"`
 	LastAt  *time.Time `json:"last_at"`
 	Minimum *float64   `json:"min"`
 	Maximum *float64   `json:"max"`
@@ -111,10 +113,13 @@ type counterBucket struct {
 	Partial  bool      `json:"partial"`
 }
 
+// stateTime is how long a state held in all, or one stretch of it with its ends.
 type stateTime struct {
-	Value      any     `json:"value"`
-	Known      bool    `json:"known"`
-	DurationMS float64 `json:"duration_ms"`
+	Value      any       `json:"value"`
+	Known      bool      `json:"known"`
+	DurationMS float64   `json:"duration_ms"`
+	From       time.Time `json:"from"`
+	To         time.Time `json:"to"`
 }
 
 // comparison is what is compared.
@@ -463,6 +468,9 @@ func (s *readingSummary) add(other readingSummary) *web.Response {
 	}
 	s.summaryPart = s.plus(other.summaryPart)
 	s.Minimum, s.Maximum = new(min(*s.Minimum, *other.Minimum)), new(max(*s.Maximum, *other.Maximum))
+	if s.FirstAt != nil && other.FirstAt != nil && other.FirstAt.Before(*s.FirstAt) {
+		s.FirstAt = other.FirstAt
+	}
 	if other.LastAt.After(*s.LastAt) {
 		s.LastAt = other.LastAt
 	}
@@ -503,7 +511,7 @@ func (s *comparedSeries) readStates(ctx context.Context, organizationUUID string
 	if err := readInto(field(answer, "data"), &history); err != nil {
 		return nil, err
 	}
-	s.durations = history.Durations
+	s.durations, s.timeline = history.Durations, history.Timeline
 	s.startedAt = later(s.startedAt, history.From)
 	held := 0.0
 	for _, duration := range history.Durations {
@@ -681,6 +689,50 @@ func (c *comparison) figures() php.List {
 }
 
 func (c *comparison) numberFigures() php.List {
+	figures := php.List{}
+	for _, key := range []string{"average", "average_over_time", "lowest", "highest"} {
+		figures = append(figures, c.figure(key, readingUnit, valueOf(key)))
+	}
+	if c.limit == nil {
+		return figures
+	}
+
+	return append(figures,
+		c.figure("time_above", secondsUnit, valueOf("time_above")),
+		c.figure("time_below", secondsUnit, valueOf("time_below")),
+		c.figure("average_above", readingUnit, valueOf("average_above")),
+		c.figure("average_below", readingUnit, valueOf("average_below")),
+		c.figure("times_above", timesUnit, valueOf("times_above")))
+}
+
+func valueOf(key string) func(*comparedSeries) *float64 {
+	return func(s *comparedSeries) *float64 { return s.value(key) }
+}
+
+// timeIn starts the key of the time in a state.
+const timeIn = "time_in:"
+
+// value is a figure of the series by its key, nil where it has none. A comparison, a report
+// and an answer about a place all take it from here (FR-007 of spec 046).
+func (s *comparedSeries) value(key string) *float64 {
+	if state, isState := strings.CutPrefix(key, timeIn); isState {
+		return s.timeInState(state)
+	}
+	switch key {
+	case "total":
+		return s.used()
+	case "average_per_bucket", "highest_bucket", "lowest_bucket":
+		return bucketFigure(key, s.buckets)
+	case "changes":
+		if s.changes == nil || s.covered == 0 {
+			return nil
+		}
+
+		return new(float64(*s.changes))
+	}
+	if s.numbers == nil {
+		return nil
+	}
 	mean := func(part summaryPart) *float64 {
 		if part.Count == 0 {
 			return nil
@@ -688,33 +740,81 @@ func (c *comparison) numberFigures() php.List {
 
 		return new(part.Sum / float64(part.Count))
 	}
-	figures := php.List{
-		c.figure("average", readingUnit, func(s *comparedSeries) *float64 { return mean(s.numbers.summaryPart) }),
-		c.figure("average_over_time", readingUnit, func(s *comparedSeries) *float64 { return s.numbers.overTime() }),
-		c.figure("lowest", readingUnit, func(s *comparedSeries) *float64 { return s.numbers.Minimum }),
-		c.figure("highest", readingUnit, func(s *comparedSeries) *float64 { return s.numbers.Maximum }),
+	switch key {
+	case "average":
+		return mean(s.numbers.summaryPart)
+	case "average_over_time":
+		return s.numbers.overTime()
+	case "lowest":
+		return s.numbers.Minimum
+	case "highest":
+		return s.numbers.Maximum
 	}
-	if c.limit == nil {
-		return figures
+	// The rest are figures of the readings on one side of the limit; none without readings.
+	if s.numbers.Limit == nil {
+		return nil
 	}
-	// split is a figure of the readings on one side of the limit; none without readings.
-	split := func(of func(above, below summaryPart, crossed int64) *float64) func(*comparedSeries) *float64 {
-		return func(s *comparedSeries) *float64 {
-			if s.numbers.Limit == nil {
-				return nil
-			}
+	above, below := s.numbers.Limit.Above, s.numbers.Limit.Below
+	switch key {
+	case "time_above":
+		return new(float64(above.HeldMS) / 1000)
+	case "time_below":
+		return new(float64(below.HeldMS) / 1000)
+	case "average_above":
+		return mean(above)
+	case "average_below":
+		return mean(below)
+	case "times_above":
+		return new(float64(s.numbers.Limit.CrossedUp))
+	}
 
-			return of(s.numbers.Limit.Above, s.numbers.Limit.Below, s.numbers.Limit.CrossedUp)
+	return nil
+}
+
+// timeInState is how many seconds the reading was in a state, nil when no state is known.
+func (s *comparedSeries) timeInState(state string) *float64 {
+	total, known := 0.0, false
+	for _, one := range s.durations {
+		known = known || one.Known
+		if one.Known && stateKey(one.Value) == state {
+			total += one.DurationMS / 1000
 		}
 	}
-	seconds := func(part summaryPart) *float64 { return new(float64(part.HeldMS) / 1000) }
+	if !known {
+		return nil
+	}
 
-	return append(figures,
-		c.figure("time_above", secondsUnit, split(func(above, _ summaryPart, _ int64) *float64 { return seconds(above) })),
-		c.figure("time_below", secondsUnit, split(func(_, below summaryPart, _ int64) *float64 { return seconds(below) })),
-		c.figure("average_above", readingUnit, split(func(above, _ summaryPart, _ int64) *float64 { return mean(above) })),
-		c.figure("average_below", readingUnit, split(func(_, below summaryPart, _ int64) *float64 { return mean(below) })),
-		c.figure("times_above", timesUnit, split(func(_, _ summaryPart, crossed int64) *float64 { return new(float64(crossed)) })))
+	return &total
+}
+
+// bucketFigure is a figure over calendar buckets. Buckets cut by the period's ends would pull
+// the average and the lowest down, so it uses whole buckets, where there are any.
+func bucketFigure(key string, buckets []counterBucket) *float64 {
+	var full, all []float64
+	for _, bucket := range buckets {
+		all = append(all, bucket.Increase)
+		if !bucket.Partial {
+			full = append(full, bucket.Increase)
+		}
+	}
+	if len(full) > 0 {
+		all = full
+	}
+	if len(all) == 0 {
+		return nil
+	}
+	switch key {
+	case "highest_bucket":
+		return new(slices.Max(all))
+	case "lowest_bucket":
+		return new(slices.Min(all))
+	}
+	total := 0.0
+	for _, value := range all {
+		total += value
+	}
+
+	return new(total / float64(len(all)))
 }
 
 // overTime is the average weighted by how long each value held.
@@ -740,45 +840,12 @@ func (s *comparedSeries) used() *float64 {
 }
 
 func (c *comparison) counterFigures() php.List {
-	// Buckets cut by the period's ends would pull the average and the lowest down, so
-	// those figures use whole buckets, where there are any.
-	whole := func(s *comparedSeries) []float64 {
-		var full, all []float64
-		for _, bucket := range s.buckets {
-			all = append(all, bucket.Increase)
-			if !bucket.Partial {
-				full = append(full, bucket.Increase)
-			}
-		}
-		if len(full) > 0 {
-			return full
-		}
-
-		return all
-	}
-	of := func(calculate func([]float64) float64) func(*comparedSeries) *float64 {
-		return func(s *comparedSeries) *float64 {
-			if values := whole(s); len(values) > 0 {
-				return new(calculate(values))
-			}
-
-			return nil
-		}
+	figures := php.List{}
+	for _, key := range []string{"total", "average_per_bucket", "highest_bucket", "lowest_bucket"} {
+		figures = append(figures, c.figure(key, readingUnit, valueOf(key)))
 	}
 
-	return php.List{
-		c.figure("total", readingUnit, (*comparedSeries).used),
-		c.figure("average_per_bucket", readingUnit, of(func(values []float64) float64 {
-			total := 0.0
-			for _, value := range values {
-				total += value
-			}
-
-			return total / float64(len(values))
-		})),
-		c.figure("highest_bucket", readingUnit, of(slices.Max[[]float64])),
-		c.figure("lowest_bucket", readingUnit, of(slices.Min[[]float64])),
-	}
+	return figures
 }
 
 func (c *comparison) stateFigures() php.List {
@@ -791,32 +858,13 @@ func (c *comparison) stateFigures() php.List {
 				continue
 			}
 			seen[key] = true
-			row := c.figure("time_in:"+key, secondsUnit, func(s *comparedSeries) *float64 {
-				total, known := 0.0, false
-				for _, one := range s.durations {
-					known = known || one.Known
-					if one.Known && stateKey(one.Value) == key {
-						total += one.DurationMS / 1000
-					}
-				}
-				if !known {
-					return nil
-				}
-
-				return &total
-			})
+			row := c.figure(timeIn+key, secondsUnit, valueOf(timeIn+key))
 			row.Set("label", c.stateLabel(duration.Value, key))
 			figures = append(figures, row)
 		}
 	}
 
-	return append(figures, c.figure("changes", timesUnit, func(s *comparedSeries) *float64 {
-		if s.changes == nil || s.covered == 0 {
-			return nil
-		}
-
-		return new(float64(*s.changes))
-	}))
+	return append(figures, c.figure("changes", timesUnit, valueOf("changes")))
 }
 
 // stateLabel is the name a device's profile gives a state, else the state itself.

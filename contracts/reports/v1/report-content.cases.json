@@ -1,0 +1,759 @@
+[
+  {
+    "description": "A report of its last page alone",
+    "valid": true,
+    "data": {
+      "schema_version": 1,
+      "calculation_version": 1,
+      "title": "Nothing yet",
+      "subtitle": null,
+      "organization": "Example Foods",
+      "logo": false,
+      "timezone": "UTC",
+      "period": {
+        "starts_on": "2026-11-01",
+        "ends_on": "2026-11-30",
+        "label": "November 2026",
+        "days": 30,
+        "counted_until": null
+      },
+      "compared": {
+        "starts_on": "2026-10-01",
+        "ends_on": "2026-10-31",
+        "label": "October 2026",
+        "days": 31,
+        "counted_until": null
+      },
+      "pages": [
+        {
+          "id": "about",
+          "component": "about",
+          "message": {
+            "text": "3 devices stand behind these pages",
+            "by": "platform"
+          },
+          "body": null,
+          "coverage": [
+            {
+              "name": "All devices",
+              "devices": 3,
+              "lowest_covered_percent": 0,
+              "lowest_device": "Line 1"
+            }
+          ],
+          "devices": [
+            {
+              "device": "Line 1",
+              "reading": "Energy",
+              "group": null,
+              "covered_percent": 0,
+              "compared_covered_percent": 0,
+              "measures": [
+                "energy"
+              ]
+            },
+            {
+              "device": "Line 2",
+              "reading": "Energy",
+              "group": null,
+              "covered_percent": 0,
+              "compared_covered_percent": 0,
+              "measures": [
+                "energy"
+              ]
+            },
+            {
+              "device": "Store 1",
+              "reading": "Temperature",
+              "group": null,
+              "covered_percent": 0,
+              "compared_covered_percent": 0,
+              "measures": [
+                "cold"
+              ]
+            }
+          ],
+          "notes": [
+            {
+              "code": "low_coverage",
+              "message": "Line 1's Energy has no readings for November."
+            },
+            {
+              "code": "low_coverage",
+              "message": "Line 1's Energy has no readings for October."
+            },
+            {
+              "code": "low_coverage",
+              "message": "Line 2's Energy has no readings for November."
+            },
+            {
+              "code": "low_coverage",
+              "message": "Line 2's Energy has no readings for October."
+            },
+            {
+              "code": "low_coverage",
+              "message": "Store 1's Temperature has no readings for November."
+            },
+            {
+              "code": "low_coverage",
+              "message": "Store 1's Temperature has no readings for October."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "description": "A report that was sent without review says so on its last page",
+    "valid": true,
+    "data": {
+      "schema_version": 1,
+      "calculation_version": 1,
+      "title": "Nothing yet",
+      "subtitle": null,
+      "organization": "Example Foods",
+      "logo": false,
+      "timezone": "UTC",
+      "period": {
+        "starts_on": "2026-11-01",
+        "ends_on": "2026-11-30",
+        "label": "November 2026",
+        "days": 30,
+        "counted_until": null
+      },
+      "compared": {
+        "starts_on": "2026-10-01",
+        "ends_on": "2026-10-31",
+        "label": "October 2026",
+        "days": 31,
+        "counted_until": null
+      },
+      "pages": [
+        {
+          "id": "about",
+          "component": "about",
+          "message": {
+            "text": "3 devices stand behind these pages",
+            "by": "platform"
+          },
+          "body": null,
+          "coverage": [
+            {
+              "name": "All devices",
+              "devices": 3,
+              "lowest_covered_percent": 0,
+              "lowest_device": "Line 1"
+            }
+          ],
+          "devices": [
+            {
+              "device": "Line 1",
+              "reading": "Energy",
+              "group": null,
+              "covered_percent": 0,
+              "compared_covered_percent": 0,
+              "measures": [
+                "energy"
+              ]
+            },
+            {
+              "device": "Line 2",
+              "reading": "Energy",
+              "group": null,
+              "covered_percent": 0,
+              "compared_covered_percent": 0,
+              "measures": [
+                "energy"
+              ]
+            },
+            {
+              "device": "Store 1",
+              "reading": "Temperature",
+              "group": null,
+              "covered_percent": 0,
+              "compared_covered_percent": 0,
+              "measures": [
+                "cold"
+              ]
+            }
+          ],
+          "notes": [
+            {
+              "code": "low_coverage",
+              "message": "Line 1's Energy has no readings for November."
+            },
+            {
+              "code": "low_coverage",
+              "message": "Line 1's Energy has no readings for October."
+            },
+            {
+              "code": "low_coverage",
+              "message": "Line 2's Energy has no readings for November."
+            },
+            {
+              "code": "low_coverage",
+              "message": "Line 2's Energy has no readings for October."
+            },
+            {
+              "code": "low_coverage",
+              "message": "Store 1's Temperature has no readings for November."
+            },
+            {
+              "code": "low_coverage",
+              "message": "Store 1's Temperature has no readings for October."
+            },
+            {
+              "code": "issued_automatically",
+              "message": "This report was issued by itself, on a schedule. Nobody reviewed it."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "description": "Another version",
+    "valid": false,
+    "data": {
+      "schema_version": 2,
+      "calculation_version": 1,
+      "title": "Nothing yet",
+      "subtitle": null,
+      "organization": "Example Foods",
+      "logo": false,
+      "timezone": "UTC",
+      "period": {
+        "starts_on": "2026-11-01",
+        "ends_on": "2026-11-30",
+        "label": "November 2026",
+        "days": 30,
+        "counted_until": null
+      },
+      "compared": {
+        "starts_on": "2026-10-01",
+        "ends_on": "2026-10-31",
+        "label": "October 2026",
+        "days": 31,
+        "counted_until": null
+      },
+      "pages": [
+        {
+          "id": "about",
+          "component": "about",
+          "message": {
+            "text": "3 devices stand behind these pages",
+            "by": "platform"
+          },
+          "body": null,
+          "coverage": [
+            {
+              "name": "All devices",
+              "devices": 3,
+              "lowest_covered_percent": 0,
+              "lowest_device": "Line 1"
+            }
+          ],
+          "devices": [
+            {
+              "device": "Line 1",
+              "reading": "Energy",
+              "group": null,
+              "covered_percent": 0,
+              "compared_covered_percent": 0,
+              "measures": [
+                "energy"
+              ]
+            },
+            {
+              "device": "Line 2",
+              "reading": "Energy",
+              "group": null,
+              "covered_percent": 0,
+              "compared_covered_percent": 0,
+              "measures": [
+                "energy"
+              ]
+            },
+            {
+              "device": "Store 1",
+              "reading": "Temperature",
+              "group": null,
+              "covered_percent": 0,
+              "compared_covered_percent": 0,
+              "measures": [
+                "cold"
+              ]
+            }
+          ],
+          "notes": [
+            {
+              "code": "low_coverage",
+              "message": "Line 1's Energy has no readings for November."
+            },
+            {
+              "code": "low_coverage",
+              "message": "Line 1's Energy has no readings for October."
+            },
+            {
+              "code": "low_coverage",
+              "message": "Line 2's Energy has no readings for November."
+            },
+            {
+              "code": "low_coverage",
+              "message": "Line 2's Energy has no readings for October."
+            },
+            {
+              "code": "low_coverage",
+              "message": "Store 1's Temperature has no readings for November."
+            },
+            {
+              "code": "low_coverage",
+              "message": "Store 1's Temperature has no readings for October."
+            }
+          ]
+        }
+      ]
+    },
+    "error": {
+      "keyword": "const",
+      "instance_location": "/schema_version"
+    }
+  },
+  {
+    "description": "No pages",
+    "valid": false,
+    "data": {
+      "schema_version": 1,
+      "calculation_version": 1,
+      "title": "Nothing yet",
+      "subtitle": null,
+      "organization": "Example Foods",
+      "logo": false,
+      "timezone": "UTC",
+      "period": {
+        "starts_on": "2026-11-01",
+        "ends_on": "2026-11-30",
+        "label": "November 2026",
+        "days": 30,
+        "counted_until": null
+      },
+      "compared": {
+        "starts_on": "2026-10-01",
+        "ends_on": "2026-10-31",
+        "label": "October 2026",
+        "days": 31,
+        "counted_until": null
+      },
+      "pages": []
+    },
+    "error": {
+      "keyword": "minItems",
+      "instance_location": "/pages"
+    }
+  },
+  {
+    "description": "No period to compare with is null, not left out",
+    "valid": false,
+    "data": {
+      "schema_version": 1,
+      "calculation_version": 1,
+      "title": "Nothing yet",
+      "subtitle": null,
+      "organization": "Example Foods",
+      "logo": false,
+      "timezone": "UTC",
+      "period": {
+        "starts_on": "2026-11-01",
+        "ends_on": "2026-11-30",
+        "label": "November 2026",
+        "days": 30,
+        "counted_until": null
+      },
+      "pages": [
+        {
+          "id": "about",
+          "component": "about",
+          "message": {
+            "text": "3 devices stand behind these pages",
+            "by": "platform"
+          },
+          "body": null,
+          "coverage": [
+            {
+              "name": "All devices",
+              "devices": 3,
+              "lowest_covered_percent": 0,
+              "lowest_device": "Line 1"
+            }
+          ],
+          "devices": [
+            {
+              "device": "Line 1",
+              "reading": "Energy",
+              "group": null,
+              "covered_percent": 0,
+              "compared_covered_percent": 0,
+              "measures": [
+                "energy"
+              ]
+            },
+            {
+              "device": "Line 2",
+              "reading": "Energy",
+              "group": null,
+              "covered_percent": 0,
+              "compared_covered_percent": 0,
+              "measures": [
+                "energy"
+              ]
+            },
+            {
+              "device": "Store 1",
+              "reading": "Temperature",
+              "group": null,
+              "covered_percent": 0,
+              "compared_covered_percent": 0,
+              "measures": [
+                "cold"
+              ]
+            }
+          ],
+          "notes": [
+            {
+              "code": "low_coverage",
+              "message": "Line 1's Energy has no readings for November."
+            },
+            {
+              "code": "low_coverage",
+              "message": "Line 1's Energy has no readings for October."
+            },
+            {
+              "code": "low_coverage",
+              "message": "Line 2's Energy has no readings for November."
+            },
+            {
+              "code": "low_coverage",
+              "message": "Line 2's Energy has no readings for October."
+            },
+            {
+              "code": "low_coverage",
+              "message": "Store 1's Temperature has no readings for November."
+            },
+            {
+              "code": "low_coverage",
+              "message": "Store 1's Temperature has no readings for October."
+            }
+          ]
+        }
+      ]
+    },
+    "error": {
+      "keyword": "required",
+      "instance_location": ""
+    }
+  },
+  {
+    "description": "A page without its component's part",
+    "valid": false,
+    "data": {
+      "schema_version": 1,
+      "calculation_version": 1,
+      "title": "Nothing yet",
+      "subtitle": null,
+      "organization": "Example Foods",
+      "logo": false,
+      "timezone": "UTC",
+      "period": {
+        "starts_on": "2026-11-01",
+        "ends_on": "2026-11-30",
+        "label": "November 2026",
+        "days": 30,
+        "counted_until": null
+      },
+      "compared": {
+        "starts_on": "2026-10-01",
+        "ends_on": "2026-10-31",
+        "label": "October 2026",
+        "days": 31,
+        "counted_until": null
+      },
+      "pages": [
+        {
+          "id": "about",
+          "component": "about",
+          "message": {
+            "text": "3 devices stand behind these pages",
+            "by": "platform"
+          },
+          "body": null,
+          "coverage": [
+            {
+              "name": "All devices",
+              "devices": 3,
+              "lowest_covered_percent": 0,
+              "lowest_device": "Line 1"
+            }
+          ],
+          "devices": [
+            {
+              "device": "Line 1",
+              "reading": "Energy",
+              "group": null,
+              "covered_percent": 0,
+              "compared_covered_percent": 0,
+              "measures": [
+                "energy"
+              ]
+            },
+            {
+              "device": "Line 2",
+              "reading": "Energy",
+              "group": null,
+              "covered_percent": 0,
+              "compared_covered_percent": 0,
+              "measures": [
+                "energy"
+              ]
+            },
+            {
+              "device": "Store 1",
+              "reading": "Temperature",
+              "group": null,
+              "covered_percent": 0,
+              "compared_covered_percent": 0,
+              "measures": [
+                "cold"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "error": {
+      "keyword": "required",
+      "instance_location": "/pages/0"
+    }
+  },
+  {
+    "description": "A mark that no note explains",
+    "valid": false,
+    "data": {
+      "schema_version": 1,
+      "calculation_version": 1,
+      "title": "Nothing yet",
+      "subtitle": null,
+      "organization": "Example Foods",
+      "logo": false,
+      "timezone": "UTC",
+      "period": {
+        "starts_on": "2026-11-01",
+        "ends_on": "2026-11-30",
+        "label": "November 2026",
+        "days": 30,
+        "counted_until": null
+      },
+      "compared": {
+        "starts_on": "2026-10-01",
+        "ends_on": "2026-10-31",
+        "label": "October 2026",
+        "days": 31,
+        "counted_until": null
+      },
+      "pages": [
+        {
+          "id": "about",
+          "component": "about",
+          "message": {
+            "text": "3 devices stand behind these pages",
+            "by": "platform"
+          },
+          "body": null,
+          "coverage": [
+            {
+              "name": "All devices",
+              "devices": 3,
+              "lowest_covered_percent": 0,
+              "lowest_device": "Line 1"
+            }
+          ],
+          "devices": [
+            {
+              "device": "Line 1",
+              "reading": "Energy",
+              "group": null,
+              "covered_percent": 0,
+              "compared_covered_percent": 0,
+              "measures": [
+                "energy"
+              ]
+            },
+            {
+              "device": "Line 2",
+              "reading": "Energy",
+              "group": null,
+              "covered_percent": 0,
+              "compared_covered_percent": 0,
+              "measures": [
+                "energy"
+              ]
+            },
+            {
+              "device": "Store 1",
+              "reading": "Temperature",
+              "group": null,
+              "covered_percent": 0,
+              "compared_covered_percent": 0,
+              "measures": [
+                "cold"
+              ]
+            }
+          ],
+          "notes": [
+            {
+              "code": "low_coverage",
+              "message": "Line 1's Energy has no readings for November."
+            },
+            {
+              "code": "low_coverage",
+              "message": "Line 1's Energy has no readings for October."
+            },
+            {
+              "code": "low_coverage",
+              "message": "Line 2's Energy has no readings for November."
+            },
+            {
+              "code": "low_coverage",
+              "message": "Line 2's Energy has no readings for October."
+            },
+            {
+              "code": "low_coverage",
+              "message": "Store 1's Temperature has no readings for November."
+            },
+            {
+              "code": "low_coverage",
+              "message": "Store 1's Temperature has no readings for October."
+            },
+            {
+              "code": "gap",
+              "message": "x"
+            }
+          ]
+        }
+      ]
+    },
+    "error": {
+      "keyword": "enum",
+      "instance_location": "/pages/0/notes/6/code"
+    }
+  },
+  {
+    "description": "An unknown field: a newer platform may add one, and older readers go on",
+    "valid": false,
+    "data": {
+      "schema_version": 1,
+      "calculation_version": 1,
+      "title": "Nothing yet",
+      "subtitle": null,
+      "organization": "Example Foods",
+      "logo": false,
+      "timezone": "UTC",
+      "period": {
+        "starts_on": "2026-11-01",
+        "ends_on": "2026-11-30",
+        "label": "November 2026",
+        "days": 30,
+        "counted_until": null
+      },
+      "compared": {
+        "starts_on": "2026-10-01",
+        "ends_on": "2026-10-31",
+        "label": "October 2026",
+        "days": 31,
+        "counted_until": null
+      },
+      "pages": [
+        {
+          "id": "about",
+          "component": "about",
+          "message": {
+            "text": "3 devices stand behind these pages",
+            "by": "platform"
+          },
+          "body": null,
+          "coverage": [
+            {
+              "name": "All devices",
+              "devices": 3,
+              "lowest_covered_percent": 0,
+              "lowest_device": "Line 1"
+            }
+          ],
+          "devices": [
+            {
+              "device": "Line 1",
+              "reading": "Energy",
+              "group": null,
+              "covered_percent": 0,
+              "compared_covered_percent": 0,
+              "measures": [
+                "energy"
+              ]
+            },
+            {
+              "device": "Line 2",
+              "reading": "Energy",
+              "group": null,
+              "covered_percent": 0,
+              "compared_covered_percent": 0,
+              "measures": [
+                "energy"
+              ]
+            },
+            {
+              "device": "Store 1",
+              "reading": "Temperature",
+              "group": null,
+              "covered_percent": 0,
+              "compared_covered_percent": 0,
+              "measures": [
+                "cold"
+              ]
+            }
+          ],
+          "notes": [
+            {
+              "code": "low_coverage",
+              "message": "Line 1's Energy has no readings for November."
+            },
+            {
+              "code": "low_coverage",
+              "message": "Line 1's Energy has no readings for October."
+            },
+            {
+              "code": "low_coverage",
+              "message": "Line 2's Energy has no readings for November."
+            },
+            {
+              "code": "low_coverage",
+              "message": "Line 2's Energy has no readings for October."
+            },
+            {
+              "code": "low_coverage",
+              "message": "Store 1's Temperature has no readings for November."
+            },
+            {
+              "code": "low_coverage",
+              "message": "Store 1's Temperature has no readings for October."
+            }
+          ]
+        }
+      ],
+      "footer": "x"
+    },
+    "error": {
+      "keyword": "additionalProperties",
+      "instance_location": ""
+    },
+    "tolerant_valid": true
+  }
+]

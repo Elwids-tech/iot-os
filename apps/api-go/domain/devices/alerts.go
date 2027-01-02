@@ -38,6 +38,9 @@ const listedAlertDevices = 100
 // alertBoundDevice is AlertQuery::device(): the bound device of an execution snapshot.
 const alertBoundDevice = `coalesce(dep.definition->'binding'->>'device_uuid', dep.definition->'bindings'->0->>'device_uuid')`
 
+// listsNone is whether an alert names no devices of its own: its automation's bound device counts.
+const listsNone = `not exists (select 1 from public.automation_alert_devices l join public.devices ld on ld.id = l.device_id where l.automation_alert_id = a.id)`
+
 // alertRecord is an alert with what its view reads from the rows it belongs to.
 type alertRecord struct {
 	ID                       int64
@@ -272,9 +275,30 @@ func mayAcknowledge(ctx context.Context, in *access.Context, alerts []int64) (ma
 	return may, nil
 }
 
-// alertViews is AlertQuery::views, as the person asking sees them.
-func alertViews(ctx context.Context, in *access.Context, alerts []alertRecord) ([]alertView, error) {
-	organization := in.OrganizationID
+// alertViewsFor is alertViews as the person asking sees them.
+func alertViewsFor(ctx context.Context, in *access.Context, alerts []alertRecord) ([]alertView, error) {
+	views, err := alertViews(ctx, in.OrganizationID, alerts)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]int64, 0, len(alerts))
+	for _, alert := range alerts {
+		ids = append(ids, alert.ID)
+	}
+	may, err := mayAcknowledge(ctx, in, ids)
+	if err != nil {
+		return nil, err
+	}
+	for i, alert := range alerts {
+		views[i].MayAcknowledge = may[alert.ID]
+	}
+
+	return views, nil
+}
+
+// alertViews is AlertQuery::views, one for each alert and in their order. It leaves out what
+// depends on who asks: a report on a schedule has nobody asking.
+func alertViews(ctx context.Context, organization int64, alerts []alertRecord) ([]alertView, error) {
 	views := make([]alertView, 0, len(alerts))
 	if len(alerts) == 0 {
 		return views, nil
@@ -377,11 +401,6 @@ func alertViews(ctx context.Context, in *access.Context, alerts []alertRecord) (
 		}
 	}
 
-	may, err := mayAcknowledge(ctx, in, ids)
-	if err != nil {
-		return nil, err
-	}
-
 	for _, a := range alerts {
 		view := alertView{
 			UUID: a.UUID, Episode: a.Episode, ActivatedAt: api.StampOrNull(a.ActivatedAt), ClearedAt: api.StampOrNull(a.ClearedAt),
@@ -394,7 +413,7 @@ func alertViews(ctx context.Context, in *access.Context, alerts []alertRecord) (
 			Cause: a.Cause, OfflineSince: api.StampOrNull(a.OfflineSince), LastSeenAt: api.StampOrNull(a.LastSeenAt),
 			LastObservedAt: api.StampOrNull(a.LastObservedAt), ThresholdSeconds: a.ThresholdSeconds, ThresholdAutomatic: a.ThresholdAutomatic,
 			ReportingIntervalSeconds: a.ReportingIntervalSeconds, PollIntervalSeconds: a.PollIntervalSeconds, GraceSeconds: a.GraceSeconds,
-			StoppedReason: a.StoppedReason, Muted: a.SuppressedAt != nil, MayAcknowledge: may[a.ID],
+			StoppedReason: a.StoppedReason, Muted: a.SuppressedAt != nil,
 		}
 		if a.Kind != nil {
 			view.Kind = *a.Kind
@@ -484,7 +503,7 @@ func alertDetailOf(ctx context.Context, in *access.Context, id int64) (alertDeta
 	if err != nil {
 		return alertDetail{}, err
 	}
-	views, err := alertViews(ctx, in, found)
+	views, err := alertViewsFor(ctx, in, found)
 	if err != nil {
 		return alertDetail{}, err
 	}
@@ -506,7 +525,21 @@ type alertFilter struct {
 	search                                        string
 	// site is the agent tools' filter: alerts of the devices at one site.
 	site string
+	// forMe is the person whose own alerts are wanted: assigned to them, or told to them.
+	forMe *access.Context
+	// devices are the alerts of any of them, and from and to when they were raised: a report's
+	// period, whose end is not in it (spec 046).
+	devices  []string
+	from, to time.Time
 }
+
+// ofAnyDevice is an alert of one of some devices: about it, listing it, or, where it lists none,
+// of an automation bound to it. It takes the devices three times.
+const ofAnyDevice = `(a.subject_device_id in (select id from public.devices where organization_id = a.organization_id and uuid = any(?::uuid[]))
+	or exists (select 1 from public.automation_alert_devices l join public.devices ld on ld.id = l.device_id
+		where l.automation_alert_id = a.id and ld.organization_id = a.organization_id and ld.uuid = any(?::uuid[]))
+	or ` + listsNone + ` and exists (select 1 from public.automation_deployments dep
+		where dep.id = a.automation_deployment_id and ` + alertBoundDevice + ` = any(?::text[])))`
 
 // alertConditions is AlertQuery::filtered as SQL over `automation_alerts a`.
 func alertConditions(ctx context.Context, organization int64, f alertFilter) (string, []any, error) {
@@ -539,12 +572,20 @@ func alertConditions(ctx context.Context, organization int64, f alertFilter) (st
 			and(`a.acknowledged_at is null`)
 		}
 	}
-	const listsNone = `not exists (select 1 from public.automation_alert_devices l join public.devices ld on ld.id = l.device_id where l.automation_alert_id = a.id)`
 	if f.device != "" {
 		// By the devices an alert lists; a workflow alert that lists none by its bound device.
 		and(`((`+listsNone+` and exists (select 1 from public.automation_deployments dep where dep.id = a.automation_deployment_id and `+alertBoundDevice+` = ?))
 			or exists (select 1 from public.automation_alert_devices l join public.devices ld on ld.id = l.device_id
 				where l.automation_alert_id = a.id and ld.uuid = ? and ld.organization_id = a.organization_id))`, f.device, f.device)
+	}
+	if f.devices != nil {
+		and(ofAnyDevice, f.devices, f.devices, f.devices)
+	}
+	if !f.from.IsZero() {
+		and(`a.activated_at >= ?`, f.from)
+	}
+	if !f.to.IsZero() {
+		and(`a.activated_at < ?`, f.to)
 	}
 	if f.site != "" {
 		// Agent tools only: alerts of the devices at one site.
@@ -585,6 +626,13 @@ func alertConditions(ctx context.Context, organization int64, f alertFilter) (st
 	}
 	if f.assignee != "" {
 		and(`a.assigned_to = ?`, f.assignee)
+	}
+	if f.forMe != nil {
+		// The bell says who was told, whatever the channel. Its rows come first: looked for per
+		// alert, every alert of the organization would be compared with every one of them.
+		and(`exists (select 1 from public.organization_user where user_id = ? and organization_id = a.organization_id)
+			and (a.assigned_to = ? or a.uuid::text in (select n.data->>'alert_uuid' `+bellRows+`))`,
+			append([]any{f.forMe.User.ID, f.forMe.User.ID}, bellArgs(f.forMe)...)...)
 	}
 	if search := strings.ToLower(strings.TrimSpace(f.search)); search != "" {
 		// What a row of the list says: its automation or kind, its device, gateway or connection, and its place.
@@ -704,8 +752,18 @@ func Alerts(r *web.Request) *web.Response {
 		{"condition", "sometimes|in:active,cleared"}, {"acknowledged", "sometimes|boolean"}, {"device", "sometimes|uuid"},
 		{"entity_uuid", "sometimes|uuid"}, {"workflow", "sometimes|uuid"}, {"assignee", "sometimes|integer|min:1"},
 		{"kind", "sometimes|array"}, {"kind.*", "string|in:" + strings.Join(alertKinds, ",")}, {"muted", "sometimes|boolean"},
-		{"group", "sometimes|in:source"}, {"search", "sometimes|string|max:255"}, {"sort", "sometimes|in:activated,-activated"}, {"page", "sometimes|integer|min:1"}, {"per_page", "sometimes|integer|min:1|max:100"},
+		{"group", "sometimes|in:source"}, {"search", "sometimes|string|max:255"}, {"sort", "sometimes|in:activated,-activated,-severity"}, {"page", "sometimes|integer|min:1"}, {"per_page", "sometimes|integer|min:1|max:100"},
+		{"raised_from", "sometimes|date"}, {"raised_to", "sometimes|date"}, {"for", "sometimes|in:me"},
 	}); invalid.Any() {
+		return invalid.Response()
+	}
+	_, grouped := fields.Get("group")
+	bySeverity := fieldText(fields, "sort") == "-severity"
+	if grouped && bySeverity {
+		// A source has alerts of any severity, and is listed by its newest.
+		invalid := &api.Invalid{}
+		invalid.Add("sort", "Sources are sorted by when their newest alert was raised.")
+
 		return invalid.Response()
 	}
 	filter := alertFilter{condition: fieldText(fields, "condition"), device: fieldText(fields, "device"), entity: fieldText(fields, "entity_uuid"),
@@ -720,6 +778,15 @@ func Alerts(r *web.Request) *web.Response {
 	if acknowledged, sent := fields.Get("acknowledged"); sent {
 		value := rules.Truthy(acknowledged)
 		filter.acknowledged = &value
+	}
+	// Those raised in a period, whose end is not in it.
+	for field, at := range map[string]*time.Time{"raised_from": &filter.from, "raised_to": &filter.to} {
+		if asked := fieldText(fields, field); asked != "" {
+			*at, _ = rules.ParseTime(asked)
+		}
+	}
+	if fieldText(fields, "for") == "me" {
+		filter.forMe = in
 	}
 	// Alerts muted when they opened (spec 018) stay out of the inbox unless asked for.
 	muted := fieldText(fields, "muted") == "1"
@@ -736,19 +803,23 @@ func Alerts(r *web.Request) *web.Response {
 	if fieldText(fields, "sort") == "activated" {
 		order = "asc"
 	}
+	first := ""
+	if bySeverity {
+		first = `case a.severity when 'critical' then 0 when 'warning' then 1 else 2 end, `
+	}
 	ctx := r.Context()
 	where, args, err := alertConditions(ctx, in.OrganizationID, filter)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if _, grouped := fields.Get("group"); grouped {
+	if grouped {
 		return alertSources(r, in, where, args, order, page, perPage)
 	}
 	total, err := db.SelectOne[int](ctx, `select count(*) from public.automation_alerts a where `+where, args...)
 	if err != nil {
 		return web.Fail(err)
 	}
-	ids, err := db.Select[int64](ctx, `select a.id from public.automation_alerts a where `+where+` order by a.id `+order+` limit ? offset ?`,
+	ids, err := db.Select[int64](ctx, `select a.id from public.automation_alerts a where `+where+` order by `+first+`a.id `+order+` limit ? offset ?`,
 		append(args, perPage, (page-1)*perPage)...)
 	if err != nil {
 		return web.Fail(err)
@@ -757,7 +828,7 @@ func Alerts(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	views, err := alertViews(ctx, in, found)
+	views, err := alertViewsFor(ctx, in, found)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -813,7 +884,7 @@ func alertSources(r *web.Request, in *access.Context, where string, args []any, 
 	if err != nil {
 		return web.Fail(err)
 	}
-	views, err := alertViews(ctx, in, found)
+	views, err := alertViewsFor(ctx, in, found)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -1348,4 +1419,10 @@ func RetryAlertDelivery(r *web.Request) *web.Response {
 	response.Status = http.StatusAccepted
 
 	return response
+}
+
+// AlertsOf are those of the alerts that belong to the organization and to one of the devices.
+func AlertsOf(ctx context.Context, organization int64, alerts, devices []string) ([]string, error) {
+	return db.Select[string](ctx, `select a.uuid::text as uuid from public.automation_alerts a
+		where a.organization_id = ? and a.uuid = any(?::uuid[]) and `+ofAnyDevice, organization, alerts, devices, devices, devices)
 }

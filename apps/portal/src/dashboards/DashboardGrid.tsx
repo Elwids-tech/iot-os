@@ -25,6 +25,7 @@ import {
 import { cn } from "@iot-os/ui/lib/utils"
 import { GRID_COLUMNS, resolveRange, responsiveLayouts, rowHeight } from "./model"
 import { PanelBody } from "./registry"
+import { DashboardLinks, useLinkedDashboards } from "./links"
 import { useConnection } from "../pwa/connection"
 
 const Grid = WidthProvider(Responsive)
@@ -107,6 +108,7 @@ export function DashboardGrid({
 }) {
   // Controls refresh every second only while the API answers (FR-013).
   const disconnected = useConnection().state === "offline"
+  const linked = useLinkedDashboards(org, widgets)
   const gap = usePanelGap()
   // Phones read one column in the computer layout's order, each panel tall enough to read.
   const phone = useIsMobile()
@@ -176,12 +178,14 @@ export function DashboardGrid({
             .join(" · ")
           const note = badge?.(widget)
           const movedTo = movedNote(widget, moved)
+          const links = linked(widget)
           return (
             // Chart dimensions must settle with the grid, not animate through
             // intermediate sizes that trigger synchronous measurement updates.
             <div key={widget.id} style={{ transition: "none" }}>
               <WidgetCard
                 id={`panel-${widget.id}`}
+                footerEnd={links.length > 0 && <DashboardLinks org={org} links={links} />}
                 className={cn(
                   "h-full",
                   // Skins without a gap tile the panels edge to edge, square.

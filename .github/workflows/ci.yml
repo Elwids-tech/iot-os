@@ -561,6 +561,7 @@ jobs:
         run: python tooling/simulators/run_tests.py
       - run: python -m unittest discover -s tooling/ci -p 'test_*.py'
       - run: python -m unittest discover -s tooling/contracts -p 'test_*.py'
+      - run: python -m unittest discover -s tooling/dev -p 'test_*.py'
       - run: python tooling/verify-devices-contracts.py
       # Here rather than only in the web job's lint: the atlas names paths anywhere in the
       # repository, so a change to any of them can break it.

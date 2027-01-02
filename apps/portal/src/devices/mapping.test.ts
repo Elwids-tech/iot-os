@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest"
 import { ApiError, type DeviceDefinition, type DeviceProfileParameter } from "@iot-os/api-client"
 import {
   autoMatches,
-  conversionMatters,
+  configurationChanges,
+  conversionShort,
   draftProblems,
-  isAutoMatch,
+  mappingGroup,
   metricFits,
   sameConfiguration,
   sourceProblems,
@@ -61,37 +62,6 @@ describe("autoMatches with commands", () => {
       { parameter_uuid: "p-power", metric: "power", command_metric: "power" },
       { parameter_uuid: "p-rssi", metric: "rssi", command_metric: null },
     ])
-  })
-})
-
-describe("isAutoMatch", () => {
-  const match = { parameter_uuid: "p", metric: "T", command_metric: null }
-  it("stops counting once the row is customised", () => {
-    expect(isAutoMatch({ ...match }, match)).toBe(true)
-    expect(isAutoMatch({ ...match, metric: "U" }, match)).toBe(false)
-    expect(isAutoMatch({ ...match, conversion_mode: "none" }, match)).toBe(false)
-    expect(isAutoMatch({ ...match, command_metric: "T" }, match)).toBe(false)
-    expect(isAutoMatch(undefined, match)).toBe(false)
-  })
-})
-
-describe("conversionMatters", () => {
-  const mapping = { parameter_uuid: "p-t", metric: "T", command_metric: null }
-  it("hides the control when the source is already in the stored form", () => {
-    expect(conversionMatters(parameter("t", "T"), mapping, metric("T", "Double"))).toBe(false)
-  })
-  it("shows it for a type change, a profile conversion or a device override", () => {
-    expect(conversionMatters(parameter("t", "T"), mapping, metric("T", "Int16"))).toBe(true)
-    expect(
-      conversionMatters(
-        parameter("t", "T", "number", { source_unit: "°F", multiplier: 0.5556, offset: -17.78 }),
-        mapping,
-        metric("T", "Double"),
-      ),
-    ).toBe(true)
-    expect(
-      conversionMatters(parameter("t", "T"), { ...mapping, conversion_mode: "none" }, metric("T", "Double")),
-    ).toBe(true)
   })
 })
 
@@ -181,5 +151,86 @@ describe("sourceProblems", () => {
     const derived = { ...reported("energy", "Energy"), kind: "derived" as const }
     const silent = { ...reported("setpoint", "Setpoint"), reports_state: false }
     expect(sourceProblems([derived, silent], [])).toEqual([])
+  })
+})
+
+describe("mappingGroup", () => {
+  const p = parameter("t", "T")
+  const scaled = parameter("t", "T", "number", { source_unit: "°F", multiplier: 0.5556, offset: -17.78 })
+  const mapping = { parameter_uuid: "p-t", metric: "T", command_metric: null }
+  const base = { parameter: p, mapping, match: mapping, metrics: [metric("T", "Double")], required: true }
+
+  it("puts a row that keeps the configuration from working first", () => {
+    expect(mappingGroup({ ...base, mapping: undefined })).toBe("attention")
+    expect(mappingGroup({ ...base, metrics: [metric("U", "Double")] })).toBe("attention")
+    expect(mappingGroup({ ...base, problem: true })).toBe("attention")
+    // What the source sends is not known yet, so nothing is missing yet.
+    expect(mappingGroup({ ...base, metrics: undefined })).toBe("matched")
+  })
+  it("lets a reading its source never sent stay unconnected", () => {
+    expect(mappingGroup({ ...base, mapping: undefined, required: false })).toBe("absent")
+  })
+  it("tells a match by name from what this device sets itself", () => {
+    expect(mappingGroup(base)).toBe("matched")
+    expect(mappingGroup({ ...base, mapping: { ...mapping, command_metric: "T" } })).toBe("matched")
+    expect(mappingGroup({ ...base, match: undefined })).toBe("own")
+    expect(mappingGroup({ ...base, mapping: { ...mapping, command_metric: "SetT" } })).toBe("own")
+    expect(mappingGroup({ ...base, mapping: { ...mapping, conversion_mode: "custom" } })).toBe("own")
+  })
+  it("does not count an adapter's conversion turned off unless the profile has one", () => {
+    const off = { ...mapping, conversion_mode: "none" as const }
+    expect(mappingGroup({ ...base, mapping: off })).toBe("matched")
+    expect(mappingGroup({ ...base, parameter: scaled, mapping: off })).toBe("own")
+  })
+})
+
+describe("conversionShort", () => {
+  it("says only what the conversion does", () => {
+    expect(conversionShort({ source_unit: "°F", multiplier: 0.555556, offset: -17.7778 })).toBe("from °F × 0.5556 − 17.78")
+    expect(conversionShort({ source_unit: null, multiplier: 0.1, offset: 0 })).toBe("× 0.1")
+    expect(conversionShort({ source_unit: null, multiplier: 1, offset: 2 })).toBe("+ 2")
+    expect(conversionShort(null)).toBeNull()
+  })
+})
+
+describe("configurationChanges", () => {
+  const parameters = [parameter("t", "Temperature"), parameter("h", "Humidity"), parameter("fan", "Fan speed")]
+  const side = (revision: number, mappings: Parameters<typeof configurationChanges>[0]["mappings"]) => ({
+    artifact_uuid: "a" + revision,
+    candidate_uuid: "c",
+    birth_revision: 1,
+    profile: { uuid: "profile", name: "Air", revision },
+    parameters,
+    mappings,
+  })
+  const t = { parameter_uuid: "p-t", metric: "T", command_metric: null }
+  const fan = { parameter_uuid: "p-fan", metric: "fan", command_metric: "fan" }
+
+  it("says nothing when nothing differs, also when a list is in another order", () => {
+    expect(configurationChanges(side(1, [t, fan]), side(1, [fan, t]))).toEqual([])
+  })
+  it("names readings that came, went and moved, and a new profile revision", () => {
+    expect(
+      configurationChanges(side(1, [t, fan]), side(2, [{ ...t, metric: "T2" }, { ...t, parameter_uuid: "p-h", metric: "H" }])),
+    ).toEqual([
+      "Profile revision 2 instead of 1",
+      "Connected: Humidity",
+      "No longer connected: Fan speed",
+      "Temperature: comes from T2 instead of T",
+    ])
+  })
+  it("names conversions and commands, but not a target that only follows its reading", () => {
+    const custom = {
+      ...t,
+      conversion_mode: "custom" as const,
+      ingress_conversion: { source_unit: "°F", multiplier: 0.5556, offset: -17.78 },
+    }
+    expect(configurationChanges(side(1, [t]), side(1, [custom]))).toEqual(["Temperature: converted from °F × 0.5556 − 17.78"])
+    expect(configurationChanges(side(1, [custom]), side(1, [t]))).toEqual(["Temperature: saved as sent"])
+    expect(configurationChanges(side(1, [fan]), side(1, [{ ...fan, command_metric: null }]))).toEqual(["Fan speed: commands off"])
+    expect(configurationChanges(side(1, [fan]), side(1, [{ ...fan, command_metric: "set" }]))).toEqual(["Fan speed: commands go to set"])
+    expect(configurationChanges(side(1, [fan]), side(1, [{ ...fan, metric: "f2", command_metric: "f2" }]))).toEqual([
+      "Fan speed: comes from f2 instead of fan",
+    ])
   })
 })

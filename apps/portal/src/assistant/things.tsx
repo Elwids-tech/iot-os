@@ -2,7 +2,7 @@ import type { ReactNode } from "react"
 import { Link } from "react-router-dom"
 import type { AssistantNamedThing } from "@iot-os/api-client"
 import { Mention } from "@iot-os/ui/components/mention"
-import { BellIcon, CpuIcon, IdCardIcon, LayoutDashboardIcon, MapPinIcon, PlugIcon, RouterIcon, WorkflowIcon, type LucideIcon } from "lucide-react"
+import { BellIcon, CpuIcon, FileChartColumnIcon, IdCardIcon, LayoutDashboardIcon, MapPinIcon, PlugIcon, RouterIcon, WorkflowIcon, type LucideIcon } from "lucide-react"
 import { standing } from "./mentions"
 import { kindName } from "./pageContext"
 
@@ -17,6 +17,7 @@ export const thingIcons: Record<AssistantNamedThing["kind"], LucideIcon> = {
   gateway: RouterIcon,
   adapter: PlugIcon,
   alert: BellIcon,
+  report: FileChartColumnIcon,
 }
 
 const sections: Record<AssistantNamedThing["kind"], string> = {
@@ -28,6 +29,7 @@ const sections: Record<AssistantNamedThing["kind"], string> = {
   gateway: "gateways",
   adapter: "device-adapters",
   alert: "alerts",
+  report: "reports",
 }
 
 /** A message with a tag for each thing that was named in it. Another "@" stays as it was typed. */

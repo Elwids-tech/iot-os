@@ -21,9 +21,9 @@ var defaultRoles = []struct {
 	permissions   []string
 }{
 	{administratorRole, "Organization Admin", nil},
-	{"moderator", "Moderator", []string{"Device.view", "Entity.view", "Dashboard.view", "Dashboard.create", "Workflow.view",
+	{"moderator", "Moderator", []string{"Device.view", "Entity.view", "Dashboard.view", "Dashboard.create", "Report.view", "Report.create", "Workflow.view",
 		"Organization.view", "User.view-any", "User.view", "DeviceProfile.view-any", "DeviceProfile.view", "DeviceProfile.validate"}},
-	{"member", "Member", []string{"Device.view", "Entity.view", "Dashboard.view", "Workflow.view", "Organization.view",
+	{"member", "Member", []string{"Device.view", "Entity.view", "Dashboard.view", "Report.view", "Workflow.view", "Organization.view",
 		"DeviceProfile.view-any", "DeviceProfile.view"}},
 }
 

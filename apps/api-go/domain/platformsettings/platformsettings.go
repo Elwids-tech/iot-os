@@ -36,10 +36,14 @@ var offered = []setting{
 	{key: features.Assistant, missing: providerKey},
 	{key: features.AssistantHelp, missing: assistantOn},
 	{key: features.BuildingWrites, missing: adaptersInstalled, effect: "overrides_in_force", count: overrides, changed: adapters.RedeployEveryWriter},
+	{key: features.ProductAnalytics, missing: keyAndNotice},
 	{key: features.PlatformName, read: platformName},
 	{key: features.PlatformURL, read: webAddress},
 	{key: features.AgentRedirectDomains, read: returnAddresses},
 	{key: features.MapStyleURL, read: webAddress},
+	{key: features.ProductAnalyticsKey, read: projectKey},
+	{key: features.ProductAnalyticsRegion, read: region},
+	{key: features.PrivacyNoticeURL, read: webAddress},
 }
 
 type setting struct {
@@ -101,10 +105,41 @@ func providerKey(ctx context.Context) (*lack, error) {
 	return &lack{"no_provider_key", "The assistant's provider has no key, so this cannot be turned on. Add one on the AI assistant page."}, nil
 }
 
-// assistantOn: answers about the portal come from the assistant. Its switch is read from
-// the database, since what this process kept may be older than another one's change.
+// assistantOn: answers about the portal come from the assistant.
 func assistantOn(ctx context.Context) (*lack, error) {
-	rows, err := db.Select[row](ctx, rowColumns+` where s.key = ?`, features.Assistant)
+	on, err := now(ctx, features.Assistant)
+	if err != nil || on == true {
+		return nil, err
+	}
+
+	return &lack{"assistant_off", "The assistant is off, so this cannot be turned on. Turn the assistant on first."}, nil
+}
+
+// keyAndNotice: product analytics is sent to a PostHog project, and people are told about
+// it by a privacy notice they can read. Whether the key belongs to a project cannot be
+// asked: PostHog answers one that does not as it answers one that does.
+func keyAndNotice(ctx context.Context) (*lack, error) {
+	for _, needed := range []struct {
+		key string
+		lack
+	}{
+		{features.ProductAnalyticsKey, lack{"no_analytics_key", "There is no project key for product analytics, so this cannot be turned on. Add the key first."}},
+		{features.PrivacyNoticeURL, lack{"no_privacy_notice", "There is no address of a privacy notice, so this cannot be turned on. Add the address first."}},
+	} {
+		if held, err := now(ctx, needed.key); err != nil {
+			return nil, err
+		} else if held == "" {
+			return &needed.lack, nil
+		}
+	}
+
+	return nil, nil
+}
+
+// now is another setting's value in effect. It is read from the database, since what this
+// process kept may be older than another one's change.
+func now(ctx context.Context, key string) (any, error) {
+	rows, err := db.Select[row](ctx, rowColumns+` where s.key = ?`, key)
 	if err != nil {
 		return nil, err
 	}
@@ -112,11 +147,8 @@ func assistantOn(ctx context.Context) (*lack, error) {
 	if len(rows) > 0 {
 		held = rows[0]
 	}
-	if features.InEffect(held.saved(), features.ServerValues(ctx)[features.Assistant]) == true {
-		return nil, nil
-	}
 
-	return &lack{"assistant_off", "The assistant is off, so this cannot be turned on. Turn the assistant on first."}, nil
+	return features.InEffect(held.saved(), features.ServerValues(ctx)[key]), nil
 }
 
 // adaptersInstalled: equipment is written to by the adapters, which a server has or not.

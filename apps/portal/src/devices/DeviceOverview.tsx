@@ -1,13 +1,12 @@
 import { Status } from "@iot-os/ui/components/status-mark"
 import { RelativeTime } from "@iot-os/ui/components/freshness"
-import { lazy, Suspense, useMemo, useState, type ReactNode } from "react"
-import { Badge } from "@iot-os/ui/components/badge"
+import { lazy, Suspense, useMemo, useState } from "react"
 import { Link } from "react-router-dom"
 import { useQueries, useQuery } from "@tanstack/react-query"
 import {
   configurationProfile,
-  type Dashboard,
   type DeviceDetail,
+  type DeviceProfileParameter,
   type LocationMapDevice,
   type Measurement,
 } from "@iot-os/api-client"
@@ -16,11 +15,6 @@ import { EChart, timeSeriesOption, useChartTheme, type TimeLine } from "@iot-os/
 import { Skeleton } from "@iot-os/ui/components/skeleton"
 import { StatusMark } from "@iot-os/ui/components/status-mark"
 import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@iot-os/ui/components/tooltip"
-import {
   Table,
   TableBody,
   TableCell,
@@ -28,26 +22,26 @@ import {
   TableHeader,
   TableRow,
 } from "@iot-os/ui/components/table"
+import { SearchableMultiSelect } from "@iot-os/ui/components/searchable-select"
 import { SegmentedControl, SegmentedControlItem } from "@iot-os/ui/components/segmented-control"
 import { formatDateTime, formatNumber } from "@iot-os/ui/lib/format"
 import { useIsMobile } from "@iot-os/ui/hooks/use-mobile"
-import { LayoutDashboardIcon } from "lucide-react"
+import { GaugeIcon, LayoutDashboardIcon } from "lucide-react"
 import { toast } from "sonner"
 import { api } from "../lib/api"
 import { RequestError } from "../components/forms"
-import { useDashboardCapabilities } from "../dashboards/access"
-import { dashboardPath } from "../dashboards/model"
 import { telemetryRequest } from "../dashboards/requests"
 import {
   bindingConfiguration,
   LocationBindingSheet,
   useSaveLocationBinding,
 } from "../geospatial/LocationBindingSheet"
-import { ConnectivitySection } from "./ConnectivitySection"
-import { DeviceThresholds, ThresholdCell, useDeviceThresholds } from "../thresholds/DeviceThresholds"
+import { DeviceActivity } from "./DeviceActivity"
+import { DeviceFacts } from "./DeviceFacts"
+import { DeviceThresholdSheet, ThresholdCell, useDeviceThresholds, useThresholdReadings } from "../thresholds/DeviceThresholds"
 import {
-  configurationSummary,
-  groupAlerts,
+  CHART_MAXIMUM,
+  chartedByDefault,
   lastPosition,
   locationBindingInput,
   locationDraft,
@@ -55,25 +49,11 @@ import {
   locationProblems,
   numericParameters,
 } from "./model"
-import { hierarchyPath, useHierarchyOrganization } from "../hierarchy/shared"
-import { DevicePlaceHistory } from "../hierarchy/History"
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@iot-os/ui/components/sheet"
-import {
-  deviceProfile,
   devicePath,
   formatReading,
-  formatValue,
   parameterPrecisions,
-  profilePath,
   Section,
-  via,
 } from "./shared"
 
 const ranges = {
@@ -85,6 +65,14 @@ const ranges = {
 }
 type Range = keyof typeof ranges
 type Point = { time: number; value: number }
+
+/** Row actions stay in view while a wide table scrolls under them. */
+const PINNED = "sticky right-0 bg-card text-right whitespace-nowrap"
+/** A long name wraps on a phone, so the value beside it is not under the pinned actions. */
+const NAME = "max-md:min-w-32 max-md:whitespace-normal"
+
+/** Readings of one report can be a few minutes apart; one further behind than this says so. */
+const LAG_MS = 5 * 60_000
 
 const numericReading = (r: Measurement) =>
   ["number", "integer"].includes(r.data_type)
@@ -123,27 +111,22 @@ export function DeviceOverview({
   /** Starts Add to dashboard with this parameter selected. */
   onAddToDashboard?: (parameterUuid: string) => void
 }) {
-  // Phones read status and last seen (in the header), the latest readings, then the
-  // device's alerts, before the rest (FR-007). The order changes in the document, not
+  // Phones read status and last seen (in the header), the latest readings, then what
+  // happened, before the rest (spec 033, FR-007). The order changes in the document, not
   // only on screen, so reading and tabbing follow it.
   const phone = useIsMobile()
+  const location = <DeviceLocation org={org} device={device} editable={editable && device.lifecycle !== "archived"} />
   return (
-    <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_20rem] xl:gap-6">
-      <LatestReadout org={org} device={device} editable={editable} onAdd={onAddToDashboard} />
-      <aside
-        aria-label="Device summary"
-        className="flex min-w-0 flex-col gap-6 xl:border-l xl:pl-6"
-      >
-        {phone && <DeviceAlerts org={org} device={device} />}
-        <DeviceThresholds org={org} device={device} />
-        <DeviceLocation org={org} device={device} editable={editable && device.lifecycle !== "archived"} />
-        <DeviceDetails org={org} device={device} />
-        {device.lifecycle === "active" && <ConnectivitySection org={org} device={device} />}
-        {!!device.installations?.length && <Section title="Physical installation"><p className="text-sm text-muted-foreground">Readings belong to virtual device <code className="break-all">{device.uuid}</code>.</p>{device.installations.map(installation => <div key={installation.uuid} className="mt-3 flex flex-col gap-1 text-sm"><p>{installation.manufacturer_serial} · {installation.ended_at ? "Previous installation" : "Current hardware"}</p><p className="text-muted-foreground">Installed {formatDateTime(installation.started_at)}</p><code className="break-all text-xs">{installation.uuid}</code></div>)}</Section>}
-        <UsedIn org={org} device={device} />
-        {!phone && <DeviceAlerts org={org} device={device} />}
-        <RecentCommands org={org} device={device} />
-      </aside>
+    <div className="flex min-w-0 flex-col gap-(--panel-gap)">
+      <LatestReadout key={device.uuid} org={org} device={device} editable={editable} onAdd={onAddToDashboard} />
+      {!phone && location}
+      <DeviceActivity org={org} device={device} />
+      {phone && location}
+      {phone && (
+        <Section title="Details">
+          <DeviceFacts org={org} device={device} />
+        </Section>
+      )}
     </div>
   )
 }
@@ -165,10 +148,27 @@ function LatestReadout({
   const [range, setRange] = useState<Range>("1h")
   const latest = useLatest(org, device)
   const readings = latest.data?.data ?? []
-  const lastReading = newest(readings) ?? device.last_seen_at
-  const numeric = readings.filter(numericReading).slice(0, 12)
+  const latestAt = newest(readings)
+  const lastReading = latestAt ?? device.last_seen_at
+  // One reason behind every reading is said once, in the header.
+  const shared =
+    readings.length > 1 &&
+    readings[0].quality !== "good" &&
+    readings.every((r) => r.quality === readings[0].quality && r.diagnostic === readings[0].diagnostic)
+      ? readings[0]
+      : null
+  const lags = (r: Measurement) => latestAt !== null && Date.parse(latestAt) - Date.parse(r.observed_at) > LAG_MS
+  const numeric = readings.filter(numericReading)
+  // Until someone chooses, the chart shows the readings that compare best. Decided again only when
+  // the device reports other readings, so a changing value never swaps the lines.
+  const known = numeric.map((r) => r.parameter_uuid).join()
+  const suggested = useMemo(() => chartedByDefault(numeric), [known])
+  const [chosen, setChosen] = useState<string[]>()
+  const charted = (chosen ?? suggested).flatMap((uuid) => numeric.find((r) => r.parameter_uuid === uuid) ?? [])
+  // Rows draw the first twelve trends; a charted reading is asked for wherever it stands.
+  const drawn = numeric.filter((r, index) => index < 12 || charted.includes(r))
   const trends = useQueries({
-    queries: numeric.map((r) => ({
+    queries: drawn.map((r) => ({
       queryKey: ["device-trend", org, device.uuid, r.parameter_uuid, range],
       queryFn: ({ signal }: { signal: AbortSignal }) =>
         telemetryRequest(signal, () => {
@@ -191,7 +191,7 @@ function LatestReadout({
     })),
   })
   const points = new Map<string, Point[]>(
-    numeric.map((r, index) => [
+    drawn.map((r, index) => [
       r.parameter_uuid,
       (trends[index]?.data ?? [])
         .flatMap((series) => series.points)
@@ -200,9 +200,35 @@ function LatestReadout({
         .sort((a, b) => a.time - b.time),
     ]),
   )
+  const loading = drawn.some((r, index) => trends[index]?.isPending && charted.includes(r))
+  const failed = drawn.some((r, index) => trends[index]?.isError && charted.includes(r))
   const precision = parameterPrecisions(device)
   // The column appears once a reading of this device has thresholds.
   const thresholds = useDeviceThresholds(org, device)
+  const settable = useThresholdReadings(device)
+  const [setting, setSetting] = useState<DeviceProfileParameter>()
+  // Thresholds can be set before a reading first reports, so its row is here already.
+  const reported = new Set(readings.map((r) => r.parameter_uuid))
+  const unreported = settable.readings.filter(
+    (parameter) => !reported.has(parameter.uuid) && (settable.canManage || thresholds.has(parameter.uuid)),
+  )
+  const actions = Boolean(onAdd) || (settable.canManage && settable.readings.length > 0)
+  const setButton = (uuid: string) => {
+    const parameter = settable.canManage && settable.readings.find((one) => one.uuid === uuid)
+    if (!parameter) return null
+    const own = thresholds.get(uuid)?.source === "device"
+    return (
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        aria-label={`${own ? "Change" : "Set"} thresholds for ${parameter.label}`}
+        title={own ? "Change this device’s thresholds" : "Set thresholds for this device"}
+        onClick={() => setSetting(parameter)}
+      >
+        <GaugeIcon />
+      </Button>
+    )
+  }
 
   if (!configured)
     return (
@@ -221,7 +247,7 @@ function LatestReadout({
       </Section>
     )
   return (
-    <div className="flex min-w-0 flex-col gap-8">
+    <div className="flex min-w-0 flex-col gap-(--panel-gap)">
       <Section
         title="Latest measurements"
         meta={
@@ -230,6 +256,12 @@ function LatestReadout({
           ) : readings.length && lastReading ? (
             <>
               Last reading <RelativeTime at={lastReading} />
+              {shared && (
+                <>
+                  <Status value={shared.quality} className="mx-2" />
+                  {shared.diagnostic}
+                </>
+              )}
             </>
           ) : undefined
         }
@@ -260,38 +292,63 @@ function LatestReadout({
             )}
           </p>
         )}
+        {!latest.isPending && !latest.isError && !readings.length && (
+          <p className="mb-2 text-sm text-muted-foreground">
+            {device.last_seen_at ? (
+              <>
+                No current readings. Last seen <RelativeTime at={device.last_seen_at} />.
+              </>
+            ) : (
+              "Waiting for the first reading."
+            )}
+          </p>
+        )}
         {latest.isPending ? (
           <Skeleton className="h-40 w-full" />
-        ) : readings.length ? (
+        ) : readings.length + unreported.length > 0 ? (
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Parameter</TableHead>
-                <TableHead className="max-md:hidden">Key</TableHead>
-                <TableHead>{ranges[range].label} trend</TableHead>
-                <TableHead className="text-right">Value</TableHead>
+                {/* Set widths keep a value near its name on a wide screen. */}
+                <TableHead className="md:w-1/4">Parameter</TableHead>
+                <TableHead className="text-right md:w-1/5">Value</TableHead>
+                <TableHead className="md:pl-8">
+                  <span className="max-md:hidden">{ranges[range].label} </span>
+                  <span className="max-md:first-letter:uppercase max-md:inline-block">trend</span>
+                </TableHead>
                 {thresholds.size > 0 && <TableHead>Threshold</TableHead>}
-                <TableHead>Quality</TableHead>
-                <TableHead className="text-right">Observed</TableHead>
-                {onAdd && <TableHead className="w-0"><span className="sr-only">Actions</span></TableHead>}
+                {actions && <TableHead className="sticky right-0 w-0 bg-sunken"><span className="sr-only">Actions</span></TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
               {readings.map((r) => (
                 <TableRow key={r.parameter_uuid}>
-                  <TableCell>{r.label}</TableCell>
-                  <TableCell className="font-mono text-xs text-muted-foreground max-md:hidden">
-                    {r.key}
+                  <TableCell className={NAME}>
+                    {r.label}
+                    <p className="font-mono text-xs text-muted-foreground max-md:hidden">{r.key}</p>
                   </TableCell>
-                  <TableCell>
-                    {numericReading(r) && (
-                      <Sparkline points={points.get(r.parameter_uuid) ?? []} />
+                  <TableCell className="max-w-56 text-right" title={r.diagnostic || undefined}>
+                    <span className="block truncate font-mono tabular-nums">
+                      {formatReading(r.value, precision.get(r.parameter_uuid))}
+                      {r.unit && (
+                        <span className="ml-1 text-muted-foreground">{r.unit}</span>
+                      )}
+                    </span>
+                    {/* The panel's header says when the newest came in; a reading well behind it says its own time. */}
+                    {lags(r) && <RelativeTime at={r.observed_at} className="block text-meta text-muted-foreground" />}
+                    {/* Said only when the value is not good, with why, as the source said it (spec 038). */}
+                    {r.quality !== "good" && !shared && (
+                      <span className="flex flex-col items-end">
+                        <Status value={r.quality} />
+                        {r.diagnostic && (
+                          <span className="text-meta whitespace-normal text-muted-foreground">{r.diagnostic}</span>
+                        )}
+                      </span>
                     )}
                   </TableCell>
-                  <TableCell className="max-w-56 truncate text-right font-mono tabular-nums">
-                    {formatReading(r.value, precision.get(r.parameter_uuid))}
-                    {r.unit && (
-                      <span className="ml-1 text-muted-foreground">{r.unit}</span>
+                  <TableCell className="md:pl-8">
+                    {numericReading(r) && (
+                      <Sparkline points={points.get(r.parameter_uuid) ?? []} />
                     )}
                   </TableCell>
                   {thresholds.size > 0 && (
@@ -299,45 +356,59 @@ function LatestReadout({
                       <ThresholdCell effective={thresholds.get(r.parameter_uuid)} value={r.quality === "good" ? r.value : undefined} />
                     </TableCell>
                   )}
-                  <TableCell title={r.diagnostic || undefined}>
-                    <Status value={r.quality} />
-                    {/* Why a value is unknown or uncertain, as the source said it (spec 038). */}
-                    {r.quality !== "good" && r.diagnostic && (
-                      <p className="max-w-56 text-meta whitespace-normal text-muted-foreground">{r.diagnostic}</p>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <RelativeTime at={r.observed_at} />
-                  </TableCell>
-                  {onAdd && (
-                    <TableCell className="text-right">
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label={`Add ${r.label} to a dashboard`}
-                        title="Add to dashboard"
-                        onClick={() => onAdd(r.parameter_uuid)}
-                      >
-                        <LayoutDashboardIcon />
-                      </Button>
+                  {actions && (
+                    <TableCell className={PINNED}>
+                      {setButton(r.parameter_uuid)}
+                      {onAdd && (
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label={`Add ${r.label} to a dashboard`}
+                          title="Add to dashboard"
+                          onClick={() => onAdd(r.parameter_uuid)}
+                        >
+                          <LayoutDashboardIcon />
+                        </Button>
+                      )}
                     </TableCell>
                   )}
                 </TableRow>
               ))}
+              {unreported.map((parameter) => (
+                <TableRow key={parameter.uuid}>
+                  <TableCell className={NAME}>
+                    {parameter.label}
+                    <p className="font-mono text-xs text-muted-foreground max-md:hidden">{parameter.key}</p>
+                  </TableCell>
+                  <TableCell className="text-right text-muted-foreground">{latest.data ? "No reading yet" : "Unavailable"}</TableCell>
+                  <TableCell />
+                  {thresholds.size > 0 && (
+                    <TableCell className="max-w-64">
+                      <ThresholdCell effective={thresholds.get(parameter.uuid)} value={undefined} />
+                    </TableCell>
+                  )}
+                  {actions && <TableCell className={PINNED}>{setButton(parameter.uuid)}</TableCell>}
+                </TableRow>
+              ))}
             </TableBody>
           </Table>
-        ) : latest.isError ? null : device.last_seen_at ? (
-          <p className="text-sm text-muted-foreground">
-            No current readings. Last seen <RelativeTime at={device.last_seen_at} />.
-          </p>
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            Waiting for the first reading.
-          </p>
+        ) : null}
+        {setting && (
+          <DeviceThresholdSheet
+            org={org}
+            device={device}
+            parameter={setting}
+            effective={thresholds.get(setting.uuid)}
+            onClose={() => setSetting(undefined)}
+          />
         )}
       </Section>
       <TrendChart
         readings={numeric}
+        charted={charted}
+        onChange={setChosen}
+        loading={loading}
+        failed={failed}
         points={points}
         precision={precision}
         range={ranges[range].label}
@@ -363,7 +434,7 @@ function Sparkline({ points }: { points: Point[] }) {
       aria-hidden="true"
       viewBox="0 0 80 20"
       preserveAspectRatio="none"
-      className="h-5 w-20 text-muted-foreground"
+      className="h-5 w-20 text-muted-foreground lg:w-48"
     >
       <polyline
         points={line}
@@ -382,414 +453,169 @@ function TrendPlot({
   unit,
   precision,
   formatTick,
+  from,
+  to,
+  stacked,
 }: {
   lines: TimeLine[]
   unit: string | null | undefined
   precision: Map<string, number | undefined>
   formatTick: (time: number) => string
+  from: number
+  to: number
+  /** One of several plots: shorter, with a set margin so their time axes line up. */
+  stacked: boolean
 }) {
   const theme = useChartTheme()
   const option = useMemo(
-    () =>
-      timeSeriesOption(theme, {
+    () => ({
+      ...timeSeriesOption(theme, {
         lines,
+        from,
+        to,
         formatTick,
         formatTime: (time) => formatDateTime(new Date(time).toISOString()),
         formatValue: (value, line) => `${formatNumber(value, precision.get(line.key))}${unit ? ` ${unit}` : ""}`,
       }),
-    [theme, JSON.stringify(lines), unit],
+      ...(stacked && { grid: { left: 52, right: 12, top: 12, bottom: 24, containLabel: false } }),
+    }),
+    [theme, JSON.stringify(lines), unit, from, to, stacked],
   )
-  return <EChart option={option} label={`Readings${unit ? ` in ${unit}` : ""} over time`} className="h-64 w-full" />
+  return <EChart option={option} label={`Readings${unit ? ` in ${unit}` : ""} over time`} className={stacked ? "h-44 w-full" : "h-64 w-full"} />
 }
 
 /**
- * Chart for the largest group of numeric readings that share a unit.
- * ponytail: skips groups whose values are far apart (latitude and longitude share "deg"),
- * where one axis would flatten every line.
+ * The chosen readings over time, any of the device's numeric ones. Each unit has its own
+ * plot, so one axis never flattens the lines of another; all plots share one time range.
  */
 function TrendChart({
   readings,
+  charted,
+  onChange,
+  loading,
+  failed,
   points,
   precision,
   range,
 }: {
   readings: Measurement[]
+  charted: Measurement[]
+  onChange: (parameterUuids: string[]) => void
+  loading: boolean
+  failed: boolean
   points: Map<string, Point[]>
   precision: Map<string, number | undefined>
   range: string
 }) {
-  const groups = new Map<string, Measurement[]>()
-  for (const r of readings) groups.set(r.unit ?? "", [...(groups.get(r.unit ?? "") ?? []), r])
-  const group = [...groups.values()]
-    .filter((g) => g.length > 1)
-    .sort((a, b) => b.length - a.length)[0]
-    ?.slice(0, 6)
-  if (!group) return null
-  const latest = group.map((r) => Number(r.value)).filter(Number.isFinite)
-  const spread = Math.max(...latest) - Math.min(...latest)
-  if (!latest.length || spread > 0.5 * Math.max(...latest.map(Math.abs))) return null
-  const rows = new Map<number, Record<string, number>>()
-  group.forEach((r, index) => {
-    for (const p of points.get(r.parameter_uuid) ?? [])
-      rows.set(p.time, { ...rows.get(p.time), time: p.time, [`s${index}`]: p.value })
-  })
-  const data = [...rows.values()].sort((a, b) => a.time - b.time)
-  if (!data.length) return null
-  const [t0, t1] = [data[0].time, data[data.length - 1].time]
+  if (!readings.length) return null
+  const lines = charted.map((r, index) => ({ r, color: `var(--series-${index + 1})`, points: points.get(r.parameter_uuid) ?? [] }))
+  const units = [...new Set(charted.map((r) => r.unit ?? ""))]
+  const times = lines.flatMap((line) => line.points.map((p) => p.time))
+  const [t0, t1] = [Math.min(...times), Math.max(...times)]
   const tick = (value: number) =>
     new Date(value).toLocaleString([], {
       ...(t1 - t0 > 36 * 3_600_000
         ? { month: "short", day: "numeric" }
         : { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }),
     })
-  const unit = group[0].unit
-  return (
-    <Section title={unit ? `Readings in ${unit}` : "Readings"} meta={`Last ${range}`}>
-      <TrendPlot
-        lines={group.map((r, index) => ({
-          key: r.parameter_uuid,
-          name: r.label,
-          color: `var(--series-${index + 1})`,
-          points: points.get(r.parameter_uuid) ?? [],
-          connectNulls: true,
-        }))}
-        unit={unit}
-        precision={precision}
-        formatTick={tick}
-      />
-      <table aria-label="Chart legend" className="mt-2 w-full text-sm">
-        <thead className="text-muted-foreground">
-          <tr className="border-b">
-            <th className="h-8 text-left font-medium">Series</th>
-            <th className="pl-3 text-right font-medium">Min</th>
-            <th className="pl-3 text-right font-medium">Avg</th>
-            <th className="pl-3 text-right font-medium">Max</th>
-            <th className="pl-3 text-right font-medium">Last</th>
-          </tr>
-        </thead>
-        <tbody className="font-mono tabular-nums">
-          {group.map((r, index) => {
-            const values = (points.get(r.parameter_uuid) ?? []).map((p) => p.value)
-            const format = (value: number) =>
-              values.length ? formatNumber(value, precision.get(r.parameter_uuid)) : ""
-            return (
-              <tr key={r.parameter_uuid} className="h-8">
-                <td className="font-sans">
-                  <span
-                    aria-hidden="true"
-                    className="mr-2 inline-block h-0.5 w-3 align-middle"
-                    style={{ background: `var(--series-${index + 1})` }}
-                  />
-                  {r.label}
-                </td>
-                <td className="pl-3 text-right">{format(Math.min(...values))}</td>
-                <td className="pl-3 text-right">
-                  {format(values.reduce((sum, v) => sum + v, 0) / values.length)}
-                </td>
-                <td className="pl-3 text-right">{format(Math.max(...values))}</td>
-                <td className="pl-3 text-right">{format(values[values.length - 1])}</td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
-    </Section>
-  )
-}
-
-/** Where the device and its separately placed parameters have been (spec 009 US6). */
-function PlaceHistory({ org, device }: { org: string; device: DeviceDetail }) {
-  const { capabilities } = useHierarchyOrganization()
-  const [open, setOpen] = useState(false)
-  if (!capabilities.view) return null
-  return (
-    <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger asChild>
-        <Button type="button" variant="link" size="sm" className="h-auto p-0 text-meta">
-          History
-        </Button>
-      </SheetTrigger>
-      <SheetContent className="overflow-y-auto sm:max-w-md">
-        <SheetHeader>
-          <SheetTitle>Where {device.name} has been</SheetTitle>
-          <SheetDescription>Its places and its parameters placed on their own, newest first.</SheetDescription>
-        </SheetHeader>
-        <div className="px-4 pb-4">{open && <DevicePlaceHistory org={org} device={device} />}</div>
-      </SheetContent>
-    </Sheet>
-  )
-}
-
-function Detail({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <>
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 break-words">{children}</dd>
-    </>
-  )
-}
-
-function DeviceDetails({ org, device }: { org: string; device: DeviceDetail }) {
-  const profile = deviceProfile(device)
-  const configuration = configurationSummary(device)
-  return (
-    <Section title="Details">
-      <dl className="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm">
-        <Detail label="Profile">
-          {profile ? (
-            <>
-              <Link
-                className="text-primary underline-offset-4 hover:underline"
-                to={profilePath(org, profile.uuid)}
-              >
-                {profile.name}
-              </Link>
-              <span className="text-muted-foreground"> · rev {profile.revision}</span>
-            </>
-          ) : (
-            <span className="text-muted-foreground">None</span>
-          )}
-        </Detail>
-        {/* A hosted device's pipe belongs to another organization: its name, owner and state only (spec 031). */}
-        {device.pipe?.hosted ? (
-          <Detail label="Reports through">
-            <span>
-              {device.pipe.kind === "adapter" ? "Adapter" : "Gateway"} {device.pipe.name}
-              <span className="text-muted-foreground"> · {device.pipe.owner_organization_name}</span>
-            </span>{" "}
-            <Status value={device.pipe.online ? "online" : "unknown"} />
-          </Detail>
-        ) : (
-        /* An adapter-fed device reads through its adapter, never a gateway anyone manages. */
-        <Detail label={device.candidate ? via(org, device.candidate.gateway).kind : "Gateway"}>
-          {device.candidate?.gateway ? (
-            <Link
-              className="text-primary underline-offset-4 hover:underline"
-              to={via(org, device.candidate.gateway).to}
-            >
-              {via(org, device.candidate.gateway).name}
-            </Link>
-          ) : (
-            <span className="text-muted-foreground">{device.candidate ? via(org, null).name : "None"}</span>
-          )}
-        </Detail>
-        )}
-        <Detail label="Source">
-          {device.candidate ? (
-            <span className="font-mono">
-              {device.candidate.adapter?.serial ||
-                device.candidate.source_device_id ||
-                "Gateway measurements"}
-            </span>
-          ) : (
-            <span className="text-muted-foreground">Not assigned</span>
-          )}
-        </Detail>
-        <Detail label="Serial number">
-          {device.serial_number || <span className="text-muted-foreground">Not set</span>}
-        </Detail>
-        <Detail label="Place">
-          <span className="flex flex-wrap items-baseline gap-x-2">
-            {device.entity ? (
-              <Link
-                className="font-mono text-code break-all text-primary underline-offset-4 hover:underline"
-                to={hierarchyPath(org, device.entity.uuid)}
-              >
-                {device.entity.path.split("/").join(" / ")}
-              </Link>
-            ) : (
-              <span className="text-muted-foreground">Not placed</span>
-            )}
-            <PlaceHistory org={org} device={device} />
-          </span>
-        </Detail>
-        <Detail label="Site">
-          {device.site ? (
-            <span title="Daily, monthly and shift totals use this time zone.">
-              {device.site.name} · {device.site.timezone.replaceAll("_", " ")}
-            </span>
-          ) : (
-            <span className="text-muted-foreground">None (organization time zone)</span>
-          )}
-        </Detail>
-        {(device.parameter_placements?.length ?? 0) > 0 && (
-          <Detail label="Placed elsewhere">
-            <ul className="flex flex-col gap-0.5">
-              {device.parameter_placements!.map((placement) => (
-                <li key={placement.parameter_uuid}>
-                  <span className="text-muted-foreground">{placement.key} → </span>
-                  <span className="font-mono text-code break-all">{placement.path}</span>
-                </li>
-              ))}
-            </ul>
-          </Detail>
-        )}
-        {(device.tags?.length ?? 0) > 0 && (
-          <Detail label="Tags">
-            <span className="flex flex-wrap gap-1">
-              {device.tags!.map((tag) => (
-                <Badge key={tag} variant="outline">{tag}</Badge>
-              ))}
-            </span>
-          </Detail>
-        )}
-        {Object.entries(device.attributes ?? {}).map(([key, value]) => (
-          <Detail key={key} label={key}>
-            <span className="font-mono">{value === null ? "—" : String(value)}</span>
-          </Detail>
-        ))}
-        <Detail label="Configuration">
-          {configuration.details.length ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span
-                  tabIndex={0}
-                  className="cursor-help underline decoration-dotted underline-offset-4"
-                >
-                  {configuration.label}
-                </span>
-              </TooltipTrigger>
-              <TooltipContent>{configuration.details.join(" · ")}</TooltipContent>
-            </Tooltip>
-          ) : (
-            <span className="text-muted-foreground">{configuration.label}</span>
-          )}
-        </Detail>
-        {device.description && <Detail label="Description">{device.description}</Detail>}
-      </dl>
-    </Section>
-  )
-}
-
-/** Dashboards whose panels read this device, filtered from the dashboards list. */
-export function UsedIn({ org, device }: { org: string; device: DeviceDetail }) {
-  const canViewDashboards = useDashboardCapabilities(org).view
-  const dashboards = useQuery({
-    queryKey: ["dashboards", org],
-    queryFn: () => api.dashboards(org),
-    enabled: canViewDashboards,
-  })
-  const used = (dashboards.data ?? [])
-    .map((dashboard: Dashboard) => ({
-      dashboard,
-      panels: dashboard.widgets.filter(
-        (w) =>
-          w.config.sources?.some((s) => s.device_uuid === device.uuid) ||
-          w.config.devices?.some((d) => d.device_uuid === device.uuid),
-      ).length,
-    }))
-    .filter((item) => item.panels > 0)
-  return (
-    <Section title="Used in" meta={dashboards.data ? used.length : undefined}>
-      {dashboards.isPending ? (
-        <Skeleton className="h-6 w-full" />
-      ) : dashboards.error ? (
-        <p className="text-sm text-muted-foreground">Dashboards could not be loaded.</p>
-      ) : used.length ? (
-        <ul className="flex flex-col gap-2 text-sm">
-          {used.map(({ dashboard, panels }) => (
-            <li key={dashboard.uuid} className="flex justify-between gap-3">
-              <Link
-                className="min-w-0 truncate text-primary underline-offset-4 hover:underline block-link-target"
-                to={dashboardPath(org, dashboard.uuid)}
-              >
-                {dashboard.name}
-              </Link>
-              <span className="shrink-0 text-muted-foreground">
-                {panels === 1 ? "1 panel" : `${panels} panels`}
-              </span>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="text-sm text-muted-foreground">Not on any dashboard</p>
-      )}
-    </Section>
-  )
-}
-
-/** Episodes grouped by workflow or offline kind so a repeating alert reads as one line with its count. */
-function DeviceAlerts({ org, device }: { org: string; device: DeviceDetail }) {
-  const filter = `device=${encodeURIComponent(device.uuid)}`
-  const alerts = useQuery({
-    queryKey: ["alerts", org, filter + "&per_page=50"],
-    queryFn: () => api.alerts(org, filter + "&per_page=50"),
-    refetchInterval: 30_000,
-    refetchIntervalInBackground: false,
-  })
-  const groups = groupAlerts(alerts.data?.data ?? []).slice(0, 5)
-  // Exact per-group counts only when the device has more episodes than one page.
-  const truncated = (alerts.data?.meta.total ?? 0) > (alerts.data?.data.length ?? 0)
-  const totals = useQueries({
-    queries: groups.map((group) => {
-      const query = `${filter}&${group.apiFilter}&per_page=1`
-      return {
-        queryKey: ["alerts", org, query],
-        queryFn: () => api.alerts(org, query),
-        enabled: truncated,
-        staleTime: 30_000,
-      }
-    }),
-  })
-  const active = groups.filter((group) => group.active).length
-  const base = `/organizations/${encodeURIComponent(org)}/alerts`
   return (
     <Section
-      title="Alerts"
-      meta={alerts.data ? (active ? `${active} active` : "None active") : undefined}
+      title={units.length === 1 && units[0] ? `Readings in ${units[0]}` : "Readings over time"}
+      meta={`Last ${range}`}
       actions={
-        <Button asChild variant="link" size="sm" className="h-auto p-0">
-          <Link to={`${base}?${filter}`}>All alerts</Link>
-        </Button>
+        <SearchableMultiSelect
+          label="Charted readings"
+          labelHidden
+          showNames
+          className="w-64 max-w-full"
+          placeholder="Choose readings"
+          maximum={CHART_MAXIMUM}
+          values={charted.map((r) => r.parameter_uuid)}
+          options={readings.map((r) => ({
+            value: r.parameter_uuid,
+            label: r.label,
+            description: r.unit || undefined,
+            keywords: r.key,
+          }))}
+          onChange={onChange}
+        />
       }
     >
-      {alerts.isPending ? (
-        <Skeleton className="h-6 w-full" />
-      ) : alerts.error ? (
-        <p className="text-sm text-muted-foreground">Alerts could not be loaded.</p>
-      ) : groups.length ? (
-        <ul className="flex flex-col gap-3 text-sm">
-          {groups.map((group, index) => {
-            const count = totals[index]?.data?.meta.total ?? group.count
-            const latest = group.latest
-            return (
-              <li key={group.key}>
-                <div className="flex items-center justify-between gap-3">
-                  <Link
-                    className="min-w-0 truncate text-primary underline-offset-4 hover:underline block-link-target"
-                    to={
-                      count === 1
-                        ? `${base}/${encodeURIComponent(latest.uuid)}`
-                        : `${base}?${filter}&${group.filter}`
-                    }
-                  >
-                    {group.name}
-                  </Link>
-                  <StatusMark
-                    tone={group.active ? "critical" : "muted"}
-                    className="shrink-0 text-muted-foreground"
-                  >
-                    {group.active ? "Active" : "Cleared"}
-                  </StatusMark>
-                </div>
-                <p className="text-muted-foreground">
-                  {count === 1 ? "1 occurrence" : `${count.toLocaleString()} occurrences`}
-                  {latest.condition === "active" && latest.activated_at ? (
-                    <>
-                      {" "}· active since <RelativeTime at={latest.activated_at} />
-                    </>
-                  ) : latest.cleared_at ? (
-                    <>
-                      {" "}· last cleared <RelativeTime at={latest.cleared_at} />
-                    </>
-                  ) : null}
-                </p>
-              </li>
-            )
-          })}
-        </ul>
+      {!charted.length ? (
+        <p className="text-sm text-muted-foreground">Choose up to {CHART_MAXIMUM} readings to chart.</p>
+      ) : !times.length ? (
+        loading ? (
+          <Skeleton className="h-64 w-full" />
+        ) : (
+          <p role="status" className="text-sm text-muted-foreground">
+            {failed ? "The chart is unavailable right now." : `No readings in the last ${range}. A longer range may have some.`}
+          </p>
+        )
       ) : (
-        <p className="text-sm text-muted-foreground">No alerts</p>
+        <>
+          <div className="flex flex-col gap-4">
+            {units.map((unit) => (
+              <div key={unit} className="min-w-0">
+                {units.length > 1 && <p className="text-meta text-muted-foreground">{unit || "No unit"}</p>}
+                <TrendPlot
+                  stacked={units.length > 1}
+                  lines={lines
+                    .filter((line) => (line.r.unit ?? "") === unit)
+                    .map((line) => ({
+                      key: line.r.parameter_uuid,
+                      name: line.r.label,
+                      color: line.color,
+                      points: line.points,
+                      connectNulls: true,
+                    }))}
+                  unit={unit}
+                  precision={precision}
+                  formatTick={tick}
+                  from={t0}
+                  to={t1}
+                />
+              </div>
+            ))}
+          </div>
+          <table aria-label="Chart legend" className="mt-2 w-full text-sm">
+            <thead className="text-muted-foreground">
+              <tr className="border-b">
+                <th className="h-8 text-left font-medium">Series</th>
+                <th className="pl-3 text-right font-medium">Min</th>
+                {/* A narrow phone has room for three figures beside a name. */}
+                <th className="pl-3 text-right font-medium max-sm:hidden">Avg</th>
+                <th className="pl-3 text-right font-medium">Max</th>
+                <th className="pl-3 text-right font-medium">Last</th>
+              </tr>
+            </thead>
+            <tbody className="font-mono tabular-nums">
+              {lines.map(({ r, color, points }) => {
+                const values = points.map((p) => p.value)
+                const format = (value: number) =>
+                  values.length ? formatNumber(value, precision.get(r.parameter_uuid)) : "—"
+                return (
+                  <tr key={r.parameter_uuid} className="h-8">
+                    <td className="font-sans">
+                      <span
+                        aria-hidden="true"
+                        className="mr-2 inline-block h-0.5 w-3 align-middle"
+                        style={{ background: color }}
+                      />
+                      {r.label}
+                      {units.length > 1 && r.unit && <span className="ml-1 text-muted-foreground">{r.unit}</span>}
+                    </td>
+                    <td className="pl-3 text-right">{format(Math.min(...values))}</td>
+                    <td className="pl-3 text-right max-sm:hidden">
+                      {format(values.reduce((sum, v) => sum + v, 0) / values.length)}
+                    </td>
+                    <td className="pl-3 text-right">{format(Math.max(...values))}</td>
+                    <td className="pl-3 text-right">{format(values[values.length - 1])}</td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </>
       )}
     </Section>
   )
@@ -903,7 +729,7 @@ function DeviceLocation({
       <div className="flex flex-col gap-3">
         {!where ? null : position ? (
           <div className="flex flex-col gap-1">
-            <div className="h-48">
+            <div className="h-48 md:h-72">
               <Suspense fallback={<Skeleton className="h-full w-full" />}>
                 <LocationMap devices={marker} showLabels={false} />
               </Suspense>
@@ -944,59 +770,6 @@ function DeviceLocation({
       </div>
       {editing && (
         <LocationBindingSheet org={org} device={device} binding={binding} onClose={() => setEditing(false)} />
-      )}
-    </Section>
-  )
-}
-
-function RecentCommands({ org, device }: { org: string; device: DeviceDetail }) {
-  const commands = useQuery({
-    queryKey: ["device-commands", org, device.uuid],
-    queryFn: () => api.deviceCommands(org, device.uuid),
-    refetchInterval: 30_000,
-    refetchIntervalInBackground: false,
-  })
-  const label = (configurationUuid: string, parameterUuid: string) => {
-    const configuration = device.configurations.find((c) => c.uuid === configurationUuid)
-    return configuration
-      ? configurationProfile(configuration).parameters.find((p) => p.uuid === parameterUuid)
-          ?.label
-      : undefined
-  }
-  const items = (commands.data ?? []).slice(0, 3)
-  return (
-    <Section
-      title="Recent commands"
-      actions={
-        <Button asChild variant="link" size="sm" className="h-auto p-0">
-          <Link to={devicePath(org, device.uuid) + "/commands"}>Command log</Link>
-        </Button>
-      }
-    >
-      {commands.isPending ? (
-        <Skeleton className="h-6 w-full" />
-      ) : items.length ? (
-        <ul className="flex flex-col gap-3 text-sm">
-          {items.map((c) => (
-            <li key={c.uuid}>
-              <div className="flex justify-between gap-3">
-                <span className="min-w-0 truncate">
-                  {label(c.configuration_uuid, c.parameter_uuid) ?? "Parameter"}{" "}
-                  <span className="font-mono">{formatValue(c.value)}</span>
-                </span>
-                <span className="shrink-0 text-muted-foreground">
-                  <RelativeTime at={c.created_at} />
-                </span>
-              </div>
-              <div className="flex items-center gap-2 text-muted-foreground">
-                <Status value={c.status} />
-                <span className="truncate">· {c.actor_name}</span>
-              </div>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="text-sm text-muted-foreground">No commands yet</p>
       )}
     </Section>
   )

@@ -39,17 +39,24 @@ func aimed(d *drafting, device, site, dashboard string) map[string]map[string]an
 		"get_measurements":          hour(0),
 		"compare_measurements":      {"series": []any{hour(time.Hour), hour(0)}},
 		"total_usage":               {"sources": total["sources"], "from": total["from"], "to": total["to"]},
+		"list_places":               {"entity_uuid": site},
+		"find_readings":             {"within": []any{map[string]any{"entity_uuid": site}, map[string]any{"device_uuid": device}}},
+		"group_figures":             {"within": []any{map[string]any{"device_uuid": device}}, "by": "devices", "figure": "devices_now"},
 		"list_dashboards":           {"search": "iso-b"},
 		"get_dashboard":             {"dashboard_uuid": dashboard},
 		"save_dashboard":            {"name": "Changed", "dashboard_uuid": dashboard, "revision": 1, "document": noteDocument()},
 		"copy_dashboard":            {"source_dashboard_uuid": dashboard, "devices": []any{map[string]any{"device_uuid": device}}},
-		"search_guides":             {"query": "iso-b"},
-		"find_items":                {"kind": "place", "search": "iso-b"},
-		"read_thresholds":           {"device_uuid": device},
-		"propose_thresholds":        {"thresholds": []any{map[string]any{"device_uuid": device, "parameter_uuid": "00000000-0000-4000-8000-0000000a0001", "ranges": []any{map[string]any{"label": "Fine", "level": "normal"}}, "basis": "You said so."}}},
-		"work_on_device_profile":    {"action": "find_profiles", "arguments": map[string]any{"query": "iso-b"}},
-		"work_on_data_source":       {"action": "find", "arguments": map[string]any{"kind": "adapters", "query": "iso-b"}},
-		"work_on_automation":        {"action": "find_devices", "arguments": map[string]any{"device_uuid": device}},
+		"list_reports":              {"search": "iso-b"},
+		"get_report":                {"report_uuid": dashboard},
+		"save_report": {"report_uuid": dashboard, "revision": 1, "definition": map[string]any{"title": "Changed", "period": map[string]any{"unit": "month"},
+			"measures": []any{map[string]any{"id": "m", "name": "Energy", "readings": []any{map[string]any{"device_uuid": device, "parameter_uuid": "00000000-0000-4000-8000-0000000a0001"}}}}}},
+		"search_guides":          {"query": "iso-b"},
+		"find_items":             {"kind": "place", "search": "iso-b"},
+		"read_thresholds":        {"device_uuid": device},
+		"propose_thresholds":     {"thresholds": []any{map[string]any{"device_uuid": device, "parameter_uuid": "00000000-0000-4000-8000-0000000a0001", "ranges": []any{map[string]any{"label": "Fine", "level": "normal"}}, "basis": "You said so."}}},
+		"work_on_device_profile": {"action": "find_profiles", "arguments": map[string]any{"query": "iso-b"}},
+		"work_on_data_source":    {"action": "find", "arguments": map[string]any{"kind": "adapters", "query": "iso-b"}},
+		"work_on_automation":     {"action": "find_devices", "arguments": map[string]any{"device_uuid": device}},
 	}
 }
 
@@ -63,6 +70,9 @@ func Test_agent_tools_stay_inside_the_connections_organization(t *testing.T) {
 	exec(t, client, `insert into public.dashboards select (jsonb_populate_record(d, jsonb_build_object('id', 990001, 'uuid', '00000000-0000-4000-8000-0000000150b2',
 			'name', 'iso-b-board', 'organization_id', (select id from public.organizations where slug = 'harbour-shop')))).*
 		from public.dashboards d where uuid = '`+board+`'`)
+	exec(t, client, `insert into public.reports (uuid, organization_id, title, definition, revision, created_by, created_at, updated_at)
+		select '00000000-0000-4000-8000-0000000150b2', o.id, 'iso-b-report', '{"title": "iso-b-report"}', 1, (select id from public.users where email = '`+sharedOperator+`'), now(), now()
+		from public.organizations o where slug = 'harbour-shop'`)
 	// The person belongs to both organizations; the connection is Acme's.
 	agent := newDrafting(t, client, keys, sharedOperator, "draft")
 	before := value[string](t, client, `select md5(string_agg(d::text, '' order by d.id)) from public.dashboards d`)

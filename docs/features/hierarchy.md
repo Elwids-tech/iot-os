@@ -35,8 +35,13 @@ rewritten for the whole branch when an entity is renamed or moved. Entities nest
 
 - **Browse and search.** The Hierarchy page shows one level at a time, 100 children a
   page, with search by name, path name or path (25 a page). An entity's page has
-  **Points**, **Devices**, **History** and **Details** (attributes, time zone, location,
-  group memberships).
+  **Points**, **Devices**, **Dashboards**, **History** and **Details** (attributes, time
+  zone, location, group memberships).
+- **Icons and colors.** An entity can have an icon and a color (`#rrggbb`), chosen in its
+  form or with **Edit, icon and color…** in the tree. The icon is stored by name, out of
+  the list in [`icons.go`](../../apps/api-go/domain/entities/icons.go), which
+  [`icons.tsx`](../../apps/portal/src/hierarchy/icons.tsx) draws and groups: add an icon to
+  both. An entity without one shows the icon of its type, or a pin.
 - **Move.** A branch moves under another parent, or to the top level. The move dialog
   first shows its impact (`GET entities/{entity}/move-impact?parent=`): entities and
   devices in the branch, devices that get another site or time zone, and the integration
@@ -68,6 +73,44 @@ there keeps it while a later one (from a profile upgrade) is reported as a clash
 point whose parameter the device's current profile no longer has is reported as
 `not_in_configuration`. Points are computed on read; profile upgrades need nothing from
 the hierarchy.
+
+### Placing many devices
+
+Up to 500 devices are placed, moved or taken out together, all or none
+(`POST device-placements`; a null `entity_uuid` takes them out). The portal first asks
+`POST device-placements/review` what would change: how many are new here, move from
+another place or are already here, and which cannot be placed, such as archived ones,
+which it leaves out. Where two devices would bring a point of the same name to one
+place, the later one's points get its device's name in front (`PumpA.flow`) instead of
+the whole change being refused.
+
+- **Devices list:** select devices, then **Place in the hierarchy…** (**Move in the
+  hierarchy…** when all have a place) or **Take out of the hierarchy…**. The Place filter has **Not placed**.
+- **An entity's Devices tab:** **Add devices** lists those not placed yet, those at
+  another place (of a chosen branch) or all; devices already there can be moved on or
+  taken out together. The tree's row menu opens the same dialog.
+- The Hierarchy page says how many devices are not placed yet.
+
+## Dashboards on a place
+
+An entity shows up to 20 dashboards on its **Dashboards** tab, one at a time, and one
+dashboard can be on many entities (table `entity_dashboards`, code
+[`places.go`](../../apps/api-go/domain/dashboards/places.go)). They are attached on that
+tab, or under **Places in the hierarchy** in the dashboard's "…" menu. Attaching needs
+`Entity.manage` and gives nobody access: each person sees only the dashboards they can
+open. Archived dashboards are left out until they are restored. The dashboard is shown as
+saved; it is not filtered to the entity's devices.
+
+## Figures by place
+
+The assistant and a person's own AI app can ask what each place used or how it did, with
+`list_places` and `group_figures` ([how it is calculated](devices.md#figures-for-groups)).
+There is no page for it in the portal.
+
+- A place means its coverage: everything in it and below it, and the branches of its members.
+- A reading with a place of its own counts there, and not where its device is.
+- The present place decides for the whole period. A device that came during it is named with
+  where it was before.
 
 ## Groups and coverage
 
@@ -122,7 +165,9 @@ The portal API is under `/api/v1/organizations/{organization}` and described in 
 | `entity-types`, `entity-presets` | Types, rules and presets |
 | `entities`, `entities/search`, `entities/{entity}` | The tree, search, one entity; create, change, move, archive, restore |
 | `devices/{device}/placement`, `devices/{device}/placements` | Place, unplace, placement history |
+| `device-placements/review`, `device-placements` | Review, then place, move or take out up to 500 devices |
 | `devices/{device}/parameters/{parameter}/placement` | Place one parameter |
+| `entities/{entity}/dashboards`, `dashboards/{dashboard}/entities` | Dashboards on an entity, and the entities showing one |
 | `entities/{entity}/devices`, `entities/{entity}/points` | What is placed at an entity or in its branch |
 | `entities/{entity}/memberships` | Groups |
 | `entities/{entity}/history`, `entities/{entity}/branch-at`, `devices/{device}/place-history` | History |

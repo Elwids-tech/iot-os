@@ -131,8 +131,10 @@ test("lists what is out of automatic, why one was not released, and what was ove
   const dialog = page.getByRole("alertdialog")
   await expect(dialog).toContainText("Sends Auto to Mode, which puts the equipment back in automatic.")
   await dialog.getByRole("button", { name: "Release" }).click()
-  await expect(row("L03 blind group east")).toHaveCount(0)
+  // The open dialog hides the table, so the row counts as gone before the request is sent.
   await expect.poll(() => calls).toContainEqual({ method: "POST", path: `/api/v1/organizations/${org}/devices/${blind}/overrides/release`, body: { parameter_uuid: mode } })
+  await expect(dialog).toHaveCount(0)
+  await expect(row("L03 blind group east")).toHaveCount(0)
 
   await page.getByRole("radio", { name: "Ended" }).click()
   await expect(row("L03 blind group east")).toContainText("Released when its time ended")

@@ -1,6 +1,6 @@
 # ADR-070: AI Drafts Reports, and Only a Person Issues Them
 
-**Status:** Proposed
+**Status:** Accepted; amended by [ADR-082](ADR-082-reports-may-send-themselves.md)
 **Date:** 2026-12-24
 **Amends:** [ADR-064](ADR-064-agents-save-dashboards.md),
 [ADR-069](ADR-069-assistant-drafts-dashboards.md) and constitution principle V

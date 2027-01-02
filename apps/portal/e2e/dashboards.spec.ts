@@ -779,6 +779,40 @@ test("a picker opened right after another closes stays open on a busy page", asy
   expect(errors).toEqual([])
 })
 
+test("a picker keeps its options while the same list is read again", async ({ page }) => {
+  const { dashboards, errors } = await setup(page)
+  Object.assign(dashboards[0], { access: "organization", abilities: { edit: true, share: true, delete: true } })
+  await page.clock.install()
+  let reads = 0
+  let answer = () => {}
+  await page.route("**/dashboard-share-targets**", async (route) => {
+    if (++reads > 1) await new Promise<void>((resolve) => (answer = resolve))
+    return route.fulfill({ json: { data: { roles: [{ type: "role", id: 7, name: "Shift supervisors", detail: "6 members" }], users: [] } } })
+  })
+  await page.route("**/dashboards/first/access", (route) =>
+    route.fulfill({ json: { data: { owner: { id: 1, name: "Dashboard operator" }, access: "organization", shares: [] } } }),
+  )
+  await page.goto(basePath + "/first")
+  await page.getByRole("button", { name: "Share", exact: true }).click()
+  const dialog = page.getByRole("dialog", { name: "Share Plant overview" })
+  await dialog.getByRole("combobox", { name: "Add people or roles", exact: true }).click()
+  const option = page.getByRole("option", { name: "Shift supervisors · 6 members", exact: true })
+  await expect(option).toBeVisible()
+  // The connection drops and comes back once the list is old enough to read again.
+  await page.clock.fastForward(40_000)
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("offline"))
+    window.dispatchEvent(new Event("online"))
+  })
+  await expect.poll(() => reads).toBe(2)
+  await expect(page.locator("[cmdk-list]")).toHaveAttribute("aria-busy", "true")
+  await expect(option).toBeVisible()
+  await option.click()
+  await expect(dialog.getByRole("list", { name: "People and roles with access" })).toContainText("Shift supervisors")
+  answer()
+  expect(errors).toEqual([])
+})
+
 test("state and colour history panels select only compatible parameters", async ({
   page,
 }) => {
@@ -2389,7 +2423,7 @@ test("version history previews a revision and restores after a conflict reload",
   await open()
   await restore()
   await expect(sheet).toHaveCount(0)
-  expect(bodies).toEqual([{ revision: 3 }, { revision: 4 }])
+  await expect.poll(() => bodies).toEqual([{ revision: 3 }, { revision: 4 }])
   expect(errors).toEqual([])
 })
 
@@ -2693,7 +2727,10 @@ test("a copied dashboard link opens on the billing account's main address", asyn
   await page.route("**/organizations/*/context", (route) =>
     route.fulfill({ json: { data: { uuid: org, name: "Acme Manufacturing", slug: "acme", portal_url: "https://portal.example.org", capabilities: { devices: { manage: true, view: true } } } } }),
   )
+  // Until the organization's context has loaded, a copied link carries the page's own address.
+  const loaded = page.waitForResponse("**/organizations/*/context")
   await page.goto(basePath + "/first")
+  await (await loaded).finished()
   await page.getByRole("button", { name: "Copy link", exact: true }).click()
   await expect(page.getByText("Dashboard link copied")).toBeVisible()
   const copied = new URL(await page.evaluate(() => navigator.clipboard.readText()))
@@ -2701,3 +2738,82 @@ test("a copied dashboard link opens on the billing account's main address", asyn
   expect(copied.pathname).toBe(basePath + "/first")
 })
 
+
+test("a panel links to other dashboards, found by name or place, and its footer leads there", async ({ page }, info) => {
+  const { calls, dashboards, errors } = await setup(page)
+  const line = "99999999-9999-4999-8999-999999999991", hidden = "99999999-9999-4999-8999-999999999992"
+  dashboards.push(
+    { ...structuredClone(dashboards[1]!), uuid: line, name: "Line speeds" },
+    { ...structuredClone(dashboards[1]!), uuid: "99999999-9999-4999-8999-999999999993", name: "Water" },
+  )
+  // The other panel already leads to one this person cannot open: it stays, and is not named.
+  dashboards[0]!.widgets[1]!.config.dashboard_links = [hidden, "second"]
+  await page.route("**/dashboard-places", (route) =>
+    route.fulfill({ json: { data: [{ dashboard_uuid: line, uuid: "place", name: "North hall", path: "RiversidePlant/NorthHall" }] } }))
+  await page.goto(basePath + "/first")
+  const history = page.locator("#panel-chart")
+  await expect(history.getByRole("navigation", { name: "Linked dashboards" }).getByRole("link")).toHaveText(["Utilities"])
+
+  // Reading the dashboard is enough to start: choosing links opens its draft.
+  await menu(page)
+  await page.getByRole("menuitem", { name: "Link dashboards…" }).click()
+  const dialog = page.getByRole("dialog", { name: "Link dashboards to Current temperature" })
+  await dialog.getByRole("combobox", { name: "Dashboards" }).click()
+  const options = page.getByRole("listbox", { name: "Dashboards" }).getByRole("option")
+  await expect(options).toHaveCount(3)
+  await page.screenshot({ path: info.outputPath("picker.png") })
+  await page.getByPlaceholder(/^Search/).last().fill("riverside plant")
+  await expect(options).toHaveCount(1)
+  await options.filter({ hasText: "Line speeds" }).click()
+  await page.getByPlaceholder(/^Search/).last().fill("util")
+  await options.filter({ hasText: "Utilities" }).click()
+  await page.getByPlaceholder(/^Search/).last().fill("water")
+  await options.filter({ hasText: "Water" }).click()
+  await page.getByPlaceholder(/^Search/).last().fill("")
+  await page.screenshot({ path: info.outputPath("picked.png") })
+  await page.keyboard.press("Escape")
+  await expect(dialog.getByRole("combobox", { name: "Dashboards" })).toContainText("Line speeds, Utilities, Water")
+  await expect(page.getByRole("listbox", { name: "Dashboards" })).toHaveCount(0)
+  const results = await new AxeBuilder({ page }).include('[role="dialog"]').analyze()
+  expect(results.violations).toEqual([])
+  await dialog.getByRole("button", { name: "Apply to dashboard" }).click()
+  await expect(page.getByText("Unsaved changes", { exact: true })).toBeVisible()
+  expect(calls.writes).toBe(0)
+  await page.getByRole("button", { name: "Save dashboard", exact: true }).click()
+  await expect.poll(() => calls.writes).toBe(1)
+  expect(dashboards[0]!.widgets[0]!.config.dashboard_links).toEqual([line, "second", "99999999-9999-4999-8999-999999999993"])
+  expect(dashboards[0]!.widgets[1]!.config.dashboard_links).toEqual([hidden, "second"])
+
+  // One footer, with the names at its right end and those that do not fit in a menu.
+  const card = page.locator("#panel-status")
+  const links = card.getByRole("navigation", { name: "Linked dashboards" })
+  await expect(card.locator('[data-slot="widget-footer"]')).toHaveCount(1)
+  await expect(links.getByRole("link")).toHaveText(["Line speeds", "Utilities"])
+  const edges = await Promise.all([links, card].map(async (one) => { const box = (await one.boundingBox())!; return box.x + box.width }))
+  expect(edges[1]! - edges[0]!).toBeLessThan(24)
+  await page.screenshot({ path: info.outputPath("linked.png") })
+  await links.getByRole("button", { name: "1 more" }).click()
+  await expect(page.getByRole("menuitem", { name: "Water" })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await links.getByRole("link", { name: "Line speeds" }).click()
+  await expect(page).toHaveURL(`${basePath}/${line}`)
+  await expect(page.getByRole("heading", { level: 1, name: "Line speeds" })).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test("links are kept in the panel editor when the panel becomes another kind", async ({ page }) => {
+  const { calls, dashboards, errors } = await setup(page)
+  dashboards[0]!.widgets[0]!.config.dashboard_links = ["second"]
+  await page.goto(basePath + "/first?edit-panel=status")
+  const links = page.getByRole("combobox", { name: "Dashboards" })
+  await expect(links).toContainText("Utilities")
+  await page.getByRole("combobox", { name: "Visualization: Status" }).click()
+  await page.getByRole("option", { name: /Gauge/ }).first().click()
+  await expect(page.getByRole("combobox", { name: "Visualization: Gauge" })).toBeVisible()
+  await expect(links).toContainText("Utilities")
+  await page.getByRole("button", { name: "Apply to dashboard" }).click()
+  await page.getByRole("button", { name: "Save dashboard", exact: true }).click()
+  await expect.poll(() => calls.writes).toBe(1)
+  expect(dashboards[0]!.widgets[0]).toMatchObject({ type: "gauge", config: { dashboard_links: ["second"] } })
+  expect(errors).toEqual([])
+})

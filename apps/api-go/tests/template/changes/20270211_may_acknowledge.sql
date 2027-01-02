@@ -1,4 +1,4 @@
--- 20270121_may_acknowledge.sql: an alert says whether the person asking may acknowledge it
+-- 20270211_may_acknowledge.sql: an alert says whether the person asking may acknowledge it
 -- (spec 053). A recorded answer is that of a person who may manage devices, except the
 -- viewer's, and Asha's in Harbour Shop, where she may only view them; none of the alerts in
 -- those had told either. The alert the viewer was refused had told them, so they are refused

@@ -8,6 +8,7 @@ import type {
   WorkflowAlert,
 } from "@iot-os/api-client"
 import {
+  chartedByDefault,
   configurationSummary,
   connectivityStatus,
   deviceConnection,
@@ -353,5 +354,32 @@ describe("device connectivity (spec 018)", () => {
     )
     expect(offlineAfterText({ ...runtime, state: "unknown", offline_after_seconds: null }, null)).toBe("Automatic")
     expect(offlineAfterText({ ...runtime, state: "unknown", offline_after_seconds: null }, 3600)).toBe("1 h (set)")
+  })
+})
+
+describe("chartedByDefault", () => {
+  const reading = (parameter_uuid: string, unit: string | null, value: unknown) => ({ parameter_uuid, unit, value })
+
+  it("starts with the most readings that share a unit and are close in value", () => {
+    expect(
+      chartedByDefault([
+        reading("energy", "kWh", 100),
+        reading("l1", "V", 230),
+        reading("l2", "V", 231),
+        reading("latitude", "deg", 6.9),
+        reading("longitude", "deg", 79.8),
+        reading("altitude", "deg", 1),
+      ]),
+    ).toEqual(["l1", "l2"])
+  })
+
+  it("holds no more than the chart has colours for", () => {
+    expect(chartedByDefault(Array.from({ length: 9 }, (_, i) => reading(`t${i}`, "°C", 20 + i / 10)))).toHaveLength(6)
+  })
+
+  it("starts with one reading when none compare, never with a coordinate alone", () => {
+    expect(chartedByDefault([reading("latitude", "deg", 6.9), reading("speed", "km/h", 0)])).toEqual(["speed"])
+    expect(chartedByDefault([reading("latitude", "deg", 6.9), reading("longitude", "deg", 79.8)])).toEqual([])
+    expect(chartedByDefault([])).toEqual([])
   })
 })

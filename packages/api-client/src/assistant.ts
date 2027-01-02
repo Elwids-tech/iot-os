@@ -114,6 +114,50 @@ export type AssistantDashboardProposal = Omit<AssistantProposal, "section" | "ch
         result: { dashboard_uuid: string; panels: import("./dashboards").DashboardWidget[] } | null
       }
   )
+/** One thing a draft really changes in a report. */
+export type AssistantReportDifference = {
+  change: "added" | "changed" | "removed"
+  what: "report" | "period" | "measure" | "group" | "target" | "page" | "words"
+  id?: string
+  name?: string
+  /** The parts that differ. */
+  fields?: string[]
+}
+/** What a draft does to a report. `uuid` is null for a new one: its result names it once it is saved. */
+export type AssistantReportChange = {
+  report: { uuid: string | null; title: string }
+  starts_on: string
+  ends_on: string
+  changes: AssistantReportDifference[]
+  /** Parts of what was asked for that no page shows. */
+  left_out: string[]
+  /** Sentences left out because nobody gave their number. Older drafts have `null` when there are none. */
+  sentences_left_out: { page_id: string; field: "message" | "body" | "decision" | "actions"; sentence: string }[] | null
+  /** The report as it would be, while the draft waits. */
+  document?: {
+    definition: import("./reports").ReportDefinition
+    texts?: import("./reports").ReportTexts
+    /** Why these readers need each page, by its id. */
+    reasons?: Record<string, string>
+    /** Its figures: `reportPreview`. */
+    calculation_uuid: string
+  }
+}
+export type AssistantReportSaved = {
+  report_uuid: string
+  edition_uuid: string
+  name: string
+  revision: number
+  created: boolean
+  /** Whether it is a new period of a report that was there. */
+  prepared?: boolean
+}
+/** A management report drafted in the conversation, or a change to one, which the person saves or discards (spec 046). */
+export type AssistantReportProposal = Omit<AssistantProposal, "section" | "changes" | "before" | "evidence" | "diagnostics" | "result"> & {
+  section: "report_change"
+  changes: AssistantReportChange | []
+  result: AssistantReportSaved | null
+}
 /** One reading's thresholds as the assistant proposes them (spec 048 story 8). */
 export type AssistantThresholds = {
   profile: { uuid: string; name: string; devices: number }
@@ -201,7 +245,9 @@ export type AssistantConversation = {
   updated_at: string
 }
 /** What a conversation works on; it can hold several (spec 045). */
-export type AssistantSubjectKind = "general" | "profile" | "onboarding" | "automation" | "dashboard"
+export type AssistantSubjectKind = "general" | "profile" | "onboarding" | "automation" | "dashboard" | "report"
+/** The work a person can start; dashboards and reports are drafted in a general conversation. */
+export type AssistantWorkKind = Exclude<AssistantSubjectKind, "dashboard" | "report">
 export type AssistantSubject = {
   id: string
   kind: AssistantSubjectKind
@@ -215,7 +261,7 @@ export type AssistantSubject = {
 }
 /** A row of the one list of conversations, whatever they are about. */
 export type AssistantConversationRow = AssistantConversation & {
-  scope: "profile" | "automation" | "help" | "onboarding" | "dashboard"
+  scope: "profile" | "automation" | "help" | "onboarding" | "dashboard" | "report"
   adapter_uuid: string | null
   workflow_uuid: string | null
 }
@@ -241,7 +287,7 @@ export type FirmwareOffer = {
 export type AssistantDetail = AssistantConversation & {
   runs: AssistantRun[]
   sources: AssistantSource[]
-  proposals: (AssistantProposal | AssistantDashboardProposal | AssistantThresholdsProposal)[]
+  proposals: (AssistantProposal | AssistantDashboardProposal | AssistantReportProposal | AssistantThresholdsProposal)[]
   /** Left out when no onboarding is in the conversation. */
   adapter_proposals?: OnboardingProposal[]
   onboarding_state: OnboardingState | null
@@ -261,6 +307,15 @@ export type AssistantComparisonDefinition = {
   limit_assumed: boolean
   bucket: Exclude<import("./devices").CounterBucket, "15m"> | null
 }
+/** What the groups below a reply are of (spec 046 US8): places, devices, readings, figure and periods. */
+export type AssistantGroupsDefinition = Required<Pick<import("./devices").GroupFiguresQuery, "within" | "by" | "level" | "figure" | "readings" | "limit" | "count_together">> & {
+  /** The assistant chose the limit: the person never named it. */
+  limit_assumed: boolean
+  compared: { from: string; to: string } | null
+  /** False for a figure of now, whose period is the moment it was asked for. */
+  timed: boolean
+  draw: "bars" | "doughnut" | "table"
+}
 /**
  * A chart or table a reply shows (spec 045): what it is of, never a reading. The definition
  * is null once the person may not open a device it uses, or the device is gone.
@@ -274,6 +329,7 @@ export type AssistantView = {
 } & (
   | { kind: "panel"; definition: import("./dashboards").DashboardWidget | null }
   | { kind: "comparison"; definition: AssistantComparisonDefinition | null }
+  | { kind: "groups"; definition: AssistantGroupsDefinition | null }
 )
 export type AssistantEvent = {
   id: number
@@ -298,7 +354,7 @@ export type AssistantEvent = {
   }
 }
 export type AssistantThing = {
-  kind: "device" | "gateway" | "profile" | "adapter" | "automation" | "alert" | "dashboard" | "entity"
+  kind: "device" | "gateway" | "profile" | "adapter" | "automation" | "alert" | "dashboard" | "entity" | "report"
   uuid: string
 }
 export type AssistantNamedThing = AssistantThing & { name: string }
@@ -314,6 +370,8 @@ type AssistantPageView<Thing> = {
   mentions?: Thing[] | null
   /** The open dashboard has changes that are not saved. */
   editing?: boolean | null
+  /** What this portal can show beside the conversation: the assistant drafts a report only with `reports`. */
+  can_show?: "reports"[] | null
 }
 /** Where a message is sent from. What the person may not open is left out by the server. */
 export type AssistantPageContext = AssistantPageView<AssistantThing> & { page: string }
@@ -348,7 +406,7 @@ export type AssistantMessageInput = {
   source_ids?: string[]
   answers?: AssistantAnswer[]
   /** The work the person chose; without a UUID, something new. */
-  work?: { kind: Exclude<AssistantSubjectKind, "dashboard">; uuid?: string | null }
+  work?: { kind: AssistantWorkKind; uuid?: string | null }
   /** The subject `answers` belong to. */
   subject_id?: string
   /** The automation in the open editor. */
@@ -359,7 +417,7 @@ export type AssistantMessageInput = {
 export type AssistantAvailability = {
   enabled: boolean
   provider: AssistantProviderRef
-  kinds: Record<Exclude<AssistantSubjectKind, "dashboard">, boolean>
+  kinds: Record<AssistantWorkKind, boolean>
   readings: AssistantReadings
   supported_extensions: string[]
   max_file_bytes: number

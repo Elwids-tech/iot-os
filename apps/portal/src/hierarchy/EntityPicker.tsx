@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import type { EntitySummary } from "@iot-os/api-client"
 import { SearchableSelect } from "@iot-os/ui/components/searchable-select"
 import { api } from "../lib/api"
+import { EntityMark } from "./icons"
 import { entityLabel } from "./shared"
 
 /**
@@ -16,6 +17,7 @@ export function EntityPicker({
   onChange,
   selectedLabel,
   none,
+  extra = [],
   accept,
   help,
   error,
@@ -32,6 +34,8 @@ export function EntityPicker({
   /** The current value's label when it may not be in the loaded options, e.g. a device's path. */
   selectedLabel?: string
   none?: string
+  /** Choices beside the places, after `none`, e.g. "Not placed" in a filter. */
+  extra?: { value: string; label: string }[]
   /** Leaves out entities that cannot be chosen here, e.g. types that take no devices. */
   accept?: (entity: EntitySummary) => boolean
   help?: string
@@ -54,7 +58,8 @@ export function EntityPicker({
   const rows = (results.data?.data ?? []).filter((entity) => !accept || accept(entity))
   const options = [
     ...(none ? [{ value: "", label: none }] : []),
-    ...rows.map((entity) => ({ value: entity.uuid, label: entityLabel(entity) })),
+    ...(typed ? [] : extra),
+    ...rows.map((entity) => ({ value: entity.uuid, label: entityLabel(entity), icon: <EntityMark entity={entity} /> })),
   ]
   return (
     <SearchableSelect

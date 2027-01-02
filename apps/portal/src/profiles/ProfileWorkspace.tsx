@@ -41,6 +41,7 @@ import { ParametersSection } from "./ParametersSection"
 import { CalculationsSection } from "./CalculationsSection"
 import { ReviewSection } from "./ReviewSection"
 import { FirmwareSection } from "./FirmwareSection"
+import ProfileOfflineAlerts from "../connectivity/ProfileOfflineAlerts"
 import ProfileThresholds from "../thresholds/ProfileThresholds"
 import { ConflictReview } from "./ConflictReview"
 import {
@@ -67,6 +68,7 @@ const sections = [
   { key: "parameters", label: "Parameters" },
   { key: "calculations", label: "Calculations" },
   { key: "thresholds", label: "Thresholds" },
+  { key: "offline-alerts", label: "Offline alerts" },
   { key: "firmware", label: "Firmware" },
   { key: "review", label: "Review" },
 ]
@@ -82,8 +84,8 @@ function Workspace() {
   const cache = useQueryClient()
   const base =
     "/organizations/" + studio.org + "/device-profiles/" + profile.uuid
-  // Reading thresholds needs to see devices.
-  const tabs = sections.filter((item) => item.key !== "thresholds" || deviceCapabilities.view)
+  // Both are about the devices, and need to see them.
+  const tabs = sections.filter((item) => (item.key !== "thresholds" && item.key !== "offline-alerts") || deviceCapabilities.view)
   const current = tabs.some((item) => item.key === section)
     ? section
     : "overview"
@@ -249,6 +251,8 @@ function Workspace() {
             <CalculationsSection />
           ) : current === "thresholds" ? (
             <ProfileThresholds />
+          ) : current === "offline-alerts" ? (
+            <ProfileOfflineAlerts key={profile.uuid} />
           ) : current === "firmware" ? (
             <FirmwareSection />
           ) : (

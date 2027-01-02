@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strconv"
 	"strings"
+	"time"
 
 	"go.laravel.com/db"
 
@@ -33,7 +34,9 @@ type AgentRefusal struct {
 	NotFound bool
 	Denied   bool
 	Status   int
-	Message  string
+	// Code says more than the Status: too_many or too_slow.
+	Code    string
+	Message string
 	// Details name what is wrong, by field, of a refusal with a Status.
 	Details *php.Object
 }
@@ -145,9 +148,13 @@ func AgentFindDevices(ctx context.Context, in *access.Context, portalURL string,
 		if view.Profile != nil {
 			profile = phpOf(view.Profile)
 		}
+		var at php.Value
+		if view.Entity != nil && in.Can(deviceEntityView) {
+			at = pairs("uuid", view.Entity.UUID, "name", view.Entity.Name, "path", view.Entity.Path)
+		}
 		listed = append(listed, pairs("uuid", view.UUID, "code", view.Code, "name", view.Name, "lifecycle", view.Lifecycle,
 			"presence", view.Presence, "last_seen_at", iso8601(found[i].LastSeenAt), "deployment_status", view.DeploymentStatus,
-			"profile", profile, "site", site, "tags", phpOf(view.Tags), "portal_url", portal(portalURL, in, "devices/"+view.UUID)))
+			"profile", profile, "site", site, "place", at, "tags", phpOf(view.Tags), "portal_url", portal(portalURL, in, "devices/"+view.UUID)))
 		targets = append(targets, view.UUID)
 	}
 
@@ -161,6 +168,7 @@ func AgentListAlerts(ctx context.Context, in *access.Context, portalURL string, 
 	if invalid := rules.Validate(arguments, [][2]string{
 		{"condition", "nullable|in:" + strings.Join(alertConditionsAllowed, ",")}, {"kind", "nullable|in:" + strings.Join(alertKinds, ",")},
 		{"device_uuid", "nullable|uuid"}, {"site_uuid", "nullable|uuid"}, {"entity_uuid", "nullable|uuid"}, {"workflow_uuid", "nullable|uuid"},
+		{"raised_from", "nullable|date"}, {"raised_to", "nullable|date"},
 		{"cursor", "nullable|string|max:20|regex:/^[1-9][0-9]*$/"}, {"limit", "nullable|integer|min:1|max:50"},
 	}); invalid.Any() {
 		return nil, &AgentRefusal{Invalid: invalid}, nil
@@ -182,6 +190,19 @@ func AgentListAlerts(ctx context.Context, in *access.Context, portalURL string, 
 	if kind := text("kind"); kind != "" {
 		filter.kinds = []string{kind}
 	}
+	for field, at := range map[string]*time.Time{"raised_from": &filter.from, "raised_to": &filter.to} {
+		if asked := text(field); asked != "" {
+			read, valid := rules.ParseTime(asked)
+			if !valid {
+				return nil, refusedField(field, "Send a time as ISO 8601."), nil
+			}
+			*at = read
+			// Those raised in a period, whether they are over or not.
+			if text("condition") == "" {
+				filter.condition = ""
+			}
+		}
+	}
 	page, limit := paging(arguments)
 	where, args, err := alertConditions(ctx, in.OrganizationID, filter)
 	if err != nil {
@@ -200,7 +221,7 @@ func AgentListAlerts(ctx context.Context, in *access.Context, portalURL string, 
 	if err != nil {
 		return nil, nil, err
 	}
-	views, err := alertViews(ctx, in, found)
+	views, err := alertViewsFor(ctx, in, found)
 	if err != nil {
 		return nil, nil, err
 	}

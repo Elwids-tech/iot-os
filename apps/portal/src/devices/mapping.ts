@@ -38,13 +38,6 @@ export function metricFits(
   )
 }
 
-/** The parameter type a Sparkplug datatype reads as natively. */
-function nativeType(datatype: string) {
-  if (integers.includes(datatype)) return "integer"
-  if (datatype === "Float" || datatype === "Double") return "number"
-  return Object.entries(accepted).find(([, types]) => types.includes(datatype))?.[0]
-}
-
 const normalize = (value: string) => value.toLowerCase().replace(/[\s._-]/g, "")
 
 /**
@@ -89,39 +82,18 @@ export function sourceProblems(
     })
 }
 
-/** True when the mapping is exactly the automatic match, with no command or conversion changed. */
-export function isAutoMatch(mapping: DeviceMapping | undefined, match: DeviceMapping | undefined) {
-  return Boolean(
-    mapping &&
-      match &&
-      mapping.metric === match.metric &&
-      (mapping.command_metric ?? null) === (match.command_metric ?? null) &&
-      (mapping.conversion_mode ?? "profile") === "profile",
-  )
-}
-
-/**
- * Units only matter when the source is not already in the stored form: the profile declares an
- * incoming conversion, the source type differs from the parameter's, or the device sets its own.
- * Discovered Sparkplug metrics carry no unit, so the profile's incoming unit stands in for it.
- */
-export function conversionMatters(
-  parameter: Parameter,
-  mapping: DeviceMapping,
-  metric: SparkplugMetric | undefined,
-) {
-  return (
-    (mapping.conversion_mode ?? "profile") !== "profile" ||
-    Boolean(parameter.ingress_conversion) ||
-    (metric !== undefined && nativeType(metric.datatype) !== parameter.data_type)
-  )
-}
-
-/** "× 0.1 + 0", the short form for a row; the full equation lives in the expanded fields. */
+/** "from °F × 0.5556 − 17.78", the short form for a row; the full equation is in the fields. */
 export function conversionShort(conversion: IngressConversion | null | undefined) {
   if (!conversion) return null
-  const from = conversion.source_unit ? `from ${conversion.source_unit} ` : ""
-  return `${from}× ${conversion.multiplier} + ${conversion.offset}`
+  const short = (value: number) => String(Number(value.toPrecision(4)))
+  const { source_unit, multiplier, offset } = conversion
+  return [
+    source_unit && `from ${source_unit}`,
+    multiplier !== 1 && `× ${short(multiplier)}`,
+    offset !== 0 && `${offset < 0 ? "−" : "+"} ${short(Math.abs(offset))}`,
+  ]
+    .filter(Boolean)
+    .join(" ")
 }
 
 export type DraftProblems = {
@@ -184,4 +156,95 @@ export function sameConfiguration(draft: DeviceDraft, definition: DeviceDefiniti
     draft.birth_revision === definition.birth_revision &&
     rows(draft.mappings) === rows(definition.mappings)
   )
+}
+
+/**
+ * Where a reading's row stands: something keeps it from working, this device sets it in its own
+ * way, it matched by name, or this source has never sent it and it may stay unconnected.
+ */
+export type MappingGroup = "attention" | "own" | "matched" | "absent"
+
+export function mappingGroup({
+  parameter,
+  mapping,
+  match,
+  metrics,
+  required,
+  problem = false,
+}: {
+  parameter: Parameter
+  mapping: DeviceMapping | undefined
+  match: DeviceMapping | undefined
+  /** What the source sends; undefined while it is not known. */
+  metrics: SparkplugMetric[] | undefined
+  required: boolean
+  problem?: boolean
+}): MappingGroup {
+  if (problem) return "attention"
+  if (!mapping) return required ? "attention" : "absent"
+  if (metrics && !metrics.some((m) => m.name === mapping.metric)) return "attention"
+  const mode = mapping.conversion_mode ?? "profile"
+  // An adapter's decoder converts units itself and turns the conversion off for every reading,
+  // so "none" is this device's own choice only where the profile has one to turn off.
+  const ownConversion = mode === "custom" || (mode === "none" && Boolean(parameter.ingress_conversion))
+  const ownCommand = Boolean(mapping.command_metric) && mapping.command_metric !== mapping.metric
+  return match?.metric !== mapping.metric || ownConversion || ownCommand ? "own" : "matched"
+}
+
+/** The conversion a mapping applies, wherever it is set. */
+export function activeConversion(parameter: Parameter | undefined, mapping: DeviceMapping): IngressConversion | null {
+  const mode = mapping.conversion_mode ?? "profile"
+  if (mode === "none") return null
+  return (mode === "custom" ? mapping.ingress_conversion : parameter?.ingress_conversion) ?? null
+}
+
+type Configured = Pick<DeviceDraft, "artifact_uuid" | "candidate_uuid" | "birth_revision" | "mappings"> & {
+  profile: { uuid: string; name: string; revision: number }
+  parameters: Parameter[]
+}
+
+/** A stored configuration in the draft's terms, to compare the two. */
+export const configured = (definition: DeviceDefinition, profile: Pick<Configured, "profile" | "parameters">): Configured => ({
+  artifact_uuid: definition.profile_artifact_uuid,
+  candidate_uuid: definition.source.candidate_uuid,
+  birth_revision: definition.birth_revision,
+  mappings: definition.mappings,
+  ...profile,
+})
+
+/** What differs between two configurations, a sentence for each thing a person would call a change. */
+export function configurationChanges(before: Configured, after: Configured): string[] {
+  const changes: string[] = []
+  if (before.profile.uuid !== after.profile.uuid)
+    changes.push(`Profile ${after.profile.name}, revision ${after.profile.revision}, instead of ${before.profile.name}`)
+  else if (before.artifact_uuid !== after.artifact_uuid)
+    changes.push(`Profile revision ${after.profile.revision} instead of ${before.profile.revision}`)
+  if (before.candidate_uuid !== after.candidate_uuid) changes.push("Another source")
+  else if (before.birth_revision !== after.birth_revision)
+    changes.push(`The source's metrics as in its announced revision ${after.birth_revision}`)
+
+  const parameterOf = (side: Configured, uuid: string) => side.parameters.find((p) => p.uuid === uuid)
+  const name = (uuid: string) => (parameterOf(after, uuid) ?? parameterOf(before, uuid))?.label ?? uuid
+  const was = new Map(before.mappings.map((m) => [m.parameter_uuid, m]))
+  const is = new Map(after.mappings.map((m) => [m.parameter_uuid, m]))
+  const list = (uuids: string[]) => uuids.map(name).join(", ")
+  const added = [...is.keys()].filter((uuid) => !was.has(uuid))
+  const removed = [...was.keys()].filter((uuid) => !is.has(uuid))
+  if (added.length) changes.push(`Connected: ${list(added)}`)
+  if (removed.length) changes.push(`No longer connected: ${list(removed)}`)
+  for (const [uuid, now] of is) {
+    const then = was.get(uuid)
+    if (!then) continue
+    if (then.metric !== now.metric) changes.push(`${name(uuid)}: comes from ${now.metric} instead of ${then.metric}`)
+    const conversion = activeConversion(parameterOf(after, uuid), now)
+    if (conversionShort(activeConversion(parameterOf(before, uuid), then)) !== conversionShort(conversion))
+      changes.push(conversion ? `${name(uuid)}: converted ${conversionShort(conversion)}` : `${name(uuid)}: saved as sent`)
+    // A target that follows the reading's own metric is not a change of its own.
+    const follows = (m: DeviceMapping) => (m.command_metric === m.metric ? "same" : (m.command_metric ?? null))
+    if (follows(then) !== follows(now))
+      changes.push(
+        `${name(uuid)}: ${!now.command_metric ? "commands off" : follows(now) === "same" ? "commands allowed" : `commands go to ${now.command_metric}`}`,
+      )
+  }
+  return changes
 }

@@ -151,7 +151,11 @@ func (a *workspaceReply) context(ctx context.Context, c *conversation) (string, 
 			// Earlier replies in the conversation may say otherwise.
 			data.Set("readings_now", map[bool]string{true: "on", false: "off"}[on])
 		}
-		if open := pageFor(decoded(a.run.PageContext), on); len(open.Keys) > 0 {
+		open := pageFor(decoded(a.run.PageContext), on)
+		if err := a.sayWhere(ctx, open); err != nil {
+			return "", err
+		}
+		if len(open.Keys) > 0 {
 			data.Set("on_page", open)
 		}
 		work, earlier, err := a.elsewhere(ctx, c)
@@ -197,7 +201,7 @@ func (a *workspaceReply) elsewhere(ctx context.Context, c *conversation) (work, 
 		}
 		names[view.SubjectID] = kind + ": " + name
 		one := object("kind", kind, "uuid", lookup(target, "uuid"), "name", name, "current", view.SubjectID == c.SubjectID)
-		if kind == "dashboard" {
+		if kind == "dashboard" || kind == "report" {
 			last, err := db.Select[struct{ Status, Name string }](ctx, `select case when section = 'dashboard_panels' and status = 'applied' then 'given' else status end as status, summary as name from public.assistant_proposals where subject_id = ?::uuid order by created_at desc, id desc limit 1`, view.SubjectID)
 			if err != nil {
 				return nil, nil, err
@@ -211,10 +215,10 @@ func (a *workspaceReply) elsewhere(ctx context.Context, c *conversation) (work, 
 				}
 				one.Set("last_change", map[string]string{"pending": "a draft that waits: the person has not saved or discarded it", "applied": "saved by the person",
 					"given": "put into the person's open editor, for them to save", "dismissed": "discarded by the person, not saved",
-					"superseded": "nothing waits to be saved: it was changed back, or the dashboard changed first"}[change.Status])
+					"superseded": "nothing waits to be saved: it was changed back, or the " + kind + " changed first"}[change.Status])
 			}
 			if target == nil && view.removed() {
-				one.Set("name", "a dashboard that was deleted")
+				one.Set("name", "a "+kind+" that was deleted")
 			}
 			names[view.SubjectID] = kind + ": " + rules.String(one.Values["name"])
 		}

@@ -57,7 +57,7 @@ type AlertBase = {
   poll_interval_seconds: number | null;
   grace_seconds: number | null;
   stopped_reason: ConnectivityStopReason | null;
-  /** Opened while its subject was muted (spec 018 pull request 3). */
+  /** Kept aside: it opened while its subject was muted, and is left out of lists unless asked for. */
   muted: boolean;
   /** Opened while its subject was flapping, so nobody was notified. */
   held: boolean;
@@ -203,6 +203,28 @@ export type AlertNotificationPage = {
 export type AlertNotificationSummary = {
   unread: number;
   newest_unread_activation_id: string | null;
+  /** How many of your own alerts (`for=me`) are active and nobody has acknowledged. */
+  waiting: number;
+};
+
+/** What an alert watches and its value now, asked for after the list (spec 056). */
+export type AlertReading = {
+  alert_uuid: string;
+  /** The reading nearest to the alert; null for alerts that watch none, such as offline ones. */
+  watched: {
+    device_uuid: string;
+    parameter_uuid: string;
+    /** Null for a device that is gone. */
+    name: string | null;
+    unit: string | null;
+    /** The decimals its profile shows it with. */
+    precision: number | null;
+    /** Set only when one comparison of this one reading, over no window, decides the alert. */
+    limit: AlertTrigger["condition"];
+    sustained_seconds: number | null;
+  } | null;
+  /** The newest value now, never the value that raised the alert. Null without a `limit`, or when it never reported. */
+  reading: import("./readings").ReadingNow | null;
 };
 /** Exactly one: chosen notifications, every one up to the newest shown, or every one for an alert. */
 export type AlertNotificationReadInput = { ids: string[] } | { up_to: string } | { alert_uuid: string };

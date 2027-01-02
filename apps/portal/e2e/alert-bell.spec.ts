@@ -298,20 +298,19 @@ test("Mark all read stops at the newest one shown, and Show older pages in place
   await expect(list(page)).toBeHidden();
 });
 
-test("at phone width the bell is an icon and its list fits without sideways scroll", async ({ page }) => {
+test("at phone width What I was told takes the bell's place and fits without sideways scroll", async ({ page }) => {
   await setup(page, {
     notifications: [notification(1, { workflow: { uuid: "b0000000-0000-4000-8000-000000000001", name: "Compressor discharge temperature above the high-limit setpoint for more than ten minutes" } })],
   });
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto(`${base}/alerts`);
-  await bell(page).click();
-  await expect(list(page).getByRole("link", { name: /Compressor discharge/ })).toBeVisible();
+  await page.getByRole("button", { name: "More actions" }).click();
+  await expect(bell(page)).toHaveCount(0);
+  await page.getByRole("link", { name: "What I was told" }).click();
+  await expect(page.getByRole("link", { name: /Compressor discharge/ })).toBeVisible();
   await settled(page);
-  const box = (await list(page).boundingBox())!;
-  expect(box.x).toBeGreaterThanOrEqual(0);
-  expect(box.x + box.width).toBeLessThanOrEqual(375);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
-  expect((await new AxeBuilder({ page }).include('[data-slot="popover-content"]').analyze()).violations).toEqual([]);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
 
 test("people without device view get no bell and no polling", async ({ page }) => {

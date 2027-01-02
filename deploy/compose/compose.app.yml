@@ -52,6 +52,8 @@ services:
       WEBPUSH_VAPID_SUBJECT: ${WEBPUSH_VAPID_SUBJECT:-}
       IOT_ASSISTANT_PROVIDER: ${IOT_ASSISTANT_PROVIDER:-openai}
       IOT_ASSISTANT_ENABLED: ${IOT_ASSISTANT_ENABLED:-false}
+      # Product analytics (spec 055) goes here instead of PostHog: tooling/analytics/receiver.py.
+      IOT_PRODUCT_ANALYTICS_HOST: ${IOT_PRODUCT_ANALYTICS_HOST:-}
       IOT_AGENTS_ENABLED: ${IOT_AGENTS_ENABLED:-false}
       IOT_AGENTS_REDIRECT_DOMAINS: ${IOT_AGENTS_REDIRECT_DOMAINS:-*}
       IOT_PARTNER_CONNECTIONS_ENABLED: ${IOT_PARTNER_CONNECTIONS_ENABLED:-false}
@@ -85,6 +87,9 @@ services:
       - assistant-private:/app/storage/app/private/assistant
       # Brand images (spec 036): kept across rebuilds, and shared with the scheduler that prunes them.
       - branding-private:/app/storage/app/private/branding
+      # The PDFs of issued reports (spec 046), shared with the worker that writes them and the
+      # scheduler that removes those without a report.
+      - reports-private:/app/storage/app/private/reports
     ports:
       - "${IOT_API_PORT:-8001}:8000"
     depends_on:
@@ -153,7 +158,8 @@ services:
     volumes:
       - assistant-private:/app/storage/app/private/assistant
       - branding-private:/app/storage/app/private/branding
-    entrypoint: ["chown", "-R", "app:app", "/app/storage/app/private/assistant", "/app/storage/app/private/branding"]
+      - reports-private:/app/storage/app/private/reports
+    entrypoint: ["chown", "-R", "app:app", "/app/storage/app/private/assistant", "/app/storage/app/private/branding", "/app/storage/app/private/reports"]
     restart: "no"
     network_mode: none
 
@@ -227,6 +233,23 @@ services:
     networks:
       - internal
 
+  # Calculates, draws and issues reports (spec 046), away from alerts and commands.
+  reports-worker:
+    image: *api-image
+    build: *api-build
+    environment: *api-environment
+    command: ["/app/api", "queue:work", "--queue=reports", "--sleep=1", "--max-time=3600"]
+    volumes:
+      - branding-private:/app/storage/app/private/branding
+      - reports-private:/app/storage/app/private/reports
+    depends_on:
+      api:
+        condition: service_healthy
+    mem_limit: 256m
+    stop_grace_period: 135s
+    restart: unless-stopped
+    networks: [internal]
+
   # Runs the scheduled tasks (ledger pruning, assistant recovery, heartbeats) as the
   # release's scheduler service does.
   scheduler:
@@ -236,6 +259,7 @@ services:
     command: ["/app/api", "schedule:work"]
     volumes:
       - branding-private:/app/storage/app/private/branding
+      - reports-private:/app/storage/app/private/reports
     depends_on:
       api:
         condition: service_healthy
@@ -288,3 +312,4 @@ services:
 volumes:
   assistant-private:
   branding-private:
+  reports-private:

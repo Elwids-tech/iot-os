@@ -1,0 +1,1736 @@
+{
+ "schema_version": 1,
+ "calculation_version": 1,
+ "title": "Operations review",
+ "subtitle": null,
+ "organization": "Example Foods",
+ "logo": true,
+ "timezone": "Europe/London",
+ "period": {
+  "starts_on": "2026-11-01",
+  "ends_on": "2026-11-30",
+  "label": "November 2026",
+  "days": 30,
+  "counted_until": null
+ },
+ "compared": {
+  "starts_on": "2026-10-01",
+  "ends_on": "2026-10-31",
+  "label": "October 2026",
+  "days": 31,
+  "counted_until": null
+ },
+ "pages": [
+  {
+   "id": "p1",
+   "component": "figures",
+   "message": {
+    "text": "Energy fell, and compressed air is the problem",
+    "by": "person"
+   },
+   "body": {
+    "text": "This report covers 26 devices in November 2026, compared with October, which is 1 day longer. Energy was 123,480 kWh, 7.7% less than October, which is better, and 14,020 kWh under target. Cost of energy was 24,696 EUR, 7.7% less than October. Store 1 was above −18 °C for longest, 2 h.",
+    "by": "platform"
+   },
+   "figures": [
+    {
+     "id": "f1",
+     "measure": "energy",
+     "label": "Energy",
+     "of": {
+      "name": "All 24 devices",
+      "devices": 24
+     },
+     "figure": "total",
+     "unit": "kWh",
+     "text": "123,480 kWh",
+     "value": 123480,
+     "compared_text": "133,716 kWh in October",
+     "compared_value": 133715.7,
+     "difference_text": "7.7% less than October",
+     "difference_percent": -7.7,
+     "per_day": {
+      "text": "4,116 kWh a day",
+      "compared_text": "4,313 kWh a day in October",
+      "difference_text": "4.6% less than October"
+     },
+     "target": {
+      "value": 137500,
+      "text": "137,500 kWh",
+      "difference_text": "14,020 kWh under target",
+      "met": true
+     },
+     "verdict": "better",
+     "limit": null,
+     "price": null,
+     "covered_percent": 100,
+     "compared_covered_percent": 100,
+     "marks": [],
+     "from_edition": null,
+     "problem": null
+    },
+    {
+     "id": "f2",
+     "measure": "energy",
+     "label": "Cost of energy",
+     "of": {
+      "name": "All 24 devices",
+      "devices": 24
+     },
+     "figure": "cost",
+     "unit": "EUR",
+     "text": "24,696 EUR",
+     "value": 24696,
+     "compared_text": "26,743 EUR in October",
+     "compared_value": 26743.14,
+     "difference_text": "7.7% less than October",
+     "difference_percent": -7.7,
+     "per_day": {
+      "text": "823.20 EUR a day",
+      "compared_text": "862.68 EUR a day in October",
+      "difference_text": "4.6% less than October"
+     },
+     "target": null,
+     "verdict": null,
+     "limit": null,
+     "price": "At 0.20 EUR for each kWh",
+     "covered_percent": 100,
+     "compared_covered_percent": 100,
+     "marks": [],
+     "from_edition": null,
+     "problem": null
+    },
+    {
+     "id": "f3",
+     "measure": "energy",
+     "label": "Energy",
+     "of": {
+      "name": "Compressed air",
+      "devices": 2
+     },
+     "figure": "total",
+     "unit": "kWh",
+     "text": "17,780 kWh",
+     "value": 17780,
+     "compared_text": "15,250 kWh in October",
+     "compared_value": 15249.8,
+     "difference_text": "16.6% more than October",
+     "difference_percent": 16.6,
+     "per_day": {
+      "text": "592.7 kWh a day",
+      "compared_text": "491.9 kWh a day in October",
+      "difference_text": "20.5% more than October"
+     },
+     "target": {
+      "value": 16000,
+      "text": "16,000 kWh",
+      "difference_text": "1,780 kWh over target",
+      "met": false
+     },
+     "verdict": "worse",
+     "limit": null,
+     "price": null,
+     "covered_percent": 100,
+     "compared_covered_percent": 100,
+     "marks": [],
+     "from_edition": null,
+     "problem": null
+    },
+    {
+     "id": "f4",
+     "measure": "cold",
+     "label": "Cold storage above −18 °C, added up",
+     "of": {
+      "name": "All 2 devices",
+      "devices": 2
+     },
+     "figure": "time_above",
+     "unit": "°C",
+     "text": "2 h",
+     "value": 7200,
+     "compared_text": "6 h in October",
+     "compared_value": 21600,
+     "difference_text": "4 h less than October",
+     "difference_percent": -66.7,
+     "per_day": null,
+     "target": null,
+     "verdict": "better",
+     "limit": {
+      "value": -18,
+      "text": "−18 °C",
+      "set_by": "person"
+     },
+     "price": null,
+     "covered_percent": 100,
+     "compared_covered_percent": 100,
+     "marks": [],
+     "from_edition": null,
+     "problem": null
+    }
+   ]
+  },
+  {
+   "id": "p2",
+   "component": "comparison",
+   "message": {
+    "text": "Compressed air is the one area far over its target",
+    "by": "person"
+   },
+   "body": null,
+   "comparison": {
+    "columns": [
+     {
+      "measure": "energy",
+      "label": "Energy",
+      "unit": "kWh",
+      "figure": "total",
+      "limit": null,
+      "price": null
+     },
+     {
+      "measure": "energy",
+      "label": "Cost of energy",
+      "unit": "EUR",
+      "figure": "cost",
+      "limit": null,
+      "price": "At 0.20 EUR for each kWh"
+     }
+    ],
+    "draw": "bars",
+    "bars": {
+     "column": 0,
+     "lowest": 0,
+     "highest": 50000
+    },
+    "shares": null,
+    "rows": [
+     {
+      "name": "Compressed air",
+      "group": "g3",
+      "device_uuid": null,
+      "cells": [
+       {
+        "text": "17,780",
+        "value": 17780,
+        "compared_value": 15249.8,
+        "difference_text": "+16.6%",
+        "target": {
+         "value": 16000,
+         "text": "16,000 kWh",
+         "difference_text": "1,780 kWh over target",
+         "met": false
+        },
+        "verdict": "worse",
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "3,556",
+        "value": 3556,
+        "compared_value": 3049.96,
+        "difference_text": "+16.6%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": [
+       {
+        "name": "Compressor 1",
+        "device_uuid": "00000000-0000-4000-8000-000300000001",
+        "reading": "Energy",
+        "cells": [
+         {
+          "text": "6,720",
+          "value": 6720,
+          "compared_value": 6777.6,
+          "difference_text": "−0.8%",
+          "target": null,
+          "verdict": "better",
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "1,344",
+          "value": 1344,
+          "compared_value": 1355.52,
+          "difference_text": "−0.8%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Compressor 2",
+        "device_uuid": "00000000-0000-4000-8000-000300000002",
+        "reading": "Energy",
+        "cells": [
+         {
+          "text": "11,060",
+          "value": 11060,
+          "compared_value": 8472.2,
+          "difference_text": "+30.5%",
+          "target": null,
+          "verdict": "worse",
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "2,212",
+          "value": 2212,
+          "compared_value": 1694.44,
+          "difference_text": "+30.5%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "name": "Cold storage",
+      "group": "g1",
+      "device_uuid": null,
+      "cells": [
+       {
+        "text": "44,100",
+        "value": 44100,
+        "compared_value": 49717.6,
+        "difference_text": "−11.3%",
+        "target": {
+         "value": 45000,
+         "text": "45,000 kWh",
+         "difference_text": "900 kWh under target",
+         "met": true
+        },
+        "verdict": "better",
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "8,820",
+        "value": 8820,
+        "compared_value": 9943.52,
+        "difference_text": "−11.3%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": [
+       {
+        "name": "Chiller 1",
+        "device_uuid": "00000000-0000-4000-8000-000100000001",
+        "reading": "Energy",
+        "cells": [
+         {
+          "text": "12,600",
+          "value": 12600,
+          "compared_value": 14205,
+          "difference_text": "−11.3%",
+          "target": null,
+          "verdict": "better",
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "2,520",
+          "value": 2520,
+          "compared_value": 2841,
+          "difference_text": "−11.3%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Chiller 2",
+        "device_uuid": "00000000-0000-4000-8000-000100000002",
+        "reading": "Energy",
+        "cells": [
+         {
+          "text": "11,700",
+          "value": 11700,
+          "compared_value": 13190.4,
+          "difference_text": "−11.3%",
+          "target": null,
+          "verdict": "better",
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "2,340",
+          "value": 2340,
+          "compared_value": 2638.08,
+          "difference_text": "−11.3%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Chiller 3",
+        "device_uuid": "00000000-0000-4000-8000-000100000003",
+        "reading": "Energy",
+        "cells": [
+         {
+          "text": "10,500",
+          "value": 10500,
+          "compared_value": 11837.5,
+          "difference_text": "−11.3%",
+          "target": null,
+          "verdict": "better",
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "2,100",
+          "value": 2100,
+          "compared_value": 2367.5,
+          "difference_text": "−11.3%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Chiller 4",
+        "device_uuid": "00000000-0000-4000-8000-000100000004",
+        "reading": "Energy",
+        "cells": [
+         {
+          "text": "9,300",
+          "value": 9300,
+          "compared_value": 10484.7,
+          "difference_text": "−11.3%",
+          "target": null,
+          "verdict": "better",
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "1,860",
+          "value": 1860,
+          "compared_value": 2096.94,
+          "difference_text": "−11.3%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "name": "Production",
+      "group": "g2",
+      "device_uuid": null,
+      "cells": [
+       {
+        "text": "42,000",
+        "value": 42000,
+        "compared_value": 46332.4,
+        "difference_text": "−9.4%",
+        "target": {
+         "value": 46000,
+         "text": "46,000 kWh",
+         "difference_text": "4,000 kWh under target",
+         "met": true
+        },
+        "verdict": "better",
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "8,400",
+        "value": 8400,
+        "compared_value": 9266.48,
+        "difference_text": "−9.4%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": [
+       {
+        "name": "Line 1",
+        "device_uuid": "00000000-0000-4000-8000-000200000001",
+        "reading": "Energy",
+        "cells": [
+         {
+          "text": "8,680",
+          "value": 8680,
+          "compared_value": 9575.4,
+          "difference_text": "−9.4%",
+          "target": null,
+          "verdict": "better",
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "1,736",
+          "value": 1736,
+          "compared_value": 1915.08,
+          "difference_text": "−9.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Line 2",
+        "device_uuid": "00000000-0000-4000-8000-000200000002",
+        "reading": "Energy",
+        "cells": [
+         {
+          "text": "7,840",
+          "value": 7840,
+          "compared_value": 8648.7,
+          "difference_text": "−9.4%",
+          "target": null,
+          "verdict": "better",
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "1,568",
+          "value": 1568,
+          "compared_value": 1729.74,
+          "difference_text": "−9.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Line 3",
+        "device_uuid": "00000000-0000-4000-8000-000200000003",
+        "reading": "Energy",
+        "cells": [
+         {
+          "text": "7,560",
+          "value": 7560,
+          "compared_value": 8339.8,
+          "difference_text": "−9.4%",
+          "target": null,
+          "verdict": "better",
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "1,512",
+          "value": 1512,
+          "compared_value": 1667.96,
+          "difference_text": "−9.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Line 4",
+        "device_uuid": "00000000-0000-4000-8000-000200000004",
+        "reading": "Energy",
+        "cells": [
+         {
+          "text": "6,720",
+          "value": 6720,
+          "compared_value": 7413.2,
+          "difference_text": "−9.4%",
+          "target": null,
+          "verdict": "better",
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "1,344",
+          "value": 1344,
+          "compared_value": 1482.64,
+          "difference_text": "−9.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Line 5",
+        "device_uuid": "00000000-0000-4000-8000-000200000005",
+        "reading": "Energy",
+        "cells": [
+         {
+          "text": "6,160",
+          "value": 6160,
+          "compared_value": 6795.4,
+          "difference_text": "−9.4%",
+          "target": null,
+          "verdict": "better",
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "1,232",
+          "value": 1232,
+          "compared_value": 1359.08,
+          "difference_text": "−9.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Line 6",
+        "device_uuid": "00000000-0000-4000-8000-000200000006",
+        "reading": "Energy",
+        "cells": [
+         {
+          "text": "5,040",
+          "value": 5040,
+          "compared_value": 5559.9,
+          "difference_text": "−9.4%",
+          "target": null,
+          "verdict": "better",
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "1,008",
+          "value": 1008,
+          "compared_value": 1111.98,
+          "difference_text": "−9.4%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "name": "Packing",
+      "group": "g4",
+      "device_uuid": null,
+      "cells": [
+       {
+        "text": "13,440",
+        "value": 13440,
+        "compared_value": 15814.6,
+        "difference_text": "−15.0%",
+        "target": {
+         "value": 15000,
+         "text": "15,000 kWh",
+         "difference_text": "1,560 kWh under target",
+         "met": true
+        },
+        "verdict": "better",
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "2,688",
+        "value": 2688,
+        "compared_value": 3162.92,
+        "difference_text": "−15.0%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": [
+       {
+        "name": "Packer 1",
+        "device_uuid": "00000000-0000-4000-8000-000400000001",
+        "reading": "Energy",
+        "cells": [
+         {
+          "text": "2,660",
+          "value": 2660,
+          "compared_value": 3129.9,
+          "difference_text": "−15.0%",
+          "target": null,
+          "verdict": "better",
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "532",
+          "value": 532,
+          "compared_value": 625.98,
+          "difference_text": "−15.0%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Packer 2",
+        "device_uuid": "00000000-0000-4000-8000-000400000002",
+        "reading": "Energy",
+        "cells": [
+         {
+          "text": "2,520",
+          "value": 2520,
+          "compared_value": 2965.3,
+          "difference_text": "−15.0%",
+          "target": null,
+          "verdict": "better",
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "504",
+          "value": 504,
+          "compared_value": 593.06,
+          "difference_text": "−15.0%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Packer 3",
+        "device_uuid": "00000000-0000-4000-8000-000400000003",
+        "reading": "Energy",
+        "cells": [
+         {
+          "text": "2,380",
+          "value": 2380,
+          "compared_value": 2800.5,
+          "difference_text": "−15.0%",
+          "target": null,
+          "verdict": "better",
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "476",
+          "value": 476,
+          "compared_value": 560.1,
+          "difference_text": "−15.0%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Packer 4",
+        "device_uuid": "00000000-0000-4000-8000-000400000004",
+        "reading": "Energy",
+        "cells": [
+         {
+          "text": "2,240",
+          "value": 2240,
+          "compared_value": 2635.9,
+          "difference_text": "−15.0%",
+          "target": null,
+          "verdict": "better",
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "448",
+          "value": 448,
+          "compared_value": 527.18,
+          "difference_text": "−15.0%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Packer 5",
+        "device_uuid": "00000000-0000-4000-8000-000400000005",
+        "reading": "Energy",
+        "cells": [
+         {
+          "text": "1,960",
+          "value": 1960,
+          "compared_value": 2306.2,
+          "difference_text": "−15.0%",
+          "target": null,
+          "verdict": "better",
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "392",
+          "value": 392,
+          "compared_value": 461.24,
+          "difference_text": "−15.0%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Packer 6",
+        "device_uuid": "00000000-0000-4000-8000-000400000006",
+        "reading": "Energy",
+        "cells": [
+         {
+          "text": "1,680",
+          "value": 1680,
+          "compared_value": 1976.8,
+          "difference_text": "−15.0%",
+          "target": null,
+          "verdict": "better",
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "336",
+          "value": 336,
+          "compared_value": 395.36,
+          "difference_text": "−15.0%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "name": "Offices",
+      "group": "g5",
+      "device_uuid": null,
+      "cells": [
+       {
+        "text": "6,160",
+        "value": 6160,
+        "compared_value": 6601.3,
+        "difference_text": "−6.7%",
+        "target": {
+         "value": 7000,
+         "text": "7,000 kWh",
+         "difference_text": "840 kWh under target",
+         "met": true
+        },
+        "verdict": "better",
+        "marks": [],
+        "problem": null
+       },
+       {
+        "text": "1,232",
+        "value": 1232,
+        "compared_value": 1320.26,
+        "difference_text": "−6.7%",
+        "target": null,
+        "verdict": null,
+        "marks": [],
+        "problem": null
+       }
+      ],
+      "devices": [
+       {
+        "name": "Floor 1",
+        "device_uuid": "00000000-0000-4000-8000-000500000001",
+        "reading": "Energy",
+        "cells": [
+         {
+          "text": "1,260",
+          "value": 1260,
+          "compared_value": 1350.1,
+          "difference_text": "−6.7%",
+          "target": null,
+          "verdict": "better",
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "252",
+          "value": 252,
+          "compared_value": 270.02,
+          "difference_text": "−6.7%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Floor 2",
+        "device_uuid": "00000000-0000-4000-8000-000500000002",
+        "reading": "Energy",
+        "cells": [
+         {
+          "text": "1,176",
+          "value": 1176,
+          "compared_value": 1259.1,
+          "difference_text": "−6.6%",
+          "target": null,
+          "verdict": "better",
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "235",
+          "value": 235.2,
+          "compared_value": 251.82,
+          "difference_text": "−6.6%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Floor 3",
+        "device_uuid": "00000000-0000-4000-8000-000500000003",
+        "reading": "Energy",
+        "cells": [
+         {
+          "text": "1,120",
+          "value": 1120,
+          "compared_value": 1200.3,
+          "difference_text": "−6.7%",
+          "target": null,
+          "verdict": "better",
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "224",
+          "value": 224,
+          "compared_value": 240.06,
+          "difference_text": "−6.7%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Floor 4",
+        "device_uuid": "00000000-0000-4000-8000-000500000004",
+        "reading": "Energy",
+        "cells": [
+         {
+          "text": "1,064",
+          "value": 1064,
+          "compared_value": 1141.4,
+          "difference_text": "−6.8%",
+          "target": null,
+          "verdict": "better",
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "213",
+          "value": 212.8,
+          "compared_value": 228.28,
+          "difference_text": "−6.8%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Floor 5",
+        "device_uuid": "00000000-0000-4000-8000-000500000005",
+        "reading": "Energy",
+        "cells": [
+         {
+          "text": "840",
+          "value": 840,
+          "compared_value": 900.3,
+          "difference_text": "−6.7%",
+          "target": null,
+          "verdict": "better",
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "168",
+          "value": 168,
+          "compared_value": 180.06,
+          "difference_text": "−6.7%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       },
+       {
+        "name": "Floor 6",
+        "device_uuid": "00000000-0000-4000-8000-000500000006",
+        "reading": "Energy",
+        "cells": [
+         {
+          "text": "700",
+          "value": 700,
+          "compared_value": 750.1,
+          "difference_text": "−6.7%",
+          "target": null,
+          "verdict": "better",
+          "marks": [],
+          "problem": null
+         },
+         {
+          "text": "140",
+          "value": 140,
+          "compared_value": 150.02,
+          "difference_text": "−6.7%",
+          "target": null,
+          "verdict": null,
+          "marks": [],
+          "problem": null
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "combined": {
+     "name": "All groups",
+     "cells": [
+      {
+       "text": "123,480",
+       "value": 123480,
+       "compared_value": 133715.7,
+       "difference_text": "−7.7%",
+       "target": {
+        "value": 137500,
+        "text": "137,500 kWh",
+        "difference_text": "14,020 kWh under target",
+        "met": true
+       },
+       "verdict": "better",
+       "marks": [],
+       "problem": null
+      },
+      {
+       "text": "24,696",
+       "value": 24696,
+       "compared_value": 26743.14,
+       "difference_text": "−7.7%",
+       "target": null,
+       "verdict": null,
+       "marks": [],
+       "problem": null
+      }
+     ]
+    },
+    "print_devices": true,
+    "described": "Energy. Compressed air: 17,780 kWh, 1,780 kWh over target. Cold storage: 44,100 kWh, 900 kWh under target. Production: 42,000 kWh, 4,000 kWh under target. Packing: 13,440 kWh, 1,560 kWh under target. Offices: 6,160 kWh, 840 kWh under target. All together: 123,480 kWh."
+   }
+  },
+  {
+   "id": "p3",
+   "component": "trend",
+   "message": {
+    "text": "Compressor 2 has used more every day since 12 November",
+    "by": "person"
+   },
+   "body": {
+    "text": "A survey on 24 November found two leaks.",
+    "by": "person"
+   },
+   "trend": {
+    "kind": "use",
+    "label": "Energy",
+    "unit": "kWh",
+    "bucket": "1d",
+    "marked_from": "2026-11-12",
+    "axis": {
+     "lowest": 0,
+     "highest": 800,
+     "steps": [
+      0,
+      200,
+      400,
+      600,
+      800
+     ]
+    },
+    "lines": [
+     {
+      "kind": "target",
+      "value": 533.33,
+      "label": "Target, 533.3 kWh a day"
+     }
+    ],
+    "series": [
+     {
+      "name": "Compressed air",
+      "period": "current",
+      "points": [
+       [
+        "2026-11-01T00:00:00Z",
+        324,
+        false
+       ],
+       [
+        "2026-11-02T00:00:00Z",
+        540,
+        false
+       ],
+       [
+        "2026-11-03T00:00:00Z",
+        540,
+        false
+       ],
+       [
+        "2026-11-04T00:00:00Z",
+        540,
+        false
+       ],
+       [
+        "2026-11-05T00:00:00Z",
+        540,
+        false
+       ],
+       [
+        "2026-11-06T00:00:00Z",
+        540,
+        false
+       ],
+       [
+        "2026-11-07T00:00:00Z",
+        540,
+        false
+       ],
+       [
+        "2026-11-08T00:00:00Z",
+        324,
+        false
+       ],
+       [
+        "2026-11-09T00:00:00Z",
+        540,
+        false
+       ],
+       [
+        "2026-11-10T00:00:00Z",
+        540,
+        false
+       ],
+       [
+        "2026-11-11T00:00:00Z",
+        540,
+        false
+       ],
+       [
+        "2026-11-12T00:00:00Z",
+        680,
+        false
+       ],
+       [
+        "2026-11-13T00:00:00Z",
+        680,
+        false
+       ],
+       [
+        "2026-11-14T00:00:00Z",
+        680,
+        false
+       ],
+       [
+        "2026-11-15T00:00:00Z",
+        464,
+        false
+       ],
+       [
+        "2026-11-16T00:00:00Z",
+        680,
+        false
+       ],
+       [
+        "2026-11-17T00:00:00Z",
+        680,
+        false
+       ],
+       [
+        "2026-11-18T00:00:00Z",
+        680,
+        false
+       ],
+       [
+        "2026-11-19T00:00:00Z",
+        680,
+        false
+       ],
+       [
+        "2026-11-20T00:00:00Z",
+        680,
+        false
+       ],
+       [
+        "2026-11-21T00:00:00Z",
+        680,
+        false
+       ],
+       [
+        "2026-11-22T00:00:00Z",
+        464,
+        false
+       ],
+       [
+        "2026-11-23T00:00:00Z",
+        680,
+        false
+       ],
+       [
+        "2026-11-24T00:00:00Z",
+        680,
+        false
+       ],
+       [
+        "2026-11-25T00:00:00Z",
+        680,
+        false
+       ],
+       [
+        "2026-11-26T00:00:00Z",
+        680,
+        false
+       ],
+       [
+        "2026-11-27T00:00:00Z",
+        680,
+        false
+       ],
+       [
+        "2026-11-28T00:00:00Z",
+        680,
+        false
+       ],
+       [
+        "2026-11-29T00:00:00Z",
+        464,
+        false
+       ],
+       [
+        "2026-11-30T00:00:00Z",
+        680,
+        false
+       ]
+      ]
+     }
+    ],
+    "marks": [],
+    "described": "Energy a day: between 324 kWh on 1 November and 680 kWh on 12 November. Target, 533.3 kWh a day.",
+    "problem": null
+   }
+  },
+  {
+   "id": "p4",
+   "component": "times",
+   "message": {
+    "text": "Store 1 was above −18 °C for 2 h",
+    "by": "platform"
+   },
+   "body": null,
+   "times": {
+    "figure": "time_above",
+    "label": "Cold storage above −18 °C",
+    "limit": {
+     "value": -18,
+     "text": "−18 °C",
+     "set_by": "person"
+    },
+    "highest": 21600,
+    "steps": [
+     0,
+     7200,
+     14400,
+     21600
+    ],
+    "rows": [
+     {
+      "name": "Store 1",
+      "device_uuid": "00000000-0000-4000-8000-000900000001",
+      "text": "2 h",
+      "value": 7200,
+      "compared_text": "6 h",
+      "compared_value": 21600,
+      "target": null,
+      "spans": null,
+      "marks": [],
+      "problem": null
+     },
+     {
+      "name": "Store 2",
+      "device_uuid": "00000000-0000-4000-8000-000900000002",
+      "text": "0 s",
+      "value": 0,
+      "compared_text": "0 s",
+      "compared_value": 0,
+      "target": null,
+      "spans": null,
+      "marks": [],
+      "problem": null
+     }
+    ],
+    "combined": {
+     "text": "2 h",
+     "value": 7200,
+     "compared_text": "6 h",
+     "compared_value": 21600,
+     "target": null
+    },
+    "described": "Cold storage above −18 °C. Store 1: 2 h, and 6 h in October. Store 2: 0 s, and 0 s in October."
+   }
+  },
+  {
+   "id": "p5",
+   "component": "alerts",
+   "message": {
+    "text": "14 alerts, 8 fewer than in October",
+    "by": "platform"
+   },
+   "body": null,
+   "alerts": {
+    "count": 14,
+    "compared_count": 22,
+    "muted": 1,
+    "shown_all": false,
+    "groups": [
+     {
+      "name": "Cold storage",
+      "count": 8,
+      "compared_count": 15,
+      "longest": "Chiller 1 offline, 14 November, 16 h"
+     },
+     {
+      "name": "Production",
+      "count": 0,
+      "compared_count": 0,
+      "longest": null
+     },
+     {
+      "name": "Compressed air",
+      "count": 6,
+      "compared_count": 7,
+      "longest": "Pressure too low, Compressor 2, 12 November, 5 h 30 min"
+     },
+     {
+      "name": "Packing",
+      "count": 0,
+      "compared_count": 0,
+      "longest": null
+     },
+     {
+      "name": "Offices",
+      "count": 0,
+      "compared_count": 0,
+      "longest": null
+     },
+     {
+      "name": "Other devices",
+      "count": 0,
+      "compared_count": 0,
+      "longest": null
+     }
+    ],
+    "listed": [],
+    "problem": null
+   }
+  },
+  {
+   "id": "p6",
+   "component": "text",
+   "message": {
+    "text": "What we changed in November",
+    "by": "person"
+   },
+   "body": {
+    "text": "The chillers run at night, when power is cheaper.\n\nThe lights in the offices follow the people in them.",
+    "by": "person"
+   }
+  },
+  {
+   "id": "p7",
+   "component": "actions",
+   "message": {
+    "text": "Two repairs are under way, and we need one decision",
+    "by": "person"
+   },
+   "body": null,
+   "actions": [
+    {
+     "id": "a1",
+     "what": "Repair two air leaks on line 1",
+     "who": "A. Example",
+     "by_date": "2026-12-09",
+     "state": "open",
+     "note": "Booked"
+    },
+    {
+     "id": "a2",
+     "what": "Replace the door seal of store 1",
+     "who": "B. Example",
+     "by_date": "2026-12-04",
+     "state": "open",
+     "note": null
+    },
+    {
+     "id": "a3",
+     "what": "Check the meter of packer 6",
+     "who": null,
+     "by_date": null,
+     "state": "done",
+     "note": null
+    }
+   ],
+   "decision": "Approve a second air dryer."
+  },
+  {
+   "id": "about",
+   "component": "about",
+   "message": {
+    "text": "26 devices stand behind these pages",
+    "by": "platform"
+   },
+   "body": null,
+   "coverage": [
+    {
+     "name": "Cold storage",
+     "devices": 4,
+     "lowest_covered_percent": 100,
+     "lowest_device": "Chiller 1"
+    },
+    {
+     "name": "Production",
+     "devices": 6,
+     "lowest_covered_percent": 100,
+     "lowest_device": "Line 1"
+    },
+    {
+     "name": "Compressed air",
+     "devices": 2,
+     "lowest_covered_percent": 100,
+     "lowest_device": "Compressor 1"
+    },
+    {
+     "name": "Packing",
+     "devices": 6,
+     "lowest_covered_percent": 100,
+     "lowest_device": "Packer 1"
+    },
+    {
+     "name": "Offices",
+     "devices": 6,
+     "lowest_covered_percent": 100,
+     "lowest_device": "Floor 1"
+    },
+    {
+     "name": "Other devices",
+     "devices": 2,
+     "lowest_covered_percent": 100,
+     "lowest_device": "Store 1"
+    }
+   ],
+   "devices": [
+    {
+     "device": "Chiller 1",
+     "reading": "Energy",
+     "group": "Cold storage",
+     "covered_percent": 100,
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
+    },
+    {
+     "device": "Chiller 2",
+     "reading": "Energy",
+     "group": "Cold storage",
+     "covered_percent": 100,
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
+    },
+    {
+     "device": "Chiller 3",
+     "reading": "Energy",
+     "group": "Cold storage",
+     "covered_percent": 100,
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
+    },
+    {
+     "device": "Chiller 4",
+     "reading": "Energy",
+     "group": "Cold storage",
+     "covered_percent": 100,
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
+    },
+    {
+     "device": "Line 1",
+     "reading": "Energy",
+     "group": "Production",
+     "covered_percent": 100,
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
+    },
+    {
+     "device": "Line 2",
+     "reading": "Energy",
+     "group": "Production",
+     "covered_percent": 100,
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
+    },
+    {
+     "device": "Line 3",
+     "reading": "Energy",
+     "group": "Production",
+     "covered_percent": 100,
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
+    },
+    {
+     "device": "Line 4",
+     "reading": "Energy",
+     "group": "Production",
+     "covered_percent": 100,
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
+    },
+    {
+     "device": "Line 5",
+     "reading": "Energy",
+     "group": "Production",
+     "covered_percent": 100,
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
+    },
+    {
+     "device": "Line 6",
+     "reading": "Energy",
+     "group": "Production",
+     "covered_percent": 100,
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
+    },
+    {
+     "device": "Compressor 1",
+     "reading": "Energy",
+     "group": "Compressed air",
+     "covered_percent": 100,
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
+    },
+    {
+     "device": "Compressor 2",
+     "reading": "Energy",
+     "group": "Compressed air",
+     "covered_percent": 100,
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
+    },
+    {
+     "device": "Packer 1",
+     "reading": "Energy",
+     "group": "Packing",
+     "covered_percent": 100,
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
+    },
+    {
+     "device": "Packer 2",
+     "reading": "Energy",
+     "group": "Packing",
+     "covered_percent": 100,
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
+    },
+    {
+     "device": "Packer 3",
+     "reading": "Energy",
+     "group": "Packing",
+     "covered_percent": 100,
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
+    },
+    {
+     "device": "Packer 4",
+     "reading": "Energy",
+     "group": "Packing",
+     "covered_percent": 100,
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
+    },
+    {
+     "device": "Packer 5",
+     "reading": "Energy",
+     "group": "Packing",
+     "covered_percent": 100,
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
+    },
+    {
+     "device": "Packer 6",
+     "reading": "Energy",
+     "group": "Packing",
+     "covered_percent": 100,
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
+    },
+    {
+     "device": "Floor 1",
+     "reading": "Energy",
+     "group": "Offices",
+     "covered_percent": 100,
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
+    },
+    {
+     "device": "Floor 2",
+     "reading": "Energy",
+     "group": "Offices",
+     "covered_percent": 100,
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
+    },
+    {
+     "device": "Floor 3",
+     "reading": "Energy",
+     "group": "Offices",
+     "covered_percent": 100,
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
+    },
+    {
+     "device": "Floor 4",
+     "reading": "Energy",
+     "group": "Offices",
+     "covered_percent": 100,
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
+    },
+    {
+     "device": "Floor 5",
+     "reading": "Energy",
+     "group": "Offices",
+     "covered_percent": 100,
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
+    },
+    {
+     "device": "Floor 6",
+     "reading": "Energy",
+     "group": "Offices",
+     "covered_percent": 100,
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
+    },
+    {
+     "device": "Store 1",
+     "reading": "Temperature",
+     "group": null,
+     "covered_percent": 100,
+     "compared_covered_percent": 100,
+     "measures": [
+      "cold"
+     ]
+    },
+    {
+     "device": "Store 2",
+     "reading": "Temperature",
+     "group": null,
+     "covered_percent": 100,
+     "compared_covered_percent": 100,
+     "measures": [
+      "cold"
+     ]
+    }
+   ],
+   "notes": [
+    {
+     "code": "alerts_muted",
+     "message": "1 more alert of November was muted and is not counted."
+    }
+   ]
+  }
+ ]
+}

@@ -9,6 +9,7 @@ const looked: Record<string, string> = {
   get_ingestion_diagnostics: "Checks on how data arrives",
   list_alerts: "Alerts",
   list_sites: "Sites",
+  group_figures: "Figures for each group",
 }
 const steps: Record<string, string> = { "15m": "15 minutes", "1h": "hour", "1d": "day", "1w": "week", "1mo": "month", "1y": "year" }
 

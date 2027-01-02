@@ -320,6 +320,8 @@ async function setup(page: Page, manage = true, offline = false) {
         meta: { current_page: 1, last_page: 1, total: rows.length },
       });
     }
+    // No automation here watches one reading against one limit.
+    if (path === "/alert-readings") return reply({ data: [], meta: { readings_available: true } });
     if (path === "/alerts/acknowledge") {
       state.acknowledgements.push(body);
       const targets = body.alert_uuids
@@ -927,13 +929,14 @@ test("mobile shows one pane at a time without sideways scroll", async ({ page })
   await page.setViewportSize({ width: 390, height: 844 });
   const { errors } = await setup(page);
   await page.goto(base);
-  await page.getByRole("link", { name: "GPS demo geofence — GPS tracker", exact: true }).click();
+  const list = page.getByRole("list", { name: "Alerts, 1 not acknowledged" });
+  await list.getByRole("link", { name: "GPS demo geofence — GPS tracker", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "GPS demo geofence — GPS tracker" })).toBeVisible();
-  await expect(page.getByRole("list", { name: "Alerts", exact: true })).toHaveCount(0);
+  await expect(list).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await expectAccessible(page);
   await page.getByRole("link", { name: "Back to Alerts" }).click();
-  await expect(page.getByRole("list", { name: "Alerts", exact: true })).toBeVisible();
+  await expect(list).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.goto(`${settings}/${geofence}`);
   await expect(page.getByRole("heading", { level: 1, name: "GPS demo geofence" })).toBeVisible();

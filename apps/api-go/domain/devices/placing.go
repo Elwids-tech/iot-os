@@ -113,11 +113,9 @@ func placeDeviceAt(ctx context.Context, device placementDevice, entity int64, ac
 	if err := checkDeviceLeaves(ctx, device.ID, entity, leaves); err != nil {
 		return nil, err
 	}
-	stamp := now.UTC().Truncate(time.Second)
 	result := &placed{Created: true}
 	if current != nil {
-		if _, err := db.Exec(ctx, `update public.entity_placements set ended_at = ?, end_reason = ?, ended_by = ? where id = ?`,
-			stamp, placementMoved, actor, current.ID); err != nil {
+		if err := endPlacement(ctx, current.ID, placementMoved, actor, now); err != nil {
 			return nil, err
 		}
 		from, err := db.SelectOne[string](ctx, `select path from public.entities where id = ?`, current.EntityID)
@@ -126,18 +124,32 @@ func placeDeviceAt(ctx context.Context, device placementDevice, entity int64, ac
 		}
 		result.FromPath = &from
 	}
+	if result.ID, err = startPlacement(ctx, device.OrganizationID, device.ID, entity, actor, leaves, now); err != nil {
+		return nil, err
+	}
+
+	return result, refreshDeviceAnchors(ctx, device.ID)
+}
+
+// startPlacement starts a device's placement at an entity. The caller holds the tree's
+// lock, has checked the rules, and refreshes the device's anchor.
+func startPlacement(ctx context.Context, organization, device, entity int64, actor *int64, leaves *php.Object, now time.Time) (int64, error) {
 	var names *string
 	if leaves != nil && len(leaves.Keys) > 0 {
 		text := string(php.Encode(leaves))
 		names = &text
 	}
-	result.ID, err = db.SelectOne[int64](ctx, `insert into public.entity_placements (uuid, organization_id, device_id, entity_id, leaf_names, started_at, started_by)
-		values (gen_random_uuid(), ?, ?, ?, ?::json, ?, ?) returning id`, device.OrganizationID, device.ID, entity, names, stamp, actor)
-	if err != nil {
-		return nil, err
-	}
 
-	return result, refreshDeviceAnchors(ctx, device.ID)
+	return db.SelectOne[int64](ctx, `insert into public.entity_placements (uuid, organization_id, device_id, entity_id, leaf_names, started_at, started_by)
+		values (gen_random_uuid(), ?, ?, ?, ?::json, ?, ?) returning id`, organization, device, entity, names, now.UTC().Truncate(time.Second), actor)
+}
+
+// endPlacement ends one placement, and says why.
+func endPlacement(ctx context.Context, placement int64, reason string, actor *int64, now time.Time) error {
+	_, err := db.Exec(ctx, `update public.entity_placements set ended_at = ?, end_reason = ?, ended_by = ? where id = ?`,
+		now.UTC().Truncate(time.Second), reason, actor, placement)
+
+	return err
 }
 
 // endDevicePlacement is Placements::end without its own log entry: the device is no
@@ -150,8 +162,7 @@ func endDevicePlacement(ctx context.Context, device placementDevice, actor *int6
 	if err != nil || current == nil {
 		return err
 	}
-	if _, err := db.Exec(ctx, `update public.entity_placements set ended_at = ?, end_reason = ?, ended_by = ? where id = ?`,
-		now.UTC().Truncate(time.Second), reason, actor, current.ID); err != nil {
+	if err := endPlacement(ctx, current.ID, reason, actor, now); err != nil {
 		return err
 	}
 
@@ -223,17 +234,17 @@ func currentPlacement(ctx context.Context, device int64) (*currentPlacementRow, 
 
 // refreshDeviceAnchors is DeviceAnchors::refreshDevices: the anchor from the placements
 // (the last one once archived), then the nearest site at or above it.
-func refreshDeviceAnchors(ctx context.Context, device int64) error {
+func refreshDeviceAnchors(ctx context.Context, devices ...int64) error {
 	if _, err := db.Exec(ctx, `update public.devices set entity_id = case when lifecycle = 'archived'
 		then (select p.entity_id from public.entity_placements p where p.device_id = devices.id order by p.ended_at is null desc, p.ended_at desc, p.id desc limit 1)
 		else (select p.entity_id from public.entity_placements p where p.device_id = devices.id and p.ended_at is null) end
-		where id = ?`, device); err != nil {
+		where id in (?)`, many(devices)); err != nil {
 		return err
 	}
 	_, err := db.Exec(ctx, `update public.devices set site_id = case when entity_id is null then null else (
 		select c.ancestor_id from public.entity_closure c join public.entities e on e.id = c.ancestor_id join public.entity_types t on t.id = e.entity_type_id
 		 where c.descendant_id = devices.entity_id and t.key = 'site' order by c.depth limit 1) end
-		where id = ?`, device)
+		where id in (?)`, many(devices))
 
 	return err
 }

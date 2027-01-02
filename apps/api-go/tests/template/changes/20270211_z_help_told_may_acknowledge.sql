@@ -1,9 +1,9 @@
--- 20270122_help_told_may_acknowledge.sql: the alerts guide says that a person whom an alert
+-- 20270211_z_help_told_may_acknowledge.sql: the alerts guide says that a person whom an alert
 -- notified can acknowledge it, from the bell too (spec 053). A list keeps the fields it had
 -- of a guide.
 create or replace function pg_temp.told(guide jsonb) returns jsonb language sql as $$
     select case when guide ->> 'slug' <> 'alerts' then guide else replace(replace(replace(guide::text,
-        '"revision": 8', '"revision": 9'),
+        '"revision": 10', '"revision": 11'),
         'their respective device management capabilities. My notifications',
         'their respective device management capabilities. An alert that notified you is the exception: you can acknowledge it with viewing permission alone. My notifications'),
         'select one to open its alert, or choose <strong>Mark all read</strong>.',

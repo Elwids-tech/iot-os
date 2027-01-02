@@ -9,6 +9,7 @@ import (
 
 	"app/domain/access"
 	"app/domain/authorization"
+	"app/domain/entities"
 	"app/support/api"
 	"app/support/input"
 	"app/support/php"
@@ -113,15 +114,24 @@ func boardOf(dashboard row, can abilities) *Board {
 }
 
 // Visible are the organization's dashboards the person may open, not archived, newest
-// first, at most limit of them, those whose name contains search when one is given.
+// first, at most limit of them, those whose name, or the path or name of a place that shows
+// them or of one above it, contains search when one is given.
 func Visible(ctx context.Context, in *access.Context, search string, limit int) ([]*Board, error) {
 	if !in.Can(authorization.DashboardView) {
 		return nil, nil
 	}
 	query, args := selectRows+` where d.organization_id = ? and d.archived_at is null`, []any{in.OrganizationID}
 	if search = strings.TrimSpace(search); search != "" {
-		query += ` and d.name ilike ?`
-		args = append(args, "%"+strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(search)+"%")
+		pattern := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(search) + "%"
+		query += ` and (d.name ilike ?`
+		args = append(args, pattern)
+		if in.Can(entities.PermissionView) {
+			query += ` or exists (select 1 from public.entity_dashboards a join public.entities e on e.id = a.entity_id
+				join public.entities up on up.organization_id = e.organization_id and (up.id = e.id or starts_with(e.path, up.path || '/'))
+				where a.dashboard_id = d.id and e.archived_at is null and up.archived_at is null and (up.name ilike ? or up.path ilike ?))`
+			args = append(args, pattern, pattern)
+		}
+		query += `)`
 	}
 	rows, err := db.Select[row](ctx, query+` order by d.updated_at desc, d.id desc`, args...)
 	if err != nil {
@@ -131,7 +141,7 @@ func Visible(ctx context.Context, in *access.Context, search string, limit int) 
 	for _, each := range rows {
 		ids = append(ids, each.ID)
 	}
-	levels, err := sharedLevels(ctx, in, ids)
+	levels, err := shares.Levels(ctx, in, ids...)
 	if err != nil {
 		return nil, err
 	}
@@ -256,6 +266,9 @@ func CopyOnto(board *Board, from, onto DeviceParameters) (Rewritten, error) {
 				if uuid, isText := get(config, field).(string); isText {
 					references[uuid] = uuid
 				}
+			}
+			for _, uuid := range LinksOf(widget) {
+				references[uuid] = uuid
 			}
 		}
 	}

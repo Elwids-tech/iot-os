@@ -21,6 +21,24 @@ menu creates one from a template, from a device profile, or by importing JSON.
 Bulk actions export JSON, archive, restore and delete. Stars and "last viewed" are
 per user and never change a dashboard's revision.
 
+### On a place in the hierarchy
+
+A dashboard can be shown on the pages of places in the hierarchy, under **Places in the
+hierarchy** in its "…" menu or on the place itself
+([hierarchy](hierarchy.md#dashboards-on-a-place)). This changes neither the dashboard nor
+who can open it.
+
+### Links to other dashboards
+
+Any panel can lead to up to 10 other dashboards: their names stand at the right of its
+footer, two of them and the rest under "*n* more". They are chosen with **Link
+dashboards…** in the panel's "…" menu or under **Links** in the panel editor, searched by
+name, folder, tag or place in the hierarchy (`GET dashboard-places`). The panel keeps only
+UUIDs (`config.dashboard_links`), so a renamed dashboard keeps its links, and each person
+sees only those they can open. A link to a dashboard that was deleted goes at the next
+save. A dashboard that moves or is copied to another organization loses its links. In
+kiosk, a link stays in kiosk.
+
 ### Archiving
 
 **Archive** (row menu, bulk action, or the dashboard's "…" menu) hides a dashboard

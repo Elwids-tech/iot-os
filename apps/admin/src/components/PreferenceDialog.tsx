@@ -18,6 +18,12 @@ type About = {
   /** What an empty value means; without it, there must be one. */
   none?: string
   placeholder?: string
+  /** What the text is, where it is not an address (which may be empty) or a name (which may not). */
+  text?: { label: string; help: string; maxLength: number }
+  /** The values there are, for one that is chosen. */
+  choices?: { value: string; title: string; description: string }[]
+  /** No server value: it starts the same everywhere, whatever the environment says (spec 055). */
+  fixed?: boolean
 }
 
 export const preferences: Record<PlatformPreference["key"], About> = {
@@ -41,12 +47,36 @@ export const preferences: Record<PlatformPreference["key"], About> = {
     none: "The built-in map",
     placeholder: "https://maps.example.com/style.json",
   },
+  product_analytics_key: {
+    name: "PostHog project key",
+    description: "Which PostHog project activity is sent to. It is on the project's settings page, and is not a secret.",
+    none: "No key",
+    placeholder: "phc_…",
+    text: { label: "Project key", help: "Starts with phc_. PostHog does not say when a key is wrong, so check its live view after you turn product analytics on.", maxLength: 100 },
+    fixed: true,
+  },
+  product_analytics_region: {
+    name: "PostHog region",
+    description: "Where PostHog keeps the activity. It must be the project's own region.",
+    choices: [
+      { value: "eu", title: "European Union", description: "Kept in Frankfurt." },
+      { value: "us", title: "United States", description: "Kept in Virginia." },
+    ],
+    fixed: true,
+  },
+  privacy_notice_url: {
+    name: "Privacy notice",
+    description: "The page that tells people what is recorded about them and why.",
+    none: "No address",
+    placeholder: "https://www.example.com/privacy",
+    fixed: true,
+  },
 }
 
 /** A value as the page says it, or as it stands within a sentence. */
 export function shownValue({ key }: Pick<PlatformPreference, "key">, value: PlatformPreference["value"], { inSentence = false } = {}) {
   const given = typeof value === "string" ? value : value.includes("*") ? "" : value.join(", ")
-  if (given) return given
+  if (given) return preferences[key].choices?.find((choice) => choice.value === given)?.title ?? given
   const words = typeof value !== "string" && value.length ? "Any address" : (preferences[key].none ?? "None")
   return inSentence ? words.charAt(0).toLowerCase() + words.slice(1) : words
 }
@@ -64,7 +94,7 @@ export function PreferenceDialog({
   /** Somebody else changed it: the settings are read again. */
   onStale: () => void
 }) {
-  const { name, description, none, placeholder } = preferences[setting.key]
+  const { name, description, none, placeholder, text: about, choices } = preferences[setting.key]
   const list = typeof setting.value !== "string"
   const anyBefore = typeof setting.value !== "string" && setting.value.includes("*")
   const before = typeof setting.value === "string" ? setting.value : anyBefore ? "" : setting.value.join("\n")
@@ -123,14 +153,20 @@ export function PreferenceDialog({
                     onChange={(event) => setText(event.target.value)}
                   />
                 )
+              ) : choices ? (
+                <RadioGroup aria-label={name} value={text} onValueChange={setText} className="gap-2">
+                  {choices.map((choice) => (
+                    <ChoiceCard key={choice.value} {...choice} />
+                  ))}
+                </RadioGroup>
               ) : (
                 <TextField
-                  label={none ? "Address" : "Name"}
-                  type={none ? "url" : "text"}
-                  maxLength={none ? 2000 : 60}
+                  label={about?.label ?? (none ? "Address" : "Name")}
+                  type={none && !about ? "url" : "text"}
+                  maxLength={about?.maxLength ?? (none ? 2000 : 60)}
                   value={text}
                   placeholder={placeholder}
-                  help={none ? `Starts with https://. Leave it empty for ${none === "No link" ? "no link" : "the built-in map"}.` : "Up to 60 characters."}
+                  help={about?.help ?? (none ? `Starts with https://. Leave it empty for ${shownValue(setting, "", { inSentence: true })}.` : "Up to 60 characters.")}
                   error={problem}
                   onChange={(event) => setText(event.target.value)}
                 />

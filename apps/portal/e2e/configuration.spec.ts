@@ -124,7 +124,14 @@ async function setup(
     metrics = matching,
     problems,
     installed = false,
-  }: { metrics?: typeof matching; problems?: Record<string, string[]>; installed?: boolean } = {},
+    start,
+  }: {
+    metrics?: typeof matching
+    problems?: Record<string, string[]>
+    installed?: boolean
+    /** The device as it is when the page opens, instead of a new one. */
+    start?: Record<string, any>
+  } = {},
 ) {
   const state = { errors: [] as string[], calls: [] as Call[] }
   page.on("pageerror", (error) => state.errors.push(error.message))
@@ -148,7 +155,7 @@ async function setup(
           { uuid: "c9c9c9c9-c9c9-4c9c-8c9c-c9c9c9c9c9c9", manufacturer_serial: "AIR-1", adapter_revision_uuid: null, started_at: ago(3600), ended_at: null },
         ],
       }
-    : device
+    : (start ?? device)
   await page.route("**/api/**", async (route) => {
     const request = route.request(),
       url = new URL(request.url()),
@@ -241,6 +248,7 @@ async function setup(
               mappings: current.draft.mappings,
             },
           },
+          ...current.configurations,
         ],
       }
       return json({ data: current }, 202)
@@ -258,28 +266,36 @@ async function chooseProfile(page: Page) {
   await page.getByRole("option", { name: /^Revision 1/ }).click()
 }
 
+const readings = (page: Page) => page.getByRole("table").first()
+/** A reading's row in the list; its fields are in the row below while it is open. */
+const row = (page: Page, label: string) => readings(page).getByRole("row").filter({ has: page.getByRole("button", { name: new RegExp(`^(Edit|Done with) ${label}$`) }) })
+const edit = (page: Page, label: string) => row(page, label).getByRole("button", { name: `Edit ${label}`, exact: true }).click()
+const settled = async (page: Page) => {
+  await page.waitForFunction(() => document.getAnimations().length === 0)
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
+}
+const fits = (page: Page) =>
+  expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+
 test("a source whose metrics all match applies in one step", async ({ page }) => {
   const state = await setup(page)
   await chooseProfile(page)
-  // Every parameter matched by name and type, so the table starts as a one-line summary.
-  await expect(page.getByRole("button", { name: "Review", exact: true })).toBeVisible()
-  await expect(page.getByText("4 of 4 matched automatically").first()).toBeVisible()
-  await expect(page.getByRole("combobox", { name: "Source for PM2.5" })).toHaveCount(0)
-  await expect(page.getByRole("button", { name: /Validate/ })).toHaveCount(0)
+  // Each row reads as what is sent and what it is saved as, with a sample, and holds no fields.
+  await expect(readings(page).getByRole("rowheader")).toHaveText(["Matched by name · 4"])
+  await expect(row(page, "PM2.5")).toContainText("pm2_5")
+  await expect(row(page, "PM2.5")).toContainText("Sample 12.5")
+  await expect(readings(page).getByRole("combobox")).toHaveCount(0)
+  await expect(page.getByText("4 of 4 connected")).toBeVisible()
+  // No reading here takes commands, so nothing is said about them.
+  await expect(page.getByRole("columnheader", { name: "Commands" })).toHaveCount(0)
 
-  await page.getByRole("button", { name: "Review", exact: true }).click()
-  const pm = page.getByRole("combobox", { name: "Source for PM2.5", exact: true })
-  await expect(pm).toContainText("pm2_5")
-  // The column header names the field; the row label stays for screen readers only.
-  await expect(page.locator("label", { hasText: "Source for PM2.5" })).toHaveClass(/sr-only/)
-  await expect(page.getByText(/Incoming conversion for/)).toHaveCount(0)
-  await expect(page.getByRole("button", { name: /^Convert units for/ })).toHaveCount(1)
-  await page.getByRole("button", { name: "Convert units for Temperature", exact: true }).click()
-  await expect(
-    page.getByRole("combobox", { name: "Conversion mode for Temperature", exact: true }),
-  ).toContainText("Use profile default")
-  await page.waitForFunction(() => document.getAnimations().length === 0)
-  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
+  // One row at a time opens for editing.
+  await edit(page, "PM2.5")
+  await expect(page.getByRole("combobox", { name: "Metric", exact: true })).toHaveText("pm2_5")
+  await edit(page, "Temperature")
+  await expect(page.getByRole("combobox", { name: "Metric", exact: true })).toHaveText("Temperature")
+  await expect(page.getByRole("combobox", { name: "Units", exact: true })).toContainText("Save as sent")
+  await settled(page)
 
   await page.getByRole("button", { name: "Apply", exact: true }).click()
   await expect.poll(() => state.calls.map((c) => c.step)).toEqual(["save", "validate", "activate"])
@@ -302,6 +318,11 @@ test("a source whose metrics all match applies in one step", async ({ page }) =>
   await expect(
     page.getByRole("status").filter({ hasText: "Waiting for the runtime to confirm the last request" }),
   ).toBeVisible()
+  // Set up now: the first step is a line, and the values the check gave are there on request.
+  await expect(page.getByRole("combobox", { name: "Device profile", exact: true })).toHaveCount(0)
+  await expect(page.getByRole("heading", { name: "Air quality sensor · revision 1" })).toBeVisible()
+  await page.getByRole("button", { name: "Show the values" }).click()
+  await expect(page.getByRole("columnheader", { name: "Quality" })).toBeVisible()
   expect(state.errors).toEqual([])
 })
 
@@ -317,33 +338,46 @@ test("problems found by the check stop before apply and show on their row", asyn
   await expect.poll(() => state.calls.map((c) => c.step)).toEqual(["save", "validate"])
   const alert = page.getByRole("alert").filter({ hasText: "Not applied. Fix these first" })
   await expect(alert).toContainText("The runtime rejected this configuration.")
-  await expect(alert).toContainText("1 mapping needs attention.")
-  // The table opens on its own so the marked row is visible.
-  const co2 = page.getByRole("row").filter({ has: page.getByRole("combobox", { name: "Source for CO2" }) })
-  await expect(co2).toContainText("The source datatype is incompatible with this profile parameter.")
+  await expect(alert).toContainText("1 reading needs attention.")
+  // Its row is first and open, with the problem on the field it is about.
+  await expect(readings(page).getByRole("rowheader")).toHaveText(["Needs attention · 1", "Matched by name · 3"])
+  const problem = page.getByText("The source datatype is incompatible with this profile parameter.")
+  await expect(problem).toHaveCount(1)
   await expect(page.getByRole("status").filter({ hasText: "Not applied: fix the problems above" })).toBeVisible()
 
-  await co2.getByRole("combobox", { name: "Source for CO2" }).click()
-  await page.getByRole("option", { name: "pm10 · Float" }).click()
-  await expect(co2).not.toContainText("incompatible")
+  await page.getByRole("combobox", { name: "Metric", exact: true }).click()
+  await page.getByRole("option", { name: "pm10 Sample 20.1" }).click()
+  await expect(problem).toHaveCount(0)
+  // The row stays under the hand that is changing it, and finds its place once closed.
+  await expect(readings(page).getByRole("rowheader").first()).toHaveText("Needs attention · 1")
+  await page.getByRole("button", { name: "Done with CO2" }).click()
+  await expect(readings(page).getByRole("rowheader")).toHaveText(["Set for this device · 1", "Matched by name · 3"])
   expect(state.errors).toEqual([])
 })
 
-test("a partial match keeps the table open and saves a draft without applying", async ({ page }) => {
+test("a partial match asks for what is missing and saves a draft without applying", async ({ page }) => {
   const state = await setup(page, { metrics: matching.filter((m) => m.name !== "CO2") })
   await chooseProfile(page)
-  await expect(page.getByRole("button", { name: "Review", exact: true })).toHaveCount(0)
-  await expect(page.getByRole("combobox", { name: "Source for CO2" })).toContainText(
-    "Choose a source metric",
-  )
-  await page.getByRole("button", { name: "Suggest matching metrics" }).click()
-  await expect(page.getByRole("combobox", { name: "Source for PM10" })).toContainText("pm10")
+  await expect(readings(page).getByRole("rowheader")).toHaveText(["Needs attention · 4"])
+  await page.getByRole("button", { name: "Match by name" }).click()
+  await expect(readings(page).getByRole("rowheader")).toHaveText(["Needs attention · 1", "Matched by name · 3"])
+  await expect(page.getByRole("button", { name: "Match by name" })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Apply", exact: true })).toBeDisabled()
-  await expect(page.getByRole("status").filter({ hasText: "Map all 4 parameters first" })).toBeVisible()
+  await expect(page.getByRole("status").filter({ hasText: "Connect all 4 readings first" })).toBeVisible()
+  await settled(page)
+
+  // The missing one opens from its own row, the picker takes the focus, and its list is searched.
+  await page.getByRole("button", { name: "Choose a metric for CO2" }).click()
+  await expect(page.getByRole("combobox", { name: "Metric", exact: true })).toBeFocused()
+  await page.getByRole("combobox", { name: "Metric", exact: true }).click()
+  await page.getByRole("combobox", { name: "Search metric" }).fill("temp")
+  await expect(page.getByRole("option")).toHaveText(["TemperatureSample 215"])
+  await page.keyboard.press("Escape")
+
   await page.getByRole("button", { name: "Save draft", exact: true }).click()
   await expect.poll(() => state.calls.map((c) => c.step)).toEqual(["save"])
   expect(state.calls[0].body.mappings).toHaveLength(3)
-  await expect(page.getByRole("button", { name: "Save draft", exact: true })).toBeDisabled()
+  await expect(page.getByRole("button", { name: "Save draft", exact: true })).toHaveCount(0)
   expect(state.errors).toEqual([])
 })
 
@@ -351,11 +385,200 @@ test("an installed device may leave a reading its source never reported unmapped
   // The adapter announces only what its decoder has seen, as for a tracker without a second probe.
   const state = await setup(page, { metrics: matching.filter((m) => m.name !== "CO2"), installed: true })
   await chooseProfile(page)
-  await page.getByRole("button", { name: "Suggest matching metrics" }).click()
-  await expect(page.getByRole("combobox", { name: "Source for CO2" })).toContainText("Choose a source metric")
-  await expect(page.getByRole("status").filter({ hasText: "parameters first" })).toHaveCount(0)
+  await page.getByRole("button", { name: "Match by name" }).click()
+  await expect(readings(page).getByRole("rowheader")).toHaveText(["Matched by name · 3", "Not sent by this device yet · 1"])
+  await expect(page.getByRole("status").filter({ hasText: "readings first" })).toHaveCount(0)
   await page.getByRole("button", { name: "Apply", exact: true }).click()
   await expect.poll(() => state.calls.map((c) => c.step)).toEqual(["save", "validate", "activate"])
   expect(state.calls[0].body.mappings).toHaveLength(3)
   expect(state.errors).toEqual([])
+})
+
+/** A device in use: configuration 2 is applied, and its adapter turned every conversion off. */
+function inUse() {
+  const commandable = { ...artifact, definition: { ...artifact.definition, parameters: parameters.map((p) => ({ ...p, accepts_command: p.key === "co2" })) } }
+  const map = (index: number, metric: string) => ({
+    parameter_uuid: parameters[index].uuid,
+    metric,
+    command_metric: metric === "CO2" ? "CO2" : null,
+    conversion_mode: "none",
+    ingress_conversion: null,
+  })
+  const mappings = [map(0, "pm2_5"), map(1, "pm10"), map(2, "CO2"), map(3, "Temperature")]
+  const configuration = (uuid: string, revision: number, kept: typeof mappings) => ({
+    uuid,
+    revision,
+    definition_hash: "hash" + revision,
+    profile_artifact_uuid: artifactId,
+    profile_uuid: profileId,
+    profile_name: profile.name,
+    profile_revision: 1,
+    created_at: ago(86400 * (4 - revision)),
+    definition: {
+      profile_artifact_uuid: artifactId,
+      profile_canonical_json: JSON.stringify(commandable.definition),
+      birth_revision: 1,
+      source: { candidate_uuid: "99999999-9999-4999-8999-999999999999" },
+      mappings: kept,
+    },
+  })
+  return {
+    ...device,
+    lifecycle: "active",
+    presence: "online",
+    deployment_status: "applied",
+    draft_revision: 5,
+    desired_configuration_uuid: configurationId,
+    applied_configuration_uuid: configurationId,
+    last_applied_configuration_uuid: configurationId,
+    draft: { artifact_uuid: artifactId, candidate_uuid: "99999999-9999-4999-8999-999999999999", birth_revision: 1, mappings },
+    draft_artifact: commandable,
+    configurations: [
+      configuration(configurationId, 2, mappings),
+      configuration("45454545-4545-4454-8454-454545454545", 1, mappings.slice(0, 2)),
+    ],
+  }
+}
+const stamped = [...matching, { name: "firmware", datatype: "String", value: "1.4" }].map((m) => ({ ...m, timestamp: ago(7200) }))
+
+test("a device in use is read first, and a change is named before it is applied", async ({ page }) => {
+  const state = await setup(page, { start: inUse(), metrics: stamped as typeof matching })
+  await page.goto(`${base}/devices/${deviceId}/configuration`)
+  await expect(page.getByRole("heading", { name: "Air quality sensor · revision 1" })).toBeVisible()
+  await expect(page.getByText("Fed by air-1 · Office gateway")).toBeVisible()
+  await expect(page.getByText("Configuration 2 applied")).toBeVisible()
+  // No fields, no steps, and no bar while nothing is left to apply.
+  await expect(page.getByRole("combobox")).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Apply", exact: true })).toHaveCount(0)
+  // A conversion its adapter turned off is not a choice someone made for this device.
+  await expect(readings(page).getByRole("rowheader")).toHaveText(["Matched by name · 4"])
+  await expect(row(page, "CO2")).toContainText("Allowed")
+  await expect(row(page, "PM10")).toContainText("Read only")
+  await expect(page.getByText("Sent but not saved: firmware")).toBeVisible()
+  await expect(page.getByText(/Samples are from when the device last announced what it sends, 2 h ago/)).toBeVisible()
+  await settled(page)
+
+  // The whole row opens it; a conversion shows what the sample becomes.
+  await row(page, "Temperature").getByText("Sample 215").click()
+  await page.getByRole("combobox", { name: "Units", exact: true }).click()
+  await page.getByRole("option", { name: "Convert for this device" }).click()
+  await page.getByLabel("Multiplier", { exact: true }).fill("0.1")
+  await expect(row(page, "Temperature")).toContainText("21.5 °C, converted × 0.1")
+  await expect(page.getByText("1 change not applied")).toBeVisible()
+  await expect(page.getByRole("list", { name: "Changes not applied" })).toHaveText("Temperature: converted × 0.1")
+  await settled(page)
+  await page.screenshot({ path: test.info().outputPath("configuration-editing.png"), fullPage: true })
+
+  await page.getByRole("button", { name: "Discard", exact: true }).click()
+  await expect(page.getByText("1 change not applied")).toHaveCount(0)
+
+  // Commands that went to the reading's own metric follow it to another.
+  await edit(page, "CO2")
+  await page.getByRole("combobox", { name: "Metric", exact: true }).click()
+  await page.getByRole("option", { name: "Temperature Sample 215" }).click()
+  await expect(page.getByRole("combobox", { name: "Commands", exact: true })).toHaveText("Allowed")
+  await expect(page.getByRole("list", { name: "Changes not applied" })).toHaveText("CO2: comes from Temperature instead of CO2")
+  await page.getByRole("button", { name: "Apply", exact: true }).click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "Apply", exact: true }).click()
+  await expect.poll(() => state.calls.map((c) => c.step)).toEqual(["save", "validate", "activate"])
+  expect(state.calls[0].body.mappings[2]).toMatchObject({ metric: "Temperature", command_metric: "Temperature" })
+  expect(state.errors).toEqual([])
+})
+
+test("history says what each configuration changed and rolls back", async ({ page }) => {
+  const state = await setup(page, { start: inUse() })
+  await page.goto(`${base}/devices/${deviceId}/configuration`)
+  await page.getByRole("button", { name: "History" }).click()
+  const history = page.getByRole("dialog", { name: "Configuration history" })
+  await expect(history.getByRole("listitem", { name: "Configuration 2" })).toContainText("Connected: CO2, Temperature")
+  await expect(history.getByRole("listitem", { name: "Configuration 2" })).toContainText("Applied")
+  await expect(history.getByRole("listitem", { name: "Configuration 1" })).toContainText("2 readings connected.")
+  await settled(page)
+  await history.getByRole("button", { name: "Roll back to configuration 1" }).click()
+  await page.getByRole("alertdialog", { name: "Restore a historical configuration?" }).getByRole("button", { name: "Request rollback" }).click()
+  await expect.poll(() => state.calls.map((c) => c.step)).toEqual(["activate"])
+  expect(state.calls[0].body).toMatchObject({ rollback_configuration_uuid: "45454545-4545-4454-8454-454545454545" })
+  expect(state.errors).toEqual([])
+})
+
+test("changing the profile or source brings its fields back", async ({ page }) => {
+  await setup(page, { start: inUse() })
+  await page.goto(`${base}/devices/${deviceId}/configuration`)
+  await page.getByRole("button", { name: "Change profile or source" }).click()
+  await expect(page.getByRole("combobox", { name: "Device profile", exact: true })).toContainText("Air quality sensor")
+  await expect(page.getByRole("combobox", { name: "Discovered source", exact: true })).toContainText("air-1")
+  await page.getByRole("button", { name: "Done", exact: true }).click()
+  await expect(page.getByRole("combobox", { name: "Device profile", exact: true })).toHaveCount(0)
+})
+
+test("the configuration fits a phone, open and closed", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  await setup(page, { start: inUse() })
+  await page.goto(`${base}/devices/${deviceId}/configuration`)
+  await expect(row(page, "CO2")).toContainText("Commands: allowed")
+  await fits(page)
+  const table = readings(page).locator("xpath=..")
+  await expect.poll(() => table.evaluate((box) => box.scrollWidth <= box.clientWidth)).toBe(true)
+  await edit(page, "CO2")
+  await expect(page.getByRole("combobox", { name: "Commands", exact: true })).toBeVisible()
+  await expect.poll(() => table.evaluate((box) => box.scrollWidth <= box.clientWidth)).toBe(true)
+  await fits(page)
+  await page.screenshot({ path: test.info().outputPath("configuration-phone.png"), fullPage: true })
+})
+
+test("an open row's fields line up with the columns they change", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await setup(page, { start: inUse() })
+  await page.goto(`${base}/devices/${deviceId}/configuration`)
+  const box = async (name: string) => (await page.getByRole("combobox", { name, exact: true }).boundingBox())!
+  // Where a column's text starts: its heading's box and padding.
+  const column = (name: string) =>
+    page.getByRole("columnheader", { name, exact: true }).evaluate((cell) => cell.getBoundingClientRect().left + parseFloat(getComputedStyle(cell).paddingLeft))
+  const metricColumn = await column("The device sends")
+  const savedColumn = await column("Saved as")
+  const commandColumn = await column("Commands")
+
+  await edit(page, "PM10")
+  let metric = await box("Metric")
+  const units = await box("Units")
+  expect([units.y, units.height]).toEqual([metric.y, metric.height])
+  expect(metric.x).toBeCloseTo(metricColumn, 0)
+  expect(units.x).toBeCloseTo(savedColumn, 0)
+  // Opening a row moves no column.
+  expect(await column("Saved as")).toBe(savedColumn)
+
+  await edit(page, "CO2")
+  metric = await box("Metric")
+  const commands = await box("Commands")
+  expect([commands.y, commands.height]).toEqual([metric.y, metric.height])
+  expect(commands.x).toBeCloseTo(commandColumn, 0)
+  await expect(page.getByText("Saved as sent, in ppm.")).toBeVisible()
+
+  // Another target is asked for only by who wants one, under the choice that asks for it.
+  await expect(page.getByRole("combobox", { name: "Send commands to" })).toHaveCount(0)
+  await page.getByRole("combobox", { name: "Commands", exact: true }).click()
+  await page.getByRole("option", { name: "Sent to another metric" }).click()
+  const target = await box("Send commands to")
+  expect([target.x, target.width]).toEqual([commands.x, commands.width])
+  await page.getByRole("combobox", { name: "Send commands to" }).click()
+  await expect(page.getByRole("option", { name: /^CO2/ })).toHaveCount(0)
+  await page.getByRole("option", { name: "pm10 Sample 20.1" }).click()
+  await expect(row(page, "CO2")).toContainText("Sent to pm10")
+  await settled(page)
+  await page.screenshot({ path: test.info().outputPath("configuration-commands.png") })
+  await page.getByRole("combobox", { name: "Commands", exact: true }).click()
+  await page.getByRole("option", { name: "Off", exact: true }).click()
+  await expect(page.getByRole("list", { name: "Changes not applied" })).toHaveText("CO2: commands off")
+
+  // Narrower than that they stack, at one edge and one width.
+  await page.setViewportSize({ width: 1024, height: 900 })
+  // The new size arrives before the page has drawn for it.
+  await expect(async () => {
+    metric = await box("Metric")
+    const stacked = await box("Commands")
+    expect(stacked.y).toBeGreaterThan(metric.y + metric.height)
+    expect([stacked.x, stacked.width]).toEqual([metric.x, metric.width])
+  }).toPass()
+  await settled(page)
+  await page.screenshot({ path: test.info().outputPath("configuration-stacked.png") })
 })

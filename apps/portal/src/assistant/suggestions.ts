@@ -6,7 +6,7 @@
 import type { AssistantAvailability } from "@iot-os/api-client"
 import type { Task } from "./session"
 
-export type SuggestionIcon = "profile" | "automation" | "alert" | "onboarding" | "help"
+export type SuggestionIcon = "profile" | "automation" | "alert" | "onboarding" | "report" | "help"
 
 export type Suggestion = {
   id: string
@@ -27,6 +27,8 @@ export type SuggestionInput = {
   deviceProfile?: { uuid: string; name: string } | null
   /** The kinds of work this person may do here. */
   kinds: AssistantAvailability["kinds"]
+  /** Whether this person may make reports. */
+  reports?: boolean
 }
 
 const createProfile: Suggestion = {
@@ -49,6 +51,13 @@ const onboardDevice: Suggestion = {
   description: "Describe the device; it works out how to connect it, from Sparkplug B to a vendor's webhooks or API.",
   icon: "onboarding",
   task: { work: { kind: "onboarding", label: "Device onboarding" } },
+}
+const draftReport: Suggestion = {
+  id: "report",
+  title: "Draft a management report",
+  description: "Say what it is about and who reads it. I choose the pages and write their messages; you look at it and save it.",
+  icon: "report",
+  task: { text: "Make a report about how <place or devices> did last month." },
 }
 const askHelp: Suggestion = {
   id: "help",
@@ -75,8 +84,11 @@ const geofenceAlert: Suggestion = {
   task: { ...buildAutomation.task, text: "Email me when <device> leaves the <geofence> geofence." },
 }
 
+/** A report is drafted in any conversation, so its task names no work. */
+const kindOf = (item: Suggestion) => item.task.work?.kind ?? "general"
+
 /** Suggestions for this page first, then the rest of what the assistant can do anywhere. */
-export function assistantSuggestions({ pathname, profile, deviceProfile, kinds }: SuggestionInput): {
+export function assistantSuggestions({ pathname, profile, deviceProfile, kinds, reports = false }: SuggestionInput): {
   here: Suggestion[]
   more: Suggestion[]
 } {
@@ -126,6 +138,20 @@ export function assistantSuggestions({ pathname, profile, deviceProfile, kinds }
       case "automation":
         fits.push(buildAutomation, thresholdAlert)
         break
+      case "reports":
+        if (!reports) break
+        fits.push(
+          resource
+            ? {
+                id: "report.change",
+                title: "Change this report",
+                description: "Say what to add, leave out or show differently. You see the pages before anything is saved.",
+                icon: "report",
+                task: { text: "In this report, " },
+              }
+            : draftReport,
+        )
+        break
       case "geofences":
         fits.push(geofenceAlert)
         break
@@ -147,10 +173,9 @@ export function assistantSuggestions({ pathname, profile, deviceProfile, kinds }
         )
         break
     }
-  const kindOf = (item: Suggestion) => item.task.work!.kind
   const here = fits.filter((item) => kinds[kindOf(item)])
   // The universal tasks follow, minus any the page already offers in another form.
-  const offered = new Set(here.map(kindOf))
+  const offered = new Set(here.filter((item) => item.icon !== "report").map(kindOf))
   const more = [onboardDevice, createProfile, buildAutomation, askHelp].filter(
     (item) => kinds[kindOf(item)] && !offered.has(kindOf(item)),
   )
@@ -158,5 +183,5 @@ export function assistantSuggestions({ pathname, profile, deviceProfile, kinds }
 }
 
 /** What can be started from the assistant's own page. */
-export const startTasks = (kinds: AssistantAvailability["kinds"]) =>
-  [onboardDevice, createProfile, buildAutomation, thresholdAlert, askHelp].filter((item) => kinds[item.task.work!.kind])
+export const startTasks = (kinds: AssistantAvailability["kinds"], reports = false) =>
+  [onboardDevice, createProfile, buildAutomation, thresholdAlert, ...(reports ? [draftReport] : []), askHelp].filter((item) => kinds[kindOf(item)])

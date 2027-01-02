@@ -63,6 +63,8 @@ func entityRules(fields *php.Object, creating bool) ([][2]string, *web.Response)
 		{"address", "sometimes|nullable|string|max:500"},
 		{"latitude", "nullable|numeric|between:-90,90|required_with:longitude"},
 		{"longitude", "nullable|numeric|between:-180,180|required_with:latitude"},
+		{"icon", "sometimes|nullable|string|in:" + strings.Join(Icons, ",")},
+		{"color", "sometimes|nullable|string|regex:^#[0-9a-fA-F]{6}$"},
 		{"attributes", "sometimes|nullable|array:" + keys + "|max:" + strconv.Itoa(maxAttributes)},
 		{"attributes.*", "nullable"},
 	}, nil
@@ -105,7 +107,7 @@ func sent(fields *php.Object, names ...string) map[string]php.Value {
 	return values
 }
 
-var entityFields = []string{"type_key", "parent_uuid", "name", "path_name", "description", "timezone", "address", "latitude", "longitude", "attributes"}
+var entityFields = []string{"type_key", "parent_uuid", "name", "path_name", "description", "timezone", "address", "latitude", "longitude", "icon", "color", "attributes"}
 
 // branch is an entity with its type and parent, as EntityTree::fresh loads it.
 type branch struct {
@@ -370,6 +372,15 @@ func details(t *Type, values map[string]php.Value, entity *Entity) ([]detail, er
 			out = append(out, detail{field, value})
 		}
 	}
+	if value, present := values["icon"]; present {
+		out = append(out, detail{"icon", value})
+	}
+	if value, present := values["color"]; present {
+		if value != nil {
+			value = strings.ToLower(textOfValue(value))
+		}
+		out = append(out, detail{"color", value})
+	}
 	if value, present := values["attributes"]; present {
 		if value == nil {
 			value = php.List{}
@@ -560,7 +571,7 @@ func described(b *branch) map[string]php.Value {
 	return map[string]php.Value{
 		"name": b.Name, "path_name": b.PathName, "description": textOf(b.Description), "timezone": textOf(b.Timezone),
 		"address": textOf(b.Address), "latitude": floatOf(b.Latitude), "longitude": floatOf(b.Longitude),
-		"type": b.t.Key, "attributes": attributes,
+		"type": b.t.Key, "icon": textOf(b.Icon), "color": textOf(b.Color), "attributes": attributes,
 	}
 }
 
@@ -610,6 +621,10 @@ func dirty(d detail, e *Entity) bool {
 		return !sameText(d.value, e.Timezone)
 	case "address":
 		return !sameText(d.value, e.Address)
+	case "icon":
+		return !sameText(d.value, e.Icon)
+	case "color":
+		return !sameText(d.value, e.Color)
 	case "latitude", "longitude":
 		stored := e.Latitude
 		if d.column == "longitude" {

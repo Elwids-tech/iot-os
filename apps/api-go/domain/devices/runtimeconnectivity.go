@@ -14,6 +14,7 @@ import (
 
 	"app/domain/audit"
 	"app/support/php"
+	"app/support/rules"
 )
 
 // device.connectivity.v1 (the PHP application's ConnectivityProjector and
@@ -49,10 +50,11 @@ type episodeAlert struct {
 	Clear         *string
 	ClearedAt     *time.Time
 	LastSeenAt    *time.Time
+	SuppressedAt  *time.Time
 }
 
 const episodeAlertColumns = `id, uuid::text as uuid, episode, kind, severity, cause, stopped_reason, activation_transition_id as activation,
-	clear_transition_id as clear, cleared_at, last_seen_at`
+	clear_transition_id as clear, cleared_at, last_seen_at, suppressed_at`
 
 // truthy is PHP's `(bool)` of a request value.
 func phpTruthy(value any) bool {
@@ -334,10 +336,18 @@ func connectivityEpisode(ctx context.Context, p payload, event string, now time.
 			activated = *since
 		}
 		spec := episodeKinds[kind.(string)]
+		judged := uuids
+		if spec.kind == "device_offline" {
+			judged = []string{rules.String(subject["device_uuid"])}
+		}
+		severity, err := episodeSeverity(ctx, organization.ID, judged)
+		if err != nil {
+			return nil, err
+		}
 		id, err = db.SelectOne[int64](ctx, `insert into public.automation_alerts (uuid, organization_id, kind, severity, episode, episode_key, `+spec.column+`, activated_at,
 			cause, offline_since, last_seen_at, last_observed_at, threshold_seconds, threshold_automatic, reporting_interval_seconds, poll_interval_seconds, grace_seconds, created_at, updated_at)
-			values (gen_random_uuid(), ?, ?, 'warning', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id`,
-			organization.ID, spec.kind, episode, key, subjects[0].ID, activated, cause, since, heard, observed, seconds("offline_after_seconds"), automatic,
+			values (gen_random_uuid(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id`,
+			organization.ID, spec.kind, severity, episode, key, subjects[0].ID, activated, cause, since, heard, observed, seconds("offline_after_seconds"), automatic,
 			seconds("reporting_interval_seconds"), seconds("poll_interval_seconds"), seconds("grace_seconds"), now, now)
 		if err != nil {
 			return nil, err
@@ -352,6 +362,9 @@ func connectivityEpisode(ctx context.Context, p payload, event string, now time.
 		if _, err := db.Exec(ctx, `insert into public.automation_alert_devices (automation_alert_id, device_id)
 			select ?, id from public.devices where organization_id = ? and uuid in (select value::uuid from jsonb_array_elements_text(?::jsonb))`,
 			id, organization.ID, string(listed)); err != nil {
+			return nil, err
+		}
+		if err := suppressMuted(ctx, id, now); err != nil {
 			return nil, err
 		}
 	} else {
@@ -394,13 +407,46 @@ func connectivityEpisode(ctx context.Context, p payload, event string, now time.
 		return nil, err
 	}
 	alert := current[0]
+	// The event log hears of a muted alert when its mute ends, if it is still open then.
+	if alert.SuppressedAt != nil {
+		return done(), auditEpisode(ctx, alert, organization.ID, transition)
+	}
 	if err := recordEpisode(ctx, alert, organization.ID, organization.UUID, transition, subjects[0].Name, at, now); err != nil {
 		return nil, err
 	}
 
-	return done(), audit.Record(ctx, audit.Entry{Action: "alert." + transition, Organization: &organization.ID, SubjectUUID: alert.UUID, Details: map[string]any{
+	return done(), auditEpisode(ctx, alert, organization.ID, transition)
+}
+
+func auditEpisode(ctx context.Context, alert episodeAlert, organization int64, transition string) error {
+	return audit.Record(ctx, audit.Entry{Action: "alert." + transition, Organization: &organization, SubjectUUID: alert.UUID, Details: map[string]any{
 		"episode": alert.Episode, "kind": alert.Kind, "cause": alert.Cause, "stopped_reason": alert.StoppedReason,
 	}})
+}
+
+// episodeSeverity is the highest severity set for the devices an episode is about, and
+// warning when it names none.
+func episodeSeverity(ctx context.Context, organization int64, devices []string) (string, error) {
+	listed, err := json.Marshal(devices)
+	if err != nil {
+		return "", err
+	}
+	found, err := db.Select[struct{ Overrides, ProfileSettings *string }](ctx, `select distinct d.connectivity_overrides::text as overrides, profile.connectivity_settings::text as profile_settings
+		from public.devices d `+profileOfDevice+` where d.organization_id = ? and d.uuid in (select value::uuid from jsonb_array_elements_text(?::jsonb))`, organization, string(listed))
+	if err != nil {
+		return "", err
+	}
+	order := []string{"info", "warning", "critical"}
+	highest := -1
+	for _, device := range found {
+		set := connectivityOf(offlineSettingsOf(device.ProfileSettings), offlineSettingsOf(device.Overrides), false, nil).Severity
+		highest = max(highest, slices.Index(order, set))
+	}
+	if highest < 0 {
+		return "warning", nil
+	}
+
+	return order[highest], nil
 }
 
 func sha256Hex(text string) string {

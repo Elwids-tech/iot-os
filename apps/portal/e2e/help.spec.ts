@@ -228,7 +228,10 @@ test("mobile Help fits the viewport, supports search and restores keyboard focus
   const { errors } = await setup(page, false);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/organizations/${org}/dashboards`);
-  await openHelp(page);
+  // Help is the last of More actions on every page (spec 056).
+  const more = page.locator('[data-slot="page-header"]').getByRole("button", { name: "More actions" });
+  await more.click();
+  await page.getByRole("dialog", { name: "More actions" }).getByRole("button", { name: "Help", exact: true }).click();
   const help = page.getByRole("dialog", { name: "Assistant", exact: true });
   await expect(
     help.getByRole("heading", { name: "Build and use dashboards" }),
@@ -261,11 +264,7 @@ test("mobile Help fits the viewport, supports search and restores keyboard focus
   ).toBe(true);
   await page.keyboard.press("Escape");
   await expect(help).toBeHidden();
-  await expect(
-    page
-      .locator('[data-slot="page-header"]')
-      .getByRole("button", { name: "Help", exact: true }),
-  ).toBeFocused();
+  await expect(more).toBeFocused();
   expect(errors).toEqual([]);
 });
 

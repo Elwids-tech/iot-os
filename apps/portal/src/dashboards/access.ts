@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import type { Dashboard, DashboardAbilities, DashboardCapabilities } from "@iot-os/api-client"
+import type { Dashboard, DashboardAbilities, DashboardCapabilities, EntityCapabilities } from "@iot-os/api-client"
 import { api } from "../lib/api"
 
 /**
@@ -22,6 +22,14 @@ export function useDashboardCapabilities(org: string): DashboardCapabilities {
 export function useCanOpenAutomations(org: string): boolean {
   const session = useQuery({ queryKey: ["session"], queryFn: () => api.me(), staleTime: 60000 })
   return session.data?.organizations.find((o) => o.uuid === org)?.capabilities?.automation?.view ?? false
+}
+
+const noEntities: EntityCapabilities = { view: false, manage: false, manage_types: false }
+
+/** What the signed-in person may do with the organization's hierarchy. */
+export function useEntityCapabilities(org: string): EntityCapabilities {
+  const context = useQuery({ queryKey: ["device-organization", org], queryFn: () => api.organizationContext(org) })
+  return context.data?.capabilities?.entities ?? noEntities
 }
 
 /** What the person may do with one dashboard; older APIs send no abilities. */

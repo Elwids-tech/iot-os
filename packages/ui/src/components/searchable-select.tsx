@@ -10,6 +10,7 @@ import {
 } from "@iot-os/ui/components/select"
 import {
   Command,
+  CommandEmpty,
   CommandGroup,
   CommandInput,
   CommandItem,
@@ -28,7 +29,22 @@ import {
   PopoverTrigger,
 } from "@iot-os/ui/components/popover"
 
-type Option = { value: string; label: string }
+type Option = {
+  value: string
+  label: string
+  /** Marks the option beside its label. */
+  icon?: React.ReactNode
+  /** A quieter line under the label. A multi-select's search finds it too. */
+  description?: string
+  /** Multi-select: more words search finds it by. */
+  keywords?: string
+}
+
+/** Finds an option when each word typed is somewhere in its texts. */
+const everyWord = (_: string, search: string, texts: string[] = []) => {
+  const text = texts.join(" ").toLowerCase()
+  return search.toLowerCase().split(/\s+/).every((word) => text.includes(word)) ? 1 : 0
+}
 
 /** A single picker with server-side search and bounded result pages. */
 export function SearchableSelect({
@@ -60,6 +76,7 @@ export function SearchableSelect({
   onChange: (value: string) => void
   search: string
   onSearchChange: (search: string) => void
+  /** The list is being read; set it in the same render as the search or page that asks. */
   loading?: boolean
   disabled?: boolean
   help?: string
@@ -92,6 +109,14 @@ export function SearchableSelect({
   }, [selected?.value, selected?.label])
   const displayLabel =
     selectedLabel ?? selected?.label ?? remembered[value] ?? placeholder
+  // The same list read again, after a reconnect say, keeps its options on screen: only
+  // another search or page replaces them with the loading line.
+  const asked = `${page}:${search}`
+  const [answered, setAnswered] = useState<string>()
+  useEffect(() => {
+    if (!loading) setAnswered(asked)
+  }, [loading, asked])
+  const waiting = loading && (answered !== asked || options.length === 0)
   const visibleOptions = options.filter(
     (option) => option.value !== "" || !search,
   )
@@ -135,7 +160,10 @@ export function SearchableSelect({
               }
             }}
           >
-            <span className="truncate">{displayLabel}</span>
+            <span className="flex min-w-0 items-center gap-2">
+              {selected?.icon}
+              <span className="truncate">{displayLabel}</span>
+            </span>
             <PickerAddon />
           </button>
         </PopoverTrigger>
@@ -152,7 +180,7 @@ export function SearchableSelect({
               onValueChange={onSearchChange}
             />
             <CommandList aria-label={label} aria-busy={loading}>
-              {loading ? (
+              {waiting ? (
                 <p role="status" className="p-3 text-sm text-muted-foreground">
                   Loading options…
                 </p>
@@ -183,8 +211,12 @@ export function SearchableSelect({
                             onSearchChange("")
                           }}
                         >
-                          <span className="min-w-0 break-words">
-                            {option.label}
+                          {option.icon}
+                          <span className="flex min-w-0 flex-col">
+                            <span className="break-words">{option.label}</span>
+                            {option.description && (
+                              <span className="text-meta break-words text-muted-foreground">{option.description}</span>
+                            )}
                           </span>
                         </CommandItem>
                       ))}
@@ -257,6 +289,8 @@ export function SearchableMultiSelect({
   help,
   disabled,
   placeholder = "Choose options",
+  emptyText = "No matches found.",
+  showNames = false,
   labelHidden = false,
   optional = false,
   className,
@@ -270,6 +304,9 @@ export function SearchableMultiSelect({
   help?: string
   disabled?: boolean
   placeholder?: string
+  emptyText?: string
+  /** Names what is chosen on the closed picker, instead of how many. */
+  showNames?: boolean
   labelHidden?: boolean
   optional?: boolean
   className?: string
@@ -278,9 +315,8 @@ export function SearchableMultiSelect({
   const id = useId()
   const [open, setOpen] = useState(false)
   const selected = new Set(values)
-  const display = values.length
-    ? `${values.length} selected`
-    : placeholder
+  const names = showNames ? values.flatMap((value) => options.find((option) => option.value === value)?.label ?? []) : []
+  const display = names.length ? names.join(", ") : values.length ? `${values.length} selected` : placeholder
   const describedBy =
     [help && id + "-help", error && id + "-error"].filter(Boolean).join(" ") ||
     undefined
@@ -309,9 +345,10 @@ export function SearchableMultiSelect({
           </button>
         </PopoverTrigger>
         <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] min-w-72 max-w-[calc(100vw-2rem)] p-0 max-md:min-w-0" aria-label={label}>
-          <Command>
+          <Command filter={everyWord}>
             <CommandInput aria-label={`Search ${label.toLowerCase()}`} placeholder={`Search ${label.toLowerCase()}…`} />
-            <CommandList aria-label={label}>
+            <CommandList label={label}>
+              <CommandEmpty>{emptyText}</CommandEmpty>
               <CommandGroup>
                 {options.map((option) => {
                   const checked = selected.has(option.value)
@@ -319,14 +356,17 @@ export function SearchableMultiSelect({
                   return (
                     <CommandItem
                       key={option.value}
-                      value={`${option.label} ${option.value}`}
+                      value={option.value}
+                      keywords={[option.label, option.description ?? "", option.keywords ?? ""]}
                       disabled={blocked}
-                      data-checked={checked}
                       aria-checked={checked}
                       onSelect={() => onChange(checked ? values.filter((value) => value !== option.value) : [...values, option.value])}
                     >
                       <CheckIcon className={checked ? "opacity-100" : "opacity-0"} />
-                      <span className="min-w-0 break-words">{option.label}</span>
+                      <span className="flex min-w-0 flex-col">
+                        <span className="break-words">{option.label}</span>
+                        {option.description && <span className="text-meta break-words text-muted-foreground">{option.description}</span>}
+                      </span>
                     </CommandItem>
                   )
                 })}

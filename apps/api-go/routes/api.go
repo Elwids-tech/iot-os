@@ -27,8 +27,10 @@ import (
 	"app/domain/geospatial"
 	"app/domain/help"
 	"app/domain/integrations"
+	"app/domain/placements"
 	"app/domain/platformsettings"
 	"app/domain/profiles"
+	"app/domain/reports"
 	"app/domain/signin"
 	"app/domain/signup"
 	"app/domain/thresholds"
@@ -105,6 +107,10 @@ var searchLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(120, "user", pers
 // same key as every other limit on the person.
 var personTenLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(10, "user", personKey)}}
 
+// activityLimit is what the portal sends of what a person did, thirty a minute on a counter of
+// its own: it goes on by itself, and must not use up what the person's own work shares.
+var activityLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(30, "user", func(r *web.Request) string { return "activity:" + personKey(r) })}}
+
 func personKey(r *web.Request) string {
 	if user := authentication.Current(r); user != nil {
 		return "person:" + strconv.FormatInt(user.ID, 10)
@@ -138,6 +144,17 @@ var messageLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(20, "user", pers
 // assistant.
 var comparisonLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(30, "user", func(r *web.Request) string { return "comparison:" + personKey(r) })}}
 
+// reportLimit is saving reports, sixty a minute on a counter of its own: an editor that saves
+// while somebody types would use up what the person's other pages share.
+var reportLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(60, "user", func(r *web.Request) string { return "report-save:" + personKey(r) })}}
+
+// calculationLimit is reading a report's figures again, ten times a minute: each may read a month
+// of sixty readings.
+var calculationLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(10, "user", func(r *web.Request) string { return "report-figures:" + personKey(r) })}}
+
+// reportFileLimit is making a report's PDF or presentation, or issuing it, twenty times a minute.
+var reportFileLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(20, "user", func(r *web.Request) string { return "report-file:" + personKey(r) })}}
+
 // platformSettingsLimit is changing the platform's features, thirty a minute on a counter of
 // its own: other work must not keep someone from turning a feature off.
 var platformSettingsLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(30, "user", func(r *web.Request) string { return "platform-settings:" + personKey(r) })}}
@@ -161,6 +178,8 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/v1/admin/users/{user}/impersonation", Handler: authentication.Impersonate, SignedIn: true, Throttle: &personLimit},
 	{Method: http.MethodDelete, Path: "/v1/auth/impersonation", Handler: authentication.LeaveImpersonation, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/me/security", Handler: authentication.Security, SignedIn: true},
+	{Method: http.MethodPut, Path: "/v1/me/product-analytics", Handler: authentication.ChooseAnalytics, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/me/product-analytics/notice", Handler: authentication.SawAnalyticsNotice, SignedIn: true},
 	{Method: http.MethodPost, Path: "/v1/me/two-step", Handler: authentication.StartTwoStep, SignedIn: true, Confirmed: true},
 	{Method: http.MethodPost, Path: "/v1/me/two-step/confirm", Handler: authentication.ConfirmTwoStep, SignedIn: true, Throttle: &authentication.EnrolmentLimiter},
 	{Method: http.MethodPost, Path: "/v1/me/two-step/recovery-codes", Handler: authentication.NewRecoveryCodes, SignedIn: true, Confirmed: true},
@@ -187,6 +206,9 @@ var Operations = []Operation{
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/name", Handler: administration.Rename, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/security", Handler: administration.Security, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/security", Handler: administration.UpdateSecurity, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/product-analytics", Handler: administration.ProductAnalytics, SignedIn: true},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/product-analytics", Handler: administration.UpdateProductAnalytics, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/activity", Handler: administration.ReceiveActivity, SignedIn: true, Organization: true, LargeJSON: true, Throttle: &activityLimit},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/logo", Handler: administration.StoreLogo, SignedIn: true, Organization: true, Throttle: &personLimit, Uploads: true},
 	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/logo", Handler: administration.DestroyLogo, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/logo/dark", Handler: administration.StoreDarkLogo, SignedIn: true, Organization: true, Throttle: &personLimit, Uploads: true},
@@ -437,6 +459,7 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/invitations/{invitation}/resend", Handler: administration.ResendInvitation, SignedIn: true, Throttle: &administration.InvitationLimiter},
 	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/invitations/{invitation}", Handler: administration.RevokeInvitation, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/role-permissions", Handler: administration.RolePermissions, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-readings", Handler: devices.DeviceReadings, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices", Handler: devices.Index, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}/measurements/latest", Handler: devices.Latest, SignedIn: true, Organization: true},
 	// A device's measurements over a range (spec 041, Part 12g).
@@ -445,9 +468,16 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}/measurements/state-history", Handler: devices.MeasurementStateHistory, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}/measurements/increase", Handler: devices.MeasurementIncrease, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/measurements/comparison", Handler: devices.MeasurementComparison, SignedIn: true, Organization: true, Throttle: &comparisonLimit},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/measurements/groups", Handler: devices.MeasurementGroups, SignedIn: true, Organization: true, Throttle: &comparisonLimit},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/measurements/states", Handler: devices.MeasurementStates, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/overview", Handler: devices.Overview, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}/connectivity", Handler: devices.DeviceConnectivity, SignedIn: true, Organization: true},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/devices/{device}/connectivity", Handler: devices.UpdateDeviceConnectivity, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-profiles/{profile}/connectivity", Handler: devices.ProfileConnectivity, SignedIn: true, Organization: true},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/device-profiles/{profile}/connectivity", Handler: devices.UpdateProfileConnectivity, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/connectivity/mutes", Handler: devices.ConnectivityMutes, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/connectivity/mutes", Handler: devices.CreateConnectivityMute, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/connectivity/mutes/{mute}/end", Handler: devices.EndConnectivityMute, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/devices", Handler: devices.StoreDevice, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}", Handler: devices.ShowDevice, SignedIn: true, Organization: true},
 	{Method: http.MethodPatch, Path: "/v1/organizations/{organization}/devices/{device}", Handler: devices.UpdateDevice, SignedIn: true, Organization: true},
@@ -497,6 +527,8 @@ var Operations = []Operation{
 	// Moving devices to another organization of the billing account: where to, the review
 	// and a move's status (spec 031, Part 13h).
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-move-targets", Handler: devicemoves.Targets, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-placements", Handler: placements.Store, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-placements/review", Handler: placements.Review, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-moves", Handler: devicemoves.Store, SignedIn: true, Organization: true, Throttle: &personTwentyLimit},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-moves/preview", Handler: devicemoves.Preview, SignedIn: true, Organization: true, Throttle: &personSixtyLimit},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-moves/{move}", Handler: devicemoves.Show, SignedIn: true, Organization: true},
@@ -538,6 +570,9 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/entities/{entity}/memberships", Handler: entities.MembershipIndex, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/entities/{entity}/memberships", Handler: entities.MembershipStore, SignedIn: true, Organization: true},
 	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/entities/{entity}/memberships/{group}", Handler: entities.MembershipDestroy, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/entities/{entity}/dashboards", Handler: dashboards.PlaceIndex, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/entities/{entity}/dashboards", Handler: dashboards.PlaceStore, SignedIn: true, Organization: true},
+	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/entities/{entity}/dashboards/{dashboard}", Handler: dashboards.PlaceDestroy, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/sites", Handler: entities.SiteIndex, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/sites", Handler: entities.SiteStore, SignedIn: true, Organization: true},
 	{Method: http.MethodPatch, Path: "/v1/organizations/{organization}/sites/{site}", Handler: entities.SiteUpdate, SignedIn: true, Organization: true},
@@ -635,6 +670,7 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/workflows/{workflow}/archive", Handler: devices.ArchiveWorkflow, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/workflows/{workflow}/restore", Handler: devices.RestoreWorkflow, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/alerts", Handler: devices.Alerts, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/alert-readings", Handler: devices.AlertReadings, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/alerts/acknowledge", Handler: devices.AcknowledgeAlerts, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/alerts/{alert}", Handler: devices.ShowAlert, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/alerts/{alert}/acknowledge", Handler: devices.AcknowledgeAlert, SignedIn: true, Organization: true},
@@ -689,7 +725,49 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/dashboards/{dashboard}/revisions/{number}/restore", Handler: dashboards.Restore, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/dashboards/{dashboard}/access", Handler: dashboards.Access, SignedIn: true, Organization: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/dashboards/{dashboard}/access", Handler: dashboards.UpdateAccess, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/dashboards/{dashboard}/entities", Handler: dashboards.Places, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/dashboard-places", Handler: dashboards.AllPlaces, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/dashboard-share-targets", Handler: dashboards.ShareTargets, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/reports", Handler: reports.Index, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/reports", Handler: reports.Create, SignedIn: true, Organization: true, Throttle: &reportLimit, LargeJSON: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/reports/suggestions", Handler: reports.Suggest, SignedIn: true, Organization: true, Throttle: &reportLimit, LargeJSON: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/report-previews", Handler: reports.Preview, SignedIn: true, Organization: true, Throttle: &calculationLimit, LargeJSON: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/report-previews/{calculation}", Handler: reports.ShowPreview, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/reports/{report}", Handler: reports.Show, SignedIn: true, Organization: true},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/reports/{report}", Handler: reports.Save, SignedIn: true, Organization: true, Throttle: &reportLimit, LargeJSON: true},
+	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/reports/{report}", Handler: reports.Destroy, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/report-share-targets", Handler: reports.ShareTargets, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/reports/{report}/access", Handler: reports.ShowAccess, SignedIn: true, Organization: true},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/reports/{report}/access", Handler: reports.UpdateAccess, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/reports/{report}/recipients", Handler: reports.ShowRecipients, SignedIn: true, Organization: true},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/reports/{report}/recipients", Handler: reports.SaveRecipients, SignedIn: true, Organization: true, Throttle: &reportLimit},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/reports/{report}/unsubscribe", Handler: reports.ShowOwnEmails, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/reports/{report}/unsubscribe", Handler: reports.StopEmails, SignedIn: true, Organization: true},
+	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/reports/{report}/unsubscribe", Handler: reports.ResumeEmails, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/reports/{report}/editions/{edition}/deliveries", Handler: reports.ShowDeliveries, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/reports/{report}/editions/{edition}/deliveries", Handler: reports.SendEdition, SignedIn: true, Organization: true, Throttle: &personTenLimit},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/settings/report-email", Handler: reports.ShowEmailSetting, SignedIn: true, Organization: true},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/settings/report-email", Handler: reports.UpdateEmailSetting, SignedIn: true, Organization: true},
+	// The link in a report's email to somebody without an account: it stops these emails, and does nothing else.
+	{Method: http.MethodGet, Path: "/v1/report-emails/{token}", Handler: reports.ShowStop, Throttle: &reports.StopLimit},
+	{Method: http.MethodPost, Path: "/v1/report-emails/{token}", Handler: reports.Stop, Throttle: &reports.StopLimit},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/reports/{report}/schedule", Handler: reports.ShowSchedule, SignedIn: true, Organization: true},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/reports/{report}/schedule", Handler: reports.SaveSchedule, SignedIn: true, Organization: true, Throttle: &reportLimit},
+	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/reports/{report}/schedule", Handler: reports.DestroySchedule, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/reports/{report}/schedule/preview", Handler: reports.PreviewSchedule, SignedIn: true, Organization: true, Throttle: &reportLimit},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/reports/{report}/revisions", Handler: reports.Revisions, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/reports/{report}/revisions/{number}/restore", Handler: reports.Restore, SignedIn: true, Organization: true, Throttle: &reportLimit},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/reports/{report}/editions", Handler: reports.Prepare, SignedIn: true, Organization: true, Throttle: &calculationLimit},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/reports/{report}/editions/{edition}", Handler: reports.ShowEdition, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/reports/{report}/editions/{edition}/calculation", Handler: reports.Recalculate, SignedIn: true, Organization: true, Throttle: &calculationLimit},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/reports/{report}/editions/{edition}/messages", Handler: reports.WriteMessages, SignedIn: true, Organization: true, Throttle: &reportLimit},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/reports/{report}/editions/{edition}/numbers", Handler: reports.ConfirmNumber, SignedIn: true, Organization: true, Throttle: &reportLimit},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/reports/{report}/editions/{edition}/correction", Handler: reports.CorrectEdition, SignedIn: true, Organization: true, Throttle: &calculationLimit},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/reports/{report}/editions/{edition}/issue", Handler: reports.Issue, SignedIn: true, Organization: true, Throttle: &reportFileLimit},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/reports/{report}/editions/{edition}/pdf", Handler: reports.ShowPDF, SignedIn: true, Organization: true, Throttle: &reportFileLimit},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/reports/{report}/editions/{edition}/presentation", Handler: reports.ShowPresentation, SignedIn: true, Organization: true, Throttle: &reportFileLimit},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/reports/{report}/editions/{edition}/logo", Handler: reports.ShowLogo, SignedIn: true, Organization: true},
+	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/reports/{report}/editions/{edition}", Handler: reports.DestroyEdition, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/thresholds", Handler: thresholds.Index, SignedIn: true, Organization: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/thresholds", Handler: thresholds.Save, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/thresholds/effective", Handler: thresholds.EffectiveRead, SignedIn: true, Organization: true},
@@ -1005,7 +1083,7 @@ var uuids = map[string]bool{
 	"{ticket}": true, "{attachment}": true, "{geofence}": true, "{type}": true, "{entity}": true, "{taxRate}": true, "{billingPlan}": true, "{billingAccount}": true,
 	"{adapter}": true, "{adapterProposal}": true, "{credential}": true, "{proposal}": true, "{secret}": true, "{conversation}": true, "{source}": true,
 	"{profile}": true, "{group}": true, "{parameter}": true, "{address}": true, "{invoice}": true, "{creditNote}": true,
-	"{binding}": true, "{scenario}": true, "{migration}": true, "{set}": true, "{signInApplication}": true, "{approval}": true,
+	"{binding}": true, "{scenario}": true, "{migration}": true, "{set}": true, "{signInApplication}": true, "{approval}": true, "{report}": true, "{edition}": true, "{calculation}": true, "{mute}": true,
 }
 
 // numbers are the path parameters the PHP routes constrained to numbers (`whereNumber`),

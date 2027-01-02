@@ -2,6 +2,8 @@ package agents
 
 import (
 	"encoding/json"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -40,5 +42,36 @@ func TestNoToolIsDestructive(t *testing.T) {
 				t.Errorf("%s: %s may be destructive", name, tool.Name)
 			}
 		}
+	}
+}
+
+// An agent never issues, sends, shares, schedules or deletes a report (spec 046, SC-011): there is
+// no such tool, and saving takes nothing that does it.
+func TestNoToolSendsAReport(t *testing.T) {
+	var catalogue struct {
+		Tools []struct {
+			Name        string          `json:"name"`
+			InputSchema json.RawMessage `json:"inputSchema"`
+		} `json:"tools"`
+	}
+	if err := json.Unmarshal(goCatalogueJSON, &catalogue); err != nil {
+		t.Fatal(err)
+	}
+	found := []string{}
+	for _, tool := range catalogue.Tools {
+		if !strings.Contains(tool.Name, "report") {
+			continue
+		}
+		found = append(found, tool.Name)
+		for _, word := range []string{"recipient", "email", "schedule", `"issue`, "share", "delete"} {
+			// A share of the time is a figure.
+			if strings.Contains(strings.ReplaceAll(string(tool.InputSchema), "share:time", ""), word) {
+				t.Errorf("%s takes %s", tool.Name, word)
+			}
+		}
+	}
+	slices.Sort(found)
+	if !slices.Equal(found, []string{"get_report", "list_reports", "save_report"}) {
+		t.Errorf("the tools for reports are %v", found)
 	}
 }

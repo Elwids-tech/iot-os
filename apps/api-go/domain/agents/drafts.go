@@ -171,6 +171,19 @@ func runSaveDashboard(ctx context.Context, _ *agentCall, in *access.Context, arg
 	if len(problems) > 0 {
 		return nil, saveRefusal(problems), nil
 	}
+	// Links the dashboard has already may lead to one this person cannot open.
+	links := dashboards.AllLinksOf(document.Values["widgets"])
+	if board != nil {
+		had := dashboards.AllLinksOf(board.Widgets)
+		links = slices.DeleteFunc(links, func(uuid string) bool { return slices.Contains(had, uuid) })
+	}
+	for _, uuid := range links {
+		if why, err := dashboards.LinkRefused(ctx, in, []string{uuid}); err != nil {
+			return nil, nil, err
+		} else if why != "" {
+			return nil, invalidField("document.widgets", why), nil
+		}
+	}
 	saved, err := dashboards.SaveChecked(ctx, in, board, checked, dashboards.AgentOrigin)
 	if errors.Is(err, dashboards.ErrChanged) {
 		return nil, dashboards.Moved, nil

@@ -6,10 +6,9 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { Navigate, Route, Routes, useNavigate, useParams } from "react-router-dom";
-import type { Alert as AlertItem, AlertSource } from "@iot-os/api-client";
+import { Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import type { Alert as AlertItem } from "@iot-os/api-client";
 import { Button } from "@iot-os/ui/components/button";
-import { Checkbox } from "@iot-os/ui/components/checkbox";
 import {
   DataTable,
   RefLink,
@@ -19,14 +18,8 @@ import {
   type DataGroup,
 } from "@iot-os/ui/components/data-table";
 import { EmptyState } from "@iot-os/ui/components/empty-state";
-import { Field, FieldLabel } from "@iot-os/ui/components/field";
 import { RelativeTime } from "@iot-os/ui/components/freshness";
 import { RecordSheet } from "@iot-os/ui/components/record-sheet";
-import { SearchableSelect } from "@iot-os/ui/components/searchable-select";
-import {
-  SegmentedControl,
-  SegmentedControlItem,
-} from "@iot-os/ui/components/segmented-control";
 import { SummaryTiles } from "@iot-os/ui/components/summary-tiles";
 import { useIsMobile } from "@iot-os/ui/hooks/use-mobile";
 import { useUrlState } from "@iot-os/ui/hooks/use-url-state";
@@ -35,32 +28,38 @@ import { BellIcon, BookOpenIcon, SparklesIcon } from "lucide-react";
 import { toast } from "sonner";
 import { usePageContext } from "../assistant/pageContext";
 import { Confirm, RequestError } from "../components/forms";
+import { ActiveMutes } from "../connectivity/Mutes";
 import { DeviceEmpty, devicePath, useDeviceOrganization } from "../devices/shared";
-import { EntityPicker } from "../hierarchy/EntityPicker";
 import { hierarchyPath } from "../hierarchy/shared";
 import { api } from "../lib/api";
 import { usePanel } from "../panel/context";
 import { AlertDetail, type CommentDraft } from "./AlertDetail";
 import { EventLogPage } from "./EventLog";
+import { useAlertFilters } from "./filters";
 import { Inbox } from "./Inbox";
+import { PhoneAlerts } from "./PhoneAlerts";
+import { ToldPage } from "./ToldList";
 import {
   alertCause,
-  alertKinds,
+  alertFilterKeys,
   alertQuery,
   alertTitle,
   conditionOf,
   isAlertId,
   kindLabel,
-  kindsOf,
   sourceKey,
+  mayAcknowledgeRow,
+  waiting,
+  type AlertRow,
 } from "./model";
-import { acknowledgeListed, clock, conditionMark, plural, subjectAlerts, subjectPath } from "./shared";
+import { acknowledgeListed, clock, conditionMark, plural, refreshAlerts, subjectAlerts, subjectPath } from "./shared";
 
 export default function AlertRoutes() {
   return (
     <Routes>
       <Route index element={<AlertsPage />} />
       <Route path="events" element={<EventLogPage />} />
+      <Route path="told" element={<ToldPage />} />
       <Route path="preferences" element={<MovedToSettings section="email" />} />
       <Route path="notifications" element={<MovedToSettings section="notifications" />} />
       <Route path="notifications/:workflowUuid" element={<MovedToSettings section="notifications" />} />
@@ -79,43 +78,31 @@ function MovedToSettings({ section }: { section: "notifications" | "email" }) {
   return <Navigate replace to={`/organizations/${org}/settings/${section}${rest}`} />;
 }
 
-/** One row of the list: a source with its latest alert, or one alert. */
-type Row = { key: string; alert: AlertItem; source: AlertSource | null };
-
 const conditions = [
   { value: "active", label: "Active" },
   { value: "cleared", label: "Cleared" },
   { value: "all", label: "All" },
 ] as const;
-const acknowledgements = [
-  { value: "0", label: "Unacknowledged" },
-  { value: "1", label: "Acknowledged" },
-];
-/** Address keys that narrow the list; the condition has tabs of its own and stays. */
-const filterKeys = ["search", "acknowledged", "kind", "device", "entity", "workflow", "assignee", "view"];
-
 /** The automation, or the kind of a connectivity alert: the device has a column of its own. */
 const headline = (alert: AlertItem) =>
   alert.kind === "workflow" ? alert.workflow_name : kindLabel(alert.kind);
 const deviceName = (alert: AlertItem) =>
   alert.kind === "workflow" ? alert.device_name : alert.subject.name;
 const placeName = (alert: AlertItem) => alert.place?.path ?? alert.site?.name;
-const waiting = (row: Row) =>
-  row.source ? row.source.unacknowledged : Number(!row.alert.acknowledged_at);
 /** How long it has been active, or was until it cleared. */
 const lasted = (alert: AlertItem) =>
   alert.activated_at
     ? formatAge(alert.activated_at, alert.cleared_at ? Date.parse(alert.cleared_at) : undefined)
     : null;
 
-function acknowledgement(row: Row) {
+function acknowledgement(row: AlertRow) {
   const open = waiting(row);
   if (!open) return "Acknowledged";
   return row.source && row.source.occurrences > 1 ? `${open.toLocaleString()} unacknowledged` : "Unacknowledged";
 }
 
 /** Amber while an active alert waits for someone; a cleared one waits quietly. */
-function Acknowledgement({ row }: { row: Row }) {
+function Acknowledgement({ row }: { row: AlertRow }) {
   const { alert } = row;
   if (waiting(row))
     return <span className={alert.cleared_at ? undefined : "text-warning"}>{acknowledgement(row)}</span>;
@@ -134,7 +121,7 @@ function Acknowledgement({ row }: { row: Row }) {
 }
 
 /** Says how many alerts of a group nobody has acknowledged. */
-const groupNote = (rows: Row[]) => {
+const groupNote = (rows: AlertRow[]) => {
   const open = rows.reduce((total, row) => total + waiting(row), 0);
   return open ? (
     <span className="text-warning">{open.toLocaleString()} unacknowledged</span>
@@ -144,14 +131,44 @@ const groupNote = (rows: Row[]) => {
 };
 
 /**
- * Every alert as a table. Repeats of one source (a workflow on a device, or one thing that
- * went offline) share a row unless the address asks for individual alerts. An alert opens
- * in a sheet over the list; on phones it has a page of its own.
+ * The list of alerts, and the one the address names: over the list on a computer, a page of
+ * its own on a phone (spec 056). A comment being written is kept here, so it survives the
+ * change from one to the other when a phone is turned.
  */
 function AlertsPage() {
   const { alertUuid: selected } = useParams();
-  const navigate = useNavigate();
   const phone = useIsMobile();
+  const [draft, setDraft] = useState<CommentDraft | null>(null);
+  // Leaving the alert asked before discarding the comment, so it is not kept for the next visit.
+  if (draft && draft.alert !== selected) setDraft(null);
+  if (!phone) return <AlertsTable draft={draft} onDraft={setDraft} />;
+  return selected ? <PhoneAlert key={selected} id={selected} draft={draft} onDraft={setDraft} /> : <PhoneAlerts />;
+}
+
+type Drafting = { draft: CommentDraft | null; onDraft: (draft: CommentDraft | null) => void };
+
+/** One alert as a phone's page. */
+function PhoneAlert({ id, draft, onDraft }: Drafting & { id: string }) {
+  const { org, capabilities } = useDeviceOrganization();
+  const [params] = useSearchParams();
+  const search = params.size ? `?${params}` : "";
+  const alert = useQuery({
+    queryKey: ["alert", org, id],
+    queryFn: () => api.alert(org, id),
+    enabled: capabilities.view && isAlertId(id),
+  }).data;
+  usePageContext({ item: alert ? { kind: "alert", uuid: alert.uuid, name: alertTitle(alert) } : null });
+  return <AlertDetail key={org} id={id} search={search} back={`/organizations/${org}/alerts${search}`} draft={draft} onDraft={onDraft} />;
+}
+
+/**
+ * Every alert as a table. Repeats of one source (a workflow on a device, or one thing that
+ * went offline) share a row unless the address asks for individual alerts. An alert opens
+ * in a sheet over the list.
+ */
+function AlertsTable({ draft, onDraft }: Drafting) {
+  const { alertUuid: selected } = useParams();
+  const navigate = useNavigate();
   const { org, capabilities, query: organization } = useDeviceOrganization();
   const { openPanel } = usePanel();
   const cache = useQueryClient();
@@ -159,12 +176,11 @@ function AlertsPage() {
   const { params } = url;
   const list = `/organizations/${org}/alerts`;
   const search = params.size ? `?${params}` : "";
-  // On phones the open alert replaces the list.
-  const page = Boolean(selected) && phone;
-  const listed = capabilities.view && !page;
+  const listed = capabilities.view;
   const grouped = params.get("view") !== "individual";
   const condition = conditionOf(params);
   const mine = params.get("assignee") === "me";
+  const muted = params.get("muted") === "1";
   const session = useQuery({
     queryKey: ["session"],
     queryFn: () => api.me(),
@@ -222,43 +238,15 @@ function AlertsPage() {
   });
   const open = selected && selectedAlert.data?.uuid === selected ? selectedAlert.data : null;
 
-  const device = params.get("device");
-  const entity = params.get("entity");
-  const workflow = params.get("workflow");
-  const kinds = kindsOf(params);
-  const acknowledged = params.get("acknowledged");
   const text = params.get("search") ?? "";
-  const [deviceSearch, setDeviceSearch] = useState("");
-  const [devicePage, setDevicePage] = useState(1);
-  const devices = useQuery({
-    queryKey: ["alert-device-options", org, deviceSearch, devicePage],
-    queryFn: () => api.devices(org, { search: deviceSearch, page: devicePage }),
-    enabled: listed,
-  });
-  const placeEntity = useQuery({
-    queryKey: ["entity", org, entity],
-    queryFn: () => api.entity(org, entity!),
-    enabled: listed && Boolean(entity),
-  });
-  const [workflowSearch, setWorkflowSearch] = useState("");
-  const [workflowPage, setWorkflowPage] = useState(1);
-  const workflows = useQuery({
-    queryKey: ["alert-workflow-options", org, workflowSearch, workflowPage],
-    queryFn: () => api.dashboardWorkflows(org, workflowSearch, workflowPage, "all"),
-    enabled: listed,
-  });
-
-  const rows = useMemo<Row[] | undefined>(
+  const rows = useMemo<AlertRow[] | undefined>(
     () =>
       grouped
         ? sources.data?.data.map((source) => ({ key: sourceKey(source), alert: source.latest, source }))
         : individual.data?.data.map((alert) => ({ key: alert.uuid, alert, source: null })),
     [grouped, sources.data, individual.data],
   );
-  // Without permission to manage devices, a person acknowledges the alerts that told them,
-  // one by one: a source of several can hold some that did not.
-  const mayAcknowledge = (row: Row) =>
-    capabilities.manage || (row.alert.may_acknowledge && (!row.source || row.source.occurrences === 1));
+  const { filters, context } = useAlertFilters({ org, params, set: url.set, enabled: listed, rows });
   // Selection belongs to one list: changing filters, page or grouping starts over.
   const listKey = `${grouped}:${server}`;
   const [picked, setPicked] = useState({ key: "", ids: [] as string[] });
@@ -300,57 +288,34 @@ function AlertsPage() {
       setPicked({ key: "", ids: [] });
       toast.success(`Acknowledged ${plural(total, "alert")}.`);
     },
-    onSettled: () => {
-      void cache.invalidateQueries({ queryKey: ["alerts", org] });
-      void cache.invalidateQueries({ queryKey: ["alert", org] });
-    },
+    onSettled: () => void refreshAlerts(cache, org),
   });
-
-  const find = (named: (alert: AlertItem) => boolean) => (rows ?? []).find((row) => named(row.alert))?.alert;
-  const filteredDevice =
-    devices.data?.data.find((item) => item.uuid === device)?.name ?? find((alert) => alert.device_uuid === device)?.device_name ?? undefined;
-  const filteredWorkflow =
-    workflows.data?.data.find((item) => item.uuid === workflow)?.name ?? find((alert) => alert.workflow_uuid === workflow)?.workflow_name ?? undefined;
 
   usePageContext({
     item: open ? { kind: "alert", uuid: open.uuid, name: alertTitle(open) } : null,
     // A ticked source stands for its latest alert.
     selected: chosen.map(({ alert }) => ({ kind: "alert" as const, uuid: alert.uuid, name: alertTitle(alert) })),
-    filters: page
-      ? {}
-      : {
-          Condition: conditions.find((item) => item.value === condition)!.label,
-          ...(acknowledged === "0" && { Acknowledged: "Unacknowledged only" }),
-          ...(acknowledged === "1" && { Acknowledged: "Acknowledged only" }),
-          ...(mine && { Assignee: "Me" }),
-          ...(text && { Search: text }),
-          ...(device && filteredDevice && { Device: filteredDevice }),
-          ...(entity && placeEntity.data && { Place: placeEntity.data.path }),
-          ...(workflow && filteredWorkflow && { Automation: filteredWorkflow }),
-          ...(kinds.length > 0 && { Kind: kinds.map(kindLabel).join(", ") }),
-        },
+    filters: context,
   });
 
-  const columns = useMemo<DataColumn<Row>[]>(
+  const columns = useMemo<DataColumn<AlertRow>[]>(
     () => [
       {
         id: "alert",
         header: "Alert",
-        mobile: "title",
         className: "max-w-80",
         value: ({ alert }) => headline(alert),
         cell: ({ alert }) => {
           // Only what the other columns do not say: why it went offline, or that its execution stopped.
-          // A phone card has no columns, so its title names the device too.
-          const name = phone ? alertTitle(alert) : headline(alert);
+          const name = headline(alert);
           const more = [alertCause(alert), alert.execution_stopped_reason && "Execution stopped"].filter(Boolean).join(" · ");
           return (
-            <span className="flex min-w-0 items-baseline gap-2 max-md:flex-wrap max-md:gap-y-0">
+            <span className="flex min-w-0 items-baseline gap-2">
               <RowLink
                 to={`${list}/${alert.uuid}${search}`}
                 aria-label={alertTitle(alert)}
                 title={name}
-                className="truncate max-md:line-clamp-3 max-md:whitespace-normal"
+                className="truncate"
               >
                 {name}
               </RowLink>
@@ -362,7 +327,6 @@ function AlertsPage() {
       {
         id: "device",
         header: "Device",
-        mobile: "hidden",
         className: "max-w-56 truncate",
         value: ({ alert }) => deviceName(alert) ?? "Not found",
         cell: ({ alert }) => {
@@ -397,7 +361,6 @@ function AlertsPage() {
         id: "kind",
         header: "Kind",
         hidden: true,
-        mobile: "hidden",
         className: "whitespace-nowrap text-muted-foreground",
         value: ({ alert }) => kindLabel(alert.kind),
         cell: ({ alert }) => kindLabel(alert.kind),
@@ -405,14 +368,8 @@ function AlertsPage() {
       {
         id: "state",
         header: "State",
-        mobile: "badge",
         value: ({ alert }) => alert.condition,
-        cell: (row) => (
-          <span className="flex flex-wrap items-center gap-x-3">
-            {conditionMark(row.alert)}
-            {phone && <Acknowledgement row={row} />}
-          </span>
-        ),
+        cell: ({ alert }) => conditionMark(alert),
       },
       {
         id: "duration",
@@ -425,7 +382,6 @@ function AlertsPage() {
       {
         id: "acknowledgement",
         header: "Acknowledgement",
-        mobile: "hidden",
         className: "whitespace-nowrap",
         value: (row) => acknowledgement(row),
         cell: (row) => <Acknowledgement row={row} />,
@@ -443,7 +399,6 @@ function AlertsPage() {
             header: "Repeats",
             align: "end",
             className: "whitespace-nowrap tabular-nums",
-            // A single alert has not repeated: phones leave the line out.
             value: ({ source }) => (source && source.occurrences > 1 ? source.occurrences : null),
             cell: ({ source }) =>
               source && (
@@ -472,14 +427,13 @@ function AlertsPage() {
               className: "whitespace-nowrap text-muted-foreground",
               value: ({ alert }) => alert.cleared_at,
               cell: ({ alert }) => (alert.cleared_at ? <RelativeTime at={alert.cleared_at} never={null} /> : "—"),
-            } satisfies DataColumn<Row>,
+            } satisfies DataColumn<AlertRow>,
           ]),
       {
         id: "activated",
         header: "Activated",
         sortable: true,
         align: "end",
-        mobile: "hidden",
         className: "whitespace-nowrap text-muted-foreground tabular-nums",
         value: ({ alert }) => alert.activated_at,
         cell: ({ alert }) =>
@@ -492,9 +446,9 @@ function AlertsPage() {
           ),
       },
     ],
-    [org, list, search, grouped, condition, phone],
+    [org, list, search, grouped, condition],
   );
-  const groups = useMemo<DataGroup<Row>[]>(
+  const groups = useMemo<DataGroup<AlertRow>[]>(
     () => [
       { id: "kind", label: "Kind", value: ({ alert }) => kindLabel(alert.kind), note: groupNote },
       { id: "device", label: "Device", value: ({ alert }) => deviceName(alert), note: groupNote },
@@ -527,17 +481,13 @@ function AlertsPage() {
     const next = at < 0 ? undefined : rows?.find((row) => row.key === order[at + offset]);
     return next && (() => navigate(`${list}/${next.alert.uuid}${search}`, { replace: true }));
   };
-  const [draft, setDraft] = useState<CommentDraft | null>(null);
-  // Leaving the alert asked before discarding the comment, so it is not kept for the next visit.
-  if (draft && draft.alert !== selected) setDraft(null);
   const detail = shown && (
     <AlertDetail
       key={`${org}:${shown}`}
       id={shown}
       search={search}
-      back={phone ? list + search : undefined}
       draft={draft}
-      onDraft={setDraft}
+      onDraft={onDraft}
     />
   );
 
@@ -549,7 +499,6 @@ function AlertsPage() {
         : ["No alerts yet", "Alerts appear when an active workflow's condition changes or a device goes offline."];
   const error = organization.error ?? query.error;
 
-  if (page && !denied) return detail;
   return (
     <Inbox tab="alerts">
       {denied ? (
@@ -572,6 +521,7 @@ function AlertsPage() {
               current: search === figure.search,
             }))}
           />
+          <ActiveMutes org={org} canManage={capabilities.manage} />
           {!confirm && <RequestError error={acknowledge.error} />}
           <DataTable
             id="alerts"
@@ -598,144 +548,10 @@ function AlertsPage() {
               value: text,
               onChange: (value) => url.set({ search: value }),
             }}
-            filters={[
-              {
-                id: "acknowledged",
-                label: "Acknowledgement",
-                anyLabel: "Any",
-                options: acknowledgements,
-                value: acknowledged === "0" || acknowledged === "1" ? [acknowledged] : [],
-                onChange: (value) => url.set({ acknowledged: value[0] }),
-              },
-              {
-                id: "kind",
-                label: "Kind",
-                anyLabel: "All kinds",
-                multiple: true,
-                options: alertKinds.map((kind) => ({ value: kind, label: kindLabel(kind) })),
-                value: kinds,
-                onChange: (value) => url.set({ kind: alertKinds.filter((kind) => value.includes(kind)) }),
-              },
-              {
-                id: "device",
-                label: "Device",
-                options: device ? [{ value: device, label: filteredDevice ?? "One device" }] : [],
-                value: device ? [device] : [],
-                onChange: (value) => url.set({ device: value[0] }),
-                control: (
-                  <SearchableSelect
-                    label="Device"
-                    className="w-full"
-                    value={device ?? ""}
-                    selectedLabel={device ? filteredDevice : "All devices"}
-                    options={[
-                      { value: "", label: "All devices" },
-                      ...(devices.data?.data ?? []).map((item) => ({ value: item.uuid, label: item.name })),
-                    ]}
-                    search={deviceSearch}
-                    onSearchChange={(value) => {
-                      setDeviceSearch(value);
-                      setDevicePage(1);
-                    }}
-                    page={devicePage}
-                    onPageChange={setDevicePage}
-                    hasNextPage={devicePage < (devices.data?.meta.last_page ?? 1)}
-                    loading={devices.isFetching}
-                    onChange={(value) => url.set({ device: value })}
-                  />
-                ),
-              },
-              {
-                id: "place",
-                label: "Place",
-                options: entity ? [{ value: entity, label: placeEntity.data?.path ?? "One place" }] : [],
-                value: entity ? [entity] : [],
-                onChange: (value) => url.set({ entity: value[0] }),
-                control: (
-                  <EntityPicker
-                    org={org}
-                    label="Place, and below"
-                    className="w-full"
-                    value={entity ?? ""}
-                    selectedLabel={placeEntity.data?.path}
-                    none="Anywhere"
-                    placeholder="Anywhere"
-                    onChange={(value) => url.set({ entity: value })}
-                  />
-                ),
-              },
-              {
-                id: "workflow",
-                label: "Workflow",
-                options: workflow ? [{ value: workflow, label: filteredWorkflow ?? "One workflow" }] : [],
-                value: workflow ? [workflow] : [],
-                onChange: (value) => url.set({ workflow: value[0] }),
-                control: (
-                  <SearchableSelect
-                    label="Workflow"
-                    className="w-full"
-                    value={workflow ?? ""}
-                    selectedLabel={workflow ? filteredWorkflow : "All workflows"}
-                    options={[
-                      { value: "", label: "All workflows" },
-                      ...(workflows.data?.data ?? []).map((item) => ({ value: item.uuid, label: item.name })),
-                    ]}
-                    search={workflowSearch}
-                    onSearchChange={(value) => {
-                      setWorkflowSearch(value);
-                      setWorkflowPage(1);
-                    }}
-                    page={workflowPage}
-                    onPageChange={setWorkflowPage}
-                    hasNextPage={workflowPage < (workflows.data?.meta.last_page ?? 1)}
-                    loading={workflows.isFetching}
-                    onChange={(value) => url.set({ workflow: value })}
-                  />
-                ),
-              },
-              {
-                id: "assignee",
-                label: "Assignee",
-                options: [{ value: "me", label: "Me" }],
-                value: mine ? ["me"] : [],
-                onChange: (value) => url.set({ assignee: value[0] }),
-                control: (
-                  <Field orientation="horizontal" className="w-auto">
-                    <Checkbox
-                      id="alerts-mine"
-                      checked={mine}
-                      onCheckedChange={(checked) => url.set({ assignee: checked === true ? "me" : null })}
-                    />
-                    <FieldLabel htmlFor="alerts-mine" className="font-normal">
-                      Assigned to me
-                    </FieldLabel>
-                  </Field>
-                ),
-              },
-              {
-                id: "repeats",
-                label: "Repeats",
-                options: [{ value: "individual", label: "Individual" }],
-                value: grouped ? [] : ["individual"],
-                onChange: (value) => url.set({ view: value[0] }),
-                control: (
-                  <div className="flex flex-col gap-1.5">
-                    <span aria-hidden="true" className="text-sm leading-snug font-medium">Repeats</span>
-                    <SegmentedControl
-                      aria-label="Repeats"
-                      value={grouped ? "grouped" : "individual"}
-                      onValueChange={(value) => value && url.set({ view: value === "grouped" ? null : value })}
-                    >
-                      <SegmentedControlItem value="grouped">Grouped</SegmentedControlItem>
-                      <SegmentedControlItem value="individual">Individual</SegmentedControlItem>
-                    </SegmentedControl>
-                  </div>
-                ),
-              },
-            ]}
+            filters={filters}
             // Individual alerts are the same alerts laid out one by one, not a match.
-            filtered={filterKeys.some((key) => key !== "view" && params.has(key))}
-            onReset={() => url.clear(filterKeys)}
+            filtered={params.has("for") || alertFilterKeys.some((key) => key !== "view" && params.has(key))}
+            onReset={() => url.clear([...alertFilterKeys, "for"])}
             sort={{
               value: [{ id: "activated", desc: params.get("sort") !== "activated" }],
               onChange: (next) => url.set({ sort: next[0]?.desc === false ? "activated" : null }),
@@ -748,15 +564,15 @@ function AlertsPage() {
               onPageChange: (next) => url.set({ page: next > 1 ? String(next) : null }),
               onPageSizeChange: (next) => url.set({ per_page: next === 25 ? null : String(next) }),
             }}
-            selectable={capabilities.manage || Boolean(rows?.some(mayAcknowledge))}
-            canSelect={(row) => waiting(row) > 0 && mayAcknowledge(row) && !acknowledge.isPending}
+            selectable={capabilities.manage || Boolean(rows?.some((row) => mayAcknowledgeRow(row, capabilities)))}
+            canSelect={(row) => mayAcknowledgeRow(row, capabilities) && !acknowledge.isPending}
             selection={{
               value: chosen.map((row) => row.key),
               onChange: (ids) => setPicked({ key: listKey, ids }),
             }}
             bulkAction={() => (
               <Button
-                size={phone ? "default" : "sm"}
+                size="sm"
                 disabled={!pending || acknowledge.isPending}
                 onClick={() => (pending > 1 ? setConfirm(true) : acknowledge.mutate())}
               >

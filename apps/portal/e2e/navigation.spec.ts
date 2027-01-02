@@ -38,6 +38,8 @@ async function setup(
     )
       errors.push(message.text())
   })
+  // Asked for when signing out; a development API on this machine would refuse this origin.
+  await page.route("**/sanctum/csrf-cookie", (route) => route.fulfill({ status: 204 }))
   await page.route("**/api/**", async (route) => {
     const url = new URL(route.request().url())
     const path = url.pathname
@@ -140,16 +142,14 @@ for (const theme of ["light", "dark"]) {
   })
 }
 
-test("mobile navigation opens, changes section, and closes", async ({ page }) => {
+test("a phone changes section with its tab bar", async ({ page }) => {
   const { errors } = await setup(page)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(dashboardsPath)
-  await page.getByRole("button", { name: "Toggle Sidebar" }).click()
-  const devices = page.getByRole("link", { name: "Devices" })
-  await expect(devices).toBeVisible()
+  const devices = page.getByRole("navigation", { name: "Main", exact: true }).getByRole("link", { name: "Devices" })
   await devices.click()
   await expect(page).toHaveURL(`/organizations/${organization}/devices`)
-  await expect(devices).not.toBeVisible()
+  await expect(devices).toHaveAttribute("aria-current", "page")
   expect(
     await page.evaluate(
       () =>
@@ -160,7 +160,7 @@ test("mobile navigation opens, changes section, and closes", async ({ page }) =>
   expect(errors).toEqual([])
 })
 
-test("mobile page header opens the sidebar to choose an organization", async ({ page }) => {
+test("a phone's menu chooses an organization", async ({ page }) => {
   const { errors } = await setup(page, {
     organizations: [acme, { ...acme, uuid: northstar, name: "Northstar", slug: "northstar" }],
   })
@@ -169,7 +169,7 @@ test("mobile page header opens the sidebar to choose an organization", async ({ 
   await expect(page.getByRole("heading", { name: "Choose an organization", level: 1 })).toBeVisible()
   await expect(page).toHaveTitle("Choose an organization · IoT OS")
   await expect(page.getByRole("link", { name: /Northstar/ })).toHaveAttribute("href", `/organizations/${northstar}/home`)
-  await page.getByRole("button", { name: "Toggle Sidebar" }).click()
+  await page.getByRole("button", { name: "Menu", exact: true }).click()
   await page.getByRole("button", { name: "Choose organization" }).click()
   await page.getByRole("option", { name: "Northstar" }).click()
   await expect(page).toHaveURL(`/organizations/${northstar}/home`)
@@ -319,11 +319,13 @@ test("the Forge skin moves search, alerts, Help and the account menu to the top 
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
   }
 
-  // Phones keep the app bar, and the sidebar sheet holds what the top bar does.
+  // Phones have one row, and their menu holds what the top bar does.
   await page.setViewportSize({ width: 390, height: 844 })
-  await expect(header.getByRole("button", { name: /Account|Search or jump to/ })).toHaveCount(0)
-  await header.getByRole("button", { name: "Toggle Sidebar" }).click()
-  await expect(page.getByRole("dialog", { name: "Sidebar" }).getByRole("button", { name: "Operator" })).toBeVisible()
+  await expect(header.getByRole("button", { name: /Account/ })).toHaveCount(0)
+  await header.getByRole("button", { name: /(^M|, m)enu$/ }).click()
+  const menu = page.getByRole("dialog", { name: "Menu" })
+  await expect(menu.getByRole("button", { name: "Search or jump to" })).toBeVisible()
+  await expect(menu.getByRole("region", { name: "Operator" }).getByRole("button", { name: "Appearance" })).toBeVisible()
   await page.keyboard.press("Escape")
 
   await page.setViewportSize({ width: 1440, height: 1000 })

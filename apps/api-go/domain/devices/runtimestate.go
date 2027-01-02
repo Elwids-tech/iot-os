@@ -127,6 +127,9 @@ type stateDevice struct {
 	AppliedConfigurationUUID *string
 	DiscoveryCandidateID     *int64
 	OperationUUID            *string
+	ConnectivityGeneration   int64
+	ConnectivityOverrides    *string
+	ProfileConnectivity      *string
 }
 
 const stateDevicesScope = `from public.devices where lifecycle != 'archived'`
@@ -136,8 +139,9 @@ func stateDevices(ctx context.Context, organizationUUID map[int64]string, now ti
 		       d.desired_configuration_uuid::text as desired_configuration_uuid, d.applied_configuration_uuid::text as applied_configuration_uuid,
 		       d.device_discovery_candidate_id as discovery_candidate_id,
 		       (select o.uuid::text from public.device_operations o
-		         where o.device_id = d.id and o.generation = d.deployment_generation limit 1) as operation_uuid
-		  from public.devices d where d.lifecycle != 'archived' order by d.id`)
+		         where o.device_id = d.id and o.generation = d.deployment_generation limit 1) as operation_uuid,
+		       d.connectivity_generation, d.connectivity_overrides::text as connectivity_overrides, profile.connectivity_settings::text as profile_connectivity
+		  from public.devices d `+profileOfDevice+` where d.lifecycle != 'archived' order by d.id`)
 	if err != nil {
 		return nil, err
 	}
@@ -172,7 +176,7 @@ func stateDevices(ctx context.Context, organizationUUID map[int64]string, now ti
 		}
 	}
 
-	// Each device's offline-alert settings (spec 018): adapter-fed devices connect to report.
+	// Each device's offline-alert settings (spec 018) take the poll interval of the adapter behind it.
 	polls, err := adapterPolls(ctx)
 	if err != nil {
 		return nil, err
@@ -210,33 +214,12 @@ func stateDevices(ctx context.Context, organizationUUID map[int64]string, now ti
 			}
 		}
 		poll, fed := polls[row.ID]
-		device.Set("connectivity", runtimeConnectivity(fed, poll))
+		device.Set("connectivity", connectivityOf(offlineSettingsOf(row.ProfileConnectivity), offlineSettingsOf(row.ConnectivityOverrides), fed, poll).
+			runtime(row.ConnectivityGeneration))
 		devices = append(devices, device)
 	}
 
 	return devices, nil
-}
-
-// runtimeConnectivity is ConnectivitySettings::runtime: the platform defaults, and a
-// device an adapter feeds connects to report at its adapter's poll interval.
-func runtimeConnectivity(fed bool, poll *int64) *php.Object {
-	style := "stays_connected"
-	if fed {
-		style = "connects_to_report"
-	}
-	var interval php.Value
-	if poll != nil {
-		interval = php.Int(*poll)
-	}
-	connectivity := php.NewObject()
-	connectivity.Set("generation", php.Int(0))
-	connectivity.Set("enabled", true)
-	connectivity.Set("style", style)
-	connectivity.Set("offline_after_seconds", nil)
-	connectivity.Set("poll_interval_seconds", interval)
-	connectivity.Set("grace_seconds", php.Int(120))
-
-	return connectivity
 }
 
 // adapterPolls is ConnectivitySettings::adapters: the poll interval of the adapter

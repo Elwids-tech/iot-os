@@ -158,7 +158,8 @@ test("typed input survives an expired session, and the change is saved after sig
 test("a page whose read was refused loads once the person is signed in again", async ({ page }) => {
   const state = await mockApi(page)
   await page.goto("/organizations")
-  await expect(page.getByRole("heading", { name: "Organizations" })).toBeVisible()
+  // The page's own read has been answered, so the one refused below is the Users page's.
+  await expect(page.getByText("No organizations yet")).toBeVisible()
 
   state.signedIn = false
   await page.getByRole("link", { name: "Users" }).click()

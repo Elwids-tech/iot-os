@@ -875,6 +875,13 @@ Things that have cost time before. Add to this list when something surprises you
   The start-up seed that reads 7 days of observed times therefore also returns when the
   newest non-historical reading was received. Silence still counts from the restart
   (D3); only what alerts show changed.
+- **Millions of test readings can fill the computer, not only the database.** A reading takes
+  about 1 KB until its day is compressed, and Docker Desktop's disk file grows with it. When the
+  computer's own disk is full, PostgreSQL crashes and Docker stops answering until there is
+  space and Docker is started again. Write a day or two at a time, `compress_chunk` it before
+  the next, and check the free space of both disks, as `tooling/verify-reports.mjs --measure`
+  does. Writing into days that are already compressed is very slow, and deleting there needs
+  the device UUIDs written out, not a subquery.
 - **A simulator restarted from a script ignores Ctrl-C.** A background job of a
   non-interactive shell (`cmd &` in a script or an agent's shell) starts with SIGINT
   ignored, so `pkill -INT` never reaches `sparkplug_simulator.py`'s handler, no NDEATH is
@@ -977,18 +984,64 @@ Things that have cost time before. Add to this list when something surprises you
   the click as done while `click` fires on a parent. Wait for
   `document.getAnimations().length === 0` before clicking.
 - **A click just after choosing in a searchable select logs a flushSync error.**
-  While the list's popover plays its exit animation, a click that re-renders the
+  Popovers have no exit animation any more (two entries down), so this is left for menus
+  and selects. While the list plays its exit animation, a click that re-renders the
   form (a radio that hides a field, say) makes React warn "flushSync was called from
   inside a lifecycle method", which fails specs that collect console errors. People
   cannot click that fast. Wait for the list to close first, as
   `apps/admin/e2e/billing-trials.spec.ts`'s `choose` does
   (`expect(page.getByRole("listbox")).toHaveCount(0)`).
-- **A picker could close the next picker on a busy page.** Radix returns focus
-  to a closed popover's trigger in a `setTimeout`, and the browser runs input
+- **A picker or menu could close the next picker on a busy page.** Radix returns focus
+  to a closed layer's trigger in a `setTimeout`, and the browser runs input
   before timers. When the next picker opened first, the late focus closed it
-  (CI: "element was detached" on an option until the test timed out). The kit's
-  `PopoverContent` now leaves focus where it is if it has moved on; the
-  dashboards spec reproduces the race by delaying zero-delay timers.
+  (CI: "element is not stable", then "element was detached" on an option until the
+  test timed out). The menu that opens a dialog does the same to the first picker in
+  that dialog. The kit's `PopoverContent` and `DropdownMenuContent` now leave focus
+  where it is if it has moved on (`keepMovedFocus`); a new kit layer that returns
+  focus should do the same. The dashboards and device moves specs reproduce the race by
+  delaying zero-delay timers.
+- **A closing picker took the click meant for the button under it.** During its 100 ms
+  exit the list still covered the button below, uncovered it as it shrank, then snapped
+  back to full size just before it was removed. The browser then pressed on the button and
+  released on the list, so no click reached the button and the page stayed on its step
+  with no error. The kit's `PopoverContent` therefore has no exit animation: Radix takes a
+  closed layer off the page only when its exit ends. Making it ignore the pointer instead is
+  not enough. It still listens for outside clicks, and a Radix checkbox pressed meanwhile
+  sends its own click from an effect, which React reports as "flushSync was called from
+  inside a lifecycle method" in development builds, as the admin suite runs. A page's own
+  Escape handler must check `event.defaultPrevented`, as kiosk does: the popover that took
+  the key is no longer there to be found. If a click
+  is reported as done but nothing happened, log the target of `mousedown`, `mouseup` and
+  `click`: a split click lands on a common parent such as `body`.
+- **MapLibre's `load` waits for every tile, and may never come.** It fires from a drawn
+  frame once all tiles have loaded or failed, and a tile that fails draws no frame. With
+  tiles that hang, or that fail after the last frame, it never fires. `LocationMap` waited
+  for it, so the fence and the devices stayed off the map. Wait for `style.load` to add
+  sources, layers and markers.
+- **The address changes before the page does.** React Router pushes the address, then
+  draws the new page in a transition, which takes noticeable time on a slow machine.
+  `toHaveURL` passes in between, and a Back then returns to the old page with its state
+  intact. In a spec, wait for something only the new page shows.
+  `navigate(to, { flushSync: true })` does not help: inside the app's nested `<Routes>`
+  React Router drops the option.
+- **Slow the CPU only around the race a spec is after.** The admin users test ran almost
+  whole at a 6x CPU throttle. On a slow CI runner that is 20 to 25 of its 30 seconds, and
+  closing a picker alone passed the 5 s limit, so all three attempts failed together. Set
+  the throttle just before the step that races and remove it right after.
+- **Reproduce a CI-only failure by making its order certain.** CPU throttling alone
+  rarely reorders timers. Hold zero-delay timers back (`setTimeout(handler, delay || 150)`
+  in an init script) for late focus, pause an exit animation for overlapping layers, or
+  delay a mocked answer, and use a production build under `vite preview`.
+- **A mock notes a request after the click returns.** `expect(sent...)` straight after a
+  `click()` reads the list before the `page.route` handler has run, and fails now and then
+  on a busy runner. Use `expect.poll(() => sent...)`, or first wait for something only the
+  answer brings. "The row is gone" is not that while a dialog is open, as the dialog hides the
+  page behind it, and neither is text that was there before the click. CPU throttling does not
+  show this race; making every handler wait 400 ms does. Wrap `route` on the prototypes of
+  `page` and `context` in an automatic fixture and run the whole suite: it found nine such
+  tests and four other races at once. A simulator has the same duty the other way round:
+  `vendor_tracker_api.py` must record what it serves before it answers, or a client can ask
+  for the list too early.
 - **An icon toolbar button opens its tooltip when focus comes back.** Closing a
   table's Filters, Group, Columns or Sort menu returns focus to its icon button,
   whose tooltip then opens, and axe's `region` rule flags the tooltip because it
@@ -1190,6 +1243,12 @@ Things that have cost time before. Add to this list when something surprises you
   current configuration" and drops unused bindings on save, so `/dag/resources`
   must return the generation that deploy checks.
 
+- **A typecheck can pass here and fail in CI on the same lockfile.** An incremental
+  `pnpm install` keeps what was hoisted before, and a worktree inside the main checkout can
+  also read that checkout's `node_modules`. The portal used ES2023 array methods with an
+  ES2022 `lib`, and compiled only because a build tool's `type-fest` was hoisted. After
+  changing `pnpm-lock.yaml`, install and typecheck once in a worktree outside the checkout.
+
 ## Installable portal
 
 The portal is a progressive web app (spec 033,
@@ -1266,6 +1325,13 @@ The portal is a progressive web app (spec 033,
 
 ## Docs site
 
+- **Update the packages with a clean install.** A docs build that ends with `Invalid typed
+  array length` in `buildNode` has two parts of the Markdown engine that do not match. Two
+  versions of `satteri` are installed, one for Starlight and one for Astro, and the build
+  loads the native part of whichever pnpm put in `node_modules/.pnpm/node_modules`. A
+  clean install puts the right one there; `pnpm install` over older packages may leave the
+  other. Delete the `node_modules` folders of the root, `apps/*` and `packages/*`, then
+  run `pnpm install --frozen-lockfile`. It can go when `pnpm why satteri` shows one version.
 - **Astro runs one preview server per project.** A second `astro preview` (for
   example Playwright's `webServer`) exits at once. `apps/docs` tests reuse the
   server on port 4321; start it with `pnpm --filter @iot-os/docs preview`.
@@ -1464,6 +1530,12 @@ The portal is a progressive web app (spec 033,
   installed package's types pull in newer libraries, so `findLast`, `toSorted` and other
   ES2023 array methods pass `pnpm --filter @iot-os/portal lint` and `build` locally and
   then fail `tsc -b` in the Docker build (TS2550). Keep to ES2022 methods.
+- **An ESP32 does not say plainly that a Wi-Fi password is wrong.** A router's answer ended
+  as disconnect reason 15 and an iPhone hotspot's as reason 2, and the second attempt then
+  fails with 205 or 201, which say nothing about the password. `firmware/wifi-setup`
+  therefore remembers the first attempt's reason. A weak signal can look the same.
+- **A starter ships every file under `firmware/sdk/ports`, for every target.** Code that no
+  kit builds yet belongs outside `firmware/sdk`, as `firmware/wifi-setup` does.
 
 ## Building simulator (OPC UA)
 

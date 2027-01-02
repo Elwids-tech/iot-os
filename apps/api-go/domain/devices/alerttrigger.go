@@ -15,6 +15,58 @@ import (
 // step and, when one comparison of one reading decides it, the limit. Null when there
 // is no alert step or no reading.
 func alertTrigger(ctx context.Context, organization int64, alert alertRecord) (php.Value, error) {
+	watches, err := alertWatches(ctx, organization, []alertRecord{alert})
+	if err != nil || watches[0].trigger == nil {
+		return nil, err
+	}
+
+	return watches[0].trigger, nil
+}
+
+// alertWatch is what one alert watches: its trigger, nil without one, and the decimals its
+// profile shows each of the trigger's readings with, nil where it does not say.
+type alertWatch struct {
+	trigger   *php.Object
+	precision []php.Value
+}
+
+// alertWatches is alertTrigger for many alerts, in their order, with as many queries for a
+// hundred as for one.
+func alertWatches(ctx context.Context, organization int64, alerts []alertRecord) ([]alertWatch, error) {
+	named, err := activationSteps(ctx, alerts)
+	if err != nil {
+		return nil, err
+	}
+	found := make([]*watched, len(alerts))
+	var bindings []*php.Object
+	for i, alert := range alerts {
+		if found[i] = watchedBy(alert, named[alert.ID]); found[i] != nil {
+			bindings = append(bindings, found[i].sources...)
+		}
+	}
+	names, err := readingNames(ctx, organization, bindings)
+	if err != nil {
+		return nil, err
+	}
+	watches := make([]alertWatch, len(alerts))
+	for i, one := range found {
+		if one != nil {
+			watches[i] = one.stated(names)
+		}
+	}
+
+	return watches, nil
+}
+
+// watched is what feeds an alert's step: the steps before it, nearest first, and the
+// bindings of its readings.
+type watched struct {
+	upstream []*php.Object
+	sources  []*php.Object
+}
+
+// watchedBy reads an alert's definition; nil when it has no alert step or no reading.
+func watchedBy(alert alertRecord, named string) *watched {
 	var definition php.Value
 	if alert.workflow() {
 		definition = alert.definition()
@@ -32,9 +84,9 @@ func alertTrigger(ctx context.Context, organization int64, alert alertRecord) (p
 			nodes.Set(rules.String(id), node)
 		}
 	}
-	step, err := alertStep(ctx, alert, nodes)
-	if err != nil || step == "" {
-		return nil, err
+	step := alertStep(named, nodes)
+	if step == "" {
+		return nil
 	}
 	var upstream []*php.Object
 	for _, id := range upstreamOf(step, keyed(definition, "edges")) {
@@ -51,11 +103,10 @@ func alertTrigger(ctx context.Context, organization int64, alert alertRecord) (p
 			}
 		}
 	}
-	typeOf := func(node *php.Object) string { kind, _ := node.Get("type"); return rules.String(kind) }
 	var sources []*php.Object
 	seen := map[string]bool{}
 	for _, node := range upstream {
-		if typeOf(node) != "source.parameter.v1" {
+		if stepType(node) != "source.parameter.v1" {
 			continue
 		}
 		config, _ := node.Get("config")
@@ -78,17 +129,25 @@ func alertTrigger(ctx context.Context, organization int64, alert alertRecord) (p
 		sources = append(sources, binding)
 	}
 	if len(sources) == 0 {
-		return nil, nil
+		return nil
 	}
-	names, err := readingNames(ctx, organization, sources)
-	if err != nil {
-		return nil, err
-	}
+
+	return &watched{upstream, sources}
+}
+
+func stepType(node *php.Object) string {
+	kind, _ := node.Get("type")
+
+	return rules.String(kind)
+}
+
+// stated is the trigger as the API answers it.
+func (w *watched) stated(names map[string]namedReading) alertWatch {
 	var limits []*php.Object
 	plain := true
 	var window, sustained *php.Object
-	for _, node := range upstream {
-		kind := typeOf(node)
+	for _, node := range w.upstream {
+		kind := stepType(node)
 		if kind == "compare.v1" || kind == "hysteresis.v1" {
 			limits = append(limits, node)
 		}
@@ -104,10 +163,11 @@ func alertTrigger(ctx context.Context, organization int64, alert alertRecord) (p
 	}
 	// A limit is stated only when it is the whole story: one reading, one comparison,
 	// nothing rescaling in between.
-	simple := len(sources) == 1 && len(limits) == 1 && plain
+	simple := len(w.sources) == 1 && len(limits) == 1 && plain
 
 	readings := php.List{}
-	for i, binding := range sources {
+	precision := []php.Value{}
+	for i, binding := range w.sources {
 		if i == 5 {
 			break
 		}
@@ -116,11 +176,13 @@ func alertTrigger(ctx context.Context, organization int64, alert alertRecord) (p
 		reading := php.NewObject()
 		reading.Set("device_uuid", rules.String(device))
 		reading.Set("parameter_uuid", rules.String(parameter))
-		if name, known := names[rules.String(device)+"|"+rules.String(parameter)]; known {
-			reading.Set("name", name)
+		named := names[rules.String(device)+"|"+rules.String(parameter)]
+		if named.name != "" {
+			reading.Set("name", named.name)
 		} else {
 			reading.Set("name", nil)
 		}
+		precision = append(precision, named.precision)
 		unit, _ := binding.Get("unit")
 		if unit != nil && unit != "" {
 			reading.Set("unit", rules.String(unit))
@@ -154,7 +216,7 @@ func alertTrigger(ctx context.Context, organization int64, alert alertRecord) (p
 		}
 	}
 
-	return trigger, nil
+	return alertWatch{trigger, precision}
 }
 
 // keyed is `$value[$key] ?? null`.
@@ -164,30 +226,55 @@ func keyed(value php.Value, key string) php.Value {
 	return found
 }
 
+// activationSteps are the steps the alerts' activations name, by alert.
+func activationSteps(ctx context.Context, alerts []alertRecord) (map[int64]string, error) {
+	steps := map[int64]string{}
+	ids := []string{}
+	for _, alert := range alerts {
+		if alert.workflow() && alert.ActivationTransitionID != nil && *alert.ActivationTransitionID != "" {
+			ids = append(ids, *alert.ActivationTransitionID)
+		}
+	}
+	if len(ids) == 0 {
+		return steps, nil
+	}
+	actions, err := db.Select[struct {
+		ID           string
+		DeploymentID *int64
+		NodeID       *string
+	}](ctx, `select id, automation_deployment_id as deployment_id, node_id from public.automation_actions where id in (?)`, many(ids))
+	if err != nil {
+		return nil, err
+	}
+	for _, alert := range alerts {
+		for _, action := range actions {
+			if alert.ActivationTransitionID != nil && action.ID == *alert.ActivationTransitionID && action.NodeID != nil &&
+				alert.DeploymentID != nil && action.DeploymentID != nil && *alert.DeploymentID == *action.DeploymentID {
+				steps[alert.ID] = *action.NodeID
+			}
+		}
+	}
+
+	return steps, nil
+}
+
 // alertStep is the alert step that raised this episode: the one its activation names,
 // else the definition's only one.
-func alertStep(ctx context.Context, alert alertRecord, nodes *php.Object) (string, error) {
+func alertStep(named string, nodes *php.Object) string {
 	var steps []string
 	for _, id := range nodes.Keys {
 		if kind, _ := keyOf(nodes.Values[id], "type"); kind == "action.alert.v1" {
 			steps = append(steps, id)
 		}
 	}
-	if alert.ActivationTransitionID != nil && *alert.ActivationTransitionID != "" {
-		named, err := db.Select[*string](ctx, `select node_id from public.automation_actions where id = ? and automation_deployment_id = ? limit 1`,
-			*alert.ActivationTransitionID, alert.DeploymentID)
-		if err != nil {
-			return "", err
-		}
-		if len(named) > 0 && named[0] != nil && slices.Contains(steps, *named[0]) {
-			return *named[0], nil
-		}
+	if slices.Contains(steps, named) {
+		return named
 	}
 	if len(steps) == 1 {
-		return steps[0], nil
+		return steps[0]
 	}
 
-	return "", nil
+	return ""
 }
 
 // upstreamOf is every step that feeds `step`, nearest first.
@@ -274,59 +361,93 @@ func plusZero(value php.Value) php.Value {
 	return php.Float(number)
 }
 
-// readingNames are the readings' names from the configuration each binding was made
-// against, for devices of this organization only.
-func readingNames(ctx context.Context, organization int64, bindings []*php.Object) (map[string]string, error) {
+// namedReading is what a device's profile calls a reading and the decimals it is shown
+// with; empty and nil where it does not say.
+type namedReading struct {
+	name      string
+	precision php.Value
+}
+
+// readingNames are the readings' names, by "device|parameter", from the configuration each
+// binding was made against, for devices of this organization only.
+func readingNames(ctx context.Context, organization int64, bindings []*php.Object) (map[string]namedReading, error) {
+	names := map[string]namedReading{}
 	uuids := []string{}
+	configurations := []string{}
 	for _, binding := range bindings {
 		device, _ := binding.Get("device_uuid")
 		uuids = append(uuids, rules.String(device))
+		if configured, _ := binding.Get("configuration_uuid"); configured != nil && configured != "" {
+			configurations = append(configurations, rules.String(configured))
+		}
 	}
-	devices, err := db.Select[struct {
+	if len(uuids) == 0 {
+		return names, nil
+	}
+	type owned struct {
 		ID      int64
 		UUID    string
 		Applied *string
-	}](ctx, `select id, uuid::text as uuid, applied_configuration_uuid::text as applied from public.devices where organization_id = ? and uuid in (?)`, organization, many(uuids))
+	}
+	rows, err := db.Select[owned](ctx, `select id, uuid::text as uuid, applied_configuration_uuid::text as applied from public.devices where organization_id = ? and uuid in (?)`, organization, many(uuids))
 	if err != nil {
 		return nil, err
 	}
-	names := map[string]string{}
+	devices := map[string]owned{}
+	for _, device := range rows {
+		devices[device.UUID] = device
+		if device.Applied != nil && *device.Applied != "" {
+			configurations = append(configurations, *device.Applied)
+		}
+	}
+	if len(devices) == 0 || len(configurations) == 0 {
+		return names, nil
+	}
+	slices.Sort(configurations)
+	kept, err := db.Select[struct {
+		UUID     string
+		DeviceID int64
+		Profile  *string
+	}](ctx, `select uuid::text as uuid, device_id, definition->>'profile_canonical_json' as profile from public.device_configurations where uuid in (?)`, many(slices.Compact(configurations)))
+	if err != nil {
+		return nil, err
+	}
+	type of struct {
+		device        int64
+		configuration string
+	}
+	profiles := map[of]*string{}
+	for _, configuration := range kept {
+		profiles[of{configuration.DeviceID, configuration.UUID}] = configuration.Profile
+	}
+	// Devices of one profile hold the same text, which is read once.
+	read := map[string]*php.Object{}
+	parametersOf := func(profile string) *php.Object {
+		parameters, known := read[profile]
+		if !known {
+			decoded, _ := php.Decode([]byte(profile))
+			parameters, _ = php.ObjectOf(keyed(decoded, "parameters"))
+			read[profile] = parameters
+		}
+
+		return parameters
+	}
 	for _, binding := range bindings {
 		device, _ := binding.Get("device_uuid")
 		parameter, _ := binding.Get("parameter_uuid")
-		index := slices.IndexFunc(devices, func(d struct {
-			ID      int64
-			UUID    string
-			Applied *string
-		}) bool {
-			return d.UUID == rules.String(device)
-		})
-		if index < 0 {
+		found, known := devices[rules.String(device)]
+		if !known {
 			continue
 		}
-		found := devices[index]
 		configured, _ := binding.Get("configuration_uuid")
-		chosen := []string{}
-		if configured != nil && configured != "" {
-			chosen = append(chosen, rules.String(configured))
+		profile, chosen := profiles[of{found.ID, rules.String(configured)}]
+		if !chosen && found.Applied != nil {
+			profile = profiles[of{found.ID, *found.Applied}]
 		}
-		if found.Applied != nil && *found.Applied != "" {
-			chosen = append(chosen, *found.Applied)
-		}
-		preferred := ""
-		if configured != nil {
-			preferred = rules.String(configured)
-		}
-		profiles, err := db.Select[*string](ctx, `select definition->>'profile_canonical_json' from public.device_configurations
-			where device_id = ? and uuid in (?) order by case when uuid = ? then 0 else 1 end limit 1`, found.ID, many(chosen), preferred)
-		if err != nil {
-			return nil, err
-		}
-		if len(profiles) == 0 || profiles[0] == nil {
+		if profile == nil {
 			continue
 		}
-		decoded, _ := php.Decode([]byte(*profiles[0]))
-		parameters, _ := php.ObjectOf(keyed(decoded, "parameters"))
+		parameters := parametersOf(*profile)
 		if parameters == nil {
 			continue
 		}
@@ -335,20 +456,33 @@ func readingNames(ctx context.Context, organization int64, bindings []*php.Objec
 			if uuid := keyed(candidate, "uuid"); uuid == nil || rules.String(uuid) != rules.String(parameter) {
 				continue
 			}
-			name := keyed(candidate, "label")
-			if name == nil {
-				name = keyed(candidate, "name")
-			}
-			if name == nil {
-				name = keyed(candidate, "key")
-			}
-			if text, isText := name.(string); isText && text != "" {
-				names[rules.String(device)+"|"+rules.String(parameter)] = text
-			}
+			names[rules.String(device)+"|"+rules.String(parameter)] = namedReading{parameterName(candidate), parameterPrecision(candidate)}
 
 			break
 		}
 	}
 
 	return names, nil
+}
+
+// parameterName is what a profile calls a parameter.
+func parameterName(parameter php.Value) string {
+	for _, key := range []string{"label", "name", "key"} {
+		if name := keyed(parameter, key); name != nil {
+			text, _ := name.(string)
+
+			return text
+		}
+	}
+
+	return ""
+}
+
+// parameterPrecision is the decimals a profile shows a parameter with, nil when it does not say.
+func parameterPrecision(parameter php.Value) php.Value {
+	if decimals, whole := keyed(keyed(parameter, "display"), "precision").(php.Int); whole && decimals >= 0 {
+		return decimals
+	}
+
+	return nil
 }

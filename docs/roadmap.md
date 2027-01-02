@@ -108,10 +108,9 @@ Grouped by area. Links point at the decision or doc that explains the item.
   exists), move the remaining v1 endpoints from `Device.*` to `Workflow.*`, and let
   the dashboard alert picker list DAG workflows (the Alerts workflow filter and
   Settings → Notifications already do) ([ADR-011](adr/ADR-011-dag-automation-in-go.md)).
-- **Device offline alerts** ([spec 018](../specs/018-device-offline-alerts/spec.md)):
-  built-in offline, gateway and connection alerts for every device, with an automatic
-  or per-profile and per-device offline time that accounts for polled sources, notified
-  (bell, email) only through personal subscriptions and administrator routes.
+- **Offline alerts that notify** ([spec 018](../specs/018-device-offline-alerts/spec.md)):
+  offline alerts, their settings and mutes are built; next, telling people (bell, email)
+  through personal subscriptions and administrator routes, then integrations.
 - **Alert escalation** ([spec 053](../specs/053-alert-escalation/spec.md)): when nobody
   acknowledges an alert, a policy tells the next people step by step, until somebody does
   or the alert clears. It also connects Telegram, Slack, Microsoft Teams, Google Chat,
@@ -229,11 +228,12 @@ Grouped by area. Links point at the decision or doc that explains the item.
   one conversation history, page context, answers from past readings, device comparison
   with charts, dashboards saved from the conversation, and guidance on the page. It
   replaces the unbuilt part of [spec 019](../specs/019-dashboard-assistant/spec.md).
-- **Management reports** ([spec 046](../specs/046-management-reports/spec.md),
-  [plan](../specs/046-management-reports/plan.md)): a report for
-  one closed period with figures the platform calculates, issued by a person and handed over
-  as a branded PDF. Made by hand first, then with a person's own agent, then with the portal's
-  assistant; after that the next period, sharing, schedule and email, and presentations.
+- **Management reports**, shipped in December 2026 ([reports](features/reports.md)). Still to be
+  checked with people and other software ([the tasks](../specs/046-management-reports/tasks.md)
+  T041, T042, T053, T054, T065, T106): a page printed on paper, the PDF
+  preview in Safari and Firefox, a screen reader and a presenter's remote, the slides in PowerPoint
+  and LibreOffice, two AI apps, how long engineers and managers take, and a restore with an
+  issued edition.
 - Per-organization budgets.
 - Calculated and cross-device panels (running time, totals, rankings), which spec 045
   leaves out.

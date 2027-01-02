@@ -145,8 +145,8 @@ poll interval is deployed for the device's adapter.
 
 ### `connectivity_mutes` (new, D8)
 
-`id`, `uuid`, `organization_id`, `target_type` (`device`, `gateway`, `site`,
-`profile`), `target_id`, `until` (at most 30 days ahead), `reason` (≤ 500), `created_by`
+`id`, `uuid`, `organization_id`, `target_type` (`device`, `gateway`, `place`,
+`profile`; a place is any entity of the hierarchy), `target_id`, `until` (at most 30 days ahead), `reason` (≤ 500), `created_by`
 FK users, `ended_at` null (ended early), timestamps. Active when `now < until` and
 `ended_at` is null.
 

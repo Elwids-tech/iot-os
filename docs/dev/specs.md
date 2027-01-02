@@ -35,7 +35,7 @@ derived from the git branch, so branch names stay free-form.
 
 The spec, plan and tasks merge first, in one documents-only pull request; merging it
 accepts the plan. Implementation then lands in the small pull requests the plan lists.
-Each one ticks the tasks it completes in `tasks.md` and updates the docs its behaviour
+In Claude Code, `/next-pr <number>` builds the next one. Each one ticks the tasks it completes in `tasks.md` and updates the docs its behaviour
 changes.
 
 Specs are history. When a feature's last implementation pull request merges, its

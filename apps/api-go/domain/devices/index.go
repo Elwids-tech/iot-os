@@ -36,6 +36,8 @@ const fresh = 20 * time.Second
 // filters is the validated query of a list request.
 type filters struct {
 	search, lifecycle, profile, site, entity, gateway, tag, sort string
+	// placed is "1" for devices with a place in the hierarchy, "0" for those without.
+	placed string
 	// presence is the agent tools' filter (DeviceDirectory::PRESENCE); lists use status.
 	presence      string
 	statuses      []string
@@ -194,6 +196,7 @@ func read(query api.Input) (filters, *api.Invalid) {
 	asked.profile = uuid("profile_uuid", "profile uuid")
 	asked.site = uuid("site_uuid", "site uuid")
 	asked.entity = uuid("entity_uuid", "entity uuid")
+	asked.placed = among("placed", "placed", []string{"0", "1"})
 	asked.gateway = uuid("gateway_uuid", "gateway uuid")
 	asked.tag = text("tag", "tag", 32)
 	allowed := make([]string, 0, 2*len(sorts))
@@ -247,6 +250,12 @@ func conditions(ctx context.Context, organization int64, asked filters) (string,
 				union select device_id from public.parameter_placements where ended_at is null and entity_id in `+coverage+`)`,
 				organization, entity[0], entity[0], entity[0], entity[0])
 		}
+	}
+	switch asked.placed {
+	case "1":
+		and(`d.entity_id is not null`)
+	case "0":
+		and(`d.entity_id is null`)
 	}
 	if asked.gateway != "" {
 		// Devices reach a gateway through the source they were configured from.

@@ -12,6 +12,7 @@ import (
 	"app/domain/authentication"
 	"app/domain/devices"
 	"app/domain/integrations"
+	"app/domain/reports"
 	"app/domain/signup"
 	"app/support/build"
 	"app/support/operations"
@@ -84,6 +85,26 @@ var Tasks = []Task{
 	}},
 	{PHP: "sign-ups:prune", Cron: "10 4 * * *", Overlap: 2 * time.Hour, Run: func(ctx context.Context) error {
 		_, _, err := signup.Prune(ctx)
+
+		return err
+	}},
+	// Offline alerts kept aside by a mute that has ended (spec 018). A run that was killed
+	// only delays them by a minute.
+	{PHP: "connectivity:reveal-muted", Cron: "* * * * *", Overlap: 50 * time.Second, Run: func(ctx context.Context) error {
+		_, err := devices.RevealMuted(ctx)
+
+		return err
+	}},
+	// Reports whose day and time have come. What keeps each period to one draft is the database, so
+	// a run that was killed only delays the next by less than a minute.
+	{PHP: "reports:prepare", Cron: "* * * * *", Overlap: 50 * time.Second, Run: func(ctx context.Context) error {
+		_, err := reports.PrepareDue(ctx)
+
+		return err
+	}},
+	// The figures of drafts that are gone or were calculated again (spec 046).
+	{PHP: "reports:prune", Cron: "40 4 * * *", Overlap: 2 * time.Hour, Run: func(ctx context.Context) error {
+		_, _, err := reports.Prune(ctx)
 
 		return err
 	}},

@@ -56,6 +56,15 @@ var toolRuns = map[string]toolRun{
 	"total_usage": func(ctx context.Context, _ *agentCall, in *access.Context, arguments *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
 		return devices.AgentTotalUsage(ctx, in, arguments)
 	},
+	"list_places": func(ctx context.Context, _ *agentCall, in *access.Context, arguments *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
+		return devices.AgentListPlaces(ctx, in, arguments)
+	},
+	"find_readings": func(ctx context.Context, _ *agentCall, in *access.Context, arguments *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
+		return devices.AgentFindReadings(ctx, in, arguments)
+	},
+	"group_figures": func(ctx context.Context, _ *agentCall, in *access.Context, arguments *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
+		return devices.AgentGroupFigures(ctx, in, arguments)
+	},
 	"get_overview": func(ctx context.Context, call *agentCall, in *access.Context, _ *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
 		return devices.AgentOverview(ctx, in, settings.From(ctx).Portal, call.timezone)
 	},
@@ -156,6 +165,9 @@ func runTool(r *web.Request, call *agentCall, tool agentTool, arguments *php.Obj
 			code, outcome = "rate_limited", "refused"
 		case 503, 504:
 			code = "unavailable"
+		}
+		if refusal.Code != "" {
+			code, outcome = refusal.Code, "refused"
 		}
 		message := refusal.Message
 		switch {

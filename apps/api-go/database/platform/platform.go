@@ -35,7 +35,41 @@ var All = []db.Migration{
 	{Name: "2026_12_27_000200_sign_in_permission", Run: script(signInPermission)},
 	{Name: "2026_12_27_000300_sign_in_stopped_by_platform", Run: script(signInStopped)},
 	{Name: "2026_12_27_000400_platform_settings", Run: script(platformSettings)},
+	{Name: "2026_12_29_000100_entity_icons", Run: script(entityIcons)},
+	{Name: "2026_12_29_000200_entity_dashboards", Run: script(entityDashboards)},
+	{Name: "2026_12_30_000100_reports", Run: script(reports)},
+	{Name: "2026_12_30_000200_report_permissions", Run: script(reportPermissions)},
+	{Name: "2026_12_31_000100_report_calculations", Run: script(reportCalculations)},
+	{Name: "2026_12_31_000200_product_analytics", Run: script(productAnalytics)},
+	{Name: "2026_12_31_000300_assistant_group_views", Run: script(assistantGroupViews)},
+	{Name: "2027_01_02_000100_assistant_reports", Run: script(assistantReports)},
+	{Name: "2027_01_03_000100_report_answers", Run: script(reportAnswers)},
+	{Name: "2027_01_04_000100_report_shares", Run: script(reportShares)},
+	{Name: "2027_01_05_000100_report_schedules", Run: script(reportSchedules)},
+	{Name: "2027_01_06_000100_report_sending", Run: script(reportSending)},
+	{Name: "2027_01_07_000100_connectivity_settings_and_mutes", Run: script(connectivitySettings)},
 }
+
+//go:embed 2027_01_07_000100_connectivity_settings_and_mutes.sql
+var connectivitySettings string
+
+//go:embed 2027_01_06_000100_report_sending.sql
+var reportSending string
+
+//go:embed 2027_01_05_000100_report_schedules.sql
+var reportSchedules string
+
+//go:embed 2027_01_04_000100_report_shares.sql
+var reportShares string
+
+//go:embed 2027_01_03_000100_report_answers.sql
+var reportAnswers string
+
+//go:embed 2027_01_02_000100_assistant_reports.sql
+var assistantReports string
+
+//go:embed 2026_12_31_000300_assistant_group_views.sql
+var assistantGroupViews string
 
 //go:embed 2026_12_23_000100_assistant_subjects.sql
 var assistantSubjects string
@@ -75,6 +109,24 @@ var signInStopped string
 
 //go:embed 2026_12_27_000400_platform_settings.sql
 var platformSettings string
+
+//go:embed 2026_12_29_000100_entity_icons.sql
+var entityIcons string
+
+//go:embed 2026_12_29_000200_entity_dashboards.sql
+var entityDashboards string
+
+//go:embed 2026_12_30_000100_reports.sql
+var reports string
+
+//go:embed 2026_12_30_000200_report_permissions.sql
+var reportPermissions string
+
+//go:embed 2026_12_31_000100_report_calculations.sql
+var reportCalculations string
+
+//go:embed 2026_12_31_000200_product_analytics.sql
+var productAnalytics string
 
 // script is a migration written in SQL.
 func script(statements string) func(context.Context) error {

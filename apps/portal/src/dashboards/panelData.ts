@@ -450,3 +450,19 @@ export function panelCsvRows(
     ? [["device", "parameter", "value", "unit", "quality", "received_at"], ...rows]
     : []
 }
+
+/** Reads every panel's data again, for a Refresh button. */
+export function refreshPanels(client: QueryClient, org: string) {
+  for (const key of [
+    "dashboard-latest",
+    "dashboard-history",
+    "dashboard-state-history",
+    "dashboard-board-states",
+    "dashboard-workflow-location",
+    "dashboard-workflow-alerts",
+    "dashboard-location-map",
+    "dashboard-alert-limits",
+    "dashboard-thresholds",
+  ])
+    void client.invalidateQueries({ queryKey: [key, org] })
+}

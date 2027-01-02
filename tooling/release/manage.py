@@ -36,7 +36,7 @@ RELEASE = ROOT / "deploy/release"
 MANIFEST_FORMAT = 2
 IMAGES = ("API_IMAGE", "API_WEB_IMAGE", "PORTAL_IMAGE", "ADMIN_IMAGE", "RUNTIME_IMAGE", "SIMULATOR_IMAGE")
 ADAPTER_IMAGES = ("ADAPTER_MANAGER_IMAGE", "ADAPTER_RUNTIME_IMAGE")
-WRITERS = ("api", "default-worker", "alerts-worker", "assistant-worker", "webhooks-worker", "automation-worker", "scheduler", "runtime")
+WRITERS = ("api", "default-worker", "alerts-worker", "assistant-worker", "reports-worker", "webhooks-worker", "automation-worker", "scheduler", "runtime")
 SECRET_KEYS = ("API_DB_PASSWORD", "RUNTIME_DB_PASSWORD", "POSTGRES_PASSWORD", "DEVICE_RUNTIME_TOKEN", "NATS_PASSWORD", "GRAFANA_PASSWORD", "IOT_METRICS_TOKEN")
 # How a person or systemd asks a command to stop: a closed terminal, Ctrl-C, `systemctl stop`.
 STOP_SIGNALS = (signal.SIGHUP, signal.SIGINT, signal.SIGTERM)

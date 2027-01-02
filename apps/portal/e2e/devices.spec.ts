@@ -188,6 +188,10 @@ const panel = (within: Locator, title: string) =>
 
 /** What the runtime reports for a device reporting every minute (spec 018). */
 const monitored = {
+  revision: 0,
+  overrides: { enabled: null, style: null, offline_after_seconds: null, grace_seconds: null, severity: null },
+  warning: null,
+  mute: null,
   effective: { enabled: true, style: "stays_connected", offline_after_seconds: null, grace_seconds: 120, severity: "warning", poll_interval_seconds: null },
   inherited_from: { enabled: "default", style: "default", offline_after_seconds: "automatic", grace_seconds: "default", severity: "default" },
   style_locked: null,
@@ -297,6 +301,8 @@ async function setup(page: Page, options: Options = {}) {
     }
     if (one && (options.details?.[one] || one === meterId))
       return json({ data: options.details?.[one] ?? detail })
+    // A device configured through Discovery has no guided setup.
+    if (/\/devices\/[^/]+\/onboarding$/.test(path)) return json({ data: null })
     if (/\/devices\/[^/]+\/connectivity$/.test(path)) return json({ data: options.connectivity ?? monitored })
     if (path.endsWith("/measurements/latest") && options.latest === "unavailable")
       return json({ message: "The device runtime is unavailable." }, 503)
@@ -623,6 +629,64 @@ test("device toolbar keeps search beside icon buttons and filters by status on t
   expect(state.errors).toEqual([])
 })
 
+test("the overview's chart shows any reading, each unit on its own plot", async ({ page }) => {
+  const state = await setup(page)
+  await page.goto(`${base}/devices/${meterId}`)
+  const legend = page.getByRole("table", { name: "Chart legend" })
+  const picker = page.getByRole("combobox", { name: "Charted readings", exact: true })
+  // It starts with the readings that compare best, and says which.
+  await expect(picker).toHaveText("Voltage L1, Voltage L2, Voltage L3, Average voltage")
+  await expect(page.getByRole("img", { name: / over time$/ })).toHaveCount(1)
+
+  // Any other numeric reading can join; it has another unit, so another plot.
+  await picker.click()
+  await page.getByRole("combobox", { name: "Search charted readings" }).fill("imported")
+  await page.getByRole("option", { name: /Imported energy/ }).click()
+  await page.keyboard.press("Escape")
+  await expect(legend.getByRole("row", { name: /Imported energy/ })).toBeVisible()
+  await expect(page.getByRole("img", { name: "Readings in V over time" })).toBeVisible()
+  await expect(page.getByRole("img", { name: "Readings in kWh over time" })).toBeVisible()
+  await axe(page)
+  await page.screenshot({ path: test.info().outputPath("overview-chart.png"), fullPage: true })
+
+  // Nothing chosen says what to do, and the picker stays.
+  await picker.click()
+  for (const name of [/Voltage L1/, /Voltage L2/, /Voltage L3/, /Average voltage/, /Imported energy/])
+    await page.getByRole("option", { name }).click()
+  await page.keyboard.press("Escape")
+  await expect(page.getByText("Choose up to 6 readings to chart.")).toBeVisible()
+  await expect(picker).toHaveText("Choose readings")
+
+  // A phone keeps the picker on screen.
+  await page.setViewportSize({ width: 320, height: 700 })
+  await expect(picker).toBeVisible()
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await picker.click()
+  await page.getByRole("option", { name: /Imported energy/ }).click()
+  await page.getByRole("option", { name: /Voltage L1/ }).click()
+  await page.keyboard.press("Escape")
+  await expect(legend.getByRole("row")).toHaveCount(3)
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  // The page never scrolls sideways, so the legend itself must fit: its last figure is on screen.
+  const last = (await legend.getByRole("columnheader", { name: "Last" }).boundingBox())!
+  expect(last.x + last.width).toBeLessThanOrEqual(320)
+  await expect(page.getByRole("dialog", { name: "Charted readings" })).toHaveCount(0)
+  await legend.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: test.info().outputPath("overview-chart-phone.png") })
+  expect(state.errors).toEqual([])
+})
+
+for (const [history, text] of [
+  ["empty", "No readings in the last 1 h. A longer range may have some."],
+  ["unavailable", "The chart is unavailable right now."],
+] as const)
+  test(`the overview's chart stays and says so when its history is ${history}`, async ({ page }) => {
+    await setup(page, { history })
+    await page.goto(`${base}/devices/${meterId}`)
+    await expect(page.getByText(text)).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByRole("combobox", { name: "Charted readings" })).toBeVisible()
+  })
+
 test("device overview leads with readings and links profile, gateway, dashboards and alerts", async ({ page }) => {
   const state = await setup(page)
   await page.goto(`${base}/devices/${meterId}`)
@@ -634,20 +698,31 @@ test("device overview leads with readings and links profile, gateway, dashboards
   await expect(readings.getByRole("row", { name: /Voltage L1/ })).toContainText("230.0")
   await expect(readings.getByRole("row", { name: /Imported energy/ })).toContainText("100.263")
   await expect(page.getByRole("table", { name: "Chart legend" })).toContainText("Voltage L3")
-  const summary = page.getByRole("complementary", { name: "Device summary" })
-  await expect(summary.getByRole("link", { name: "Three-phase Energy Meter" })).toHaveAttribute(
+  const facts = page.getByRole("region", { name: "Device facts" })
+  const activity = panel(page.locator("main"), "Activity")
+  await expect(facts.getByRole("link", { name: "Three-phase Energy Meter" })).toHaveAttribute(
     "href",
     `${base}/device-profiles/${profileId}`,
   )
-  await expect(summary.getByRole("link", { name: "Simulator gateway" })).toBeVisible()
-  await expect(summary.getByRole("link", { name: "Energy overview" })).toHaveAttribute(
+  await expect(facts.getByRole("link", { name: "Simulator gateway" })).toBeVisible()
+  await expect(facts.getByRole("link", { name: "Energy overview" })).toHaveAttribute(
     "href",
     `${base}/dashboards/${dashboardId}`,
   )
-  await expect(summary.getByRole("link", { name: "Other" })).toHaveCount(0)
-  await expect(summary.getByRole("link", { name: "Phase voltage band" })).toBeVisible()
-  await expect(summary.getByText("1 active")).toBeVisible()
-  await expect(summary.getByText("Confirmed")).toBeVisible()
+  await expect(facts.getByRole("link", { name: "Other" })).toHaveCount(0)
+  await expect(activity.getByRole("link", { name: "Phase voltage band" })).toBeVisible()
+  await expect(activity.getByText("1 active")).toBeVisible()
+  await expect(activity.getByText("Confirmed")).toBeVisible()
+  // Nothing stands beside the readings, and a good value says nothing about its quality.
+  await expect(page.getByRole("complementary", { name: "Device summary" })).toHaveCount(0)
+  await expect(page.getByRole("columnheader", { name: "Quality" })).toHaveCount(0)
+  await facts.getByRole("button", { name: "All details" }).click()
+  const details = page.getByRole("dialog", { name: "Energy Meter Simulator" })
+  await expect(details.getByText(meterId)).toBeVisible()
+  await expect(details.getByText("1 panel")).toBeVisible()
+  await axe(page)
+  await page.keyboard.press("Escape")
+  await expect(details).toHaveCount(0)
   await axe(page)
 
   await page.getByRole("button", { name: "Device actions" }).click()
@@ -760,13 +835,14 @@ test("an adapter-fed device names its adapter, never the adapter's publisher gat
   await axe(page)
 
   await page.goto(`${base}/devices/${meterId}`)
-  const summary = page.getByRole("complementary", { name: "Device summary" })
-  await expect(summary.getByText("Adapter", { exact: true })).toBeVisible()
-  await expect(summary.getByRole("link", { name: "Manufacturer water meter" })).toHaveAttribute(
+  const facts = page.getByRole("region", { name: "Device facts" })
+  await expect(facts.getByText("Adapter", { exact: true })).toBeVisible()
+  await expect(facts.getByRole("link", { name: "Manufacturer water meter" })).toHaveAttribute(
     "href",
     `${base}/device-adapters/${adapterId}`,
   )
-  await expect(summary.getByText("WM-1042")).toBeVisible()
+  await facts.getByRole("button", { name: "All details" }).click()
+  await expect(page.getByRole("dialog").getByText("WM-1042")).toBeVisible()
   await expect(page.locator(`a[href$="/gateways/${publisher.uuid}"]`)).toHaveCount(0)
   await axe(page)
   expect(state.errors).toEqual([])
@@ -1231,26 +1307,30 @@ test("device overview explains unavailable live values and groups repeated alert
   await expect(page.getByText("Action needs attention")).toHaveCount(0)
   await expect(page.getByText("Waiting for the first reading")).toHaveCount(0)
 
-  const summary = page.getByRole("complementary", { name: "Device summary" })
+  await page.getByRole("button", { name: "All details" }).click()
+  const summary = page.getByRole("dialog", { name: "Energy Meter Simulator" })
   await expect(summary.getByText("Up to date (revision 1)")).toBeVisible()
   await expect(summary.getByText(/requested 1/)).toHaveCount(0)
   await summary.getByText("Up to date (revision 1)").focus()
   await expect(page.getByRole("tooltip")).toContainText("Requested revision 1 · Applied revision 1 · Last working revision 1")
   await page.keyboard.press("Escape")
   await expect(page.getByRole("tooltip")).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await expect(summary).toHaveCount(0)
 
-  await expect(summary.getByText("1 active")).toBeVisible()
-  await expect(summary.getByRole("link", { name: "Demo boundary" })).toHaveCount(1)
-  await expect(summary.getByRole("link", { name: "Demo boundary" })).toHaveAttribute(
+  const activity = panel(page.locator("main"), "Activity")
+  await expect(activity.getByText("1 active")).toBeVisible()
+  await expect(activity.getByRole("link", { name: "Demo boundary" })).toHaveCount(1)
+  await expect(activity.getByRole("link", { name: "Demo boundary" })).toHaveAttribute(
     "href",
     `${base}/alerts?device=${meterId}&workflow=wf-fence`,
   )
-  await expect(summary.getByRole("listitem").filter({ hasText: "Demo boundary" })).toContainText(
+  await expect(activity.getByRole("listitem").filter({ hasText: "Demo boundary" })).toContainText(
     "5 occurrences · last cleared 1 d ago",
   )
-  await expect(summary.getByRole("link", { name: "Door open" })).toHaveAttribute("href", `${base}/alerts/alert-6`)
-  await expect(summary.getByRole("listitem").filter({ hasText: "Door open" })).toContainText("1 occurrence · active since 11 min ago")
-  await expect(summary.getByRole("link", { name: "All alerts" })).toHaveAttribute("href", `${base}/alerts?device=${meterId}`)
+  await expect(activity.getByRole("link", { name: "Door open" })).toHaveAttribute("href", `${base}/alerts/alert-6`)
+  await expect(activity.getByRole("listitem").filter({ hasText: "Door open" })).toContainText("1 occurrence · active since 11 min ago")
+  await expect(activity.getByRole("link", { name: "All alerts" })).toHaveAttribute("href", `${base}/alerts?device=${meterId}`)
   await axe(page)
   await page.screenshot({ path: info.outputPath("overview-unavailable.png") })
   await fitsPhone(page)
@@ -1308,7 +1388,7 @@ test("GPS tracker overview shows its last position and age on a map", async ({ p
   const state = await trackerSetup(page)
   await page.setViewportSize({ width: 1280, height: 1000 })
   await page.goto(`${base}/devices/${trackerId}`)
-  const location = page.getByRole("complementary", { name: "Device summary" })
+  const location = panel(page.locator("main"), "Location")
   await expect(location.getByText("Last position 2 min ago")).toBeVisible()
   await expect(location.getByText("51.04470, -114.07190 · ±4 m")).toBeVisible()
   await expect(page.getByRole("button", { name: "GPS Demo Tracker: unknown" })).toBeVisible()
@@ -1322,7 +1402,7 @@ test("a GPS tracker's suggested location saves as its binding and can be edited"
   const state = await trackerSetup(page)
   await page.setViewportSize({ width: 1280, height: 1000 })
   await page.goto(`${base}/devices/${trackerId}`)
-  const summary = page.getByRole("complementary", { name: "Device summary" })
+  const summary = panel(page.locator("main"), "Location")
   await expect(summary.getByText("Not saved as this device's location")).toBeVisible()
   await expect(summary.getByText("Dashboard maps and geofences need a saved location.")).toBeVisible()
   await summary.getByRole("button", { name: "Save location", exact: true }).click()
@@ -1366,7 +1446,7 @@ test("the location card offers no setup without device management", async ({ pag
     }),
   )
   await page.goto(`${base}/devices/${trackerId}`)
-  const summary = page.getByRole("complementary", { name: "Device summary" })
+  const summary = panel(page.locator("main"), "Location")
   await expect(summary.getByText("Not saved as this device's location")).toBeVisible()
   await expect(summary.getByRole("button", { name: "Save location" })).toHaveCount(0)
   await expect(summary.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0)
@@ -1551,8 +1631,25 @@ test("an offline device shows why, its connectivity, its gateway's alert and the
   })
   await page.setViewportSize({ width: 375, height: 812 })
   await page.goto(`${base}/devices/${meterId}`)
-  const summary = page.getByRole("complementary", { name: "Device summary" })
-  const connectivity = panel(summary, "Offline detection")
+  // One notice says why, for how long, and leads to the alert and to how it is judged.
+  const offline = page.getByRole("alert").filter({ hasText: "because gateway Simulator gateway is offline" })
+  await expect(offline).toHaveCount(1)
+  await expect(offline).toContainText("Offline for 10 min because gateway Simulator gateway is offline")
+  await expect(offline).toContainText("It usually reports about every 1 min.")
+  await expect(offline.getByRole("link", { name: "Open the alert" })).toHaveAttribute("href", `${base}/alerts/${gatewayAlert.uuid}`)
+  await expect(page.getByText("Device needs attention")).toHaveCount(0)
+  // The device's own alerts group the gateway's episode under its kind and gateway.
+  await expect(panel(page.locator("main"), "Activity").getByRole("link", { name: "Gateway offline — Simulator gateway" })).toHaveAttribute(
+    "href",
+    `${base}/alerts/${gatewayAlert.uuid}`,
+  )
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    .toBe(true)
+  await axe(page)
+  await offline.getByRole("link", { name: "Offline detection" }).click()
+  await expect(page).toHaveURL(`${base}/devices/${meterId}/connectivity`)
+  const connectivity = panel(page.locator("main"), "Offline detection")
   await expect(connectivity.getByText("Offline", { exact: true })).toBeVisible()
   await expect(connectivity.getByRole("link", { name: "Offline because gateway Simulator gateway is offline" })).toHaveAttribute(
     "href",
@@ -1563,11 +1660,6 @@ test("an offline device shows why, its connectivity, its gateway's alert and the
   await expect(connectivity.getByText("Automatic: 3 × reporting interval + poll interval, at least 15 min")).toBeVisible()
   await expect(connectivity.getByText("Not polled")).toBeVisible()
   await expect(connectivity.getByText("Stays connected")).toBeVisible()
-  // The device's own alerts group the gateway's episode under its kind and gateway.
-  await expect(summary.getByRole("link", { name: "Gateway offline — Simulator gateway" })).toHaveAttribute(
-    "href",
-    `${base}/alerts/${gatewayAlert.uuid}`,
-  )
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
     .toBe(true)
@@ -1606,13 +1698,54 @@ test("an adapter device's connectivity is locked to connects to report and shows
   })
   await page.setViewportSize({ width: 375, height: 812 })
   await page.goto(`${base}/devices/${meterId}`)
-  const connectivity = panel(page.getByRole("complementary", { name: "Device summary" }), "Offline detection")
+  await expect(page.getByRole("alert").filter({ hasText: "Adapter restarting" })).toBeVisible()
+  await page.getByRole("tab", { name: "Connectivity" }).click()
+  const connectivity = panel(page.locator("main"), "Offline detection")
   await expect(connectivity.getByText("Adapter restarting")).toBeVisible()
   await expect(connectivity.getByText(/Its adapter is not running/)).toBeVisible()
   await expect(connectivity.getByText("Connects to report")).toBeVisible()
-  await expect(connectivity.getByText("Locked: a device adapter feeds this device, so only silence counts.")).toBeVisible()
+  await expect(connectivity.getByText("A data source feeds this device, so only silence counts")).toBeVisible()
   await expect(connectivity.getByText("5 min", { exact: true })).toBeVisible()
   await axe(page)
+  expect(state.errors).toEqual([])
+})
+
+test("a reading says its quality and its own age only when they differ from the rest", async ({ page }) => {
+  const now = Date.now()
+  const [first, second, third] = JSON.parse(detail.configurations[0]!.definition.profile_canonical_json).parameters
+  const reading = (p: any, extra: Record<string, unknown>) => ({
+    parameter_uuid: p.uuid, key: p.key, label: p.label, data_type: p.data_type, unit: p.unit, value: 230, quality: "good",
+    observed_at: new Date(now - 5000).toISOString(), received_at: new Date(now - 4000).toISOString(), historical: false, ...extra,
+  })
+  const bad = { quality: "bad", diagnostic: "No communication with the device" }
+  let all = false
+  const state = await setup(page, {
+    latest: () =>
+      all
+        ? [first, second, third].map((p) => reading(p, bad))
+        : [reading(first, {}), reading(second, bad), reading(third, { observed_at: ago(7200) })],
+  })
+  await page.goto(`${base}/devices/${meterId}`)
+  const rows = page.getByRole("table").first().getByRole("row")
+  await expect(rows.nth(1)).toContainText(first.label)
+  await expect(rows.nth(1).locator("time, [data-slot=status-mark]")).toHaveCount(0)
+  await expect(rows.nth(2).getByText("Bad", { exact: true })).toBeVisible()
+  await expect(rows.nth(2)).toContainText("No communication with the device")
+  await expect(rows.nth(2).locator("time")).toHaveCount(0)
+  await expect(rows.nth(3).getByText("2 h ago")).toBeVisible()
+  await axe(page)
+
+  // One reason behind every reading is said once, in the header.
+  all = true
+  await page.reload()
+  await expect(rows.nth(1)).toContainText(first.label)
+  await expect(page.getByText("No communication with the device")).toHaveCount(1)
+  await expect(page.getByRole("table").first()).not.toContainText("No communication with the device")
+  // On a phone a wide value still clears the pinned row actions.
+  await page.setViewportSize({ width: 375, height: 812 })
+  const value = (await rows.nth(1).getByText("230.0", { exact: false }).boundingBox())!
+  const action = (await rows.nth(1).getByRole("button").first().boundingBox())!
+  expect(value.x + value.width).toBeLessThanOrEqual(action.x)
   expect(state.errors).toEqual([])
 })
 
@@ -1626,11 +1759,146 @@ test("a reading's thresholds that do not load say so and offer to try again", as
     refused ? route.fulfill({ status: 500, json: { message: "Server Error" } }) : route.fulfill({ json: { data: [] } }),
   )
   await page.goto(`${base}/devices/${meterId}`)
-  await page.getByRole("button", { name: /^Use different values for / }).first().click()
+  await page.getByRole("button", { name: /^Set thresholds for / }).first().click()
   const sheet = page.getByRole("dialog")
   await expect(sheet.getByText("Could not load the thresholds")).toBeVisible({ timeout: 15_000 })
   refused = false
   await sheet.getByRole("button", { name: "Try again" }).click()
   await expect(sheet.getByRole("button", { name: "Save thresholds" })).toBeVisible()
+  expect(state.errors).toEqual([])
+})
+
+test("a reading's thresholds are set from its row, before it first reports too, and returned to the profile", async ({ page }) => {
+  const [first, second] = profile.parameters
+  // Only the first reading has reported.
+  const state = await setup(page, {
+    latest: () => [
+      { parameter_uuid: first.uuid, key: first.key, label: `${first.label} at the incoming supply`, data_type: first.data_type, unit: first.unit, value: 230, quality: "good", observed_at: ago(3), received_at: ago(3), historical: false },
+    ],
+  })
+  const definition = {
+    ranges: [
+      { key: "r1", from: null, label: "Usual", level: "normal", alert: false },
+      { key: "r2", from: 240, label: "High", level: "warning", alert: false },
+    ],
+  }
+  const stored = (parameter: typeof first, device: string | null) => ({
+    uuid: device ? "own-set" : "profile-set", profile_uuid: profileId, parameter_uuid: parameter.uuid, parameter_key: parameter.key, parameter_label: parameter.label,
+    device_uuid: device, kind: "numeric", unit: parameter.unit, unit_changed: false, parameter_removed: false, definition, recipients: [], notify_on_clear: true, revision: 1,
+    updated_at: ago(60), updated_by: null,
+  })
+  let sets = [stored(first, null)]
+  const saves: Record<string, any>[] = []
+  const removed: string[] = []
+  await page.route(`**/api/v1/organizations/${org}/context`, (route) =>
+    route.fulfill({ json: { data: { uuid: org, name: "Acme", slug: "acme", capabilities: { devices: { view: true, manage: true }, thresholds: { manage: true } } } } }),
+  )
+  await page.route(`**/api/v1/organizations/${org}/thresholds**`, (route) => {
+    const request = route.request()
+    if (request.method() === "PUT") {
+      const body = request.postDataJSON()
+      saves.push(body)
+      const own = stored(profile.parameters.find((one) => one.uuid === body.parameter)!, body.device)
+      sets = [...sets, own]
+      return route.fulfill({ json: { data: own } })
+    }
+    if (request.method() === "DELETE") {
+      removed.push(new URL(request.url()).pathname.split("/").at(-1)!)
+      sets = sets.filter((set) => !set.device_uuid)
+      return route.fulfill({ status: 204 })
+    }
+    if (!new URL(request.url()).pathname.endsWith("/effective")) return route.fulfill({ json: { data: sets } })
+    // The device's own set wins over the profile's.
+    const effective = new Map(sets.map((set) => [set.parameter_uuid, { ...set, set_uuid: set.uuid, source: set.device_uuid ? "device" : "profile" }]))
+    return route.fulfill({ json: { data: [{ device_uuid: meterId, thresholds: [...effective.values()] }] } })
+  })
+  await page.goto(`${base}/devices/${meterId}`)
+
+  const table = page.getByRole("table").first()
+  await expect(table.getByRole("row", { name: new RegExp(first.label) })).toContainText("Usual")
+  await expect(page.getByRole("heading", { name: "Thresholds" })).toHaveCount(0)
+  // A reading that has not reported is listed for its thresholds; a counter has none.
+  const waiting = table.getByRole("row", { name: new RegExp(second.label) })
+  await expect(waiting).toContainText("No reading yet")
+  await expect(table.getByRole("row", { name: /Imported energy/ })).toHaveCount(0)
+  await axe(page)
+  await waiting.getByRole("button", { name: `Set thresholds for ${second.label}` }).click()
+  await expect(page.getByRole("dialog", { name: `${second.label} on Energy Meter Simulator` })).toContainText("None set yet")
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click()
+
+  await table.getByRole("button", { name: `Set thresholds for ${first.label}` }).click()
+  const sheet = page.getByRole("dialog", { name: `${first.label} on Energy Meter Simulator` })
+  await expect(sheet).toContainText("Follows Three-phase Energy Meter now")
+  await expect(sheet.getByRole("link", { name: "Thresholds of every Three-phase Energy Meter" })).toBeVisible()
+  await axe(page)
+  await sheet.getByRole("button", { name: "Save thresholds" }).click()
+  await expect(sheet).toBeHidden()
+  expect(saves).toMatchObject([{ profile: profileId, parameter: first.uuid, device: meterId, revision: 0 }])
+  await expect(table.getByRole("row", { name: new RegExp(first.label) })).toContainText("This device’s own values")
+
+  // On a phone the table is wider than the page: the action stays on screen and leaves the value in view.
+  await page.setViewportSize({ width: 375, height: 812 })
+  const change = table.getByRole("button", { name: `Change thresholds for ${first.label}` })
+  const box = (await change.boundingBox())!
+  expect(box.x + box.width).toBeLessThanOrEqual(375)
+  const value = (await table.getByRole("row", { name: new RegExp(first.label) }).getByRole("cell").nth(1).boundingBox())!
+  expect(value.x + value.width).toBeLessThanOrEqual(box.x)
+  await axe(page)
+  await change.click()
+  await sheet.getByRole("button", { name: "Follow the profile" }).click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "Follow the profile" }).click()
+  await expect(sheet).toBeHidden()
+  expect(removed).toEqual(["own-set"])
+  await expect(table.getByRole("button", { name: `Set thresholds for ${first.label}` })).toBeVisible()
+  expect(state.errors).toEqual([])
+})
+
+test("selected devices are placed, or moved from where they are, in one change", async ({ page }) => {
+  const hall = { uuid: "00000000-0000-4000-8000-000000000002", name: "North hall", path: "RiversidePlant/NorthHall" }
+  const all = [1, 2, 3].map((n) => ({
+    ...idle, uuid: `22222222-2222-4222-8222-${String(n).padStart(12, "0")}`, code: `sensor-${n}`, name: `Sensor ${n}`, entity: n === 3 ? hall : null,
+  }))
+  const state = await setup(page, { devices: all })
+  const plant = { uuid: "00000000-0000-4000-8000-000000000001", name: "Riverside plant", path_name: "RiversidePlant", path: "RiversidePlant", depth: 0, type: { key: "site", name: "Site" }, parent_uuid: null, children_count: 1, archived_at: null }
+  const capabilities = { devices: { view: true, manage: true }, entities: { view: true, manage: true } }
+  await page.route("**/api/v1/me", (route) => route.fulfill({ json: { data: { id: 1, name: "Operator", email: "operator@example.test", email_verified_at: "2026-01-01", capabilities: { platform_administration: false }, organizations: [{ uuid: org, name: "Acme", slug: "acme", capabilities }] } } }))
+  await page.route("**/context", (route) => route.fulfill({ json: { data: { uuid: org, name: "Acme", slug: "acme", capabilities } } }))
+  await page.route("**/entity-types", (route) => route.fulfill({ json: { data: [{ uuid: "type-site", key: "site", name: "Site", top_level: true, parent_type_keys: [], accepts_devices: true, carries_timezone: true, carries_location: true, member_type_keys: [], naming: null, preset_keys: [], entities_count: 1 }] } }))
+  await page.route(/\/entities(\/search)?(\?|$)/, (route) => route.fulfill({ json: { data: [plant], meta: { current_page: 1, last_page: 1, per_page: 100, total: 1 } } }))
+  const asked: unknown[] = []
+  await page.route("**/device-placements**", (route) => {
+    const body = route.request().postDataJSON()
+    if (!route.request().url().endsWith("/review")) asked.push(body)
+    const out = body.entity_uuid === null
+    return route.fulfill({ json: { data: {
+      entity: out ? null : { uuid: plant.uuid, name: plant.name, path: plant.path }, placed: out ? 0 : 1, moved: out ? 0 : 1, removed: out ? 1 : 0, unchanged: 0,
+      devices_changing_site: 0, devices_changing_timezone: 0, timezone: "Europe/Berlin", renamed: [], applications: [], refused: [],
+    } } })
+  })
+  await page.goto(`${base}/devices`)
+  const table = page.getByRole("table")
+  await table.getByRole("checkbox", { name: "Select Sensor 1" }).click()
+  await table.getByRole("checkbox", { name: "Select Sensor 3" }).click()
+  await page.getByRole("button", { name: "Bulk actions" }).click()
+  await page.getByRole("menuitem", { name: "Place in the hierarchy…" }).click()
+  const dialog = page.getByRole("dialog", { name: "Place 2 devices in the hierarchy" })
+  await expect(dialog.getByRole("listitem").filter({ hasText: hall.path })).toContainText("1 device")
+  await expect(dialog.getByRole("listitem").filter({ hasText: "Not placed" })).toContainText("1 device")
+  await dialog.getByRole("combobox", { name: "Place at" }).click()
+  await page.getByRole("option", { name: /Riverside/ }).first().click()
+  await expect(dialog.getByRole("region", { name: "What changes" })).toContainText("1 device moves to RiversidePlant")
+  await axe(page)
+  await dialog.getByRole("button", { name: "Place 2 devices" }).click()
+  await expect(dialog).toBeHidden()
+  expect(asked).toEqual([{ entity_uuid: plant.uuid, device_uuids: [all[0]!.uuid, all[2]!.uuid] }])
+
+  // Only those that have a place can be taken out.
+  await table.getByRole("checkbox", { name: "Select Sensor 1" }).click()
+  await table.getByRole("checkbox", { name: "Select Sensor 3" }).click()
+  await page.getByRole("button", { name: "Bulk actions" }).click()
+  await page.getByRole("menuitem", { name: "Take out of the hierarchy…" }).click()
+  await page.getByRole("dialog", { name: "Take Sensor 3 out of the hierarchy" }).getByRole("button", { name: "Take out 1 device" }).click()
+  await expect.poll(() => asked.length).toBe(2)
+  expect(asked[1]).toEqual({ entity_uuid: null, device_uuids: [all[2]!.uuid] })
   expect(state.errors).toEqual([])
 })

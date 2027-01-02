@@ -40,7 +40,7 @@ Organization capabilities (`/me`, `/organizations/{organization}/context`) carry
 assistant on, for [its own switch](assistant.md#safety-rules)):
 
 - **Agent access**: the organization's switch for administrators, its state for
-  everyone else.
+  everyone else, and the same sentence about each member's AI provider.
 - **Connect an agent**: the connector address with steps for Claude.ai and Claude
   Desktop, Claude Code and other MCP clients. Shown while the organization's switch
   is on.
@@ -64,7 +64,7 @@ access level (`read` or `draft`). The third level, `operate`, is never an agent'
 belongs to a partner application acting for a person (ADR-033), an agent's client cannot
 be connected at it, the database refuses an `operate` connection without an application,
 and `/mcp` refuses a connection at it. `read` covers every tool that only looks; `draft`
-also saves dashboards ([Dashboards](#dashboards)) and proposes changes
+also saves dashboards ([Dashboards](#dashboards)) and reports ([Reports](#reports)), and proposes changes
 ([The assistant's tools](#the-assistants-tools)). A connection ends when any of these
 happens:
 
@@ -92,7 +92,8 @@ The connector address is `{APP_URL}/mcp`. The flow, as Claude runs it:
      `{FRONTEND_URL}/connect`.
 5. The `/connect` page shows the agent's self-declared name, where it returns to
    (for example `claude.ai`), the organizations whose agent access is on, and
-   **Read** or **Read and drafts**.
+   **Read** or **Read and drafts**. It says that what the agent reads goes to the
+   person's own AI provider, which the platform neither chose nor controls.
    - Approving creates the connection and issues the code.
    - Approving again for the same agent replaces the earlier connection.
    - Consent is asked every time, even while the agent holds a valid token.
@@ -150,11 +151,14 @@ test compares the two), and add the tool to `toolOrder` in `mcp.go` and `toolRun
 | Tool | Permission | What it returns |
 | --- | --- | --- |
 | `get_overview` | `Device.view` | Device counts by state, active alerts, automation states, sources waiting to be onboarded, commands with an uncertain outcome |
-| `find_devices` | `Device.view` | Devices by name or code, site, tag, profile, lifecycle or presence, a page at a time |
-| `get_device_health` | `Device.view` | Lifecycle, presence, configuration state, the source and the gateway it comes through, and every parameter's latest value with quality and age. An adapter-fed device's source is `kind: adapter` and names the adapter and the manufacturer serial; its gateway is the adapter's publisher and is left out. When the runtime is down, `readings` is null with a reason |
+| `find_devices` | `Device.view` | Devices by name or code, site, tag, profile, lifecycle or presence, a page at a time. Each with its place in the hierarchy, for who may see that |
+| `get_device_health` | `Device.view` | Lifecycle, presence, configuration state, the source and the gateway it comes through, and every parameter's latest value with quality and age. An adapter-fed device's source is `kind: adapter` and names the adapter and the manufacturer serial; its gateway is the adapter's publisher and is left out. `connectivity` has the [offline settings](devices.md#offline-settings) in effect, where each comes from, a longer *Offline after* when the one set is too short, and the mute in effect. When the runtime is down, `readings` is null with a reason |
 | `get_measurements` | `Device.view` | One parameter's history (bucketed, 10–500 points), counter increase per calendar bucket, or state durations, over a window |
 | `compare_measurements` | `Device.view` | [Finished figures](devices.md#comparing-readings) for 1 to 4 readings over one period, or one reading over 2 to 4 periods, with their differences and what to know before trusting them |
 | `total_usage` | `Device.view` | [What up to 30 counters used](devices.md#what-many-counters-used) in one period: the total, and each one's use and share, the largest first |
+| `list_places` | `Device.view`, `Entity.view` | [Places](hierarchy.md#figures-by-place) with type, path, how many places are below and how many devices in all, by parent or by name |
+| `find_readings` | `Device.view` | What the devices of some places measure: each reading's name, unit and kind, how many devices have it, and its `parameter_uuid` for each profile |
+| `group_figures` | `Device.view` | [Finished figures for groups of devices](devices.md#figures-for-groups), by place, profile, tag or device, or for each thing named. Places also need `Entity.view` |
 | `get_ingestion_diagnostics` | `Device.view` | Checks (`ok`, `problem`, `unknown`) on lifecycle, configuration, source, last reading, review required, unmapped metrics, reading quality, and adapter status, connectivity and decoder tests |
 | `list_alerts` | `Device.view` | Active or cleared alert episodes, by device, site or workflow |
 | `list_sites` | `Device.view` | Sites with time zones and device counts |
@@ -199,7 +203,7 @@ A **Read and drafts** connection also builds dashboards for the person
 
 | Tool | Permission | What it does |
 | --- | --- | --- |
-| `list_dashboards` | `Dashboard.view` | The dashboards the person may open (read connections too) |
+| `list_dashboards` | `Dashboard.view` | The dashboards the person may open, found by name or by a place that shows them (read connections too) |
 | `get_dashboard` | `Dashboard.view` | One dashboard's panels, layouts, revision and the devices it shows (read connections too) |
 | `save_dashboard` | `Dashboard.create`, or edit on the dashboard | Saves a new dashboard, or a change at the revision the agent read; a dashboard that has moved on is refused with a conflict |
 | `copy_dashboard` | `Dashboard.create` | Saves copies of a one-device dashboard onto up to 100 devices, leaving out panels a device cannot show and skipping copies that fail the check |
@@ -213,6 +217,31 @@ A **Read and drafts** connection also builds dashboards for the person
   the person can restore an earlier one. Agents cannot delete dashboards or change who
   can see them.
 - The answer gives the dashboard's `portal_url` to hand to the person.
+
+## Reports
+
+An agent reads the organization's [management reports](reports.md), and a **Read and drafts**
+connection prepares them ([spec 046](../../specs/046-management-reports/contracts/agent-tools.md)):
+
+| Tool | Permission | What it does |
+| --- | --- | --- |
+| `list_reports` | `Report.view` | The reports the person may open, with their editions (read connections too) |
+| `get_report` | `Report.view` | One report's definition and one edition's pages with their figures; a chart has at most 60 points for each line, and `page_id` gives one page with all of them (read connections too) |
+| `save_report` | `Report.create` for a new report; for a change, what the person may edit in the portal | Saves a new report, or a change to a draft at the revision the agent read |
+| `list_alerts` | `Device.view` | With `raised_from` and `raised_to`, the alerts raised in a period, whether they are over or not |
+
+- The agent says what to show and writes the words. A field for a value is refused with
+  `values_not_accepted`, and nothing is saved.
+- A new report is private to the person. A save is a version marked `agent`, which the person can
+  go back from. Their own words are replaced only when the agent sends that text, and the answer
+  names each under `replaced`.
+- `to_do` lists what keeps the draft from being issued or waits to be confirmed
+  ([what is marked](reports.md#written-by-an-ai-agent)).
+- With the `period` of another month, week or other length, `save_report` prepares that period: a
+  draft with the open actions and none of the earlier words. A period that has an edition is
+  refused with `period_exists`.
+- A save waits up to 20 seconds for the figures. With `calculating: true` the agent asks again.
+- No tool issues, sends, shares, schedules or deletes a report; a test of the catalogue holds that.
 
 ## The assistant's tools
 

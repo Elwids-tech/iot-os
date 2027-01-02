@@ -94,6 +94,7 @@ test("a partner application is connected only at operate, in its own organizatio
   await expect(page.getByRole("heading", { name: "Let an application act for you", level: 1 })).toBeVisible()
   await expect(page.getByText("Application of Example Tower")).toBeVisible()
   await expect(page.getByText("It acts as you")).toBeVisible()
+  await expect(page.getByText("Where the data goes")).toHaveCount(0)
   await expect(page.getByText("It also learns who you are")).toHaveCount(0)
   await expect(page.getByRole("radio")).toHaveCount(1)
   await expect(page.getByRole("radio", { name: /Operate/ })).toBeChecked()

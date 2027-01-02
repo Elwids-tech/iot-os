@@ -3,6 +3,7 @@ package feature_test
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"app/tests"
@@ -47,6 +48,38 @@ func Test_v1_admin_organization_deletion(t *testing.T) {
 		mona.Replay("platform-deletion.destroy" + name)
 	}
 	organizationEffects(t, client, "platform-deletion.effects")
+}
+
+// The reports of an organization go with it, and the confirmation counts them (spec 046, T015).
+func Test_v1_admin_organization_deletion_TakesTheReports(t *testing.T) {
+	client := tests.New(t)
+	var setup string
+	if err := json.Unmarshal(tests.Recorded(t, "platform-deletion.setup").Request.Body, &setup); err != nil {
+		t.Fatal(err)
+	}
+	exec(t, client, setup)
+	mona := tests.NewBrowser(t, client.Client)
+	mona.Replay("platform-deletion.login.manager.csrf-cookie")
+	mona.Replay("platform-deletion.login.manager")
+	tests.Matches(t, "platform-deletion.login.manager.two-step", mona.Send(http.MethodPost, twoStepPath, map[string]any{"code": codeFor(t, client, managerSecret, 0)}, nil))
+
+	path := tests.Recorded(t, "platform-deletion.show.doomed").Request.Path
+	const doomed = `(select id from public.organizations where uuid = ?::uuid)`
+	organization := strings.Split(path, "/")[5]
+	exec(t, client, `with report as (
+			insert into public.reports (uuid, organization_id, title, definition, created_at, updated_at)
+			values (gen_random_uuid(), `+doomed+`, 'Operations review', '{}', now(), now()) returning id, organization_id)
+		insert into public.report_editions (uuid, report_id, organization_id, starts_on, ends_on, timezone, state, content, pdf_path, issued_at, created_at, updated_at)
+			select gen_random_uuid(), id, organization_id, '2026-11-01', '2026-11-30', 'UTC', 'issued', '{}', 'reports/a.pdf', now(), now(), now() from report`, organization)
+
+	response := mona.Send(http.MethodGet, path, nil, nil)
+	if body := response.Body; response.Status != http.StatusOK || !strings.Contains(body, `{"key":"reports","label":"Reports with their issued editions","count":1}`) || !strings.Contains(body, `"deletable":true`) {
+		t.Errorf("the confirmation answered %d %s", response.Status, body)
+	}
+	mona.Replay("platform-deletion.destroy")
+	if left := value[int](t, client, `select (select count(*) from public.reports) + (select count(*) from public.report_editions)`); left != 0 {
+		t.Errorf("%d reports and editions left", left)
+	}
 }
 
 // Threshold sets need nothing from an organization's deletion (spec 048): each belongs

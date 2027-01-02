@@ -5,7 +5,6 @@ import {
   TWO_STEP_SETUP_REQUIRED_EVENT,
   TwoStepRequiredError,
   isNotAvailableHere,
-  type AdministrationCapabilities,
   type AuthenticatedUser,
   type Organization,
 } from "@iot-os/api-client"
@@ -40,10 +39,10 @@ import {
 import { FieldGroup } from "@iot-os/ui/components/field"
 import { Skeleton } from "@iot-os/ui/components/skeleton"
 import {
-  AppearanceMenuItems,
   ThemePicker,
 } from "@iot-os/ui/components/theme-picker"
-import { PageHeader } from "@iot-os/ui/components/page-header"
+import { PageHeader, PhoneBarContext } from "@iot-os/ui/components/page-header"
+import { PullToRefresh } from "@iot-os/ui/components/pull-to-refresh"
 import { ColorMark } from "@iot-os/ui/components/color-mark"
 import { ConnectionNotice } from "@iot-os/ui/components/connection-notice"
 import { OfflineScreen } from "@iot-os/ui/components/offline-screen"
@@ -51,14 +50,6 @@ import { PageHelpContext } from "@iot-os/ui/components/page-help"
 import { helpContextForPath } from "./help/context"
 import { TourProvider } from "./help/tour"
 import { PortalCommandPalette } from "./components/PortalCommandPalette"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@iot-os/ui/components/dropdown-menu"
 import {
   Sidebar,
   SidebarContent,
@@ -74,7 +65,6 @@ import {
   SidebarMenuItem,
   SidebarProvider,
   SidebarRail,
-  useSidebar,
 } from "@iot-os/ui/components/sidebar"
 import { ShellAccountButton, ShellBarContext, ShellClock, ShellSearch } from "@iot-os/ui/components/shell-bar"
 import { useForge } from "@iot-os/ui/components/skin"
@@ -88,35 +78,15 @@ import {
   DialogFooter,
 } from "@iot-os/ui/components/dialog"
 import { BrandMark } from "@iot-os/ui/components/brand-mark"
+import { useIsMobile } from "@iot-os/ui/hooks/use-mobile"
 import { cn } from "@iot-os/ui/lib/utils"
 import {
   BookOpenIcon,
-  ActivityIcon,
-  BellIcon,
-  BlocksIcon,
-  BoxesIcon,
-  CableIcon,
+  ChevronDownIcon,
   ChevronRightIcon,
-  CpuIcon,
-  DownloadIcon,
-  HouseIcon,
-  KeyRoundIcon,
-  NetworkIcon,
-  PlugIcon,
+  MenuIcon,
   SearchIcon,
-  SettingsIcon,
-  LayoutGridIcon,
-  LifeBuoyIcon,
-  LogOutIcon,
-  VenetianMaskIcon,
-  HandIcon,
-  RouterIcon,
-  ScanSearchIcon,
-  ShieldIcon,
   SparklesIcon,
-  WalletIcon,
-  WorkflowIcon,
-  type LucideIcon,
 } from "lucide-react"
 import { api, apiBaseUrl } from "./lib/api"
 import { isSignOutUrl } from "./agents/model"
@@ -141,9 +111,19 @@ import { announceSession, heardLate, onSessionChange, sessionEnded, type Session
 import { SIGNED_OUT_HERE, unsubscribeHere } from "./pwa/push"
 import { PushNavigation, PushSync } from "./pwa/PushSync"
 import { standalone } from "./pwa/install"
+import { refreshPage } from "./pwa/refreshPage"
+import { AccountMenu, SECURITY_PATH } from "./shell/AccountMenu"
+import { initials, Mark } from "./shell/Mark"
+import { activeFor, destinations, devicesCan, footerItems, navigationGroups, phoneNavigation, sectionPath } from "./shell/navigation"
+import { PhoneMenu } from "./shell/PhoneMenu"
+import { PhoneTabs } from "./shell/PhoneTabs"
+import { useTabMemory } from "./shell/tabMemory"
+import { useOverview } from "./shell/useOverview"
+import { useAvailability } from "./assistant/availability"
 const HomePage = lazy(() => import("./home/HomePage"))
 const AutomationRoutes = lazy(() => import("./automation/Automation"))
 const DashboardPage = lazy(() => import("./dashboards/DashboardPage").then(module => ({ default: module.DashboardPage })))
+const ReportRoutes = lazy(() => import("./reports/Routes"))
 const GeofenceRoutes = lazy(() => import("./geospatial/Geofences"))
 const TelemetryViewer = lazy(() => import("./telemetry/TelemetryViewer"))
 const AdapterRoutes = lazy(() => import("./adapters/Routes"))
@@ -162,6 +142,7 @@ const MyNotificationsRedirect = lazy(() => import("./notifications/NotificationC
 const BillingAccountsPage = lazy(() => import("./billing/BillingAccountsPage"))
 const SecurityPage = lazy(() => import("./account/SecurityPage"))
 const SetupRequiredPage = lazy(() => import("./account/SetupRequiredPage"))
+const StopReportEmails = lazy(() => import("./reports/StopReportEmails"))
 const SupportRoutes = lazy(() => import("./support/Support"))
 const HelpPanel = lazy(() => import("./help/HelpPanel"))
 const AssistantPage = lazy(() => import("./assistant/AssistantPage"))
@@ -183,6 +164,8 @@ export function App() {
             <AcceptInvitationPage apiClient={api} adminUrl={adminUrl || undefined} organizationUrl={(uuid) => sectionPath(uuid)} />
           }
         />
+        {/* From an email to somebody without an account: it stops the emails of one report (spec 046). */}
+        <Route path="report-emails/:token" element={<Suspense fallback={<PageFallback />}><StopReportEmails /></Suspense>} />
         <Route path="*" element={<SessionOrProblem />} />
       </Routes>
       <PushNavigation />
@@ -211,8 +194,6 @@ function useStandaloneClass() {
   }, [])
 }
 
-/** Where a person makes new recovery codes (spec 034); the sign-in code step links here. */
-const SECURITY_PATH = "/account/security"
 const SETUP_PATH = "/account/security/setup"
 /** Signing in to another application with this account (spec 052). */
 const AUTHORIZE_PATH = "/authorize"
@@ -605,6 +586,7 @@ function Session() {
                   <Route path="organizations/:organizationUuid/sites" element={<MovedTo from="sites" section="hierarchy" />} />
                   <Route path="organizations/:organizationUuid/hierarchy/*" element={<Suspense fallback={<PageFallback />}><HierarchyRoutes /></Suspense>} />
           <Route path="organizations/:organizationUuid/dashboards/:dashboardUuid?" element={<DashboardRoute />} />
+          <Route path="organizations/:organizationUuid/reports/*" element={<Suspense fallback={<PageFallback />}><ReportRoutes /></Suspense>} />
           {/* What an AI agent prepared, applied here (spec 004 User Story 5). */}
           <Route path="organizations/:organizationUuid/agent-reviews/:group" element={<Suspense fallback={<PageFallback />}><AgentReviewPage /></Suspense>} />
           <Route path="organizations/:organizationUuid/geofences/*" element={<Suspense fallback={<PageFallback />}><GeofenceRoutes /></Suspense>} />
@@ -695,9 +677,6 @@ function useForgetPerson() {
     navigate("/", { replace: true })
   }
 }
-
-const sectionPath = (uuid: string, section = "home") =>
-  `/organizations/${encodeURIComponent(uuid)}/${section}`
 
 /** Remembers each user's last organization, so the chooser is needed once per sign-in; signing out clears it (spec 033). */
 const lastOrganizationKey = (userId: number) => `iot-os:last-organization:${userId}`
@@ -808,29 +787,6 @@ function OrganizationLinks({
   )
 }
 
-/** Square initials used for the organization and the signed-in user. */
-function Mark({ text, className }: { text: string; className?: string }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        "grid size-5 shrink-0 place-items-center rounded-sm text-micro font-semibold",
-        className,
-      )}
-    >
-      {text}
-    </span>
-  )
-}
-
-const initials = (name: string, count = 2) => {
-  const words = name.trim().split(/\s+/)
-  return (count === 1 || words.length === 1
-    ? words[0].slice(0, 1)
-    : words[0].slice(0, 1) + words[words.length - 1].slice(0, 1)
-  ).toUpperCase()
-}
-
 function HomeRoute({ organizations }: { organizations: Organization[] }) {
   const { organizationUuid } = useParams()
   const org = organizations.find((item) => item.uuid === organizationUuid)
@@ -842,16 +798,6 @@ function DashboardRoute() {
   return organizationUuid ? <Suspense fallback={<PageFallback />}><DashboardPage org={organizationUuid} id={dashboardUuid} /></Suspense> : null
 }
 
-type NavigationItem = {
-  path: string
-  label: string
-  icon: LucideIcon
-  /** Other sections that light this item, e.g. Geofences under Hierarchy. */
-  also?: string[]
-  /** Older payloads without capabilities keep the link; the API still authorizes every request. */
-  visible?: (organization: Organization) => boolean
-}
-
 /** Sends an old section URL to where it lives now, keeping the rest of the path and the query. */
 function MovedTo({ from, section }: { from: string; section: string }) {
   const { organizationUuid = "" } = useParams()
@@ -861,84 +807,17 @@ function MovedTo({ from, section }: { from: string; section: string }) {
   return <Navigate to={`${sectionPath(organizationUuid, section)}${rest}${search}`} replace />
 }
 
-const devicesCan = (permission: "view" | "manage") => (organization: Organization) =>
-  organization.capabilities?.devices?.[permission] !== false
-const profilesEditable = (organization: Organization) => {
-  const profiles = organization.capabilities?.device_profiles
-  return !profiles || profiles.create || profiles.update
-}
-// Integrations and the telemetry viewer need device view and manage (I5).
-const devicesAdministered = (organization: Organization) => devicesCan("view")(organization) && devicesCan("manage")(organization)
-// Member and role screens stay hidden unless the payload grants them; older payloads omit the flags.
-const administers = (capability: keyof AdministrationCapabilities) => (organization: Organization) =>
-  organization.capabilities?.administration?.[capability] === true
-
-/**
- * Grouped by job. Monitor: what's happening. Fleet: what you have. Build:
- * anything with a draft and a publish. Connect: data in and out. Tools and
- * Settings sit at the foot of the sidebar.
- */
-const navigationGroups: { label?: string; items: NavigationItem[] }[] = [
-  { items: [{ path: "assistant", label: "Assistant", icon: SparklesIcon }] },
-  {
-    label: "Monitor",
-    items: [
-      { path: "home", label: "Home", icon: HouseIcon, visible: devicesCan("view") },
-      { path: "dashboards", label: "Dashboards", icon: LayoutGridIcon, visible: (organization) => organization.capabilities?.dashboards?.view !== false },
-      { path: "alerts", label: "Alerts", icon: BellIcon, visible: devicesCan("view") },
-    ],
-  },
-  {
-    label: "Fleet",
-    items: [
-      { path: "devices", label: "Devices", icon: CpuIcon, visible: devicesCan("view") },
-      { path: "gateways", label: "Gateways", icon: RouterIcon, visible: devicesCan("view") },
-      // Equipment out of automatic (spec 040): only where devices are collected from a building's server.
-      { path: "overrides", label: "Overrides", icon: HandIcon, visible: (organization) => organization.capabilities?.features?.device_adapters === true && devicesCan("view")(organization) },
-      { path: "hierarchy", label: "Hierarchy", icon: NetworkIcon, also: ["geofences", "sites"], visible: (organization) => organization.capabilities?.entities?.view ?? devicesCan("view")(organization) },
-    ],
-  },
-  {
-    label: "Build",
-    items: [
-      { path: "automation", label: "Automations", icon: WorkflowIcon },
-      { path: "device-profiles", label: "Device profiles", icon: BoxesIcon, visible: profilesEditable },
-      { path: "device-adapters", label: "Device adapters", icon: CableIcon, visible: (organization) => organization.capabilities?.features?.device_adapters === true && devicesCan("manage")(organization) },
-    ],
-  },
-  {
-    label: "Connect",
-    items: [
-      { path: "discovery", label: "Discovery", icon: ScanSearchIcon, visible: devicesCan("manage") },
-      { path: "integrations", label: "Integrations", icon: BlocksIcon, visible: devicesAdministered },
-      { path: "connections", label: "Connections", icon: PlugIcon, visible: devicesCan("view") },
-    ],
-  },
-]
-const activeFor = (item: NavigationItem, organization: string, pathname: string) =>
-  [item.path, ...(item.also ?? [])].some((path) => {
-    const to = sectionPath(organization, path)
-    return pathname === to || pathname.startsWith(`${to}/`)
-  })
-
-/** Tools and Settings sit at the foot of the sidebar, above help and the account menu. */
-const footerItems: NavigationItem[] = [
-  { path: "telemetry", label: "Telemetry viewer", icon: ActivityIcon, visible: devicesAdministered },
-  { path: "support", label: "Support", icon: LifeBuoyIcon },
-  { path: "settings", label: "Settings", icon: SettingsIcon, also: ["members", "roles"] },
-]
-
 /**
  * The sidebar header's identity: a link to the organization's Home once one is open. The
  * header has no landmark of its own, so this one names it (axe's region rule).
  */
-function OrganizationHome({ organization, onNavigate, children }: { organization?: Organization; onNavigate: () => void; children: ReactNode }) {
+function OrganizationHome({ organization, children }: { organization?: Organization; children: ReactNode }) {
   const className =
     "flex h-11 min-w-0 items-center gap-2 rounded-md px-2 outline-hidden focus-visible:ring-2 focus-visible:ring-sidebar-ring group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
   return (
     <nav aria-label="Organization" className="min-w-0">
       {organization ? (
-        <Link to={sectionPath(organization.uuid, "home")} onClick={onNavigate} title={organization.name} className={className}>
+        <Link to={sectionPath(organization.uuid, "home")} title={organization.name} className={className}>
           {children}
         </Link>
       ) : (
@@ -947,92 +826,6 @@ function OrganizationHome({ organization, onNavigate, children }: { organization
     </nav>
   )
 }
-
-/** The person's own menu: appearance, notifications, security, other areas and signing out. */
-function AccountMenu({
-  user,
-  organization,
-  installApp,
-  onSignOut,
-  onLeaveImpersonation,
-  side,
-  align,
-  children,
-}: {
-  user: AuthenticatedUser
-  organization?: Organization
-  installApp: ReturnType<typeof useInstallApp>
-  onSignOut: () => void
-  onLeaveImpersonation: () => void
-  side: "top" | "bottom"
-  align: "start" | "end"
-  /** The button that opens it. */
-  children: ReactNode
-}) {
-  return (
-    <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
-        <DropdownMenuContent side={side} align={align} className="min-w-56">
-          <DropdownMenuLabel className="truncate font-normal">
-            {user.email}
-          </DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          <AppearanceMenuItems />
-          <DropdownMenuSeparator />
-          <DropdownMenuItem asChild>
-            <Link to={organization ? sectionPath(organization.uuid, "settings/my-notifications") : "/notifications"}><BellIcon />My notifications</Link>
-          </DropdownMenuItem>
-          <DropdownMenuItem asChild>
-            <Link to={SECURITY_PATH}><KeyRoundIcon />Security</Link>
-          </DropdownMenuItem>
-          {user.capabilities.billing_accounts && (
-            <DropdownMenuItem asChild>
-              <Link to="/billing">
-                <WalletIcon />
-                Billing accounts
-              </Link>
-            </DropdownMenuItem>
-          )}
-          {user.capabilities.platform_administration && adminUrl && (
-            <DropdownMenuItem asChild>
-              <a href={adminUrl}>
-                <ShieldIcon />
-                Administration
-              </a>
-            </DropdownMenuItem>
-          )}
-          {installApp.visible && (
-            <DropdownMenuItem onSelect={installApp.install}>
-              <DownloadIcon />
-              Install app
-            </DropdownMenuItem>
-          )}
-          {user.impersonation && (
-            <DropdownMenuItem onSelect={onLeaveImpersonation}>
-              <VenetianMaskIcon />
-              Leave impersonation
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuItem onSelect={onSignOut}>
-            <LogOutIcon />
-            Sign out
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      {installApp.dialog}
-    </>
-  )
-}
-
-/** What needs attention in the organization. Home, the sidebar badges and the top bar share one request. */
-const useOverview = (organization?: Organization) =>
-  useQuery({
-    queryKey: ["overview", organization?.uuid],
-    queryFn: () => api.overview(organization?.uuid ?? ""),
-    enabled: Boolean(organization) && organization?.capabilities?.devices?.view !== false,
-    refetchInterval: 30000,
-  })
 
 /** The Forge top bar's status: how many alerts are active, and the time (ADR-066). */
 function ShellStatus({ organization }: { organization: Organization }) {
@@ -1079,14 +872,12 @@ function PortalSidebar({
   onLeaveImpersonation: () => void
 }) {
   const location = useLocation()
-  const { setOpenMobile, isMobile } = useSidebar()
-  const closeMobile = () => setOpenMobile(false)
   const overview = useOverview(organization)
   const unreadTickets = useSupportUnread(organization?.uuid)
   const installApp = useInstallApp()
-  // Forge (ADR-066) keeps navigation here and moves the rest to the top bar, except on phones.
+  // Forge (ADR-066) keeps navigation here and moves the rest to the top bar. Phones have the tab bar and its menu instead.
   const forge = useForge()
-  const bar = forge && !isMobile
+  const bar = forge
   const canSwitch = user.is_super_admin || user.organizations.length > 1
   // Forge names the organization once: the switcher takes the header unless a logo is there.
   const switcherInHeader = forge && canSwitch && !organization?.brand?.logo
@@ -1095,10 +886,7 @@ function PortalSidebar({
       organizations={user.organizations}
       current={organization}
       icon={icon}
-      onChoose={(uuid) => {
-        onOrganization(uuid)
-        closeMobile()
-      }}
+      onChoose={onOrganization}
     />
   )
   const badges: Record<string, [number | undefined, string]> = {
@@ -1118,7 +906,7 @@ function PortalSidebar({
             {switcher(<Mark text={organization ? initials(organization.name, 1) : "?"} className="bg-primary text-primary-foreground" />)}
           </nav>
         ) : (
-        <OrganizationHome organization={organization} onNavigate={closeMobile}>
+        <OrganizationHome organization={organization}>
           <Mark
             text={organization ? initials(organization.name, 1) : "?"}
             className={cn(
@@ -1150,10 +938,7 @@ function PortalSidebar({
               <SidebarMenuItem>
                 <SidebarMenuButton
                   tooltip="Search or jump to (⌘K)"
-                  onClick={() => {
-                    onSearch()
-                    closeMobile()
-                  }}
+                  onClick={onSearch}
                   className="border bg-background text-muted-foreground shadow-panel hover:text-foreground"
                 >
                   <SearchIcon />
@@ -1185,7 +970,7 @@ function PortalSidebar({
                               isActive={activeFor(item, organization.uuid, location.pathname)}
                               className="text-muted-foreground hover:text-foreground data-active:text-foreground"
                             >
-                              <NavLink to={to} onClick={closeMobile}>
+                              <NavLink to={to}>
                                 <item.icon />
                                 <span className="group-data-[collapsible=icon]:sr-only">{item.label}</span>
                                 {count ? (
@@ -1224,7 +1009,7 @@ function PortalSidebar({
                         isActive={activeFor(item, organization.uuid, location.pathname)}
                         className="text-muted-foreground hover:text-foreground data-active:text-foreground"
                       >
-                        <NavLink to={sectionPath(organization.uuid, item.path)} onClick={closeMobile}>
+                        <NavLink to={sectionPath(organization.uuid, item.path)}>
                           <item.icon />
                           <span className="group-data-[collapsible=icon]:sr-only">{item.label}</span>
                           {count ? (
@@ -1248,7 +1033,7 @@ function PortalSidebar({
         <SidebarMenu>
           <SidebarCollapse />
           {organization && !bar && <SidebarMenuItem>
-            <SidebarMenuButton tooltip="Help" aria-expanded={helpOpen} onClick={() => { onHelp(); closeMobile() }} className="text-muted-foreground hover:text-foreground">
+            <SidebarMenuButton tooltip="Help" aria-expanded={helpOpen} onClick={onHelp} className="text-muted-foreground hover:text-foreground">
               <BookOpenIcon /><span className="group-data-[collapsible=icon]:sr-only">Help</span>
             </SidebarMenuButton>
           </SidebarMenuItem>}
@@ -1312,6 +1097,7 @@ function PortalShellContent({ user, departing }: ShellProps) {
   const location = useLocation()
   const signedOut = useSignedOut()
   const { dirty } = useDirtyContext()
+  const cache = useQueryClient()
   const [logoutConfirm, setLogoutConfirm] = useState(false)
   const panel = usePanel()
   const assistantOpen = panel.open && panel.tab === "ask"
@@ -1425,6 +1211,53 @@ function PortalShellContent({ user, departing }: ShellProps) {
     return () => window.removeEventListener("keydown", onKey)
   }, [org])
   const installApp = useInstallApp()
+  // Phones have a tab bar and a menu in place of the side menu (spec 056).
+  const phone = useIsMobile()
+  const [menuOpen, setMenuOpen] = useState(false)
+  const availability = useAvailability(org?.uuid ?? "", phone && Boolean(org))
+  const navigation = useMemo(
+    () => (org ? phoneNavigation(org, { assistant: availability.data?.enabled !== false }) : undefined),
+    [org, availability.data?.enabled],
+  )
+  const currentTab = org && navigation?.tabs.find((item) => activeFor(item, org.uuid, location.pathname))?.path
+  const { memory, onBack } = useTabMemory({ on: phone, owner: `${user.id} ${org?.uuid ?? ""}`, current: currentTab })
+  const openMenu = () => setMenuOpen(true)
+  const openSearch = () => setSearchOpen(true)
+  const phoneBar = kiosk ? { tools: bellVisible && <AlertBell />, onBack } : {
+    // Home is named by its organization, which opens the menu.
+    title: org && page === "home" ? (
+      <>
+        <span className="sr-only">Home, </span>
+        <button type="button" aria-label={`${org.name}, menu`} aria-haspopup="dialog" onClick={openMenu} className="flex min-h-11 max-w-full items-center gap-2 rounded-sm text-left text-base outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          {org.brand?.logo ? (
+            <BrandMark name={org.name} logo={org.brand.logo} logoDark={org.brand.logo_dark} size="lg" />
+          ) : (
+            <>
+              <Mark text={initials(org.name, 1)} className="size-7 bg-primary/20 text-meta text-primary" />
+              <span className="line-clamp-2 min-w-0">{org.name}</span>
+            </>
+          )}
+          <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+        </button>
+      </>
+    ) : undefined,
+    // No bell: the Alerts tab counts what waits, and Alerts has what the bell lists (FR-018).
+    tools: org && page === "home" && (
+      <Button variant="ghost" size="icon-sm" aria-label="Search or jump to" onClick={openSearch}><SearchIcon /></Button>
+    ),
+    menu: !(org && page === "home") && (
+      <Button variant="ghost" size="icon-sm" aria-label="Menu" aria-haspopup="dialog" onClick={openMenu}><MenuIcon /></Button>
+    ),
+    more: org && (
+      <>
+        {!assistantPage && navigation?.tabs.some((item) => item.path === "assistant") && (
+          <Button variant="ghost" size="sm" onClick={openAssistant}><SparklesIcon data-icon="inline-start" />Ask the assistant</Button>
+        )}
+        <Button variant="ghost" size="sm" onClick={openHelp}><BookOpenIcon data-icon="inline-start" />Help</Button>
+      </>
+    ),
+    onBack,
+  }
   // The Forge top bar's contents; PageHeader shows them in that skin only. A kiosk shows a dashboard, not the shell.
   const shellBar = kiosk ? null : {
     search: org && <ShellSearch label="Search or jump to…" onClick={() => setSearchOpen(true)} />,
@@ -1443,11 +1276,7 @@ function PortalShellContent({ user, departing }: ShellProps) {
       </AccountMenu>
     ),
   }
-  const palettePages = org
-    ? [...navigationGroups.flatMap((group) => group.items), ...footerItems].filter(
-        (item) => item.visible?.(org) ?? true,
-      )
-    : []
+  const palettePages = org ? destinations(org) : []
 
   return (
     <TooltipProvider>
@@ -1457,12 +1286,14 @@ function PortalShellContent({ user, departing }: ShellProps) {
           pages={palettePages}
           canManageDevices={devicesCan("manage")(org)}
           canViewDashboards={org.capabilities?.dashboards?.view !== false}
+          canCreateReports={org.capabilities?.reports?.create === true}
           open={searchOpen}
           onOpenChange={setSearchOpen}
         />
       )}
       <PageHelpContext.Provider value={helpIntegration}>
       <ShellBarContext.Provider value={shellBar}>
+      <PhoneBarContext.Provider value={phoneBar}>
       <RuntimeStatusProvider org={org?.uuid}>
       <AlertBellProvider
         key={org?.uuid}
@@ -1472,8 +1303,9 @@ function PortalShellContent({ user, departing }: ShellProps) {
         manage={Boolean(org && devicesCan("manage")(org))}
       >
       <WithAssistant organization={org} page={helpContext}>
-      <SidebarProvider>
-        <PortalSidebar
+      {/* On a phone the tab bar stands under the page, and the assistant's page fills what is left of the screen. */}
+      <SidebarProvider className={cn(phone && "flex-col", phone && assistantPage && "h-svh overflow-hidden")}>
+        {!phone && <PortalSidebar
           onSearch={() => setSearchOpen(true)}
           user={user}
           organization={org}
@@ -1482,16 +1314,18 @@ function PortalShellContent({ user, departing }: ShellProps) {
           onHelp={openHelp}
           onSignOut={requestSignOut}
           onLeaveImpersonation={requestLeave}
-        />
+        />}
         <SidebarInset
           className={cn(
             "min-w-0 transition-[padding] duration-200 ease-out",
             // Below xl the assistant overlays the page; from xl it docks beside it.
             docked && "xl:pr-[440px]",
             // The assistant's page scrolls its columns, not itself.
-            assistantPage && "h-svh overflow-hidden",
+            assistantPage && (phone ? "min-h-0 overflow-hidden" : "h-svh overflow-hidden"),
           )}
         >
+          {/* A browser's tab reloads on a pull by itself; an installed app has nothing (FR-045). */}
+          {phone && standalone() && org && !kiosk && !assistantPage && !dirty && <PullToRefresh onRefresh={() => refreshPage(cache)} />}
           <ImpersonationBanner user={user} leaving={leaving} onLeave={requestLeave} />
           {logoutError ? (
             <div className="p-4 md:px-(--page-gutter)">
@@ -1515,6 +1349,24 @@ function PortalShellContent({ user, departing }: ShellProps) {
             </>
           )}
         </SidebarInset>
+        {phone && org && navigation && navigation.tabs.length > 0 && !kiosk && (
+          <PhoneTabs organization={org} tabs={navigation.tabs} current={currentTab} memory={memory} />
+        )}
+        {phone && (
+          <PhoneMenu
+            open={menuOpen}
+            onOpenChange={setMenuOpen}
+            navigation={navigation}
+            user={user}
+            organization={org}
+            installApp={installApp}
+            onOrganization={(uuid) => navigate(sectionPath(uuid, section))}
+            onSearch={openSearch}
+            onHelp={openHelp}
+            onSignOut={requestSignOut}
+            onLeaveImpersonation={requestLeave}
+          />
+        )}
         {org && panelLoaded && (
           <Suspense fallback={null}>
             <HelpPanel
@@ -1546,6 +1398,7 @@ function PortalShellContent({ user, departing }: ShellProps) {
       </WithAssistant>
       </AlertBellProvider>
       </RuntimeStatusProvider>
+      </PhoneBarContext.Provider>
       </ShellBarContext.Provider>
       </PageHelpContext.Provider>
     </TooltipProvider>

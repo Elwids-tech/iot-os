@@ -36,7 +36,7 @@
   "required_capabilities": [
     "devices.view"
   ],
-  "revision": 10,
+  "revision": 12,
   "summary": "A registered device connects a discovered source to a published profile and an organization-owned configuration.",
   "questions": [
     "How do I add a device?",
@@ -103,7 +103,7 @@ Viewing requires device viewing permission. Registration and editing require dev
 3. Choose a published device profile, name the device, and choose **Continue**.
 4. Put the connection settings on the device, then check the connection and match its measurements to the profile.
 5. Activate, then inspect **Overview**, **Measurements**, and **History**.
-6. On **Overview**, the **Offline detection** panel shows whether the device is watched for going offline: when the platform last heard from it, when its last reading was taken, how often it usually reports, its polling interval if it is polled, and the **Offline after** in effect.
+6. On **Connectivity**, the **Offline detection** panel shows whether the device is watched for going offline: when the platform last heard from it, when its last reading was taken, how often it usually reports, its polling interval if it is polled, and the offline settings in effect.
 
 To onboard many sources of one type behind one gateway at once (this needs both device management and activation permission):
 
@@ -146,9 +146,25 @@ The **Offline detection** panel’s state says how the device is being judged:
 
 - **Waiting for first report**: nothing has arrived since monitoring started, so it is never alerted.
 - **Learning how often it reports**: fewer than three reports so far (messages sent together, a few seconds apart, count as one); only a death certificate counts until the third.
-- **Monitored**, **Going offline** (within the 2-minute grace period), **Offline**, or **Coming back**.
+- **Monitored**, **Going offline** (within its grace period), **Offline**, or **Coming back**.
 - **Offline since before monitoring started**: it was already silent when monitoring began; it is watched again from its next report.
 - **Adapter restarting**, **Adapter paused** or **Paused by the platform**: the platform cannot hear it for a reason of its own, so silence is not counted.
+
+## Offline settings
+A device’s offline settings come from its profile, and the profile’s from the platform’s defaults. Someone who may manage devices changes them, and they take effect when saved, without publishing the profile or activating the device.
+
+1. For every device of a profile, open the profile’s **Offline alerts** tab. For one device, open its **Connectivity** tab and choose **Change settings**.
+2. Change what you need and leave the rest as it is:
+   - **Offline alerts**: on or off.
+   - **Connection**: **Stays connected** counts a lost connection as offline. **Connects to report** is for a device that disconnects between readings, so only silence counts.
+   - **Offline after**: how long the device may be silent. **Automatic** learns it from how often the device reports.
+   - **Grace period**: how long the device must stay offline before an alert opens.
+   - **Severity**: critical, warning, or info.
+3. Save.
+
+If **Offline after** is shorter than the time a device goes between reports, the page says **Offline after is too short** and offers a time that fits. A device cannot go back to **Automatic** while its profile sets a time.
+
+During planned work, mute the alerts instead of turning them off: open the device’s **⋯** menu and choose **Mute offline alerts…**. [Read the alerts guide](/help/alerts#mute-offline-alerts).
 
 ## Troubleshooting
 Presence and lifecycle answer different questions: a registered or active device may currently be offline. Check **Last seen**, its gateway connection, and the applied configuration. Registration does not automatically activate every draft.

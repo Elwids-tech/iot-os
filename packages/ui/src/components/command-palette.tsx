@@ -2,8 +2,10 @@ import * as React from "react"
 import { Command as CommandPrimitive, defaultFilter } from "cmdk"
 import { SearchIcon } from "lucide-react"
 
+import { Button } from "@iot-os/ui/components/button"
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogTitle,
@@ -57,7 +59,8 @@ export function CommandPalette({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="top-[20%] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl"
+        // Phones: the whole screen, with the results above the keyboard.
+        className="top-[20%] translate-y-0 gap-0 overflow-hidden p-0 max-md:inset-0 max-md:block max-md:h-dvh max-md:max-w-none max-md:translate-x-0 max-md:rounded-none max-md:pt-[env(safe-area-inset-top)] sm:max-w-none md:max-w-xl"
         showCloseButton={false}
       >
         <DialogTitle className="sr-only">Search or jump to</DialogTitle>
@@ -66,25 +69,28 @@ export function CommandPalette({
         </DialogDescription>
         <CommandPrimitive
           label="Search or jump to"
-          className="flex flex-col"
+          className="flex flex-col max-md:h-full"
           loop
           value={selected}
           onValueChange={setSelected}
           // Match the label and keywords only; the value carries the group and id to stay unique.
           filter={(_value, query, keywords = []) => defaultFilter(keywords.join(" "), query)}
         >
-          <div className="flex items-center gap-2 border-b px-3">
+          <div className="flex shrink-0 items-center gap-2 border-b px-3 max-md:pr-1 max-md:pl-4">
             <SearchIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
             <CommandPrimitive.Input
               value={search}
               onValueChange={onSearchChange}
               placeholder={placeholder}
               aria-label="Search or jump to"
-              className="h-12 w-full bg-transparent text-body outline-none placeholder:text-muted-foreground"
+              className="h-12 w-full min-w-0 bg-transparent text-body outline-none max-md:h-14 max-md:text-base placeholder:text-muted-foreground"
             />
-            <kbd className="hidden rounded-sm border px-1.5 font-mono text-meta text-muted-foreground sm:inline">Esc</kbd>
+            <kbd className="hidden rounded-sm border px-1.5 font-mono text-meta text-muted-foreground md:inline">Esc</kbd>
+            <DialogClose asChild>
+              <Button variant="ghost" className="md:hidden">Cancel</Button>
+            </DialogClose>
           </div>
-          <CommandPrimitive.List ref={listRef} className="max-h-[min(60vh,28rem)] overflow-y-auto p-1.5">
+          <CommandPrimitive.List ref={listRef} className="max-h-[min(60vh,28rem)] overflow-y-auto p-1.5 max-md:max-h-none max-md:min-h-0 max-md:flex-1 max-md:px-2">
             <CommandPrimitive.Empty className="px-3 py-6 text-center text-body text-muted-foreground">
               {loading ? "Searching…" : "No matches"}
             </CommandPrimitive.Empty>
@@ -106,7 +112,7 @@ export function CommandPalette({
                         item.onSelect()
                       }}
                       className={cn(
-                        "flex cursor-default items-center gap-2 rounded-md px-2 py-2 text-body outline-none select-none",
+                        "flex cursor-default items-center gap-2 rounded-md px-2 py-2 text-body outline-none select-none max-md:min-h-11 max-md:gap-3 max-md:text-base",
                         "data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground",
                       )}
                     >

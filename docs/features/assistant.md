@@ -35,7 +35,7 @@ keeps `share_page` with it and then ignores the page, whatever is sent.
 ### Naming things with @
 
 Typing **@** in the message box, or its button, lists what the person can name: devices,
-automations, dashboards, places, device profiles, data sources and gateways, found by the
+automations, dashboards, reports, places, device profiles, data sources and gateways, found by the
 person's own directories ([`mentionable.ts`](../../apps/portal/src/assistant/mentionable.ts)).
 The name goes into the text, and the item itself goes with the message, so two of the same
 name are told apart. Up to 10 go with one message, also while the page is not shared.
@@ -59,6 +59,38 @@ provider, the line leaves out alerts and filters, as the server does.
 An answer that looked something up ends with **What this used**: the devices, the reading,
 the period and how many values, never the values themselves.
 
+### Questions about places
+
+A person can ask about a plant, a line or a floor, and name it with "@". A tagged place goes to
+the provider with its type, its path and how many devices are in it and below it
+([`context.go`](../../apps/api-go/domain/assistant/context.go)). The assistant then works with
+the same three tools as [agents](agents.md):
+
+1. `find_readings` says what the devices there measure, also when two makes name energy
+   differently. For what was used it takes a meter's plain energy or, where a meter tells the
+   two directions apart, its import, all in one sum, and says so. It asks only when the question
+   leaves open which reading is meant.
+2. `group_figures` answers [finished figures for each group](devices.md#figures-for-groups),
+   such as each line's use against the month before. The model adds up nothing itself.
+3. `list_places` finds a place that is named in words, and the types that make a level.
+
+For "why" it compares with the period before and asks again inside the place that changed the
+most, at most three levels down. It says how many devices an answer covers, and names what is
+not in it. While readings may not go to the AI provider, `list_places` and `find_readings` still
+work, because they answer names only, and `group_figures` does not.
+
+The call that carries the answer has a `title`, and its groups then stand below the text as bars,
+a doughnut or a table ([`GroupsCard.tsx`](../../apps/portal/src/assistant/views/GroupsCard.tsx)).
+They are kept as a view of the kind `groups`: what was asked, never a figure. The portal asks
+again as the person who looks, with
+[`POST measurements/groups`](devices.md#figures-for-groups), and once more with `opened` when they
+open a group. When a place in it was archived, or the person may not see places or devices, only
+the title is left. In the list that "@" opens, a place and a device show the path they are at, so
+that two with one name can be told apart.
+
+`tooling/verify-assistant-places.mjs` asks 20 questions about a plant whose figures are known
+([testing](../dev/testing.md)). Each is a paid reply.
+
 ### Charts and comparisons
 
 Asked to compare 2 to 4 devices or one device's periods, or for one reading's average, use or
@@ -69,7 +101,7 @@ several devices used together or which used the most, such as the energy of all 
 calls `total_usage`: the total of up to 30 counters and what each used, the largest first
 ([how](devices.md#what-many-counters-used)), with one stacked chart below the text.
 `show_panel` shows one chart without giving the model its figures: up to 8 readings, or what
-up to 30 counters used. All three store a **view** (`assistant_views`): a dashboard panel or
+up to 30 counters used. Like `group_figures`, all three store a **view** (`assistant_views`): a dashboard panel or
 a comparison, naming devices, readings and a period, never a reading. The portal reads again
 as the person who looks ([`views`](../../apps/portal/src/assistant/views)), so a device they
 may no longer open leaves only the title.
@@ -125,6 +157,35 @@ as it will look, with its readings, and saves or discards it, or asks for more
   changed panel only what the assistant changed is taken.
 - What no panel can do is counted without the person's words, and can become a feature
   request the person edits and sends.
+
+### Reports from the conversation
+
+Asked for a [report](reports.md), the assistant asks who it is for when the person did not say, and
+drafts it with `draft_report`. It names readings and writes words; the platform calculates every
+figure ([ADR-083](../adr/ADR-083-reports-are-pages-of-components.md)). The rules are in
+[`reporttools.go`](../../apps/api-go/domain/assistant/reporttools.go) and
+[`reports_prompt.txt`](../../apps/api-go/domain/assistant/reports_prompt.txt):
+
+- The tools are offered only to a client that says `page_context.can_show: ["reports"]`, since a
+  person has to see a draft to save it.
+- Somebody who may only read reports gets `list_reports` and `get_report`: the assistant finds the
+  ones shared with them and answers from an issued edition. With one shared to edit they can have
+  changes drafted too.
+- The card names the pages, or what a change really changes, with what is **Not in the report** and
+  the sentences left out because nobody gave their number. The pages stand beside the conversation
+  like a dashboard's draft, each with why its readers need it and what issuing will ask for.
+- **Save report** makes the person's own draft, which only they and those who manage reports can
+  open. If the report was saved in between, nothing is saved. Once saved, the card has **Open**,
+  **Issue…** (the report's own dialog) and **Undo this change**. The assistant cannot issue, send,
+  schedule or delete.
+- A number in its text that is no figure of the pages and that the person did not write is refused
+  once, then its sentence is cut. A cause is the person's to give: it asks, or leaves `[[a question]]`
+  in the text, which stops issuing until it is answered.
+- With reading data off it drafts the layout from names and units. The portal shows the figures; the
+  model gets none.
+
+`tooling/verify-assistant-reports.mjs` asks for 20 reports about a plant whose figures are known
+([how to run it](../dev/testing.md)). Every request is a paid reply.
 
 The platform works fully without AI. Guides and search always work; AI features
 are off until configured.

@@ -18,6 +18,7 @@ var All = []Permission{
 	{"Adapter.write-access", "Control"},
 	{"Workflow.view", "Workflow"}, {"Workflow.manage", "Workflow"}, {"Workflow.activate", "Workflow"},
 	{"Dashboard.view", "Dashboard"}, {"Dashboard.create", "Dashboard"}, {"Dashboard.manage", "Dashboard"},
+	{"Report.view", "Report"}, {"Report.create", "Report"}, {"Report.manage", "Report"},
 	{"Entity.view", "Entity"}, {"Entity.manage", "Entity"},
 	{"EntityType.manage", "EntityType"},
 	{"PlatformAdministration.access", "PlatformAdministration"}, {"PlatformAdministration.manage-organizations", "PlatformAdministration"}, {"PlatformAdministration.manage-retention", "PlatformAdministration"}, {"PlatformAdministration.reset-two-step", "PlatformAdministration"},

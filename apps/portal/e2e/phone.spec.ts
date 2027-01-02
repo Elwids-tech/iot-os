@@ -403,20 +403,28 @@ async function setup(page: Page, options: Options = {}) {
   return state
 }
 
-/** The sidebar menu, organization, bell and user menu are all reachable (FR-001). */
+/** The tabs, the menu with the organization and the person's own pages (spec 056). The bell is a computer's. */
 async function expectShellReachable(page: Page) {
-  await expect(page.getByRole("button", { name: /^Notifications/ })).toBeVisible()
-  await page.getByRole("button", { name: "Toggle Sidebar" }).click()
-  const menu = page.getByRole("dialog", { name: "Sidebar" })
+  const tabs = page.getByRole("navigation", { name: "Main", exact: true })
+  const here = page.url()
+  // A page's own bar takes the tab bar's place.
+  const own = await page.locator("[data-sticky-bar]").count()
+  if (!own) await expect(tabs.getByRole("link", { name: /^Alerts/ })).toBeInViewport({ ratio: 1 })
+  const header = page.locator('[data-slot="page-header"]')
+  const back = header.getByRole("link", { name: /^Back to/ })
+  if (await back.count()) await back.click()
+  const opener = header.getByRole("button", { name: /(^M|, m)enu$/ })
+  await expect(opener).toBeVisible()
+  await expect(page.getByRole("button", { name: /^Notifications/ })).toHaveCount(0)
+  await opener.click()
+  const menu = page.getByRole("dialog", { name: "Menu" })
   await expect(menu.getByRole("link", { name: "Acme Plant Operations" })).toBeVisible()
-  await expect(menu.getByRole("button", { name: "Manager" })).toBeVisible()
-  await expect(menu.getByRole("link", { name: "Alerts" })).toBeVisible()
+  await expect(menu.getByRole("button", { name: "Sign out" })).toBeVisible()
   await expectPhoneFit(page)
-  // The first Escape may only close the focused row's tooltip.
-  await expect(async () => {
-    await page.keyboard.press("Escape")
-    await expect(menu).toHaveCount(0, { timeout: 1000 })
-  }).toPass()
+  await page.keyboard.press("Escape")
+  await expect(menu).toHaveCount(0)
+  await expect(opener).toBeFocused()
+  if (page.url() !== here) await page.goto(here)
 }
 
 const viewports = [
@@ -478,7 +486,7 @@ for (const viewport of viewports) {
       await expectShellReachable(page)
 
       await detail.getByRole("button", { name: "Acknowledge alert" }).click()
-      await expect(detail.getByText("Acknowledged by Manager")).toBeVisible()
+      await expect(detail.getByRole("status").filter({ hasText: /^Acknowledged by Manager, / })).toBeInViewport()
       expect(state.acknowledged).toEqual([alertIds.latest])
 
       await detail.getByRole("combobox", { name: "Assignee" }).click()
@@ -515,7 +523,7 @@ for (const viewport of viewports) {
     test("the Alerts filters sheet holds every filter and rows stack", async ({ page }) => {
       const state = await setup(page)
       await page.goto(alertsPath)
-      const list = page.getByRole("list", { name: "Alerts", exact: true })
+      const list = page.getByRole("list", { name: /^Alerts, \d+ not acknowledged$/ })
       await expect(list.getByRole("listitem")).toHaveCount(1)
       await expectPhoneFit(page)
       await expectShellReachable(page)
@@ -530,19 +538,21 @@ for (const viewport of viewports) {
 
       await sheet.getByRole("combobox", { name: "Acknowledgement" }).click()
       await page.getByRole("option", { name: "Unacknowledged", exact: true }).click()
-      await expect.poll(() => state.queries.at(-1)?.get("acknowledged")).toBe("0")
+      await expect(page).toHaveURL(/acknowledged=0/)
       await sheet.getByRole("button", { name: "Done" }).click()
       await expect(page.getByRole("button", { name: "Filters, 1 active" })).toBeVisible()
 
-      // Ticking a card brings Acknowledge up in a bar at the bottom of the screen.
+      // Ticking a row brings Acknowledge up in a bar at the bottom of the screen.
+      await page.getByRole("button", { name: "More actions" }).click()
+      await page.getByRole("button", { name: "Select", exact: true }).click()
       await list.getByRole("checkbox").first().click()
       const bar = page.locator('[data-sticky-bar]')
-      await expect(bar.getByRole("button", { name: /^Acknowledge selected/ })).toBeInViewport()
+      await expect(bar.getByRole("button", { name: /^Acknowledge \d+ alert/ })).toBeInViewport()
       await expectPhoneFit(page)
-      await page.getByRole("button", { name: "Clear selection" }).click()
+      await page.getByRole("button", { name: "Stop selecting" }).click()
       await expect(bar).toHaveCount(0)
 
-      // One stacked card per source: title with the device, state and time; opening it shows the alert alone.
+      // One row per source; opening it shows the alert alone.
       await list.getByRole("link").first().click()
       await expect(page).toHaveURL(new RegExp(`${alertsPath}/${alertIds.latest}`))
       await expect(page.getByRole("region", { name: "Alert detail" })).toBeVisible()
@@ -565,7 +575,7 @@ for (const viewport of viewports) {
     test("Home and Devices fit and keep the shell reachable", async ({ page }) => {
       const state = await setup(page)
       await page.goto(`${base}/home`)
-      await expect(page.getByRole("heading", { level: 1, name: "Home" })).toBeVisible()
+      await expect(page.getByRole("heading", { level: 1, name: /^Home, Acme/ })).toBeVisible()
       await expect(page.getByText("Phase voltage band").first()).toBeVisible()
       await expectPhoneFit(page)
       await expectShellReachable(page)
@@ -597,9 +607,9 @@ for (const viewport of viewports) {
       const top = async (name: string) =>
         (await page.getByRole("heading", { name, exact: true }).first().boundingBox())!.y
       await expect(page.getByRole("heading", { name: "Latest measurements" })).toBeVisible()
-      await expect(page.getByRole("heading", { name: "Alerts", exact: true })).toBeVisible()
+      await expect(page.getByRole("heading", { name: "Activity", exact: true })).toBeVisible()
       await expect(page.getByText("Online").first()).toBeVisible()
-      const order = [await top("Latest measurements"), await top("Alerts"), await top("Details"), await top("Used in"), await top("Recent commands")]
+      const order = [await top("Latest measurements"), await top("Activity"), await top("Details")]
       expect(order).toEqual([...order].sort((a, b) => a - b))
       await expectPhoneFit(page)
       expect(state.errors).toEqual([])

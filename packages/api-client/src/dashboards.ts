@@ -91,6 +91,8 @@ export type StatusWidgetConfig = {
   period?: ConsumptionPeriod;
   /** Consumption: the counters on top of each other, with their total. Side by side is the absent key. */
   stacked?: boolean;
+  /** Any panel: up to 10 dashboards its footer leads to. None is the absent key. */
+  dashboard_links?: string[];
 };
 export type ConsumptionBucket = "auto" | "15m" | "1h" | "1d" | "1w" | "1mo";
 export type ConsumptionPeriod = "dashboard" | "today" | "7d" | "month" | "12mo";
@@ -177,6 +179,11 @@ export type Dashboard = {
   archived_by?: import("./archive").ArchivedBy | null;
   /** Devices of its panels that moved to another organization; panels mark them. Older APIs omit it. */
   moved_devices?: import("./deviceMoves").MovedDevice[];
+};
+/** A dashboard on a place's page in the hierarchy, as the place lists it. */
+export type EntityDashboard = Pick<Dashboard, "uuid" | "name" | "folder"> & {
+  access: DashboardAccessLevel;
+  updated_at: string | null;
 };
 /** tags and folder are optional on update; omitted values keep what is stored. */
 export type DashboardInput = Pick<

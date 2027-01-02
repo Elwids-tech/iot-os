@@ -11,14 +11,38 @@ zooming or scrolling sideways (user stories 1 and 4). Tablets, landscape phones 
 computers keep the full layouts. How the kit does it is in the design system's
 [Phones](../dev/design-system.md#phones) section.
 
-Code: portal [`src/alerts`](../../apps/portal/src/alerts),
+Code: portal [`src/shell`](../../apps/portal/src/shell) (the tab bar, the menu and back),
+[`src/alerts`](../../apps/portal/src/alerts),
 [`src/devices/DeviceOverview.tsx`](../../apps/portal/src/devices/DeviceOverview.tsx),
 [`src/dashboards`](../../apps/portal/src/dashboards); kit
 [`page-header`](../../packages/ui/src/components/page-header.tsx),
+[`tab-bar`](../../packages/ui/src/components/tab-bar.tsx),
 [`filter-sheet`](../../packages/ui/src/components/filter-sheet.tsx),
 [`data-table`](../../packages/ui/src/components/data-table.tsx) and
 [`collection-page`](../../packages/ui/src/templates/collection-page.tsx); tests
-[`e2e/phone.spec.ts`](../../apps/portal/e2e/phone.spec.ts).
+[`e2e/phone.spec.ts`](../../apps/portal/e2e/phone.spec.ts) and
+[`e2e/phone-shell.spec.ts`](../../apps/portal/e2e/phone-shell.spec.ts).
+
+## Moving around
+
+A bar at the bottom of the screen has the five main screens
+([spec 056](../../specs/056-phone-app/spec.md)): **Home**, **Alerts**, **Devices**,
+**Dashboards** and **Assistant**. A tab shows only for what you may open, and Assistant only
+where it is on. The number on **Alerts** counts the active alerts that wait for you: assigned
+to you, or sent to you and assigned to nobody.
+
+- Another tab opens where you left it: the same device, filter and place on the page. The
+  tab you are on leads to its main screen, and there to the top of the page. This lasts
+  until the app is closed, you sign out or you switch organization.
+- Back, in the header or as the phone's gesture, leads to the screen you came from. When a
+  notification opened the installed app on an alert, back leads to the alerts.
+- The bar makes way for a page's own bar (**Acknowledge alert**, **Save**) and for the
+  keyboard.
+
+Everything else is in the **menu**, opened by the organization's name on Home and by the
+menu button on the other main screens: the organization and switching it, search, Reports,
+Automations, Hierarchy, Gateways, Overrides and Discovery, the pages made for a computer, Help
+and Support, and your own pages (appearance, notifications, security, signing out).
 
 ## Pages that work on a phone
 
@@ -26,28 +50,38 @@ Code: portal [`src/alerts`](../../apps/portal/src/alerts),
 | --- | --- |
 | Sign-in, password reset, invitation | The card spans the screen with 16 px sides. An alert link opened while signed out signs in and then opens that alert. |
 | Home | Compact summary tiles, two to a row, so **Needs attention** is near the top; panels below in one column. |
-| Alerts | One stacked row per alert or source: title, device, state and time. **Filters** opens every filter in a sheet (below). Titles wrap to two lines. Where you may acknowledge, selecting rows brings up **Acknowledge selected** in a bar at the bottom of the screen. |
-| Alert detail | **Acknowledge alert** in a bar at the bottom of the screen, one tap away while reading, for people who manage devices and anyone the alert told. The assignee picker is full width and the facts read as label and value rows. Email deliveries are cards with the recipient, status and attempts, and **Retry email** on a failed one. A link to an alert that is gone, or that you can no longer see, says *This alert isn't available* and nothing more. |
+| Alerts | **For you**, **All active** and **Cleared**, with what is not acknowledged first. A row says why it is there and has a check that acknowledges it, where you may. Search and filters are icons in the header; **More actions** has **Select**, sorting, the event log and **What I was told** ([alerts](alerts.md#on-a-phone)). |
+| Alert detail | What happened comes first, with the newest value large. **Ask why** and **Acknowledge alert** (for people who manage devices and anyone the alert told) are in a bar at the bottom of the screen, which then says who acknowledged it. The assignee picker is full width and the facts read as label and value rows. Email deliveries are cards with the recipient, status and attempts, and **Retry email** on a failed one. A link to an alert that is gone, or that you can no longer see, says *This alert isn't available* and nothing more. |
 | Devices | Cards, with the status tabs, search and **Filters** above them. |
 | Device detail | Status and last seen in the header, then the latest readings with their age, then the device's alerts, then location, details, connectivity, installation, dashboards it is used in and recent commands. |
 | Dashboards | The list as cards. |
 | A dashboard | Panels in one column, in the order they read on a computer (top to bottom, then left to right). Each kind keeps a readable height: stat panels 3 rows, charts and maps 6, tables and alert lists 8. A wide table scrolls sideways inside its panel. **Time range** opens every time control in one popover, as on a computer: quick ranges, a custom range, stepping, compare, time zone and refresh. On a phone it has a row of its own under the title. |
 | Personal notification settings | Fits the screen. |
 
-On every page the menu button opens the sidebar with the organization switcher and the
-user menu, and the bell, **Assistant** and **Help** stay in the header. The bell's list,
-Help and the Assistant open the full width of the screen. The header is an app bar:
-the title wraps to up to three lines, and the page's main action stays in view with the
-rest behind **More actions**. Buttons and fields are drawn
-36 px tall, and a button answers to a tap within 44 px. Fields use 16 px text so iOS does not zoom in. Pages still fit
-with the phone's text at 200%; long rows wrap.
+The header is one row. A main screen has its title, its tools and the menu; a screen further
+in has back, its title and one action. The rest is behind **More actions**, which ends with
+**Ask the assistant** and **Help** on every page. A long title wraps to two lines. There is no
+bell: the number on **Alerts** counts what waits for you, and **What I was told** has the bell's
+list. Search, Help and the assistant fill the screen.
+Buttons and fields are drawn 36 px tall, and a button answers to a tap within 44 px.
+Fields use 16 px text so iOS does not zoom in. Pages still fit with the phone's text at
+200%; long rows wrap.
+
+## Pulling a page down
+
+In the installed app, pulling a page down from its top asks again for everything it shows
+(`refreshPage`). What was there stays until the new answer is in, and a message says when a part
+kept its old values, or that the phone is offline. Pages also refresh by themselves, so nothing
+depends on the gesture. A browser's tab keeps the browser's own pull, which reloads the page. The
+gesture is off on the assistant's page, in kiosk mode, and while a form or comment holds unsaved
+words.
 
 ## The filter sheet
 
 Lists show one **Filters** button with the number of active filters. It opens a sheet
 from the bottom of the screen holding every filter the computer layout has: on Alerts
-the condition (Active, Cleared, All), Grouped or Individual, **Unacknowledged only**,
-**Assigned to me**, kind, device and workflow. Changes apply as you make them. **Clear
+what to show (Active, Cleared, Both), Grouped or Individual, acknowledgement,
+**Assigned to me**, kind, device, place, workflow and **Opened while muted**. Changes apply as you make them. **Clear
 filters** returns to the default view and **Done** closes the sheet.
 
 ## Desktop only

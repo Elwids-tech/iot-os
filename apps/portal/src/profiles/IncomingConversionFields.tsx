@@ -37,6 +37,7 @@ export function IncomingConversionFields({
   eligible = true,
   disabled = false,
   toggle = true,
+  compact = false,
   onPreset,
   onValidate,
 }: {
@@ -47,6 +48,8 @@ export function IncomingConversionFields({
   eligible?: boolean
   disabled?: boolean
   toggle?: boolean
+  /** Only the three fields in a line, where the page shows the result of a sample itself. */
+  compact?: boolean
   onPreset?: () => void
   onValidate?: (sample: number) => Promise<PreviewResult>
 }) {
@@ -69,6 +72,37 @@ export function IncomingConversionFields({
         value.multiplier !== 0 &&
         Number.isFinite(value.offset))) &&
     (dataType !== "integer" || Number.isSafeInteger(output))
+  if (compact && value)
+    return (
+      <FieldGroup className="grid items-start gap-4 sm:grid-cols-3">
+        <TextField
+          label="Incoming unit"
+          value={value.source_unit ?? ""}
+          disabled={disabled}
+          placeholder="None"
+          onChange={(e) => onChange({ ...value, source_unit: e.target.value || null })}
+        />
+        <TextField
+          label="Multiplier"
+          type="number"
+          step="any"
+          value={value.multiplier}
+          disabled={disabled}
+          onChange={(e) => onChange({ ...value, multiplier: e.target.valueAsNumber })}
+        />
+        <TextField
+          label="Offset"
+          type="number"
+          step="any"
+          value={value.offset}
+          disabled={disabled}
+          onChange={(e) => onChange({ ...value, offset: e.target.valueAsNumber })}
+        />
+        <FieldDescription className="sm:col-span-3">
+          Saved{storedUnit ? ` in ${storedUnit}` : ""} as the value sent × multiplier + offset.
+        </FieldDescription>
+      </FieldGroup>
+    )
   return (
     <FieldGroup>
       {toggle && (

@@ -18,6 +18,8 @@ import type {
   BoardStatesQuery,
   ComparisonQuery,
   CounterIncrease,
+  GroupFigures,
+  GroupFiguresQuery,
   MeasurementComparison,
   UnitCatalogue,
   Site,
@@ -59,6 +61,7 @@ import type {
   WaitingInvoice,
 } from "./billing"
 import { connection } from "./connection"
+import { postActivity } from "./product-analytics"
 import type { DeviceThresholds, ThresholdSet, ThresholdSetInput } from "./thresholds"
 import type { OrganizationSecurity, PasskeyEndpoints, SecuritySettings, TwoStepAnswer, TwoStepMethod, TwoStepSetup } from "./security"
 import type { SignUpConfig, SignUpConfirmation, SignUpInput, SignUpLinkProblem, SignUpQuery, SignUpRecord, SignUpSettings, SignUpSettingsValues, SignUpStatus } from "./sign-up"
@@ -69,6 +72,7 @@ export * from "./deviceMoves"
 export * from "./firmware"
 export * from "./telemetry"
 export * from "./alerts"
+export * from "./readings"
 export * from "./connectivity"
 export * from "./notifications"
 export * from "./adapters"
@@ -80,11 +84,13 @@ export * from "./billing"
 export * from "./branding"
 export * from "./activity"
 export * from "./entities"
+export * from "./reports"
 export * from "./thresholds"
 export type * from "./security"
 export type * from "./sign-up"
 export type * from "./sign-in-apps"
 export type * from "./platform-settings"
+export type * from "./product-analytics"
 export * from "./return-addresses"
 
 export type Organization = {
@@ -117,10 +123,12 @@ export type Organization = {
     entities?: import("./entities").EntityCapabilities
     /** Dashboard permissions of their own. Older payloads omit it. */
     dashboards?: import("./dashboards").DashboardCapabilities
+    /** Management reports (spec 046). Older payloads omit it. */
+    reports?: import("./reports").ReportCapabilities
     /** Automation permissions (Workflow.*). Older payloads omit it. */
     automation?: import("./alerts").AutomationCapabilities
     /** Optional platform features enabled for this organization. */
-    features?: { device_adapters: boolean; agent_access?: boolean; partner_connections?: boolean }
+    features?: { device_adapters: boolean; agent_access?: boolean; partner_connections?: boolean; product_analytics?: boolean }
     /** AI agent access. Older payloads omit it. */
     agents?: import("./agents").AgentCapabilities
     /** Signing in to other applications (spec 052). Absent while the platform does not offer it. */
@@ -345,6 +353,8 @@ export type AuthenticatedUser = {
    * to leave. Older payloads omit it.
    */
   impersonation?: { impersonator: { id: number; name: string; email: string }; started_at: string } | null
+  /** What the person was told of product analytics (spec 055), or null: then nothing is said or sent. Older payloads omit it. */
+  product_analytics?: import("./product-analytics").ProductAnalytics | null
 }
 
 export type JsonObject = { [key: string]: JsonValue }
@@ -949,6 +959,187 @@ export class ApiClient {
   async deleteThresholds(org: string, set: string): Promise<void> {
     await this.request(`${this.thresholdsPath(org)}/${encodeURIComponent(set)}`, { method: "DELETE" })
   }
+  /** Leaves product analytics, or joins it again (spec 055). */
+  saveProductAnalytics(included: boolean) {
+    return this.data<import("./product-analytics").ProductAnalytics>("/api/v1/me/product-analytics", "PUT", { included })
+  }
+  /** The person was shown the notice of product analytics. */
+  async productAnalyticsNoticeSeen(): Promise<void> {
+    await this.request("/api/v1/me/product-analytics/notice", { method: "POST" })
+  }
+  organizationProductAnalytics(org: string, signal?: AbortSignal) {
+    return this.data<import("./product-analytics").OrganizationProductAnalytics>(`/api/v1/organizations/${encodeURIComponent(org)}/product-analytics`, "GET", undefined, signal)
+  }
+  saveOrganizationProductAnalytics(org: string, included: boolean) {
+    return this.data<import("./product-analytics").OrganizationProductAnalytics>(`/api/v1/organizations/${encodeURIComponent(org)}/product-analytics`, "PUT", { included })
+  }
+  /** What the person did, sent once; it never fails and touches nothing else on the page. */
+  sendActivity(org: string, batch: import("./product-analytics").ActivityBatch): Promise<void> {
+    return postActivity(`${this.baseUrl}/api/v1/organizations/${encodeURIComponent(org)}/activity`, () => readCookie("XSRF-TOKEN"), batch)
+  }
+  /** The reports the person may open (spec 046). */
+  reports(org: string, query: import("./reports").ReportListQuery = {}, signal?: AbortSignal) {
+    const parameters = new URLSearchParams()
+    for (const [name, value] of Object.entries(query)) if (value !== undefined && value !== "") parameters.set(name, String(value))
+    return this.request<import("./reports").ReportPageOf<import("./reports").ReportListItem>>(`${this.reportsPath(org)}?${parameters}`, { signal })
+  }
+  report(org: string, report: string) {
+    return this.data<import("./reports").Report>(this.reportsPath(org, report))
+  }
+  /** A definition for these devices. Saves nothing. */
+  suggestReport(org: string, input: import("./reports").ReportSuggestionInput) {
+    return this.data<import("./reports").ReportSuggestion>(`${this.reportsPath(org)}/suggestions`, "POST", input)
+  }
+  /** Asks for the figures of a report that is not saved. */
+  previewReport(org: string, input: import("./reports").ReportPreviewInput) {
+    return this.data<import("./reports").ReportPreview>(this.reportsPath(org).replace(/reports$/, "report-previews"), "POST", input)
+  }
+  /** Those figures as far as they are read; only for the person who asked. */
+  reportPreview(org: string, calculation: string, signal?: AbortSignal) {
+    return this.data<import("./reports").ReportPreview>(`${this.reportsPath(org).replace(/reports$/, "report-previews")}/${encodeURIComponent(calculation)}`, "GET", undefined, signal)
+  }
+  createReport(org: string, input: import("./reports").ReportCreateInput) {
+    return this.data<import("./reports").ReportSaved>(this.reportsPath(org), "POST", input)
+  }
+  saveReport(org: string, report: string, input: import("./reports").ReportSaveInput) {
+    return this.data<import("./reports").ReportSaved>(this.reportsPath(org, report), "PUT", input)
+  }
+  /** Deletes the report with all its editions. */
+  async deleteReport(org: string, report: string): Promise<void> {
+    await this.request(this.reportsPath(org, report), { method: "DELETE" })
+  }
+  /** Who can open the report; needs the share ability. */
+  reportAccess(org: string, report: string) {
+    return this.data<import("./reports").ReportAccess>(`${this.reportsPath(org, report)}/access`)
+  }
+  /** Replaces the report's access and every share in one step. */
+  updateReportAccess(org: string, report: string, values: import("./reports").ReportAccessInput) {
+    return this.data<import("./reports").ReportAccess>(`${this.reportsPath(org, report)}/access`, "PUT", values)
+  }
+  /** When the report is prepared by itself, `null` when it is not; needs the schedule ability. */
+  reportSchedule(org: string, report: string) {
+    return this.data<import("./reports").ReportSchedule | null>(`${this.reportsPath(org, report)}/schedule`)
+  }
+  /** Has drafts of the report prepared, as the signed-in person. Starts a paused schedule again. */
+  saveReportSchedule(org: string, report: string, values: import("./reports").ReportScheduleInput) {
+    return this.data<import("./reports").ReportSchedule>(`${this.reportsPath(org, report)}/schedule`, "PUT", values)
+  }
+  /** Stops it. The drafts it prepared stay. */
+  async stopReportSchedule(org: string, report: string): Promise<void> {
+    await this.request(`${this.reportsPath(org, report)}/schedule`, { method: "DELETE" })
+  }
+  /** The next runs of a schedule that is not saved. */
+  previewReportSchedule(org: string, report: string, values: import("./reports").ReportScheduleInput, signal?: AbortSignal) {
+    return this.data<{ timezone: string; upcoming: import("./reports").ReportUpcoming[] }>(`${this.reportsPath(org, report)}/schedule/preview`, "POST", values, signal)
+  }
+  /** Who gets the report by email. */
+  reportRecipients(org: string, report: string) {
+    return this.data<import("./reports").ReportRecipients>(`${this.reportsPath(org, report)}/recipients`)
+  }
+  /** Replaces them; needs the share ability. */
+  saveReportRecipients(org: string, report: string, recipients: import("./reports").ReportRecipientInput[]) {
+    return this.data<import("./reports").ReportRecipients>(`${this.reportsPath(org, report)}/recipients`, "PUT", { recipients })
+  }
+  /** To whom an issued edition was sent, and the result. */
+  reportDeliveries(org: string, report: string, edition: string) {
+    return this.data<import("./reports").ReportDeliveries>(`${this.reportsPath(org, report)}/editions/${encodeURIComponent(edition)}/deliveries`)
+  }
+  /** Sends an issued edition to whoever has not had this version. */
+  sendReportEdition(org: string, report: string, edition: string) {
+    return this.data<import("./reports").ReportDeliveries>(`${this.reportsPath(org, report)}/editions/${encodeURIComponent(edition)}/deliveries`, "POST")
+  }
+  /** Whether the signed-in person gets the report by email, and whether they stopped it. */
+  reportOwnEmails(org: string, report: string) {
+    return this.data<{ listed: boolean; stopped: boolean }>(`${this.reportsPath(org, report)}/unsubscribe`)
+  }
+  stopReportEmails(org: string, report: string, stop: boolean) {
+    return this.data<{ listed: boolean; stopped: boolean }>(`${this.reportsPath(org, report)}/unsubscribe`, stop ? "POST" : "DELETE")
+  }
+  /** Whether people without an account may be sent the PDF of a report. */
+  reportEmailSetting(org: string) {
+    return this.data<{ outside: boolean }>(`/api/v1/organizations/${encodeURIComponent(org)}/settings/report-email`)
+  }
+  saveReportEmailSetting(org: string, outside: boolean) {
+    return this.data<{ outside: boolean }>(`/api/v1/organizations/${encodeURIComponent(org)}/settings/report-email`, "PUT", { outside })
+  }
+  /** What the link in an email stops. Reading it stops nothing. */
+  reportEmailLink(token: string) {
+    return this.data<import("./reports").ReportEmailLink>(`/api/v1/report-emails/${encodeURIComponent(token)}`)
+  }
+  stopReportEmailLink(token: string) {
+    return this.data<import("./reports").ReportEmailLink>(`/api/v1/report-emails/${encodeURIComponent(token)}`, "POST")
+  }
+  /** Roles and members matching a search, for sharing reports. */
+  reportShareTargets(org: string, search = "") {
+    return this.data<import("./reports").ReportShareTargets>(`/api/v1/organizations/${encodeURIComponent(org)}/report-share-targets?${new URLSearchParams({ search })}`)
+  }
+  reportEdition(org: string, report: string, edition: string) {
+    return this.data<import("./reports").ReportOpenEdition>(`${this.reportsPath(org, report)}/editions/${encodeURIComponent(edition)}`)
+  }
+  /** The draft of another period, by default the one after the latest. */
+  prepareReportEdition(org: string, report: string, period: { starts_on: string; ends_on: string } | null = null) {
+    return this.data<import("./reports").ReportSaved>(`${this.reportsPath(org, report)}/editions`, "POST", period ?? {})
+  }
+  /** A draft of the next version of an issued edition, which stays as it is. */
+  correctReportEdition(org: string, report: string, edition: string) {
+    return this.data<import("./reports").ReportSaved>(`${this.reportsPath(org, report)}/editions/${encodeURIComponent(edition)}/correction`, "POST")
+  }
+  /** Reads the figures of a draft again. */
+  calculateReportEdition(org: string, report: string, edition: string) {
+    return this.data<import("./reports").ReportSaved>(`${this.reportsPath(org, report)}/editions/${encodeURIComponent(edition)}/calculation`, "POST")
+  }
+  /** The platform writes the messages and explanations of these pages again. */
+  writeReportMessages(org: string, report: string, edition: string, pages: string[]) {
+    return this.data<import("./reports").ReportSaved>(`${this.reportsPath(org, report)}/editions/${encodeURIComponent(edition)}/messages`, "POST", { page_ids: pages })
+  }
+  /** The person stands for a number of an agent's text that matches no figure. */
+  confirmReportNumber(org: string, report: string, edition: string, input: import("./reports").ReportNumberInput) {
+    return this.data<import("./reports").ReportSaved>(`${this.reportsPath(org, report)}/editions/${encodeURIComponent(edition)}/numbers`, "POST", input)
+  }
+  /** What each save left, the newest first. For those who may edit the report. */
+  reportVersions(org: string, report: string) {
+    return this.data<import("./reports").ReportVersion[]>(`${this.reportsPath(org, report)}/revisions`)
+  }
+  /** Saves an earlier version again as the newest. `revision` is the report's as it was read. */
+  restoreReport(org: string, report: string, version: number, revision: number) {
+    return this.data<import("./reports").ReportSaved>(`${this.reportsPath(org, report)}/revisions/${version}/restore`, "POST", { revision })
+  }
+  /** Fixes the draft as the person looked at it. Refused with `ReportIssueRefusal` while something blocks it or a warning is not accepted. */
+  issueReportEdition(org: string, report: string, edition: string, input: import("./reports").ReportIssueInput) {
+    return this.data<import("./reports").ReportSaved>(`${this.reportsPath(org, report)}/editions/${encodeURIComponent(edition)}/issue`, "POST", input)
+  }
+  /** The PDF of an edition, to show inside a page. */
+  async reportEditionPdf(org: string, report: string, edition: string, signal?: AbortSignal): Promise<Blob> {
+    const response = await this.send(this.reportEditionPdfUrl(org, report, edition), { credentials: "include", headers: { Accept: "application/pdf, application/json" }, signal })
+    if (!response.ok) throw new ApiError(response.status, await readBody(response, false))
+    return response.blob()
+  }
+  /** Where the PDF is, for a link. `download` offers it for saving. */
+  reportEditionPdfUrl(org: string, report: string, edition: string, download = false) {
+    return `${this.baseUrl}${this.reportsPath(org, report)}/editions/${encodeURIComponent(edition)}/pdf${download ? "?download=1" : ""}`
+  }
+  /** An issued edition as slides to edit, a .pptx. A draft is refused with 409. */
+  async reportEditionPresentation(org: string, report: string, edition: string): Promise<Blob> {
+    const response = await this.send(`${this.baseUrl}${this.reportsPath(org, report)}/editions/${encodeURIComponent(edition)}/presentation`, {
+      credentials: "include",
+      headers: { Accept: "application/vnd.openxmlformats-officedocument.presentationml.presentation, application/json" },
+    })
+    if (!response.ok) throw new ApiError(response.status, await readBody(response, false))
+    return response.blob()
+  }
+  /** The logo on the edition's pages, a PNG. */
+  async reportEditionLogo(org: string, report: string, edition: string): Promise<Blob> {
+    const response = await this.send(`${this.baseUrl}${this.reportsPath(org, report)}/editions/${encodeURIComponent(edition)}/logo`, { credentials: "include", headers: { Accept: "image/png, application/json" } })
+    if (!response.ok) throw new ApiError(response.status, await readBody(response, false))
+    return response.blob()
+  }
+  async deleteReportEdition(org: string, report: string, edition: string): Promise<void> {
+    await this.request(`${this.reportsPath(org, report)}/editions/${encodeURIComponent(edition)}`, { method: "DELETE" })
+  }
+  private reportsPath(org: string, report?: string) {
+    return `/api/v1/organizations/${encodeURIComponent(org)}/reports${report ? `/${encodeURIComponent(report)}` : ""}`
+  }
+
   private thresholdsPath(org: string) {
     return `/api/v1/organizations/${encodeURIComponent(org)}/thresholds`
   }
@@ -2326,6 +2517,8 @@ export class ApiClient {
       site_uuid?: string
       /** Devices placed anywhere in this entity's coverage: its branch and its current members' branches (spec 009). */
       entity_uuid?: string
+      /** "1" for devices with a place in the hierarchy, "0" for those without one. */
+      placed?: "0" | "1"
       /** Devices configured from a source behind this gateway. */
       gateway_uuid?: string
       tag?: string
@@ -2345,6 +2538,11 @@ export class ApiClient {
       /** `sort` echoes the applied sort; APIs without server sorting leave it out. */
       meta: { current_page: number; last_page: number; total: number; sort?: string }
     }>(`/api/v1/organizations/${encodeURIComponent(org)}/devices?${search}`)
+  }
+  /** The main reading of up to 100 devices. A device of another organization is left out. */
+  deviceReadings(org: string, devices: string[], signal?: AbortSignal) {
+    const params = new URLSearchParams(devices.map((device) => ["devices[]", device]))
+    return this.request<import("./readings").ReadingsPage<import("./devices").DeviceReading>>(`/api/v1/organizations/${encodeURIComponent(org)}/device-readings?${params}`, { signal })
   }
   /** Canonical units grouped by quantity; custom units remain allowed. */
   units() {
@@ -2495,6 +2693,14 @@ export class ApiClient {
   /** `leafNames` renames parameters at that place: parameter UUID => leaf name. */
   placeDevice(org: string, device: string, entityUuid: string, leafNames: Record<string, string> = {}) {
     return this.data<import("./entities").EntityPlacement>(`/api/v1/organizations/${encodeURIComponent(org)}/devices/${encodeURIComponent(device)}/placement`, "PUT", { entity_uuid: entityUuid, leaf_names: leafNames })
+  }
+  /** What placing up to 500 devices at the entity, or nowhere for null, would do. */
+  reviewDevicePlacements(org: string, entityUuid: string | null, deviceUuids: string[], signal?: AbortSignal) {
+    return this.data<import("./entities").DevicePlacementChange>(`/api/v1/organizations/${encodeURIComponent(org)}/device-placements/review`, "POST", { entity_uuid: entityUuid, device_uuids: deviceUuids }, signal)
+  }
+  /** Places, moves or, for null, takes the devices out of the hierarchy: all of them or none. */
+  placeDevices(org: string, entityUuid: string | null, deviceUuids: string[]) {
+    return this.data<import("./entities").DevicePlacementChange>(`/api/v1/organizations/${encodeURIComponent(org)}/device-placements`, "POST", { entity_uuid: entityUuid, device_uuids: deviceUuids })
   }
   /** Places one parameter apart from its device, under a leaf name (default: its key). */
   placeParameter(org: string, device: string, parameter: string, entityUuid: string, leafName?: string) {
@@ -2793,6 +2999,30 @@ export class ApiClient {
     return this.data<{ roles: import("./dashboards").DashboardShareTarget[]; users: import("./dashboards").DashboardShareTarget[] }>(`/api/v1/organizations/${encodeURIComponent(org)}/dashboard-share-targets?${new URLSearchParams({ search })}`)
   }
 
+  /** The dashboards on a place's page that the person can open. */
+  entityDashboards(org: string, entity: string) {
+    return this.data<import("./dashboards").EntityDashboard[]>(`/api/v1/organizations/${encodeURIComponent(org)}/entities/${encodeURIComponent(entity)}/dashboards`)
+  }
+
+  /** Puts dashboards on a place's page; it gives nobody access to them. */
+  attachDashboards(org: string, entity: string, dashboard_uuids: string[]) {
+    return this.data<import("./dashboards").EntityDashboard[]>(`/api/v1/organizations/${encodeURIComponent(org)}/entities/${encodeURIComponent(entity)}/dashboards`, "POST", { dashboard_uuids })
+  }
+
+  detachDashboard(org: string, entity: string, dashboard: string) {
+    return this.request<null>(`/api/v1/organizations/${encodeURIComponent(org)}/entities/${encodeURIComponent(entity)}/dashboards/${encodeURIComponent(dashboard)}`, { method: "DELETE" })
+  }
+
+  /** The places whose pages show the dashboard. */
+  dashboardPlaces(org: string, dashboard: string) {
+    return this.data<{ uuid: string; name: string; path: string }[]>(`/api/v1/organizations/${encodeURIComponent(org)}/dashboards/${encodeURIComponent(dashboard)}/entities`)
+  }
+
+  /** Which places show which dashboards, for the dashboards the person can open. */
+  allDashboardPlaces(org: string) {
+    return this.data<{ dashboard_uuid: string; uuid: string; name: string; path: string }[]>(`/api/v1/organizations/${encodeURIComponent(org)}/dashboard-places`)
+  }
+
   starDashboard(org: string, dashboard: string, starred: boolean) {
     return this.data<Dashboard>(`/api/v1/organizations/${encodeURIComponent(org)}/dashboards/${encodeURIComponent(dashboard)}/star`, "PUT", { starred })
   }
@@ -2901,6 +3131,10 @@ export class ApiClient {
       `/api/v1/organizations/${encodeURIComponent(org)}/measurements/comparison`, "POST", query, signal,
     )
   }
+  /** One figure for each group of devices: by place, profile, tag or device (spec 046 US8). It changes nothing. */
+  groupFigures(org: string, query: GroupFiguresQuery, signal?: AbortSignal) {
+    return this.data<GroupFigures>(`/api/v1/organizations/${encodeURIComponent(org)}/measurements/groups`, "POST", query, signal)
+  }
   /** The states of up to 30 readings over one period, in one request (spec 051). It changes nothing. */
   boardStates(org: string, query: BoardStatesQuery, signal?: AbortSignal) {
     return this.data<BoardStates>(`/api/v1/organizations/${encodeURIComponent(org)}/measurements/states`, "POST", query, signal)
@@ -2908,6 +3142,31 @@ export class ApiClient {
   /** The device's offline-alert settings and what the runtime knows about its connectivity (spec 018). */
   deviceConnectivity(org: string, id: string, signal?: AbortSignal) {
     return this.data<import("./connectivity").DeviceConnectivity>(this.devicePath(org, id) + "/connectivity", "GET", undefined, signal)
+  }
+  /** Replaces the device's own offline-alert settings; null follows its profile. Device.manage. */
+  saveDeviceConnectivity(org: string, id: string, input: { revision: number; overrides: import("./connectivity").OfflineSettings }) {
+    return this.data<import("./connectivity").DeviceConnectivity>(this.devicePath(org, id) + "/connectivity", "PUT", input)
+  }
+  /** A profile's offline-alert settings, and its devices that report less often than those allow. */
+  profileConnectivity(org: string, profile: string, signal?: AbortSignal) {
+    return this.data<import("./connectivity").ProfileConnectivity>(`/api/v1/organizations/${encodeURIComponent(org)}/device-profiles/${encodeURIComponent(profile)}/connectivity`, "GET", undefined, signal)
+  }
+  /** Replaces a profile's offline-alert settings at once, without publishing; null follows the default. Device.manage. */
+  saveProfileConnectivity(org: string, profile: string, input: { revision: number } & import("./connectivity").OfflineSettings) {
+    return this.data<import("./connectivity").ProfileConnectivity>(`/api/v1/organizations/${encodeURIComponent(org)}/device-profiles/${encodeURIComponent(profile)}/connectivity`, "PUT", input)
+  }
+  /** The mutes of offline alerts that are active, all of them or those set on one thing. */
+  connectivityMutes(org: string, target?: { type: import("./connectivity").MuteTargetType; uuid: string }, signal?: AbortSignal) {
+    const query = target ? `?${new URLSearchParams({ target_type: target.type, target_uuid: target.uuid })}` : ""
+    return this.data<import("./connectivity").ConnectivityMute[]>(`/api/v1/organizations/${encodeURIComponent(org)}/connectivity/mutes${query}`, "GET", undefined, signal)
+  }
+  /** Device.manage. */
+  muteConnectivity(org: string, input: import("./connectivity").ConnectivityMuteInput) {
+    return this.data<import("./connectivity").ConnectivityMute>(`/api/v1/organizations/${encodeURIComponent(org)}/connectivity/mutes`, "POST", input)
+  }
+  /** Ends a mute early: what is still offline appears under Alerts at once. Device.manage. */
+  endConnectivityMute(org: string, mute: string) {
+    return this.data<import("./connectivity").ConnectivityMute>(`/api/v1/organizations/${encodeURIComponent(org)}/connectivity/mutes/${encodeURIComponent(mute)}/end`, "POST")
   }
   deviceCommands(org: string, id: string, signal?: AbortSignal) {
     return this.data<DeviceCommand[]>(this.devicePath(org, id) + "/commands", "GET", undefined, signal)
@@ -3379,7 +3638,7 @@ export class ApiClient {
     for (const [name, value] of Object.entries(filters)) if (value) query.set(name, value)
     return this.request<import("./assistant").AssistantConversationPage>(this.assistantPath(org, undefined, `/conversations?${query}`), { signal })
   }
-  startAssistantConversation(org: string, starts_with: { kind: Exclude<import("./assistant").AssistantSubjectKind, "dashboard">; uuid?: string }, title?: string) {
+  startAssistantConversation(org: string, starts_with: { kind: import("./assistant").AssistantWorkKind; uuid?: string }, title?: string) {
     return this.data<import("./assistant").AssistantConversationRow>(this.assistantPath(org, undefined, "/conversations"), "POST", { starts_with, title })
   }
   renameConversation(org: string, id: string, title: string) {
@@ -3474,9 +3733,17 @@ export class ApiClient {
     return `${this.baseUrl}${this.assistantPath(org, id, `/sources/${encodeURIComponent(source)}`)}`
   }
 
-  /** `query` is the alerts filters as a query string; repeat `kind[]` for several kinds; `entity_uuid` covers an entity's coverage. */
+  /**
+   * `query` is the alerts filters as a query string; repeat `kind[]` for several kinds; `entity_uuid` covers an entity's
+   * coverage; `for=me` lists your own; `sort=-severity` lists the critical ones first.
+   */
   alerts(org: string, query: string, signal?: AbortSignal) {
     return this.request<import("./alerts").AlertPage<import("./alerts").Alert>>(`/api/v1/organizations/${encodeURIComponent(org)}/alerts?${query}`, { signal })
+  }
+  /** What up to 100 alerts watch, and the values now. An alert of another organization is left out. */
+  alertReadings(org: string, alerts: string[], signal?: AbortSignal) {
+    const params = new URLSearchParams(alerts.map((alert) => ["alerts[]", alert]))
+    return this.request<import("./readings").ReadingsPage<import("./alerts").AlertReading>>(`/api/v1/organizations/${encodeURIComponent(org)}/alert-readings?${params}`, { signal })
   }
   alert(org: string, id: string) {
     return this.data<import("./alerts").Alert>(`/api/v1/organizations/${encodeURIComponent(org)}/alerts/${encodeURIComponent(id)}`)

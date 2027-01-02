@@ -216,6 +216,15 @@ device.
 
 ### Configuration and activation
 
+The Configuration tab ([`ConfigurationSection.tsx`](../../apps/portal/src/devices/ConfigurationSection.tsx))
+says what feeds the device, then lists its readings: the metric the device sends, with the
+sample from its last birth, and the reading it is saved as. Rows are grouped by
+`mappingGroup` in [`mapping.ts`](../../apps/portal/src/devices/mapping.ts): needs attention,
+set for this device, matched by name, and not sent by this device yet. One row at a time
+opens for editing. A bar at the bottom names what differs from the applied configuration
+and is there only while something does. **History** lists what each configuration changed
+and rolls back.
+
 - The **draft** holds source, profile revision and mappings. It is versioned
   (`draft_revision`); conflicting saves return 409 and keep your edits.
 - **Validate** checks the saved draft against current samples: missing metrics,
@@ -459,6 +468,26 @@ Nothing is copied:
   device's `link.history` (`included`, `stopped_at`, `stopped_reason`) shows where it
   stands on both sides.
 
+## The device page's Overview
+
+A line under the device's name says where it is, its profile, what brings its readings in
+(its gateway or adapter) and its dashboards. **All details** beside it opens the rest:
+serial number, site, tags, attributes, configuration, hardware, place history and the
+device's ID. The Overview itself is one column, with nothing beside the readings:
+
+1. **Latest measurements**, with the trend and, once set, the thresholds of each reading.
+   A value that is not good says its quality and why under it (once, in the header, when
+   that holds for every reading), and a reading more than five
+   minutes behind the newest says its own age.
+2. The chart, over the same time range as the trends. It starts with the readings that
+   compare best (the most that share a unit and are close in value), and its picker holds
+   every numeric reading, up to six at a time. Each unit has its own plot. Then the
+   **Location** of a device with a position.
+3. **Activity**: active alerts, then the alerts and commands of the last seven days. It is
+   not drawn when there are none.
+
+On a phone the line under the name comes last, as **Details**, so the readings come first.
+
 ## Offline detection
 
 Every active device is watched for going offline, and an open offline alert is what
@@ -479,12 +508,14 @@ vendor device behind an adapter.
   paused") until the adapter is back and the device reports. Review
   ([ADR-025](../adr/ADR-025-review-follows-current-birth.md)) never makes a device
   offline either.
-- **Offline detection panel.** The device's **Overview** has an **Offline detection** panel with
+- **Offline notice.** An offline device says so once, above its tabs' content: for how long
+  and why, and how often it usually reports, with links to the open alert and to the panel
+  below.
+- **Offline detection panel.** The device's **Connectivity** tab has an **Offline detection** panel with
   the runtime's view: the monitoring state, when the platform last heard from the
   device (receipt time), when its newest reading was observed, its reporting interval,
-  its poll interval if it is polled, the *Offline after* in effect and where it comes
-  from (**Automatic** for now), and the locked **Connects to report** style of an
-  adapter device. The connection settings stay on the **Connectivity** tab.
+  its poll interval if it is polled, and the [offline settings](#offline-settings) in
+  effect with where each comes from. The connection settings are below it.
 - **States.** **Waiting for first report** (nothing heard since monitoring started),
   **Learning how often it reports** (fewer than three check-ins, so not judged by
   silence yet), **Monitored**, **Going offline** (within the grace period),
@@ -492,14 +523,45 @@ vendor device behind an adapter.
   **Adapter paused** (an interruption), and **Offline since before monitoring
   started** for a device that was already silent when monitoring began.
 
-`GET devices/{device}/connectivity` (`Device.view`) returns the effective settings
-(`enabled`, `style`, `offline_after_seconds`, `grace_seconds`, `severity`,
-`poll_interval_seconds`), where each comes from (`inherited_from`: `default`,
-`automatic` or `adapter`), `style_locked` (`{reason: "adapter"}` or null), the
-runtime's `state` and the open `alert`. The control plane reads the state from the
-runtime's `GET /internal/connectivity` on request; when the runtime cannot be reached
-the state is `unknown`, and an inactive device reads `inactive` without asking it. The
-settings themselves are fixed defaults until profile and device settings arrive.
+`GET devices/{device}/connectivity` (`Device.view`) returns the device's own settings
+(`overrides`, with their `revision`), the `effective` ones (`enabled`, `style`,
+`offline_after_seconds`, `grace_seconds`, `severity`, `poll_interval_seconds`), where
+each comes from (`inherited_from`: `device`, `profile`, `default`, `automatic` or
+`adapter`), `style_locked` (`{reason: "adapter"}` or null), the runtime's `state`, a
+`warning` when *Offline after* is too short, the open `alert` and the `mute` in effect.
+The control plane reads the state from the runtime's `GET /internal/connectivity` on
+request; when the runtime cannot be reached the state is `unknown`, and an inactive
+device reads `inactive` without asking it.
+
+### Offline settings
+
+A device profile sets how its devices are watched, on its **Offline alerts** tab, and a
+device can differ with **Change settings** on its **Connectivity** tab. What a device
+leaves alone follows its profile, and what the profile leaves alone is the default
+([`connectivitysettings.go`](../../apps/api-go/domain/devices/connectivitysettings.go)):
+
+| Setting | Choices | Default |
+| --- | --- | --- |
+| Offline alerts | On, off | On |
+| Connection | Stays connected, connects to report ([what they mean](alerts.md#detection)) | Stays connected |
+| Offline after | 1 minute to 7 days, or automatic | [Automatic](alerts.md#offline-after) |
+| Grace period | 0 to 60 minutes | 2 minutes |
+| Severity | Critical, warning, info | Warning |
+
+- Settings take effect when saved (`Device.manage`), without publishing the profile or
+  activating the device. The runtime is told of each device whose detection changes, and
+  of a data source's new poll interval when it is deployed; it also reads every device's
+  settings again each 30 seconds.
+- A device a [device adapter](adapters.md) feeds always connects to report.
+- A device cannot return to **Automatic** while its profile sets an *Offline after*.
+- **Too short.** When a set *Offline after* is shorter than a device's reporting interval
+  plus its poll interval, the device would be alerted while it works. Its page says so and
+  offers the automatic value; the profile lists up to 20 such devices, slowest first.
+- Turning offline alerts off ends an open alert as **Offline alerts turned off**. Turned on
+  again, the device is watched from its next packet.
+- Two people saving at once: the later one is told and loads the saved settings (409).
+- A device that [moves](#moving-devices) keeps its own settings, and a copied profile keeps
+  its settings.
 
 ## Measurements and history
 
@@ -611,6 +673,30 @@ devices are read at a time, and all of them within 45 seconds, or it asks for a 
 period. Mixed units, a reading that is not a counter and two counters of one device are
 refused.
 
+### Figures for groups
+
+`group_figures` ([`groupfigures.go`](../../apps/api-go/domain/devices/groupfigures.go) reads,
+[`grouped.go`](../../apps/api-go/domain/devices/grouped.go) calculates) is a tool of the
+[assistant](assistant.md#questions-about-places) and of [agents](agents.md). The portal asks the
+same with `POST measurements/groups`, to show the groups below an answer again, and with `opened`
+for the devices of one of them. It answers one figure for each group of devices: by place, profile, tag or device. It
+combines devices with the function that reports use, so a line has one total in an answer and in
+a [report](reports.md).
+
+- **Figures**: those of a report for one reading, the latest average, lowest and highest, how many
+  devices are online, and alerts.
+- **Limits**: 100 readings over one period, 50 when it is compared with another, and 500 devices
+  for what is true now. More is refused with the size of each place below. Everything is read
+  within 45 seconds, four readings at a time.
+- **Main meters.** A counter that has others at places below it, and measured at least 90% of what
+  they did, stands apart from the sum with the difference. One that measured less is an ordinary
+  machine: it is in the sum, and a note names it.
+- **What is not in the figure is named**: devices without readings, with another unit or without a
+  place, and those that moved during the period.
+
+`node tooling/verify-places.mjs` makes a simulated plant on the local stack, asks through an
+agent's connection and compares every answer with its own calculation.
+
 ### States of many readings
 
 `POST measurements/states` answers the states of up to 30 boolean or enum readings over one
@@ -640,7 +726,8 @@ lines, buildings and any other places, with types, presets, points, groups and h
 ([spec 009](../../specs/009-entity-hierarchy/spec.md),
 [ADR-054](../adr/ADR-054-organization-hierarchy.md)). The device form chooses a place
 with a searchable picker showing paths (`site_uuid` or `entity_uuid`, or
-`PUT devices/{device}/placement`); the device list and alerts filter by a place's
+`PUT devices/{device}/placement`), and the list places, moves or takes out [many devices
+at once](hierarchy.md#placing-many-devices); the device list and alerts filter by a place's
 coverage; the Data tab offers **Place this parameter**; **History** beside a device's
 place shows where it and its separately placed parameters have been. Sites are the
 top-level entities of the reserved Site type and hold an IANA time zone and optional
@@ -662,10 +749,13 @@ edit then show their values, and saving again keeps those.
 
 ## Thresholds
 
-A device follows the thresholds of its [profile](device-profiles.md)'s readings. Its
-Overview lists each reading with **Follows <profile>**, **This device's own values** or
-**None set**, shows the range the latest value is in, and lets a person with
-`Threshold.manage` set different values for this device or return to the profile's.
+A device follows the thresholds of its [profile](device-profiles.md)'s readings. In its
+Overview, the **Latest measurements** table shows each reading's ranges, the one the
+latest value is in, and **This device's own values** where it does not follow the
+profile. A person with `Threshold.manage` sets different values for this device from the
+reading's row (the gauge button), and returns to the profile's from the same editor with
+**Follow the profile**. For them the table also lists the readings that have not reported
+yet, so thresholds can be set before the first one arrives; counters have none here.
 [Dashboard panels](dashboards.md#thresholds-of-a-reading) that follow a reading use the
 same ranges.
 
@@ -866,13 +956,15 @@ Organization routes are under `/api/v1/organizations/{organization}`
 | Resource | Operations |
 | --- | --- |
 | `devices` | List (filters, `sort`; rows carry `offline_alert`), register, read, edit, archive |
-| `devices/{d}/connectivity` | Offline-alert settings in effect and the runtime's monitoring state ([offline detection](#offline-detection)) |
+| `device-readings?devices[]=…` | For 1–100 devices: the one `reading` that stands for each, and the `alert` that made it so. It is what the most severe active automation alert watches (not one of an automation that is muted now, or of an execution that has stopped, which nothing clears), or else the first reading in the order of its profile that the device has reported; a location, a list, bytes and a moment are passed over, and a reading that never had a valid value comes last. Null means it never reported, unless `meta.readings_available` is false: then the runtime did not answer. A list asks for this after its rows ([why this reading](../../specs/056-phone-app/research.md#r7-the-main-reading)) |
+| `devices/{d}/connectivity`, `device-profiles/{p}/connectivity` | Read and save the [offline settings](#offline-settings), with the runtime's monitoring state or the profile's reporting check |
 | `device-onboardings`, `devices/{d}/onboarding`, `.../connection-kit` | Guided setup (including a gateway's own source), provisioning, kit download |
 | `devices/{d}/connection-settings`, `devices/{d}/firmware-kit`, `gateways/{g}/connection-settings`, `gateways/{g}/firmware-kit` | Firmware settings and full kits (spec 027) |
 | `devices/{d}/configuration`, `mapping-suggestions`, `validate` | Draft, suggestions, validation |
 | `devices/{d}/activate`, `deactivate`, `lifecycle`, `operations/{op}` | Acknowledged configuration and lifecycle operations |
 | `devices/{d}/measurements/latest`, `history`, `records`, `state-history`, `increase` | Latest values, aggregated and raw history, state timelines, counter consumption |
 | `measurements/comparison` | [Comparing readings](#comparing-readings) |
+| `measurements/groups` | [Figures for groups](#figures-for-groups) |
 | `measurements/states` | [States of many readings](#states-of-many-readings) |
 | `devices/{d}/commands`, `commands/send`, `commands/{c}/confirm`, `cancel` | Command log and sending |
 | `overrides` (`state=open\|ended`), `devices/{d}/overrides`, `devices/{d}/overrides/release`, `settings/override-duration` | [Overrides](#overrides): what is out of automatic, releasing, the duration offered first |

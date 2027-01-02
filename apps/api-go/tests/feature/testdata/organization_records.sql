@@ -56,7 +56,18 @@ begin
 	insert into public.dashboards (uuid, organization_id, name, created_by, created_at, updated_at) values ({dashboard}, org, '{mark} dashboard', person, now(), now());
 	insert into public.dashboard_revisions (dashboard_id, revision, name, widgets, layouts, tags, created_at, updated_at)
 		select id, 1, name, widgets, layouts, tags, now(), now() from public.dashboards where uuid = {dashboard};
+	insert into public.reports (uuid, organization_id, title, definition, created_by, created_at, updated_at)
+		select {report}, org, '{mark} report', json_build_object('title', '{mark} report', 'subtitle', null, 'audience', null, 'timezone', 'UTC', 'period', json_build_object('unit', 'month', 'comparison', 'none'),
+			'measures', json_build_array(json_build_object('id', 'level', 'name', '{mark} level', 'readings', json_build_array(json_build_object('device_uuid', {device}, 'parameter_uuid', {parameter})), 'limit', null, 'price', null)), 'groups', '[]'::json, 'targets', '[]'::json, 'pages', '[{"id":"about","component":"about"}]'::json), person, now(), now();
+	insert into public.report_editions (uuid, report_id, organization_id, starts_on, ends_on, timezone, texts, created_by, created_at, updated_at)
+		select {edition}, id, org, '2026-11-01', '2026-11-30', 'UTC', '{"about":{"body":{"text":"{mark} text","by":"person","based_on":null,"unmatched":[]}}}', person, now(), now() from public.reports where uuid = {report};
+	insert into public.report_recipients (report_id, email, added_by, created_at) select id, '{mark}@example.com', person, now() from public.reports where uuid = {report};
+	insert into public.report_revisions (report_id, revision, definition, edition_id, texts, created_by, created_at)
+		select r.id, 1, r.definition, e.id, e.texts, person, now() from public.reports r join public.report_editions e on e.report_id = r.id where r.uuid = {report};
+	insert into public.report_calculations (id, organization_id, user_id, definition, starts_on, ends_on, timezone, counted_until, status, texts, created_at)
+		select {calculation}, org, person, r.definition, '2026-11-01', '2026-11-30', 'UTC', now(), 'ready', e.texts, now() from public.reports r join public.report_editions e on e.report_id = r.id where r.uuid = {report};
 	insert into public.threshold_sets (uuid, organization_id, device_profile_id, parameter_uuid, kind, definition, created_at, updated_at) values ({set}, org, i_profile, {parameter}, 'numeric', '{"ranges":[{"from":10,"to":null,"label":"High","level":"warning","alert":false}]}', now(), now());
+	insert into public.connectivity_mutes (uuid, organization_id, target_type, target_id, until, reason, created_by, created_at, updated_at) values ({mute}, org, 'device', i_device, now() + interval '30 days', '{mark} mute', person, now(), now());
 
 	insert into public.oauth_clients (id, name, redirect_uris, grant_types, revoked, created_at, updated_at) values ({client}, '{mark} client', '[]', '[]', false, now(), now());
 	insert into public.oauth_clients (id, name, secret, redirect_uris, grant_types, revoked, created_at, updated_at) values ({signInClient}, '{mark} sign-in', 'x', '["https://app.example.test/callback"]', '["authorization_code"]', false, now(), now());
@@ -110,6 +121,7 @@ begin
 	insert into public.entities (uuid, organization_id, entity_type_id, name, path_name, depth, path, created_at, updated_at) values ({memberGroup}, org, i_grouptype, '{mark} group {n}', '{mark} group {n}', 0, '/', now(), now()) returning id into i_entity;
 	update public.entities set path = '/' || id || '/' where id in (i_site, i_entity);
 	update public.devices set entity_id = i_site where id = i_device;
+	insert into public.entity_dashboards (entity_id, dashboard_id, created_at) select e.id, d.id, now() from public.entities e, public.dashboards d where e.uuid in ({site}, {memberGroup}) and d.uuid = {dashboard};
 	insert into public.entity_closure (ancestor_id, descendant_id, depth) values (i_site, i_site, 0), (i_entity, i_entity, 0);
 	insert into public.entity_memberships (organization_id, member_id, group_id, group_type_id, started_at) values (org, i_site, i_entity, i_grouptype, now());
 

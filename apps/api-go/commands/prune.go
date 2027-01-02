@@ -15,6 +15,7 @@ import (
 	"app/domain/authentication"
 	"app/domain/devices"
 	"app/domain/integrations"
+	"app/domain/reports"
 	"app/domain/signin"
 	"app/domain/signup"
 )
@@ -250,3 +251,57 @@ func longDuration(d time.Duration) string {
 }
 
 func count(n int64) string { return strconv.FormatInt(n, 10) }
+
+// PrepareReports is `reports:prepare` (spec 046 US6).
+type PrepareReports struct{}
+
+func (*PrepareReports) Name() string { return "reports:prepare" }
+func (*PrepareReports) Description() string {
+	return "Prepare the reports whose day and time have come, and remind of drafts that wait"
+}
+
+func (*PrepareReports) Run(ctx context.Context, c *console.Console) error {
+	prepared, err := reports.PrepareDue(ctx)
+	if err != nil {
+		return err
+	}
+	c.Info("Prepared " + count(int64(prepared)) + " editions of reports.")
+
+	return nil
+}
+
+// RevealMutedAlerts is `connectivity:reveal-muted` (spec 018, D8).
+type RevealMutedAlerts struct{}
+
+func (*RevealMutedAlerts) Name() string { return "connectivity:reveal-muted" }
+func (*RevealMutedAlerts) Description() string {
+	return "Show the offline alerts whose mutes have ended and that are still open"
+}
+
+func (*RevealMutedAlerts) Run(ctx context.Context, c *console.Console) error {
+	shown, err := devices.RevealMuted(ctx)
+	if err != nil {
+		return err
+	}
+	c.Info("Showed " + count(int64(shown)) + " offline alerts.")
+
+	return nil
+}
+
+// PruneReports is `reports:prune` (spec 046).
+type PruneReports struct{}
+
+func (*PruneReports) Name() string { return "reports:prune" }
+func (*PruneReports) Description() string {
+	return "Delete the figures no report draft shows any more, and the files of deleted reports"
+}
+
+func (*PruneReports) Run(ctx context.Context, c *console.Console) error {
+	calculations, folders, err := reports.Prune(ctx)
+	if err != nil {
+		return err
+	}
+	c.Info("Deleted " + count(calculations) + " calculations of reports and " + count(folders) + " folders of files.")
+
+	return nil
+}

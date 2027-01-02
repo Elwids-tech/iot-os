@@ -53,6 +53,10 @@ type automationReply struct {
 	// called is whether the step ended in a tool, and lookedUp whether that was a lookup.
 	called   bool
 	lookedUp bool
+	// reads is whether stored readings may go to the provider, as the latest report tool found
+	// it, and toldNumbers whether the reply was told of numbers nobody gave.
+	reads       bool
+	toldNumbers bool
 }
 
 // workerAccess is AssistantAccess::conversation in the worker: the conversation's

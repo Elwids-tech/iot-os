@@ -1,10 +1,12 @@
 import type {
   Alert,
   AlertKind,
+  AlertReading,
   AlertSource,
   AlertTrigger,
   NotificationEvent,
   NotificationEventSource,
+  ReadingNow,
   WorkflowAlert,
 } from "@iot-os/api-client";
 import { formatAge, formatNumber } from "@iot-os/ui/lib/format";
@@ -98,8 +100,8 @@ const held: Record<string, string> = {
   lte: "stayed at or below",
   eq: "stayed at",
 };
-const withUnit = (value: number, unit: string | null) =>
-  `${formatNumber(value)}${unit ? ` ${unit}` : ""}`;
+const withUnit = (value: number, unit: string | null, precision?: number) =>
+  `${formatNumber(value, precision)}${unit ? ` ${unit}` : ""}`;
 
 /**
  * What raised an automation alert, in a sentence: "Flow rate went above 10 L/min." It says
@@ -140,10 +142,102 @@ export function conditionOf(params: URLSearchParams): AlertCondition {
   return value === "cleared" || value === "all" ? value : "active";
 }
 
+/** What the phone list shows (spec 056): your own active ones, all active ones, cleared ones, or active and cleared. */
+export type AlertsView = "mine" | AlertCondition;
+/** Address keys that narrow the list. */
+export const alertFilterKeys = ["search", "acknowledged", "kind", "device", "entity", "workflow", "assignee", "muted", "view"];
+/**
+ * The view an address names, or null when it names none and the page chooses: **For you** when
+ * that has an active alert, otherwise **All active**. A filter without a view means all active.
+ */
+export function viewOf(params: URLSearchParams): AlertsView | null {
+  if (params.get("for") === "me") return "mine";
+  if (params.has("condition")) return conditionOf(params);
+  return alertFilterKeys.some((key) => params.has(key)) ? "active" : null;
+}
+/** The address keys that name a view. */
+export const viewParams = (view: AlertsView) => ({ for: view === "mine" ? "me" : null, condition: view === "mine" ? null : view });
+/** The page URL as it reads once its view is known. */
+export function withView(params: URLSearchParams, view: AlertsView) {
+  const next = new URLSearchParams(params);
+  for (const [key, value] of Object.entries(viewParams(view)))
+    if (value) next.set(key, value);
+    else next.delete(key);
+  return next;
+}
+
+/**
+ * Whether this person may acknowledge the alert, which nobody has yet: they manage devices, or
+ * it told them (spec 053). The API says which; one from before it did means managing alone.
+ */
+export const mayAcknowledge = (
+  alert: Pick<Alert, "acknowledged_at"> & Partial<Pick<Alert, "may_acknowledge">>,
+  capabilities: { manage: boolean },
+) => !alert.acknowledged_at && (alert.may_acknowledge ?? capabilities.manage);
+
+/** One row of a list: a source with its latest alert, or one alert. */
+export type AlertRow = { key: string; alert: Alert; source: AlertSource | null };
+/** How many alerts of a row nobody has acknowledged. */
+export const waiting = (row: AlertRow) => (row.source ? row.source.unacknowledged : Number(!row.alert.acknowledged_at));
+/**
+ * Whether this person may acknowledge what a row stands for. Without managing devices that is an
+ * alert that told them, and a source of several only in their own list (`mine`): any other can
+ * hold some that did not.
+ */
+export const mayAcknowledgeRow = (row: AlertRow, capabilities: { manage: boolean }, mine = false) =>
+  waiting(row) > 0 &&
+  (capabilities.manage ||
+    (mayAcknowledge({ ...row.alert, acknowledged_at: null }, capabilities) && (mine || !row.source || row.source.occurrences === 1)));
+
+/** A reading as a row says it: "8.4 °C", "On"; null when it is no value to show. */
+export function readingText(reading: ReadingNow | null, watched: { unit: string | null; precision: number | null }) {
+  if (!reading || reading.value === null || reading.source_bad || reading.quality === "invalid") return null;
+  if (typeof reading.value === "boolean") return reading.value ? "On" : "Off";
+  return typeof reading.value === "number"
+    ? withUnit(reading.value, watched.unit, watched.precision ?? undefined)
+    : reading.value;
+}
+/** The limit of a watched reading: "limit 5.0 °C". */
+export function limitText({ limit, unit, precision }: Pick<NonNullable<AlertReading["watched"]>, "limit" | "unit" | "precision">) {
+  if (!limit) return null;
+  const value = limit.kind === "hysteresis" ? limit.activate_above : limit.value;
+  // Never rounded to another number: a limit of 5.25 stays that on a reading shown with one decimal.
+  const exact = precision !== null && Number(value.toFixed(precision)) === value ? precision : undefined;
+  return `limit ${withUnit(value, unit, exact)}`;
+}
+
+/** The heading over a day's rows: "Today", "Yesterday", "30 Dec". */
+export function dayOf(iso: string, now = Date.now()) {
+  const date = new Date(iso);
+  const day = (offset: number) => {
+    const other = new Date(now);
+    other.setDate(other.getDate() - offset);
+    return other.toDateString();
+  };
+  if (date.toDateString() === day(0)) return "Today";
+  if (date.toDateString() === day(1)) return "Yesterday";
+  return date.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    ...(date.getFullYear() !== new Date(now).getFullYear() && { year: "numeric" }),
+  });
+}
+/** Rows in runs of one day, in the order they come. */
+export function byDay<T>(rows: T[], at: (row: T) => string, now = Date.now()) {
+  const days: { title: string; rows: T[] }[] = [];
+  for (const row of rows) {
+    const title = dayOf(at(row), now);
+    if (days.at(-1)?.title === title) days.at(-1)!.rows.push(row);
+    else days.push({ title, rows: [row] });
+  }
+  return days;
+}
+
 /** Alerts API filters for the page URL: the condition default applied and "assignee=me" resolved to the signed-in user. */
 export function alertQuery(params: URLSearchParams, me?: number) {
   const query = new URLSearchParams(params);
   query.delete("view");
+  if (params.get("for") !== "me") query.delete("for");
   const condition = conditionOf(params);
   if (condition === "all") query.delete("condition");
   else query.set("condition", condition);

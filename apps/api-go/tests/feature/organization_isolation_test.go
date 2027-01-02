@@ -71,6 +71,10 @@ var isolationRecords = map[string]string{
 	"bulk-onboardings/{run}":                                                     "onboarding",
 	"commands/{uuid}":                                                            "command",
 	"dashboards/{dashboard}":                                                     "dashboard",
+	"report-previews/{calculation}":                                              "calculation",
+	"reports/{report}":                                                           "report",
+	"reports/{report}/editions/{edition}":                                        "edition",
+	"entities/{entity}/dashboards/{dashboard}":                                   "dashboard",
 	"device-adapters/{adapter}":                                                  "adapter",
 	"device-adapters/{adapter}/candidates/activations/{batch}":                   "activation",
 	"device-adapters/{adapter}/candidates/{candidate}":                           "candidate",
@@ -106,6 +110,7 @@ var isolationRecords = map[string]string{
 	"sites/{site}":                                                               "site",
 	"sparkplug-connections/{connection}":                                         "connection",
 	"telemetry-captures/{capture}":                                               "capture",
+	"connectivity/mutes/{mute}":                                                  "mute",
 	"thresholds/{set}":                                                           "set",
 	"tickets/{ticket}":                                                           "ticket",
 	"tickets/{ticket}/attachments/{attachment}":                                  "attachment",
@@ -119,6 +124,7 @@ var isolationRecords = map[string]string{
 // isolationShared is what a path may name that belongs to no organization, and why.
 var isolationShared = map[string]struct{ value, because string }{
 	"dashboards/{dashboard}/revisions/{number}":      {"1", "a number within the dashboard"},
+	"reports/{report}/revisions/{number}":            {"1", "a number within the report"},
 	"device-profiles/{profile}/artifacts/{revision}": {"1", "a number within the profile"},
 	"devices/{device}/parameters/{parameter}":        {"00000000-0000-4000-8000-00000000dead", "one of the device's own readings, looked for nowhere else"},
 	"devices/{uuid}/locations/{event}":               {"00000000-0000-4000-8000-00000000dead", "one of the device's own fixes, which the runtime looks for with the device"},
@@ -163,6 +169,7 @@ var isolationNoRecords = map[string]string{
 	"GET /v1/organizations/{organization}/help/articles":                 isolationPlatform,
 	"GET /v1/organizations/{organization}/help/articles/{slug}":          isolationPlatform,
 	"GET /v1/organizations/{organization}/help/page":                     isolationPlatform,
+	"GET /v1/organizations/{organization}/product-analytics":             isolationSettings,
 	"GET /v1/organizations/{organization}/role-permissions":              isolationPlatform,
 	"GET /v1/organizations/{organization}/runtime-status":                isolationSettings,
 	"GET /v1/organizations/{organization}/security":                      isolationSettings,
@@ -176,6 +183,7 @@ var isolationNoRecords = map[string]string{
 	"GET /v1/organizations/{organization}/workflows/dag/settings":        isolationSettings,
 	"GET /v1/organizations/{organization}/workflows/node-types":          isolationPlatform,
 	"GET /integration/v1/organizations/{organization}/events/checkpoint": "a place in the organization's events, sealed",
+	"GET /v1/organizations/{organization}/settings/report-email":         isolationSettings,
 }
 
 const (
@@ -197,13 +205,17 @@ var isolationBody = map[string]any{
 
 var isolationBodies = map[string]map[string]any{
 	"PATCH /v1/organizations/{organization}/device-profiles/{profile}": {"revision": nil},
+	"PUT /v1/organizations/{organization}/product-analytics":           {"included": true},
+	"POST /v1/organizations/{organization}/activity":                   visit(closedEditor()),
 }
 
 // isolationQueries is the query some reads want before they look at their record, and that
 // some lists want before they show every kind.
 var isolationQueries = map[string]string{
+	"/v1/organizations/{organization}/alert-readings":                               "?alerts[]={alert}&alerts[]={their alert}",
 	"/v1/organizations/{organization}/assistant/conversations":                      "?scope=all",
 	"/v1/organizations/{organization}/entities/search":                              "?q=isolation",
+	"/v1/organizations/{organization}/device-readings":                              "?devices[]={device}&devices[]={their device}",
 	"/v1/organizations/{organization}/overrides":                                    "?state=ended",
 	"/v1/organizations/{organization}/workflows":                                    "?kind=all",
 	"/integration/v1/organizations/{organization}/devices/{uuid}/locations/{event}": "?version_uuid=00000000-0000-4000-8000-00000000dead",
@@ -243,7 +255,8 @@ func newIsolationWalk(t *testing.T, elsewhere string, env map[string]string) *is
 		"IOT_ADAPTER_MANAGER_TOKEN": tests.ManagerToken, "DEVICE_BROKER_ADMIN_URL": other.URL, "DEVICE_BROKER_ADMIN_TOKEN": tests.BrokerAdminToken,
 		"IOT_ADAPTERS_ENABLED": "true", "IOT_AGENTS_ENABLED": "true", "IOT_AUTOMATION_V2_ENABLED": "true", "IOT_BUILDING_WRITES_ENABLED": "true",
 		"IOT_SIGN_IN_APPLICATIONS_ENABLED": "true", "IOT_ASSISTANT_ENABLED": "true", "IOT_PARTNER_CONNECTIONS_ENABLED": "true",
-		"IOT_FIRMWARE_PATH": filepath.Join(tests.Root(), "firmware"), "IOT_CONTRACTS_PATH": filepath.Join(tests.Root(), "contracts"), "QUEUE_CONNECTION": "database"}
+		"IOT_PRODUCT_ANALYTICS_HOST": other.URL,
+		"IOT_FIRMWARE_PATH":          filepath.Join(tests.Root(), "firmware"), "IOT_CONTRACTS_PATH": filepath.Join(tests.Root(), "contracts"), "QUEUE_CONNECTION": "database"}
 	maps.Copy(variables, env)
 	w.client = tests.NewWithEnv(t, variables)
 	exec(t, w.client, `insert into public.users (name, email, email_verified_at, password, created_at, updated_at)
@@ -256,11 +269,19 @@ func newIsolationWalk(t *testing.T, elsewhere string, env map[string]string) *is
 	exec(t, w.client, `insert into public.automation_settings (organization_id, enabled) select id, true from public.organizations where slug = 'acme-manufacturing'
 		on conflict (organization_id) do update set enabled = true, stopped = false`)
 	exec(t, w.client, `update public.organizations set partner_connections_enabled = true where slug = 'acme-manufacturing'`)
+	exec(t, w.client, `insert into public.platform_settings (key, value, revision, updated_at) values
+		('product_analytics', 'true', 1, now()), ('product_analytics_key', '"phc_isolation"', 1, now()), ('privacy_notice_url', '"https://www.example.com/privacy"', 1, now())`)
 	// Two of the template's devices were configured without a profile.
 	exec(t, w.client, `update public.device_configurations set definition = (definition::jsonb || '{"profile_canonical_json":"{\"parameters\":[]}","mappings":[]}')::json
 		where definition ->> 'profile_canonical_json' is null`)
 	if err := storage.Use("local").Put(w.client.Context(), isolationFile, []byte("x")); err != nil {
 		t.Fatal(err)
+	}
+	// The logos the template's organizations show have no files, and a report shows its logo.
+	for _, file := range strings.Fields(value[string](t, w.client, `select coalesce(string_agg(variants::jsonb #>> '{logo,path}', ' '), '') from public.brand_assets where role = 'logo'`)) {
+		if err := storage.Use("local").Put(w.client.Context(), file, logoFile(t, 120)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	w.here, w.there = organizationUUID(t, w.client, "acme-manufacturing"), organizationUUID(t, w.client, elsewhere)
 	w.theirs = w.records(w.there, isolationTheirs)
@@ -337,6 +358,18 @@ func (w *isolationWalk) records(organization, mark string) map[string]string {
 	return made
 }
 
+// query is the operation's isolationQueries, with the records it names filled in: `{device}`
+// is the person's own and `{their device}` the other organization's.
+func (w *isolationWalk) query(path string) string {
+	query := isolationQueries[path]
+	for record, uuid := range w.mine {
+		query = strings.ReplaceAll(query, "{"+record+"}", uuid)
+		query = strings.ReplaceAll(query, "{their "+record+"}", w.theirs[record])
+	}
+
+	return query
+}
+
 // runtime stands in for the device runtime and the adapter manager. It holds a telemetry
 // capture for the organization that took it, as the runtime does.
 func (w *isolationWalk) runtime(res http.ResponseWriter, r *http.Request) {
@@ -391,7 +424,7 @@ func (w *isolationWalk) named(operation routes.Operation, organization string, f
 		records++
 	}
 
-	return "/api" + before + organization + rest + isolationQueries[operation.Path], records
+	return "/api" + before + organization + rest + w.query(operation.Path), records
 }
 
 func (w *isolationWalk) send(operation routes.Operation, path string) *webtest.Response {

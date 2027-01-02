@@ -70,12 +70,14 @@ that person until they share it, every save kept as a revision they can restore 
 ADR-070). The portal's assistant drafts a dashboard or a report, and the person saves it
 (ADR-069, ADR-070).
 AI MUST NOT publish, activate, deploy, delete, change access or sharing, issue, schedule
-or send a report, or send device commands. Ingestion, rules, commands, dashboards and administration MUST work with the
-assistant disabled, which is the default.
+or send a report, or send device commands. A report's schedule may issue and send it
+without review only where a person chose that for the report, and never with text an AI
+wrote (ADR-082). Ingestion, rules, commands, dashboards and administration MUST work
+with the assistant disabled, which is the default.
 
 *Rationale:* AI is a convenience, not a privilege escalation or a dependency.
 *Source:* docs/features/assistant.md, `IOT_ASSISTANT_ENABLED=false`, ADR-064,
-ADR-068, ADR-069, ADR-070.
+ADR-068, ADR-069, ADR-070, ADR-082.
 
 ### VI. Show uncertainty; never invent state
 
@@ -93,7 +95,7 @@ Delivery between components is at least once, and every consumer is idempotent
 transient failures with backoff and dead-letter messages that can never succeed;
 they MUST NOT retry a permanent failure forever. Outbox and deduplication ledgers are
 pruned, but only beyond the broker's redelivery window, and data copies follow the
-tenant's retention, with one exception: a report edition that a person issued holds
+tenant's retention, with one exception: an issued report edition holds
 calculated figures, no raw readings, and is kept, within a stated number, until a person
 deletes it (ADR-071).
 
@@ -167,4 +169,4 @@ expanding one, PATCH for wording. Reviewers and `/speckit-plan` check new work
 against these principles; violations are either fixed or justified in the plan's
 Complexity Tracking table.
 
-**Version**: 2.2.0 | **Ratified**: 2026-10-11 | **Last Amended**: 2026-12-24
+**Version**: 2.3.0 | **Ratified**: 2026-10-11 | **Last Amended**: 2026-12-29

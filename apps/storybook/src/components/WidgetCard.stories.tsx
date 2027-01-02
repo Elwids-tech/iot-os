@@ -179,6 +179,35 @@ function PhaseVoltage() {
   return <EChart option={option} label="Phase voltage over the last 6 hours" className="h-56 w-full" />
 }
 
+/** `footerEnd` stands in the body's own footer, or in one the card adds when it has none, or several. */
+export const FooterEnd: StoryObj = {
+  render: () => {
+    const links = <a href="#energy" className="font-medium text-foreground hover:underline">Energy overview</a>
+    return (
+      <div className="grid max-w-4xl gap-2 p-2 md:grid-cols-3">
+        <WidgetCard footerEnd={links}>
+          <WidgetHeader><WidgetTitle>With a footer</WidgetTitle></WidgetHeader>
+          <WidgetBody className="flex flex-col gap-2">
+            <WidgetValue value="97" unit="kWh" />
+            <WidgetFooter><StatusMark tone="good">Live</StatusMark></WidgetFooter>
+          </WidgetBody>
+        </WidgetCard>
+        <WidgetCard footerEnd={links}>
+          <WidgetHeader><WidgetTitle>Without one</WidgetTitle></WidgetHeader>
+          <WidgetBody><WidgetValue value="97" unit="kWh" /></WidgetBody>
+        </WidgetCard>
+        <WidgetCard footerEnd={links}>
+          <WidgetHeader><WidgetTitle>One for each reading</WidgetTitle></WidgetHeader>
+          <WidgetBody className="flex flex-col gap-2">
+            <WidgetFooter><StatusMark tone="good">L1 normal</StatusMark></WidgetFooter>
+            <WidgetFooter><StatusMark tone="critical">L2 above 240 V</StatusMark></WidgetFooter>
+          </WidgetBody>
+        </WidgetCard>
+      </div>
+    )
+  },
+}
+
 /**
  * The dashboard widgets' card: a state mark (tone from the kit's status vocabulary or a
  * series colour), title and subtitle, a body and a quiet footer. Colours, corners and the

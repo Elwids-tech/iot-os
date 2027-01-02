@@ -24,6 +24,7 @@ import { Composer } from "./Composer"
 import { Answer } from "./content/Answer"
 import { AutomationProposal } from "./content/AutomationProposal"
 import { dashboardItems, FeatureRequest } from "./content/DashboardWork"
+import { reportItems } from "./content/ReportWork"
 import { thresholdItems } from "./content/ThresholdsProposal"
 import { Decided, decisions } from "./content/Decided"
 import { FirmwareOfferCard } from "./content/FirmwareOffer"
@@ -35,7 +36,7 @@ import { standing } from "./mentions"
 import { keptInWords } from "./pageContext"
 import { useAssistant } from "./session"
 import { WithTags } from "./things"
-import { dashboardProposals, thresholdProposals, draftProposals, latestSubject, subjectsInOrder } from "./work"
+import { dashboardProposals, reportProposals, thresholdProposals, draftProposals, latestSubject, subjectsInOrder } from "./work"
 
 const time = (value?: string | null) => (value ? Date.parse(value) : Infinity)
 
@@ -92,6 +93,7 @@ export function Conversation({
   const waits =
     draftProposals(detail).some((item) => item.status === "pending") ||
     dashboardProposals(detail).some((item) => item.section === "dashboard_change" && item.status === "pending") ||
+    reportProposals(detail).some((item) => item.status === "pending") ||
     detail?.adapter_proposals?.some((item) => item.status === "pending")
 
   const items: { id: string; at: number; anchor?: boolean; content: ReactNode }[] = []
@@ -180,6 +182,7 @@ export function Conversation({
     for (const { id, at, text, applied } of decisions(detail))
       items.push({ id, at: time(at), content: <Decided text={text} applied={applied} /> })
   for (const { id, at, content } of dashboardItems(dashboardProposals(detail))) items.push({ id, at: time(at), content })
+  for (const { id, at, content } of reportItems(reportProposals(detail))) items.push({ id, at: time(at), content })
   for (const { id, at, content } of thresholdItems(thresholdProposals(detail))) items.push({ id, at: time(at), content })
   // A firmware starter sits where it was offered; the assistant's own needs it enabled.
   if (enabled || detail?.runs.some((run) => run.agent))

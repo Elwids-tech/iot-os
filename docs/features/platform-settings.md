@@ -21,6 +21,35 @@ the admin operations; admin
 | `assistant_help` | `IOT_HELP_AI_ENABLED` | The assistant's answers about [using the portal](assistant.md) | The assistant being on |
 | `building_writes` | `IOT_BUILDING_WRITES_ENABLED` | [Commands to a building's equipment](adapters.md#opc-ua) | Device adapters (`IOT_ADAPTERS_ENABLED`) |
 
+### Product analytics
+
+| Setting | Starts as | What it is | Its form |
+| --- | --- | --- | --- |
+| `product_analytics` | Off | Sending what people do in the portal to PostHog, so that it can be improved. **Nothing is recorded yet**: the API takes activity in and sends it on, but the portal does not send any until the next part of [spec 055](../../specs/055-product-analytics/spec.md) | On or off; needs a key and a privacy notice |
+| `product_analytics_key` | None | The PostHog project's key, which is not a secret | `phc_` and letters, numbers or `_`, at most 100 characters, or empty for none |
+| `product_analytics_region` | `eu` | Where PostHog keeps the activity | `eu` or `us` |
+| `privacy_notice_url` | None | The page that tells people what is recorded | An `https://` address, or empty for none |
+
+- **These have no server value.** They start the same everywhere and no environment variable
+  changes them, so a copied environment file cannot send a customer's activity
+  ([ADR-085](../adr/ADR-085-product-analytics-through-the-api.md)). The API still calls the
+  fixed start `server_value`.
+- **On is not everybody.** Each organization and each person can leave, a person is recorded
+  only after they were shown the notice, and an organization whose billing account has, or ever
+  had, a brand or an address of its own is left out until its administrators choose otherwise.
+  Super administrators are never recorded, nor is anybody acting as somebody. One function
+  decides, for every batch: `Recorded` in [`domain/analytics`](../../apps/api-go/domain/analytics/rule.go).
+- **What may be sent** is a fixed list,
+  [`activities.json`](../../contracts/analytics/v1/activities.json), with no kind for typed
+  text. Sending is tried once; the API log says at most once a minute that activity was lost,
+  never what it was.
+- **On your own machine**, set `IOT_PRODUCT_ANALYTICS_HOST` before you turn it on, so that it
+  goes to the [test receiver](../dev/simulators-and-fixtures.md#product-analytics-receiver) and
+  not to PostHog.
+- A key that starts with `phx_` is a personal one and a secret; it is refused.
+- PostHog answers a well-formed key of no project as it answers a real one, so the page
+  cannot tell that a key is wrong.
+
 ### Name, links and map
 
 | Setting | Server value | What it is | Its form |
@@ -44,7 +73,8 @@ the admin operations; admin
 
 ## Which value is in effect
 
-A saved value wins; without one, the setting follows the server's environment. So the
+A saved value wins; without one, the setting follows the server's environment (product
+analytics has fixed starting values instead). So the
 environment gives the **starting value**: once a value is saved, changing the environment
 changes nothing until **Use the server's value** removes the saved one.
 
@@ -66,6 +96,7 @@ what stops; only answers about the portal are turned off without asking. People
 already signed in to an application with their account here stay signed in there until it
 asks again.
 
+Product analytics asks both ways, because it sends people's activity to another company.
 Writing to buildings asks both ways, because commands reach real equipment. Turning it on or
 off deploys the data sources that write again, in every organization, with or without their
 write sign-in ([adapters](adapters.md#opc-ua)). While it is off the platform cannot release an
@@ -77,7 +108,8 @@ an alert. The page says how many are in force before it is turned off.
 Signing keys (the Passport pair) are created by `manage.py deploy` when they are missing,
 and never replaced ([agents](agents.md#signing-keys)). The assistant needs a key for its
 provider, saved on the **AI assistant** page or set on the server; a saved key that the
-server's application key cannot decrypt counts as none.
+server's application key cannot decrypt counts as none. Product analytics needs a project key
+and the address of a privacy notice, both on this page.
 
 Without what it needs a feature cannot be turned on, and one that is on says "On, but not
 working". Turning off is always possible.

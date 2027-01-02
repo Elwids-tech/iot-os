@@ -1,5 +1,6 @@
 import type {
   AssistantDashboardProposal,
+  AssistantReportProposal,
   AssistantThresholdsProposal,
   AssistantDetail,
   AssistantEvidence,
@@ -38,18 +39,22 @@ export type OpenEditor = {
   showEvidence: (target: EvidenceTarget) => void
 }
 
-type AnyProposal = AssistantProposal | AssistantDashboardProposal | AssistantThresholdsProposal
+type AnyProposal = AssistantProposal | AssistantDashboardProposal | AssistantReportProposal | AssistantThresholdsProposal
 
 const forDashboard = (proposal: AnyProposal): proposal is AssistantDashboardProposal =>
   proposal.section === "dashboard_change" || proposal.section === "dashboard_panels"
 
+const forReport = (proposal: AnyProposal): proposal is AssistantReportProposal => proposal.section === "report_change"
+
 const forThresholds = (proposal: AnyProposal): proposal is AssistantThresholdsProposal => proposal.section === "thresholds"
 
-/** The proposals for a profile or an automation: a dashboard's and thresholds are saved and shown in their own way. */
+/** The proposals for a profile or an automation: a dashboard's, a report's and thresholds are saved and shown in their own way. */
 export const draftProposals = (detail: AssistantDetail | null | undefined) =>
-  detail?.proposals.filter((proposal): proposal is AssistantProposal => !forDashboard(proposal) && !forThresholds(proposal)) ?? []
+  detail?.proposals.filter((proposal): proposal is AssistantProposal => !forDashboard(proposal) && !forReport(proposal) && !forThresholds(proposal)) ?? []
 
 export const dashboardProposals = (detail: AssistantDetail | null | undefined) => detail?.proposals.filter(forDashboard) ?? []
+
+export const reportProposals = (detail: AssistantDetail | null | undefined) => detail?.proposals.filter(forReport) ?? []
 
 export const thresholdProposals = (detail: AssistantDetail | null | undefined) => detail?.proposals.filter(forThresholds) ?? []
 
@@ -59,6 +64,7 @@ export const kindLabels: Record<AssistantSubjectKind, string> = {
   onboarding: "Onboarding",
   automation: "Automation",
   dashboard: "Dashboard",
+  report: "Report",
 }
 
 /** The kind of work a listed conversation last did, from the name the list has for it. */

@@ -14,7 +14,7 @@ const proposal = "e0000000-0000-4000-8000-0000000000a1"
 const now = Date.now()
 const at = (seconds: number) => new Date(now + seconds * 1000).toISOString()
 
-async function setup(page: Page, { superAdmin = false } = {}) {
+async function setup(page: Page, { superAdmin = false, manage = true } = {}) {
   const errors: string[] = []
   page.on("pageerror", (error) => errors.push(error.message))
   const calls: Array<{ method: string; path: string; body: unknown }> = []
@@ -50,6 +50,8 @@ async function setup(page: Page, { superAdmin = false } = {}) {
         },
       })
     if (path === `/api/v1/organizations/${org}/context`) return json({ data: organization })
+    if (path === `/api/v1/organizations/${org}/agent-access`)
+      return json({ data: { agents_available: true, enabled: false, can_manage: manage, connector_url: "https://api.example.test/mcp", partner_connections: { available: false, enabled: false } } })
     if (path === "/api/v1/agent-authorizations/current")
       return json({
         data: {
@@ -112,6 +114,7 @@ test("an agent is connected to all of a person's organizations by default", asyn
   await expect(page.getByRole("heading", { name: "Connect an AI agent", level: 1 })).toBeVisible()
   await expect(page.getByRole("radio", { name: /All my organizations/ })).toBeChecked()
   await expect(page.getByText("Harbour Works")).toBeVisible()
+  await expect(page.getByText(/goes to your own AI provider\. This platform neither chose that provider nor controls/)).toBeVisible()
   await page.getByRole("radio", { name: /Read and drafts/ }).click()
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
 
@@ -135,6 +138,22 @@ test("a super administrator is told the agent reaches every organization", async
   await expect(page.getByText("Every customer's organization")).toBeVisible()
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
   expect(errors).toEqual([])
+})
+
+test("whoever switches agent access on is told where the data goes", async ({ page }) => {
+  await setup(page)
+  await page.goto(`/organizations/${org}/settings/ai-apps`)
+  await expect(page.getByRole("switch", { name: "Allow AI agents in this organization" })).toBeVisible()
+  await expect(page.getByText(/goes to that member's own AI provider, which this platform neither chose nor controls/)).toBeVisible()
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
+})
+
+test("a member sees the same sentence without the switch", async ({ page }) => {
+  await setup(page, { manage: false })
+  await page.goto(`/organizations/${org}/settings/ai-apps`)
+  await expect(page.getByText(/An organization administrator can switch it on/)).toBeVisible()
+  await expect(page.getByRole("switch", { name: "Allow AI agents in this organization" })).toHaveCount(0)
+  await expect(page.getByText(/goes to that member's own AI provider/)).toBeVisible()
 })
 
 test("a person previews and applies what an agent prepared", async ({ page }) => {

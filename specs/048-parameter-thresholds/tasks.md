@@ -73,7 +73,7 @@ affected containers and check the running app.
 - [x] T017 [US1] Use it for every panel at once, in `PanelBody` of apps/portal/src/dashboards/registry.tsx
 - [x] T018 [US1] The thresholds editor (Grafana's list for numbers and value mappings for states: name and colour, with Normal, Warning and Critical presets in the kit's colour picker), reusable, in apps/portal/src/thresholds/ThresholdEditor.tsx, with a story for any new kit part in apps/storybook
 - [x] T019 [US1] A **Thresholds** tab of the profile page, with the readings on the left and the editor beside them, in apps/portal/src/thresholds/ProfileThresholds.tsx and apps/portal/src/profiles/ProfileWorkspace.tsx
-- [x] T020 [US6] Device page: a **Thresholds** column in Latest measurements, a card with **Use different values** and **Follow the profile**, in apps/portal/src/thresholds/DeviceThresholds.tsx and apps/portal/src/devices/DeviceOverview.tsx
+- [x] T020 [US6] Device page: a **Thresholds** column in Latest measurements, with the editor and **Follow the profile** opened from the reading's row (a separate card until 2026-12-31), in apps/portal/src/thresholds/DeviceThresholds.tsx and apps/portal/src/devices/DeviceOverview.tsx
 - [x] T021 [US1] Panel editor: follow the parameter or own colours, the level colour overrides, and the ranges read only without `Threshold.manage`, in apps/portal/src/dashboards/PanelEditor.tsx; new panels of a parameter with thresholds follow by default (FR-013)
 - [x] T022 [US1] Browser test with axe in apps/portal/e2e/thresholds.spec.ts; an older dashboard renders as before (SC-005)
 - [x] T023 [US1] Document thresholds in docs/features/dashboards.md, docs/features/devices.md and apps/api-go/resources/help/dashboards.md

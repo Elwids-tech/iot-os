@@ -34,7 +34,7 @@ import {
 import { Conversation } from "../assistant/Conversation";
 import { ConversationMenu, useConversations } from "../assistant/History";
 import { assistantPath, useAssistant } from "../assistant/session";
-import { Suggestions } from "../assistant/SuggestionList";
+import { Suggestions, useMayReport } from "../assistant/SuggestionList";
 import { assistantSuggestions } from "../assistant/suggestions";
 import { Welcome } from "../assistant/Welcome";
 import { WorkingOn } from "../assistant/WorkingOn";
@@ -220,11 +220,13 @@ function Ask({ viewedProfile, page, questions }: { viewedProfile?: string; page?
     enabled: section === "devices" && Boolean(resource),
   });
   const kinds = availability?.kinds;
+  const mayReport = useMayReport();
   const suggestions = kinds && assistantSuggestions({
     pathname: location.pathname,
     profile: viewedProfile,
     deviceProfile: device.data?.profile,
     kinds,
+    reports: mayReport,
   });
   // Work that was chosen, or that the page is for, starts with what to say about it.
   const work =

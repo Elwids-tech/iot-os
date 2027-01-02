@@ -364,9 +364,40 @@ html.standalone [data-slot="sheet-content"][data-mobile="true"] {
  * a bar's own padding, and an installed app on a computer keeps its layout (FR-008).
  */
 @media (max-width: 767.98px), (pointer: coarse) {
-  html.standalone :is([data-sticky-bar], [data-slot="sheet-content"][data-side="bottom"]) {
+  html.standalone :is([data-sticky-bar], [data-slot="filter-sheet"], [data-slot="sheet-content"][data-side="bottom"]) {
     padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
   }
+}
+
+/* An installed app refreshes a page with its own pull (PullToRefresh), not by loading the whole app again. */
+@media (max-width: 767.98px) {
+  html.standalone {
+    overscroll-behavior-y: none;
+  }
+}
+
+/* Two bars never stack: the tab bar makes way for a page's own bottom bar (spec 056). */
+:root:has([data-sticky-bar]) [data-slot="tab-bar"] {
+  display: none;
+}
+
+/* Five names share a phone's width, so they stop growing with the text where they would no longer fit. */
+[data-slot="tab-bar-label"] {
+  font-size: min(0.75rem, 3.4vw);
+  line-height: 1.2;
+}
+
+/*
+ * Phones: a main screen's primary action shows its icon alone. Its words stay in the
+ * document at no size, so it keeps its name for screen readers, guides and tests.
+ */
+[data-slot="phone-bar-action"] > [data-slot="button"]:has(> svg) {
+  gap: 0;
+  padding-inline: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--foreground);
+  font-size: 0;
 }
 
 /*

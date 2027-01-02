@@ -1,0 +1,378 @@
+{
+ "schema_version": 1,
+ "calculation_version": 1,
+ "title": "Yesterday",
+ "subtitle": null,
+ "organization": "Example Foods",
+ "logo": false,
+ "timezone": "Europe/London",
+ "period": {
+  "starts_on": "2026-03-29",
+  "ends_on": "2026-03-29",
+  "label": "29 March 2026",
+  "days": 1,
+  "counted_until": null
+ },
+ "compared": {
+  "starts_on": "2026-03-22",
+  "ends_on": "2026-03-22",
+  "label": "22 March 2026",
+  "days": 1,
+  "counted_until": null
+ },
+ "pages": [
+  {
+   "id": "p1",
+   "component": "figures",
+   "message": {
+    "text": "Energy was 294.4 kWh, 1.9% less than the Sunday before",
+    "by": "platform"
+   },
+   "body": {
+    "text": "This report covers 1 device on 29 March 2026, compared with the Sunday before. Energy was 294.4 kWh, 1.9% less than the Sunday before, which is better.",
+    "by": "platform"
+   },
+   "figures": [
+    {
+     "id": "f1",
+     "measure": "energy",
+     "label": "Energy",
+     "of": {
+      "name": "Bakery",
+      "devices": 1,
+      "device_uuid": "00000000-0000-4000-8000-004100000001",
+      "reading": "Energy"
+     },
+     "figure": "total",
+     "unit": "kWh",
+     "text": "294.4 kWh",
+     "value": 294.4,
+     "compared_text": "300.0 kWh the Sunday before",
+     "compared_value": 300,
+     "difference_text": "1.9% less than the Sunday before",
+     "difference_percent": -1.9,
+     "per_day": null,
+     "target": null,
+     "verdict": "better",
+     "limit": null,
+     "price": null,
+     "covered_percent": 100,
+     "compared_covered_percent": 100,
+     "marks": [],
+     "from_edition": null,
+     "problem": null
+    }
+   ]
+  },
+  {
+   "id": "p2",
+   "component": "trend",
+   "message": {
+    "text": "Energy was highest at 14:00, with 19.9 kWh",
+    "by": "platform"
+   },
+   "body": null,
+   "trend": {
+    "kind": "use",
+    "label": "Energy",
+    "unit": "kWh",
+    "bucket": "1h",
+    "marked_from": null,
+    "axis": {
+     "lowest": 0,
+     "highest": 20,
+     "steps": [
+      0,
+      5,
+      10,
+      15,
+      20
+     ]
+    },
+    "lines": [],
+    "series": [
+     {
+      "name": "Bakery",
+      "period": "current",
+      "points": [
+       [
+        "2026-03-29T00:00:00Z",
+        6.6,
+        false
+       ],
+       [
+        "2026-03-29T01:00:00Z",
+        5.1,
+        false
+       ],
+       [
+        "2026-03-29T02:00:00Z",
+        5.1,
+        false
+       ],
+       [
+        "2026-03-29T03:00:00Z",
+        5.6,
+        false
+       ],
+       [
+        "2026-03-29T04:00:00Z",
+        6.5,
+        false
+       ],
+       [
+        "2026-03-29T05:00:00Z",
+        7.9,
+        false
+       ],
+       [
+        "2026-03-29T06:00:00Z",
+        9.6,
+        false
+       ],
+       [
+        "2026-03-29T07:00:00Z",
+        11.4,
+        false
+       ],
+       [
+        "2026-03-29T08:00:00Z",
+        13.4,
+        false
+       ],
+       [
+        "2026-03-29T09:00:00Z",
+        15.3,
+        false
+       ],
+       [
+        "2026-03-29T10:00:00Z",
+        17,
+        false
+       ],
+       [
+        "2026-03-29T11:00:00Z",
+        18.4,
+        false
+       ],
+       [
+        "2026-03-29T12:00:00Z",
+        19.4,
+        false
+       ],
+       [
+        "2026-03-29T13:00:00Z",
+        19.9,
+        false
+       ],
+       [
+        "2026-03-29T14:00:00Z",
+        19.9,
+        false
+       ],
+       [
+        "2026-03-29T15:00:00Z",
+        19.4,
+        false
+       ],
+       [
+        "2026-03-29T16:00:00Z",
+        18.5,
+        false
+       ],
+       [
+        "2026-03-29T17:00:00Z",
+        17.1,
+        false
+       ],
+       [
+        "2026-03-29T18:00:00Z",
+        15.4,
+        false
+       ],
+       [
+        "2026-03-29T19:00:00Z",
+        13.6,
+        false
+       ],
+       [
+        "2026-03-29T20:00:00Z",
+        11.6,
+        false
+       ],
+       [
+        "2026-03-29T21:00:00Z",
+        9.7,
+        false
+       ],
+       [
+        "2026-03-29T22:00:00Z",
+        8,
+        false
+       ]
+      ]
+     },
+     {
+      "name": "Bakery",
+      "period": "compared",
+      "points": [
+       [
+        "2026-03-22T00:00:00Z",
+        6.6,
+        false
+       ],
+       [
+        "2026-03-22T01:00:00Z",
+        5.6,
+        false
+       ],
+       [
+        "2026-03-22T02:00:00Z",
+        5.1,
+        false
+       ],
+       [
+        "2026-03-22T03:00:00Z",
+        5.1,
+        false
+       ],
+       [
+        "2026-03-22T04:00:00Z",
+        5.6,
+        false
+       ],
+       [
+        "2026-03-22T05:00:00Z",
+        6.5,
+        false
+       ],
+       [
+        "2026-03-22T06:00:00Z",
+        7.9,
+        false
+       ],
+       [
+        "2026-03-22T07:00:00Z",
+        9.6,
+        false
+       ],
+       [
+        "2026-03-22T08:00:00Z",
+        11.4,
+        false
+       ],
+       [
+        "2026-03-22T09:00:00Z",
+        13.4,
+        false
+       ],
+       [
+        "2026-03-22T10:00:00Z",
+        15.3,
+        false
+       ],
+       [
+        "2026-03-22T11:00:00Z",
+        17,
+        false
+       ],
+       [
+        "2026-03-22T12:00:00Z",
+        18.4,
+        false
+       ],
+       [
+        "2026-03-22T13:00:00Z",
+        19.4,
+        false
+       ],
+       [
+        "2026-03-22T14:00:00Z",
+        19.9,
+        false
+       ],
+       [
+        "2026-03-22T15:00:00Z",
+        19.9,
+        false
+       ],
+       [
+        "2026-03-22T16:00:00Z",
+        19.4,
+        false
+       ],
+       [
+        "2026-03-22T17:00:00Z",
+        18.5,
+        false
+       ],
+       [
+        "2026-03-22T18:00:00Z",
+        17.1,
+        false
+       ],
+       [
+        "2026-03-22T19:00:00Z",
+        15.4,
+        false
+       ],
+       [
+        "2026-03-22T20:00:00Z",
+        13.6,
+        false
+       ],
+       [
+        "2026-03-22T21:00:00Z",
+        11.6,
+        false
+       ],
+       [
+        "2026-03-22T22:00:00Z",
+        9.7,
+        false
+       ],
+       [
+        "2026-03-22T23:00:00Z",
+        8,
+        false
+       ]
+      ]
+     }
+    ],
+    "marks": [],
+    "described": "Energy an hour: between 5.1 kWh at 02:00 and 19.9 kWh at 14:00.",
+    "problem": null
+   }
+  },
+  {
+   "id": "about",
+   "component": "about",
+   "message": {
+    "text": "Bakery stands behind these pages",
+    "by": "platform"
+   },
+   "body": null,
+   "coverage": [
+    {
+     "name": "All devices",
+     "devices": 1,
+     "lowest_covered_percent": 100,
+     "lowest_device": "Bakery"
+    }
+   ],
+   "devices": [
+    {
+     "device": "Bakery",
+     "reading": "Energy",
+     "group": null,
+     "covered_percent": 100,
+     "compared_covered_percent": 100,
+     "measures": [
+      "energy"
+     ]
+    }
+   ],
+   "notes": []
+  }
+ ]
+}

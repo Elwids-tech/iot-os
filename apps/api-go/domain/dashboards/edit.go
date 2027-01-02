@@ -149,6 +149,9 @@ func (c Candidate) Label() string { return rules.String(get(c.Parameter, "label"
 // Boolean is whether the reading is on or off.
 func (c Candidate) Boolean() bool { return get(c.Parameter, "data_type") == "boolean" }
 
+// Settable is whether a command sets the reading: a setpoint, a mode or a switch.
+func (c Candidate) Settable() bool { return get(c.Parameter, "accepts_command") == true }
+
 // Stateful is whether the reading is on or off, or one of several states.
 func (c Candidate) Stateful() bool { return c.stateful() }
 
@@ -292,3 +295,24 @@ func Arrange(layouts php.Value, moves []Placement) php.Value {
 
 	return out
 }
+
+// Kind is what the reading is when it is compared or put in a report: `number`, `counter` or
+// `state`, or "" for a text, which has no figures (domain/devices/comparison.go).
+func (c Candidate) Kind() string {
+	switch {
+	case c.counter():
+		return "counter"
+	case c.numeric():
+		return "number"
+	case c.stateful(), c.colour():
+		return "state"
+	}
+
+	return ""
+}
+
+// Unit is the reading's unit, or "".
+func (c Candidate) Unit() string { return c.unit() }
+
+// UUID is the reading's own.
+func (c Candidate) UUID() string { return strings.ToLower(rules.String(get(c.Parameter, "uuid"))) }

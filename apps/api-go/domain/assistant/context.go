@@ -2,6 +2,8 @@ package assistant
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -10,6 +12,8 @@ import (
 	"app/domain/access"
 	"app/domain/authorization"
 	"app/domain/dashboards"
+	"app/domain/devices"
+	"app/domain/reports"
 	"app/support/php"
 	"app/support/rules"
 )
@@ -18,7 +22,7 @@ import (
 // things by UUID only. Each is looked up with what the person may see, given its name here
 // and left out when they may not open it, so the page can never widen what a reply reads.
 
-const pageItemKinds = "device,gateway,profile,adapter,automation,alert,dashboard,entity"
+const pageItemKinds = "device,gateway,profile,adapter,automation,alert,dashboard,entity,report"
 
 // pageContextRules are the fields besides `page`.
 var pageContextRules = [][2]string{
@@ -31,6 +35,7 @@ var pageContextRules = [][2]string{
 	{"page_context.range.preset", "nullable|string|max:40"},
 	{"page_context.filters", "nullable|array|max:10"}, {"page_context.filters.*", "string|max:120"},
 	{"page_context.editing", "nullable|boolean"},
+	{"page_context.can_show", "nullable|array|max:10"}, {"page_context.can_show.*", "in:reports"},
 }
 
 // filtersNamed is whether each filter's name is short enough to be one of the portal's.
@@ -57,6 +62,9 @@ func addPage(ctx context.Context, in *access.Context, kept *php.Object, given ph
 	}
 	if len(mentions) > 0 {
 		kept.Set("mentions", mentions)
+	}
+	if shows := values(lookup(given, "can_show")); len(shows) > 0 {
+		kept.Set("can_show", shows)
 	}
 	if !shared {
 		return nil
@@ -132,6 +140,19 @@ func pageItems(ctx context.Context, in *access.Context, given php.List) (php.Lis
 
 			continue
 		}
+		if kind == "report" {
+			for _, uuid := range uuids {
+				report, err := reports.Openable(ctx, in, uuid)
+				if err != nil {
+					return nil, err
+				}
+				if report != nil {
+					names[kind+uuid] = report.Title
+				}
+			}
+
+			continue
+		}
 		source, known := pageItemSources[kind]
 		if !known || !in.Can(source.permission) {
 			continue
@@ -158,6 +179,51 @@ func pageItems(ctx context.Context, in *access.Context, given php.List) (php.Lis
 	return items, nil
 }
 
+// sayWhere adds what a place is and what is in it to those on the page or tagged: its type, its
+// path and how many devices it has, which a name does not say (spec 046, FR-052).
+func (a *workspaceReply) sayWhere(ctx context.Context, page *php.Object) error {
+	const kind = "entity"
+	found := map[string][]func(*php.Object){}
+	note := func(item php.Value, put func(*php.Object)) {
+		if lookup(item, "kind") == php.Value(kind) {
+			uuid := rules.String(lookup(item, "uuid"))
+			found[uuid] = append(found[uuid], put)
+		}
+	}
+	note(page.Values["item"], func(one *php.Object) { page.Set("item", one) })
+	for _, name := range []string{"mentions", "selected"} {
+		items := slices.Clone(values(page.Values[name]))
+		for i, item := range items {
+			note(item, func(one *php.Object) {
+				items[i] = one
+				page.Set(name, items)
+			})
+		}
+	}
+	if len(found) == 0 {
+		return nil
+	}
+	in, refused, err := workerAccess(ctx, a.conversation)
+	if err != nil || refused != nil {
+		return err
+	}
+	places, err := devices.DescribePlaces(ctx, in, slices.Collect(maps.Keys(found)))
+	if err != nil {
+		return err
+	}
+	for uuid, place := range places {
+		for _, put := range found[uuid] {
+			one := object("kind", kind)
+			for _, key := range place.Keys {
+				one.Set(key, place.Values[key])
+			}
+			put(one)
+		}
+	}
+
+	return nil
+}
+
 // pageFor is the page as the provider is told of it. While readings may not go there, an
 // alert is left out, and so are the filters: "offline" beside a list of devices says which
 // are.
@@ -171,7 +237,7 @@ func pageFor(kept php.Value, readings bool) *php.Object {
 	for _, name := range stored.Keys {
 		value := stored.Values[name]
 		switch {
-		case name == "page":
+		case name == "page" || name == "can_show":
 			continue
 		case readings:
 		case name == "filters", name == "item" && isAlert(value):

@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -29,8 +30,10 @@ var AccessRequestLimiter = api.Throttle{
 
 // StoreAccessRequest answers `POST /site/access-requests` (`api.site.access-requests.store`):
 // the public site's form asking for access, mailed to the platform's people. A form a
-// bot filled (the hidden `website` field) is answered as sent and mailed to nobody. A
-// browser posting the form goes back to the site, with `?sent=1` or `?error=1`.
+// bot filled (the hidden `website` field) is answered as sent and mailed to nobody.
+// One that otherwise looks like a bot's is refused, never dropped in silence, so a
+// person can send it again. A browser posting the form goes back to the site, with
+// `?sent=1` or `?error=1`.
 func StoreAccessRequest(r *web.Request) *web.Response {
 	deployment := settings.From(r)
 	to := deployment.AccessRequestTo
@@ -97,9 +100,35 @@ func checkAccessRequest(fields *php.Object) *api.Invalid {
 	one("phone", "nullable|string|max:40")
 	one("message", "nullable|string|max:2000")
 	one("website", "nullable|string|max:500")
+	for _, name := range []string{"name", "company"} {
+		if plainText.MatchString(text(fields, name)) {
+			invalid.Add(name, plainTextMessage)
+		}
+	}
+	if message := text(fields, "message"); markup.MatchString(message) || len(links.FindAllString(message, -1)) > maxLinks {
+		invalid.Add("message", "The message can have two links at most, written as plain text.")
+	}
+	// The forms' own script writes how long the page was open when it was sent. A bot
+	// that posts without opening the page has none, and one that fills it at once is
+	// faster than a person.
+	if open, err := strconv.ParseInt(text(fields, "form_time"), 10, 64); err != nil || open < minFormTime.Milliseconds() {
+		invalid.Add("form_time", "The form could not be checked. Wait a few seconds and send it again.")
+	}
 
 	return invalid
 }
+
+const (
+	// minFormTime is the least time a person needs to fill the form.
+	minFormTime = 3 * time.Second
+	// maxLinks is how many links a message may have.
+	maxLinks = 2
+)
+
+var (
+	links  = regexp.MustCompile(`(?i)https?://|www\.`)
+	markup = regexp.MustCompile(`(?i)<a\s|\[(url|link)\b`)
+)
 
 type accessDetails struct {
 	Name, Email, Company, Phone, Message string

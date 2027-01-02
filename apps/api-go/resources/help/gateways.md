@@ -22,7 +22,7 @@
   "required_capabilities": [
     "devices.view"
   ],
-  "revision": 3,
+  "revision": 4,
   "summary": "**Gateways** shows the transport sources that connect devices and report session or presence information.",
   "questions": [
     "How do I find the gateway for a device?",
@@ -48,7 +48,9 @@ Viewing requires device viewing permission. Connection management requires the r
 ## Expected result
 You can determine which gateway supplies a source and whether the platform has recently seen activity.
 
-When a gateway with two or more active devices goes offline, by announcing it or by falling silent together with all of its devices, one **Gateway offline** alert opens after 2 minutes and lists its devices, instead of one alert per device. The gateway’s page shows the open alert, and its devices show “offline because gateway *name* is offline”. When the gateway returns and stays back for 2 minutes, the alert clears; a device that still does not report then gets its own alert once its own **Offline after** has passed. [Read the alerts guide](/help/alerts#offline-alerts).
+When a gateway with two or more active devices goes offline, by announcing it or by falling silent together with all of its devices, one **Gateway offline** alert opens after the grace period, 2 minutes unless it is set, and lists its devices, instead of one alert per device. The gateway’s page shows the open alert, and its devices show “offline because gateway *name* is offline”. When the gateway returns and stays back as long, the alert clears; a device that still does not report then gets its own alert once its own **Offline after** has passed. [Read the alerts guide](/help/alerts#offline-alerts).
+
+Before work on a gateway, open its **⋯** menu and choose **Mute offline alerts…**: the gateway and every device behind it stay out of the inbox until the time you choose. [Read how muting works](/help/alerts#mute-offline-alerts).
 
 ## Troubleshooting
 A connected gateway can have an offline downstream device. A device’s own readings and presence must be checked separately: a device that stops reporting behind a live gateway gets its own **Device offline** alert with the cause “missed check-in”. A gateway with only one active device is treated as that device, so its alert reads **Device offline**. Ask the connection administrator when transport credentials or connectivity need attention; without connection-management permission, **Firmware** offers only the starter.

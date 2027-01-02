@@ -74,6 +74,7 @@ import {
   thresholdError,
   widgetError,
 } from "./model"
+import { DashboardLinks, DashboardLinksField, useLinkedDashboards, withLinks } from "./links"
 import { useDevices } from "./panelData"
 import { PanelBody, widgetRegistry } from "./registry"
 import { writableParameters, controlSpec } from "../controls/model"
@@ -109,6 +110,7 @@ export function PanelEditor({
   org,
   view,
   window,
+  dashboard,
   dashboardName,
   backTo,
   onApply,
@@ -119,6 +121,8 @@ export function PanelEditor({
   org: string
   view: DashboardView
   window: { from: string; to: string }
+  /** The dashboard the panel is on. */
+  dashboard: string
   dashboardName: string
   /** Dashboard URL in edit mode; Back returns there and keeps the draft. */
   backTo: string
@@ -130,7 +134,10 @@ export function PanelEditor({
   const [selected, setSelected] = useState(0)
   const [simulationEnabled, setSimulationEnabled] = useState(false)
   const [sample, setSample] = useState(0)
-  const dirty = JSON.stringify(widget) !== JSON.stringify(initial)
+  // Apart from the panel, whose settings start over when its kind changes.
+  const [links, setLinks] = useState(initial.config.dashboard_links ?? [])
+  const linked = useLinkedDashboards(org, [withLinks(widget, links)])(withLinks(widget, links))
+  const dirty = JSON.stringify(widget) !== JSON.stringify(initial) || links.join() !== (initial.config.dashboard_links ?? []).join()
   useEffect(() => {
     onDirty(dirty)
     return () => onDirty(false)
@@ -225,7 +232,7 @@ export function PanelEditor({
             <Button
               disabled={Boolean(error)}
               onClick={() =>
-                onApply({
+                onApply(withLinks({
                   ...widget,
                   title: widget.title.trim(),
                   config: {
@@ -235,7 +242,7 @@ export function PanelEditor({
                       thresholds: [...s.thresholds].sort((a, b) => a.value - b.value),
                     })),
                   },
-                })
+                }, links))
               }
             >
               Apply to dashboard
@@ -267,7 +274,10 @@ export function PanelEditor({
               </span>
             }
           >
-            <WidgetCard className={stateLayout ? "h-[34rem]" : "h-96"}>
+            <WidgetCard
+              className={stateLayout ? "h-[34rem]" : "h-96"}
+              footerEnd={linked.length > 0 && <DashboardLinks org={org} links={linked} />}
+            >
               <WidgetHeader>
                 <div className="min-w-0 flex-1">
                   <p data-slot="widget-title" className="skin-label truncate text-heading">
@@ -421,6 +431,9 @@ export function PanelEditor({
                 />
               )}
             </FieldGroup>
+          </FormSection>
+          <FormSection level={2} title="Links" description="Names at the right of the panel's footer. People see only the dashboards they can open.">
+            <DashboardLinksField org={org} current={dashboard} links={links} onChange={setLinks} />
           </FormSection>
           {widget.type === "status" && <StatLayoutSection org={org} widget={widget} onChange={changeLayout} />}
           {widget.type === "status" && !preset && widget.config.layout !== "rows" && (
