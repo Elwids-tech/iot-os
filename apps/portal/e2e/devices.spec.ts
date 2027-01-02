@@ -173,6 +173,8 @@ type Options = {
   details?: Record<string, Record<string, any>>
   /** Pending discovery sources no device has reserved. */
   pending?: number
+  /** This many new sources in Discovery, in place of the one in use. */
+  candidates?: number
   latest?: "unavailable" | ((device: string) => Record<string, any>[])
   history?: "unavailable" | "empty"
   alerts?: Record<string, any>[]
@@ -460,8 +462,12 @@ async function setup(page: Page, options: Options = {}) {
         data: [],
         meta: { current_page: 1, last_page: 1, total: options.pending ?? 0 },
       })
-    if (path.endsWith("/discovery-candidates"))
-      return json({ data: [candidate], meta: { current_page: 1, last_page: 1, total: 1 } })
+    if (path.endsWith("/discovery-candidates")) {
+      const found = options.candidates
+        ? Array.from({ length: options.candidates }, (_, index) => ({ ...candidate, uuid: candidate.uuid.slice(0, -1) + index, assigned_device_uuid: null, source_device_id: `meter-${index + 1}`, status: "pending" }))
+        : [candidate]
+      return json({ data: found, meta: { current_page: 1, last_page: 1, total: found.length } })
+    }
     return json({ data: [] })
   })
   return state
@@ -614,18 +620,6 @@ test("device toolbar keeps search beside icon buttons and filters by status on t
   await expect(page.getByRole("tooltip")).toHaveCount(0)
   await axe(page)
 
-  // Phones (spec 033): 36 px buttons with 44 px targets and the Filters sheet wrap under the search, all on screen.
-  await page.setViewportSize({ width: 375, height: 812 })
-  await expect(toolbar.getByRole("button", { name: "Filters, 1 active" })).toHaveText("Filters1")
-  const columns = (await toolbar.getByRole("button", { name: "Columns" }).boundingBox())!
-  expect(columns.x + columns.width).toBeLessThanOrEqual(375)
-  expect([columns.width, columns.height]).toEqual([36, 36])
-  // Just outside the drawn button is still the button.
-  const below = { x: columns.x + 18, y: columns.y + 39 }
-  expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest("button")?.getAttribute("aria-label"), below)).toBe("Columns")
-  await expect
-    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
-    .toBe(true)
   expect(state.errors).toEqual([])
 })
 
@@ -959,18 +953,15 @@ test("device directory shows one health status, short codes, pending sources and
   await axe(page)
   await page.screenshot({ path: info.outputPath("devices-desktop.png") })
 
+  // A phone has a list of its own (spec 056), which phone-devices.spec.ts covers.
   await page.setViewportSize({ width: 375, height: 812 })
   await expect(page.getByRole("table")).toBeHidden()
   const cards = page.getByRole("list", { name: "Devices" })
   await expect(cards.getByRole("listitem")).toHaveCount(3)
   const card = cards.getByRole("listitem").filter({ hasText: "Boiler room sensor" })
   await expect(card).toContainText("Online")
-  await expect(card).toContainText("Last seen 5 d ago")
-  await expect(card).toContainText("Three-phase Energy Meter")
   await expect(page.getByRole("link", { name: "Add device" })).toBeInViewport()
-  await expect
-    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
-    .toBe(true)
+  await expect(page.getByRole("link", { name: "2 new data sources are waiting" })).toHaveAttribute("href", `${base}/discovery`)
   await page.screenshot({ path: info.outputPath("devices-phone.png") })
   await card.getByRole("link", { name: "Boiler room sensor" }).click()
   await expect(page).toHaveURL(`${base}/devices/${generated.uuid}`)
@@ -1208,34 +1199,32 @@ test("device table selects and exports rows, hides columns, groups and filters b
   expect(state.errors).toEqual([])
 })
 
-test("phone cards keep row actions, selection and sorting", async ({ page }) => {
-  const state = await setup(page, { devices: [meter, idle, generated], serverSort: true })
+test("phone cards of a shared table keep its toolbar and selection", async ({ page }) => {
+  const state = await setup(page, { candidates: 3 })
   await page.setViewportSize({ width: 375, height: 812 })
-  await page.goto(`${base}/devices`)
-  const cards = page.getByRole("list", { name: "Devices" })
-  const card = cards.getByRole("listitem").filter({ hasText: "Boiler room sensor" })
-  await expect(card).toBeVisible()
+  // Sources are onboarded together from one gateway.
+  await page.goto(`${base}/discovery?gateway=${gatewayId}`)
+  const cards = page.getByRole("list", { name: "Discovered sources" })
+  await expect(cards.getByRole("listitem")).toHaveCount(3)
 
-  // The ⋯ menu sits above the card's row link, so it opens instead of the device.
-  await card.getByRole("button", { name: "Actions for Boiler room sensor" }).click()
-  await expect(page.getByRole("menuitem", { name: "Command log" })).toBeVisible()
-  await page.keyboard.press("Escape")
-  await expect(page).toHaveURL(`${base}/devices`)
+  // 36 px buttons with 44 px targets and the Filters sheet wrap under the search, all on screen (spec 033).
+  const toolbar = page.locator('[data-slot="data-table-toolbar"]')
+  await expect(toolbar.getByRole("button", { name: "Filters, 1 active" })).toHaveText("Filters1")
+  const columns = (await toolbar.getByRole("button", { name: "Columns" }).boundingBox())!
+  expect(columns.x + columns.width).toBeLessThanOrEqual(375)
+  expect([columns.width, columns.height]).toEqual([36, 36])
+  // Just outside the drawn button is still the button.
+  const below = { x: columns.x + 18, y: columns.y + 39 }
+  expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest("button")?.getAttribute("aria-label"), below)).toBe("Columns")
 
   // Card checkboxes and Select all open the bulk bar, as the table's do.
-  await card.getByRole("checkbox", { name: "Select Boiler room sensor" }).click()
-  await expect(page.getByText("1 device selected")).toBeVisible()
+  await cards.getByRole("checkbox").first().click()
+  await expect(page.getByText("1 source selected")).toBeVisible()
   await page.getByText("Select all", { exact: true }).click()
-  await expect(page.getByText("3 devices selected")).toBeVisible()
+  await expect(page.getByText("3 sources selected")).toBeVisible()
   await expect(page.getByRole("button", { name: "Bulk actions" })).toBeVisible()
   await page.getByRole("button", { name: "Clear selection" }).click()
-  await expect(page.getByText("3 devices selected")).toHaveCount(0)
-
-  // Phones have no column headers, so the toolbar sorts instead.
-  await page.getByRole("button", { name: /^Sort: Device/ }).click()
-  await page.getByRole("menuitemradio", { name: "Descending" }).click()
-  await expect(page).toHaveURL(/sort=-name/)
-  await expect(cards.getByRole("listitem").first()).toContainText("Energy Meter Simulator")
+  await expect(page.getByText("3 sources selected")).toHaveCount(0)
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth))
     .toBe(true)

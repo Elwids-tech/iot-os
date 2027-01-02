@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite"
 import { CheckIcon } from "lucide-react"
 import { Button } from "@iot-os/ui/components/button"
 import { EmptyState } from "@iot-os/ui/components/empty-state"
-import { PhoneList, PhoneSelectBar, type PhoneSection } from "@iot-os/ui/components/phone-list"
+import { PhoneList, PhoneSelectBar, PhoneSort, type PhoneSection } from "@iot-os/ui/components/phone-list"
 import { StatusMark } from "@iot-os/ui/components/status-mark"
 
 /**
@@ -113,4 +113,49 @@ export const Leads: StoryObj = {
       row={(text) => ({ title: text, lead: <StatusMark tone="warning" />, lines: [], leads: true })}
     />
   ),
+}
+
+/** What each row reads now, at the right, and the order behind **More actions**. */
+export const Values: StoryObj = {
+  render: function Render() {
+    const [sort, setSort] = useState("name")
+    const rooms = [
+      { name: "Cold room 1", value: "3.1", age: "9 s" },
+      { name: "Cold room 2", value: "8.4", age: "10 s" },
+      { name: "Cold room 3", value: "2.8", age: "11 s" },
+    ]
+    return (
+      <div className="flex flex-col gap-3">
+        <PhoneSort
+          label="rooms"
+          value={sort}
+          options={[
+            { value: "name", label: "Name, A to Z" },
+            { value: "-name", label: "Name, Z to A" },
+          ]}
+          onChange={setSort}
+        />
+        <PhoneList
+          label="Rooms"
+          noun={["room", "rooms"]}
+          sections={[{ id: "rooms", rows: sort === "name" ? rooms : [...rooms].reverse() }]}
+          rowKey={(room) => room.name}
+          rowHref={() => "#"}
+          row={(room) => ({
+            title: room.name,
+            lead: <StatusMark tone="good" />,
+            lines: [null, "Cold store"],
+            value: (
+              <span className="flex flex-col">
+                <span className="font-mono tabular-nums">
+                  {room.value} <span className="text-meta text-muted-foreground">°C</span>
+                </span>
+                <span className="text-meta text-muted-foreground tabular-nums">{room.age}</span>
+              </span>
+            ),
+          })}
+        />
+      </div>
+    )
+  },
 }

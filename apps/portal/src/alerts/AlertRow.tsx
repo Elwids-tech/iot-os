@@ -5,6 +5,7 @@ import { Skeleton } from "@iot-os/ui/components/skeleton";
 import { StatusMark, type StatusTone } from "@iot-os/ui/components/status-mark";
 import { formatAge } from "@iot-os/ui/lib/format";
 import { CheckIcon, LoaderCircleIcon } from "lucide-react";
+import type { KnownReadings } from "../lib/readings";
 import { alertCondition, alertTitle, kindLabel, limitText, readingText, waiting, type AlertRow } from "./model";
 import { clock, plural } from "./shared";
 
@@ -19,11 +20,8 @@ export const severityOf = (alert: Alert) =>
     ? severities[alert.severity]
     : { tone: "muted" as StatusTone, label: alertCondition(alert) === "stopped" ? "Stopped" : "Cleared" };
 
-/** What the page knows about readings: not asked yet, cannot be read now, or each alert's. */
-export type KnownReadings = { state: "asking" | "unavailable" | "known"; of: Map<string, AlertReading> };
-
 /** Why, in one line: the newest value and the limit, when it was last heard, or else the kind. */
-function Why({ alert, readings, now }: { alert: Alert; readings: KnownReadings; now: number }) {
+function Why({ alert, readings, now }: { alert: Alert; readings: KnownReadings<AlertReading>; now: number }) {
   if (alert.condition !== "active") {
     const ended = alertCondition(alert) === "stopped" ? "Stopped" : "Cleared";
     return alert.cleared_at && alert.activated_at
@@ -37,8 +35,8 @@ function Why({ alert, readings, now }: { alert: Alert; readings: KnownReadings; 
       ? heard.charAt(0).toUpperCase() + heard.slice(1)
       : `${plural(alert.devices_total, "device")} behind it, ${heard}`;
   }
-  if (readings.state === "asking") return <Skeleton className="my-0.5 inline-block h-4 w-32 align-middle" />;
   const known = readings.of.get(alert.uuid);
+  if (readings.state === "asking" && !known) return <Skeleton className="my-0.5 inline-block h-4 w-32 align-middle" />;
   const limit = known?.watched && limitText(known.watched);
   if (!known?.watched || !limit) return kindLabel(alert.kind);
   // Nobody knows the value now, which is not the same as there being none.
@@ -80,7 +78,7 @@ export function alertPhoneRow(
     problem,
     onAcknowledge,
   }: {
-    readings: KnownReadings;
+    readings: KnownReadings<AlertReading>;
     now: number;
     me?: number;
     /** Whether this person may acknowledge it. */
