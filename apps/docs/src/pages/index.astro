@@ -4,12 +4,14 @@
 // figures or customers, and links only to pages that are built and published.
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro'
 import { getCollection } from 'astro:content'
+import Ask from '../components/landing/Ask.astro'
 import Build from '../components/landing/Build.astro'
 import Hero from '../components/landing/Hero.astro'
 import LandingFooter from '../components/landing/LandingFooter.astro'
 import Layers from '../components/landing/Layers.astro'
+import Screens from '../components/landing/Screens.astro'
+import Sources from '../components/landing/Sources.astro'
 import Stage from '../components/landing/Stage.astro'
-import Steps from '../components/landing/Steps.astro'
 import { docsConfig } from '../../docs.config'
 
 // A page appears only once it exists and isn't a draft.
@@ -30,9 +32,9 @@ const actions = [
 ]
 
 const facts = [
-  ...(guide('discovery') ? [{ label: 'Devices', text: 'Sparkplug B over MQTT with TLS', href: '/docs/guides/discovery/' }] : []),
-  { label: 'Applications', text: 'Integration API and signed webhooks', href: '/docs/reference/api/' },
-  ...(guide('dashboards') ? [{ label: 'People', text: 'Dashboards, alerts and automations', href: '/docs/guides/dashboards/' }] : []),
+  ...(guide('discovery') ? [{ label: 'Devices', text: 'Sparkplug B, MQTT, webhooks, REST and OPC UA', href: published('docs/developers/adapters/data-sources') ? '/docs/developers/adapters/data-sources/' : '/docs/guides/discovery/' }] : []),
+  { label: 'Applications', text: 'Integration API, live stream and AI agents', href: '/docs/reference/api/' },
+  ...(guide('dashboards') ? [{ label: 'People', text: 'Dashboards, answers, alerts and reports', href: '/docs/guides/dashboards/' }] : []),
 ]
 
 const developerLinks = [
@@ -40,7 +42,9 @@ const developerLinks = [
   ...(integrate ? [{ title: 'Build your first integration', text: 'List devices, read values and verify a webhook with the SDK.', href: '/docs/get-started/build-an-integration/' }] : []),
   { title: 'Integration API reference', text: 'Every operation an application can call, with the abilities it needs and its rate limits.', href: '/docs/reference/api/' },
   { title: 'Events and webhooks', text: 'Follow alerts, geofences and automations through the ordered feed or signed webhooks.', href: '/docs/developers/events/' },
-  ...(guide('getting-started') ? [{ title: 'User guides', text: 'The guides people read inside the portal, for devices, profiles, dashboards and alerts.', href: '/docs/guides/getting-started/' }] : []),
+  ...(published('docs/developers/following-a-plant') ? [{ title: 'Live data', text: 'Load a whole site in one request and follow its readings as a stream.', href: '/docs/developers/following-a-plant/' }] : []),
+  ...(published('docs/developers/acting-for-a-person') ? [{ title: 'Acting for a person', text: 'Send commands and acknowledge alerts as the person who uses your application.', href: '/docs/developers/acting-for-a-person/' }] : []),
+  ...(published('docs/developers/sign-in') ? [{ title: 'Signing people in', text: 'Let your team use one account for your other tools, with OpenID Connect.', href: '/docs/developers/sign-in/' }] : []),
   { title: 'Changelog', text: 'What changed for applications in each release.', href: '/docs/changelog/' },
 ]
 
@@ -77,15 +81,17 @@ const footerColumns = [
 <StarlightPage
   frontmatter={{
     title: `${docsConfig.companyName}: ${docsConfig.companyTagline}`,
-    description: `${docsConfig.productName} is the platform ${docsConfig.companyName} builds connected operations on. Sign in, or read the developer docs.`,
+    description: `${docsConfig.productName} is the IoT platform by ${docsConfig.companyName}: connect your devices, see their data, ask questions about it in plain words and act on the answer.`,
     template: 'splash',
     pagefind: false,
   }}
 >
   <Hero actions={actions} facts={facts} />
   <Stage />
+  <Sources />
+  <Ask />
+  <Screens />
   <Layers />
-  <Steps />
   <Build links={developerLinks} />
   <LandingFooter columns={footerColumns} />
 </StarlightPage>

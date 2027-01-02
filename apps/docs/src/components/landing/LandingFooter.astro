@@ -10,9 +10,9 @@ const { columns } = Astro.props
 
 <section class="cta not-content reveal" aria-labelledby="cta-title">
   <h2 id="cta-title">Ready to look at your own data?</h2>
-  <p>Sign in to your organization, or talk to {docsConfig.companyName} about connecting your sites.</p>
+  <p>Tell {docsConfig.companyName} what you want to connect{docsConfig.requestAccess ? ', and we set up an organization for you' : ''}.</p>
   <div class="actions">
-    <a class="action primary" href={docsConfig.portalUrl}>Sign in</a>
+    {docsConfig.requestAccess ? <a class="action primary" href="/request-access/">Request access</a> : <a class="action primary" href={docsConfig.portalUrl}>Sign in</a>}
     <a class="action secondary" href={docsConfig.contactUrl}>Contact {docsConfig.companyName}</a>
   </div>
 </section>
@@ -61,6 +61,7 @@ const { columns } = Astro.props
     margin: 0;
     font-family: var(--font-display);
     font-size: var(--landing-heading);
+    line-height: 1.2;
     font-weight: 600;
     letter-spacing: -0.02em;
     color: var(--foreground);

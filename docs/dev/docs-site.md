@@ -64,10 +64,11 @@ Without `DOCS_HOSTED_REF`, set `DOCS_SOURCES=worktree` to read the working tree.
   released.
 - Pages about adapters go under a folder named `adapters/`, and pages about AI agents
   under `agents/`. `src/content.config.ts` leaves those folders out while
-  `hosted-release.json` has the feature off. It uses Astro's `glob()` loader with
+  `hosted-release.json` has the feature off, and the sidebar in `astro.config.mjs`
+  follows the same switches. It uses Astro's `glob()` loader with
   Starlight's schema, because Starlight's `docsLoader` takes no pattern.
 - Generated pages are never edited here; edit their source: the API contract, the
-  agent tool catalogue (`contracts/agents/tools.json`) or the help guides
+  agent tool catalogues (`contracts/agents/*tools.json`) or the help guides
   (`apps/api-go/resources/help`).
 - When the hosted contract's version, operations or event types change, add an entry
   to `changelog.mdx` and refresh the baseline:
@@ -82,17 +83,27 @@ Without `DOCS_HOSTED_REF`, set `DOCS_SOURCES=worktree` to read the working tree.
 with the splash template, so it shares the docs header and theme.
 
 - **Content:** it names no industry products, outcome figures or customers. Actions,
-  cards, steps and footer links appear only for pages that are built and not drafts,
-  and every capability it mentions links to a docs page. The sections live in
-  `src/components/landing/`: `Hero`, `Layers` (a bento grid of the five layers),
-  `Steps` (connect, model, act), `Build` (developer links and a request generated from
-  the hosted contract) and `LandingFooter`. The drawings in the layer cards are
-  decorative, not product data.
+  cards and footer links appear only for pages that are built and not drafts, and every
+  capability it mentions links to a docs page. The sections live in
+  `src/components/landing/`, in this order: `Hero`, `Stage` (one device from its firmware
+  to an alert), `Sources` (the ways data gets in), `Ask` (a question to the assistant and
+  its answer), `Screens` (watch, act and report, one component at a time), `Layers` (the
+  rules behind every screen), `Build` (developer links and a request generated from the
+  hosted contract) and `LandingFooter`. `.landing-section` in `brand.css` holds the
+  width, spacing and heading that most of them share.
+- **Pictures** (`src/assets/product/`, shown by `Shot.astro`): each one is a close-up of
+  a single component of the portal, in its dark theme at twice its size, with invented
+  data and no customer's names. Text in a picture must be readable where it is shown, so
+  a wide component has a second picture (`*-narrow.webp`, taken at phone width) that
+  phones get instead. Say in `alt` what the picture shows, figures included. They load
+  lazily and carry their size, so they never move the page.
 - **Hero animation** (`src/components/landing/Hero.astro`, `src/scripts/hero/`): a
-  Three.js scene forms the company name from data particles and pours each letter into
-  its word of the tagline when the name is an acronym of it. The tagline is one colour;
-  only the particles carry the logo gradient. Then the particles settle into a
-  drifting constellation.
+  Three.js scene builds the company's wordmark from points and turns it to face the
+  reader. When the name is an acronym of the tagline, each letter then drops out of the
+  wordmark and lands under it, and the letters open together into their words
+  (`expand.ts`). That part animates the page's own text with transforms, so it is sharp
+  in every frame; the letters carry the brand colour only while they move, and the
+  tagline ends in one colour. Behind it the scene settles into a drifting constellation.
   - The DOM text is always the content; the canvas only decorates it.
   - Three.js loads only after the page has loaded and painted, so it never delays
     the largest contentful paint. The inline script checks for WebGL without creating

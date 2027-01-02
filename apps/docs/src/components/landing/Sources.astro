@@ -1,0 +1,69 @@
+---
+// "Connect anything you have": the ways data gets in, each linked to the page that
+// explains it (FR-022). A way whose page isn't published is left out.
+import { getCollection } from 'astro:content'
+import Icon from './Icon.astro'
+
+const sources = [
+  { icon: 'radio-tower', title: 'Sparkplug B', text: 'Gateways and devices that speak the industrial MQTT standard connect directly, over TLS.', page: 'docs/guides/gateways' },
+  { icon: 'cpu', title: 'Your own hardware', text: 'Download a firmware starter for the ESP32, NXP i.MX RT1050 or Linux, with your metrics filled in.', page: 'docs/developers/embedded-sdk' },
+  { icon: 'server', title: 'OPC UA', text: 'Browse a building management system or a PLC, and choose the points to collect.', page: 'docs/developers/adapters/data-sources' },
+  { icon: 'webhook', title: 'Webhooks', text: 'Let a vendor’s cloud push its data to you. Each delivery is checked before it counts.', page: 'docs/developers/adapters/data-sources', anchor: 'webhooks' },
+  { icon: 'refresh-cw', title: 'REST APIs', text: 'Collect from a vendor’s API on a schedule. It carries on where it stopped.', page: 'docs/developers/adapters/data-sources', anchor: 'polling' },
+  { icon: 'braces', title: 'Vendor MQTT', text: 'Any JSON or bytes over MQTT. The assistant can draft the decoder from your samples.', page: 'docs/developers/adapters/data-sources', anchor: 'the-decoder' },
+]
+
+const ids = new Set((await getCollection('docs', (entry) => !entry.data.draft)).map((entry) => entry.id))
+const shown = sources.filter((source) => ids.has(source.page))
+---
+
+<section class="landing-section not-content reveal" aria-labelledby="sources-title">
+  <p class="kicker">Connect</p>
+  <h2 id="sources-title">Start with the devices you already have</h2>
+  <p class="intro">New hardware, old machines and other people’s clouds end up as the same kind of reading, with a name, a unit and an age.</p>
+  <ul>
+    {
+      shown.map((source) => (
+        <li>
+          <a href={`/${source.page}/${source.anchor ? `#${source.anchor}` : ''}`}>
+            <span class="icon"><Icon name={source.icon} size={20} /></span>
+            <span class="title">{source.title}</span>
+            <span class="text">{source.text}</span>
+          </a>
+        </li>
+      ))
+    }
+  </ul>
+</section>
+
+<style>
+  ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+    gap: 1rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  li { margin: 0; }
+  a {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: 0.9rem;
+    row-gap: 0.25rem;
+    height: 100%;
+    align-content: start;
+    padding: 1.25rem;
+    border: 1px solid var(--brand-surface-line);
+    border-radius: 1.1rem;
+    background: var(--brand-surface);
+    color: var(--foreground);
+    text-decoration: none;
+    transition: border-color var(--duration-base) var(--ease-standard);
+  }
+  a:hover { border-color: color-mix(in oklab, var(--brand-accent) 60%, transparent); }
+  a:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .icon { grid-row: span 2; color: var(--brand-accent); padding-top: 0.15rem; }
+  .title { font-family: var(--font-display); font-size: 1.05rem; font-weight: 600; }
+  .text { line-height: 1.55; color: var(--muted-foreground); }
+</style>

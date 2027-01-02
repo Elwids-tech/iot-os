@@ -8,6 +8,7 @@ import { defineConfig } from 'astro/config'
 import starlightLinksValidator from 'starlight-links-validator'
 import starlightOpenAPI, { createOpenAPISidebarGroup } from 'starlight-openapi'
 import { docsConfig } from './docs.config.ts'
+import hostedRelease from './hosted-release.json' with { type: 'json' }
 
 const metaFile = new URL('./.sources/meta.json', import.meta.url)
 const meta = existsSync(metaFile) ? JSON.parse(readFileSync(metaFile, 'utf8')) : { guide_sections: [] }
@@ -53,7 +54,10 @@ export default defineConfig({
             { label: 'Events and the event feed', link: '/docs/developers/events/' },
             { label: 'Following a plant', link: '/docs/developers/following-a-plant/' },
             { label: 'Acting for a person', link: '/docs/developers/acting-for-a-person/' },
+            { label: 'Signing people in', link: '/docs/developers/sign-in/' },
             { label: 'Firmware and the embedded SDK', link: '/docs/developers/embedded-sdk/' },
+            ...(hostedRelease.features.adapters ? [{ label: 'Devices with their own format', link: '/docs/developers/adapters/data-sources/' }] : []),
+            ...(hostedRelease.features.agent_access ? [{ label: 'Your own AI agent', link: '/docs/developers/agents/connect/' }] : []),
             apiReference,
           ],
         },

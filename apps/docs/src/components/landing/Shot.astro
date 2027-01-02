@@ -1,0 +1,30 @@
+---
+// One component of the portal, photographed close up (src/assets/product). The pictures
+// are the portal's own screens with example data, in its dark theme, so the frame keeps
+// a dark edge in both of the site's themes. `narrow` replaces the picture on phones,
+// where a wide one would be too small to read.
+import type { ImageMetadata } from 'astro'
+
+interface Props { src: ImageMetadata; narrow?: ImageMetadata; alt: string; class?: string }
+const { src, narrow, alt, class: className } = Astro.props
+---
+
+<span class:list={['shot', className]}>
+  <picture>
+    {narrow && <source media="(max-width: 40rem)" srcset={narrow.src} width={narrow.width} height={narrow.height} />}
+    <img src={src.src} width={src.width} height={src.height} alt={alt} loading="lazy" decoding="async" />
+  </picture>
+</span>
+
+<style>
+  .shot {
+    display: block;
+    overflow: hidden;
+    border: 1px solid var(--brand-surface-line);
+    border-radius: 0.9rem;
+    background: #1b1e23;
+    box-shadow: 0 1.5rem 3rem -2rem color-mix(in oklab, var(--brand-mid) 55%, transparent);
+  }
+  .shot picture { display: contents; }
+  .shot img { display: block; width: 100%; height: auto; }
+</style>

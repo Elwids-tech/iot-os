@@ -1,0 +1,116 @@
+---
+// The portal one component at a time: what is watched, what acts, and what is reported.
+// Each picture shows a single panel, large enough to read, with the guide behind it.
+import type { ImageMetadata } from 'astro'
+import { getCollection } from 'astro:content'
+import automation from '../../assets/product/automation.webp'
+import automationNarrow from '../../assets/product/automation-narrow.webp'
+import controls from '../../assets/product/controls.webp'
+import controlsNarrow from '../../assets/product/controls-narrow.webp'
+import dailyUse from '../../assets/product/daily-use.webp'
+import dailyUseNarrow from '../../assets/product/daily-use-narrow.webp'
+import energyMeter from '../../assets/product/energy-meter.webp'
+import gauge from '../../assets/product/gauge.webp'
+import machineStatus from '../../assets/product/machine-status.webp'
+import machineStatusNarrow from '../../assets/product/machine-status-narrow.webp'
+import reportFigure from '../../assets/product/report-figure.webp'
+import reportGroups from '../../assets/product/report-groups.webp'
+import Shot from './Shot.astro'
+
+interface Picture { src: ImageMetadata; narrow?: ImageMetadata; title: string; text: string; alt: string; /** Three of five columns. */ wide?: boolean; /** The whole width. */ full?: boolean; /** Too detailed for a phone, where it is left out. */ large?: boolean }
+interface Group { id: string; kicker: string; title: string; intro: string; guide: string; more: string; shots: Picture[] }
+
+const groups: Group[] = [
+  {
+    id: 'watch',
+    kicker: 'Watch',
+    title: 'See what is running, and what is not',
+    intro: 'Dashboards made of panels that say what matters in words, on a desk, a phone or a screen on the wall.',
+    guide: 'dashboards',
+    more: 'Build a dashboard',
+    shots: [
+      { wide: true, src: machineStatus, narrow: machineStatusNarrow, title: 'Machine status', text: 'What stands still, for how long, and how much of the day each one ran.', alt: 'Machine status panel: 5 of 8 running. CNC mill 2 is in maintenance for 1 hour 15, Press 2 is idle for 25 minutes and Paint booth is stopped for 18 minutes, each with a strip of its last 24 hours.' },
+      { src: energyMeter, title: 'Energy meter', text: 'Use today, each phase, and a word when one carries less than the others.', alt: 'Energy meter card of a compressor room: 765 kilowatt-hours today, the current and voltage of three phases, and a note that phase L3 has carried less than the average for 1 hour.' },
+      { src: gauge, title: 'Gauge', text: 'A value against its own limits: normal, high and critical.', alt: 'Gauge of the supply capacity in use, at 60 percent, in the normal range.' },
+      { wide: true, src: dailyUse, narrow: dailyUseNarrow, title: 'Use per day', text: 'Several meters added up, day by day. A missing reading leaves a gap, never a zero.', alt: 'Bars of the electricity three stores used on each day of a month, stacked, with the total above and each store’s total below.' },
+    ],
+  },
+  {
+    id: 'act',
+    kicker: 'Act',
+    title: 'Let it act, and know that it did',
+    intro: 'Automations run on the platform around the clock. A command counts as done only when the device reports it.',
+    guide: 'automations',
+    more: 'Build an automation',
+    shots: [
+      { full: true, src: automation, narrow: automationNarrow, title: 'Automation', text: 'Too warm for five minutes: tell the team and sound the alarm.', alt: 'An automation drawn as connected boxes: temperature, too warm above 8 degrees Celsius, for 5 minutes, then two actions: tell the team, and sound the alarm.' },
+      { full: true, src: controls, narrow: controlsNarrow, title: 'Device controls', text: 'Switches, sliders and choices that show what the device reported.', alt: 'Device controls, among them a brightness slider at 64 percent and a target temperature of 21.5 degrees Celsius.' },
+    ],
+  },
+  {
+    id: 'report',
+    kicker: 'Report',
+    title: 'Turn a month of readings into one page',
+    intro: 'Reports compare a period with the last one and with your targets, and say it in a sentence. Present them, or take them along as a PDF or PowerPoint file.',
+    guide: 'reports',
+    more: 'Make a report',
+    shots: [
+      { wide: true, large: true, src: reportGroups, title: 'Areas against their targets', text: 'What changed since last month, and where to look first.', alt: 'A report page titled: Compressed air is the one area far over its target. Five areas are compared with the month before and with their targets.' },
+      { src: reportFigure, title: 'One figure, explained', text: 'The number, the change and the distance to the target.', alt: 'A report figure: compressed air used 17,780 kilowatt-hours, more than in October and 1,780 over its target.' },
+    ],
+  },
+]
+
+const ids = new Set((await getCollection('docs', (entry) => !entry.data.draft)).map((entry) => entry.id))
+const shown = groups.filter((group) => ids.has(`docs/guides/${group.guide}`))
+---
+
+{
+  shown.map((group) => (
+    <section class="landing-section not-content reveal" aria-labelledby={`${group.id}-title`}>
+      <p class="kicker">{group.kicker}</p>
+      <h2 id={`${group.id}-title`}>{group.title}</h2>
+      <p class="intro">
+        {group.intro} <a href={`/docs/guides/${group.guide}/`}>{group.more}</a>
+      </p>
+      <ul>
+        {group.shots.map((shot) => (
+          <li class:list={{ wide: shot.wide, full: shot.full, large: shot.large }}>
+            <figure>
+              <Shot src={shot.src} narrow={shot.narrow} alt={shot.alt} />
+              <figcaption>
+                <strong>{shot.title}</strong> {shot.text}
+              </figcaption>
+            </figure>
+          </li>
+        ))}
+      </ul>
+    </section>
+  ))
+}
+
+<style>
+  .intro a { color: var(--brand-accent); font-weight: 600; text-underline-offset: 0.25em; }
+  .intro a:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+  ul {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 2rem 1.25rem;
+    align-items: start;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  li { grid-column: span 2; margin: 0; }
+  li.wide { grid-column: span 3; }
+  li.full { grid-column: 1 / -1; }
+  @media (max-width: 48rem) {
+    ul { grid-template-columns: minmax(0, 1fr); }
+    li, li.wide, li.full { grid-column: span 1; }
+    li.large { display: none; }
+  }
+  figure { margin: 0; }
+  figcaption { margin-top: 0.85rem; text-wrap: pretty; line-height: 1.55; color: var(--muted-foreground); }
+  figcaption strong { font-family: var(--font-display); font-weight: 600; color: var(--foreground); }
+  figcaption strong::after { content: '.'; }
+</style>

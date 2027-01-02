@@ -25,11 +25,16 @@ test('names no outcome figures', async ({ page }) => {
   expect(text).not.toMatch(/\d+(\.\d+)?\s?%|\b\d+\s?[–-]\s?\d+\s?%|\b\d+x\b/)
 })
 
-test('the intro plays and ends with the slogan shown', async ({ page }) => {
+test('the intro plays and ends with the slogan as the page wrote it', async ({ page }) => {
   await page.goto('/')
   const hero = page.locator('[data-hero]')
   await expect(hero).toHaveAttribute('data-animate', 'done', { timeout: 15_000 })
-  for (const word of await hero.locator('[data-word]').all()) await expect(word).toHaveCSS('opacity', '1')
+  for (const word of await hero.locator('[data-word]').all()) {
+    await expect(word).toHaveCSS('opacity', '1')
+    await expect(word).toHaveCSS('transform', 'none')
+    // The initial and the rest are one piece of text again, in one colour.
+    await expect(word.locator('*')).toHaveCount(0)
+  }
 })
 
 test('without a WebGL context, the slogan shows', async ({ page }) => {
@@ -43,6 +48,20 @@ test('without a WebGL context, the slogan shows', async ({ page }) => {
   const hero = page.locator('[data-hero]')
   await expect(hero).toHaveAttribute('data-animate', 'done')
   for (const word of await hero.locator('[data-word]').all()) await expect(word).toHaveCSS('opacity', '1')
+})
+
+// Pictures of single components: each is described, and none is fetched before it's near.
+test('the component pictures load as the reader reaches them', async ({ page }) => {
+  await page.goto('/')
+  const pictures = page.locator('.shot img')
+  expect(await pictures.count()).toBeGreaterThan(5)
+  for (const picture of await pictures.all()) {
+    await expect(picture).toHaveAttribute('alt', /\w{3}/)
+    await expect(picture).toHaveAttribute('loading', 'lazy')
+    if (!(await picture.isVisible())) continue
+    await picture.scrollIntoViewIfNeeded()
+    await expect.poll(() => picture.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0)
+  }
 })
 
 // The stage: one device from firmware to an alert, as a transcript beside an illustration.
@@ -86,6 +105,6 @@ test.describe('with reduced motion', () => {
     await expect(stage).not.toHaveAttribute('data-motion', /.+/)
     await expect(stage.getByRole('button', { name: 'Pause' })).toBeHidden()
     for (const caption of await stage.locator('[data-captions] > li').all()) await expect(caption).toHaveCSS('opacity', '1')
-    await expect(stage.getByText('a text and an email')).toBeVisible()
+    await expect(stage.getByText('a phone notification and an email')).toBeVisible()
   })
 })

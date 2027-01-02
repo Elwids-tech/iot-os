@@ -1,0 +1,67 @@
+---
+title: Connect your own AI agent
+description: Give Claude or any other Model Context Protocol client access to your organization, with only what you allow.
+---
+
+import { Code } from '@astrojs/starlight/components'
+import AgentTools from '../../../../../components/docs/AgentTools.astro'
+import Config from '../../../../../components/docs/Config.astro'
+import { docsConfig } from '../../../../../../docs.config'
+
+You can work with your devices from the AI app you already use. <Config key="productName" /> is a Model Context Protocol (MCP) server: Claude, or any other MCP client, can look up devices, readings and alerts, save dashboards and prepare reports and automations for you.
+
+An agent acts for one person and never sees more than that person may see. It cannot send a command to a device, publish, deploy, delete or share anything. Those stay with people, in the portal.
+
+## Before you start
+
+An administrator of your organization turns agent access on, under **Settings → AI apps** in the portal. It is off until they do.
+
+What an agent reads goes to the company behind your AI app, under your own agreement with them.
+
+## Connect it
+
+The connector address is:
+
+<Code lang="text" code={`${docsConfig.apiBaseUrl}/mcp`} />
+
+- **Claude.ai and Claude Desktop:** add a custom connector with this address, then choose **Connect**.
+- **Claude Code:** run the command below, then `/mcp` to sign in.
+- **Another MCP client:** add the address as a remote server over HTTP. It signs in with OAuth, and registers itself.
+
+<Code lang="bash" code={`claude mcp add --transport http platform ${docsConfig.apiBaseUrl}/mcp`} />
+
+Your browser opens the portal. Sign in, choose one organization or all of yours, and choose what the agent may do:
+
+| Access | What the agent may do |
+| --- | --- |
+| **Read** | Look up devices, readings, alerts, places, dashboards and reports |
+| **Read and drafts** | The same, and save dashboards, save reports as drafts, and propose thresholds, device profiles, data sources and automations |
+
+## Ask it something
+
+- "Which devices stopped reporting today, and why?"
+- "Compare the energy use of the two compressors this week with last week."
+- "Make a dashboard for the cold rooms, with their temperatures and door states."
+- "Prepare the monthly energy report for the plant manager."
+
+Figures come from the platform, not from the agent: for a comparison, a total or a report it asks for the finished figure.
+
+## What happens to its work
+
+- **Dashboards** are saved in your name and are private until you share them. You can go back to an earlier version.
+- **Reports** are drafts. You read the pages and issue them yourself.
+- **Thresholds, profiles, data sources and automations** are proposals. Nothing changes until you apply one in the portal.
+
+Every answer that prepared something has a link to it.
+
+## The tools
+
+What a tool can reach also depends on your own permissions, in the **Needs** column.
+
+<AgentTools />
+
+## Limits and disconnecting
+
+A connection may make 120 calls a minute and 2,000 an hour. It ends by itself after 90 days without use.
+
+**Settings → AI apps** lists your connections, with every call each one made. Choose **Disconnect** to end one at once. Administrators see, and can end, every connection to their organization.

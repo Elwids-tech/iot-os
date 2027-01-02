@@ -52,14 +52,14 @@ import { beats, captions } from '../../scripts/stage/timeline'
         <span class="label" data-label="alarm"><span class="dot"></span>Alarm</span>
         <span class="label" data-label="mail"><span class="dot"></span>Inbox</span>
         <div class="bubble" data-bubble>
-          <span class="bubble-from">Text message · now</span>
+          <span class="bubble-from">{docsConfig.productName} · now</span>
           <span class="bubble-text">Cold room too warm: 8.6 °C for 5 minutes. cold-room-1</span>
         </div>
       </div>
       <p class="sr-only">
         Illustration: an ESP32 board receives a firmware starter and is flashed. Readings travel from the board to
         {docsConfig.productName}, then on to a Cold room dashboard whose temperature chart fills in. The temperature
-        climbs past 8 °C: an automation lights an alarm dome on the floor, a phone comes in with a text message
+        climbs past 8 °C: an automation lights an alarm dome on the floor, a phone comes in with a notification
         reading "Cold room too warm: 8.6 °C for 5 minutes", and an inbox shows the same alert as an email.
       </p>
     </div>
@@ -116,6 +116,7 @@ import { beats, captions } from '../../scripts/stage/timeline'
     margin: 0.5rem 0 0;
     font-family: var(--font-display);
     font-size: var(--landing-heading);
+    line-height: 1.2;
     font-weight: 600;
     letter-spacing: -0.02em;
     color: var(--foreground);
