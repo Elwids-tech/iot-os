@@ -41,11 +41,11 @@ to install it.
 
 ## Technical Context
 
-**Language/Version**: TypeScript 5.9 on Node 22.23 (`.nvmrc`). Astro 7.x, Starlight
+**Language/Version**: TypeScript 5.9 on Node 22.24 (`.nvmrc`). Astro 7.x, Starlight
 0.42.x, React 19 islands where needed.
 
 **Primary Dependencies**:
-- Astro 7.4.1 (7.4.2 needs a newer Node than the pinned 22.23.3), `@astrojs/starlight`,
+- Astro 7.4.14 (7.4.2 and later need Node 22.23.4 or newer), `@astrojs/starlight`,
   `@astrojs/starlight-tailwind`, `@tailwindcss/vite` 4
 - `starlight-openapi`, `starlight-links-validator`
 - `three` for the landing hero, loaded only after the page has loaded and painted
