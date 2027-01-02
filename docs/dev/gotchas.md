@@ -1322,6 +1322,13 @@ The portal is a progressive web app (spec 033,
 
 ## Docs site
 
+- **Update the packages with a clean install.** A docs build that ends with `Invalid typed
+  array length` in `buildNode` has two parts of the Markdown engine that do not match. Two
+  versions of `satteri` are installed, one for Starlight and one for Astro, and the build
+  loads the native part of whichever pnpm put in `node_modules/.pnpm/node_modules`. A
+  clean install puts the right one there; `pnpm install` over older packages may leave the
+  other. Delete the `node_modules` folders of the root, `apps/*` and `packages/*`, then
+  run `pnpm install --frozen-lockfile`. It can go when `pnpm why satteri` shows one version.
 - **Astro runs one preview server per project.** A second `astro preview` (for
   example Playwright's `webServer`) exits at once. `apps/docs` tests reuse the
   server on port 4321; start it with `pnpm --filter @iot-os/docs preview`.

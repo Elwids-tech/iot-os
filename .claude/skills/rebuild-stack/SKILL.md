@@ -24,7 +24,7 @@ background and go on with other work.
 | --- | --- |
 | The stack is being rebuilt by somebody | Work on something else and try again. Never remove the lock of a session that may be alive; ask the user when it looks abandoned |
 | Settings would change | Somebody started the stack with settings from their shell. Put the running values in `.local/stack.env` of the main checkout. Use `--accept-settings` only when your change is the reason |
-| Work would leave the running stack | Another session's work is being tried there. Merge main into your branch; for uncommitted work, build a throwaway worktree that holds both and say so with `--note`. Use `--replace-build` when that work has merged or the user agrees |
+| Work would leave the running stack | Another session's work is being tried there, and it names the files. Merge main into your branch. For work that is not on main, build a throwaway worktree that joins both, with `--note` saying what it holds: the command compares contents and accepts it. It still refuses where the two change the same lines; use `--replace-build` only after checking that the named files hold both, or when the user agrees |
 | The database has run migrations this checkout does not have | Merge main into your branch. An older API on a newer database fails |
 | Less than 8 GB free | Ask the user before deleting anything. A full disk has crashed the shared database |
 

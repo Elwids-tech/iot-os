@@ -164,7 +164,8 @@ build holds work this checkout lacks, or when the database is ahead of this chec
 
 Settings that are in none of the stack's env files go in `.local/stack.env` of the main
 checkout, which it reads last. What each service was last built from is in
-`.local/stack-builds.jsonl` there.
+`.local/stack-builds.jsonl` there, with a snapshot of the checkout, uncommitted files
+included, under the local ref `refs/stack-builds/<service>`.
 
 | You changed | Rebuild |
 | --- | --- |

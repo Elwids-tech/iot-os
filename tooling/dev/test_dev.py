@@ -124,30 +124,83 @@ class DecisionsTest(unittest.TestCase):
         self.assertEqual(["2026_12_31_000200_analytics"], rebuild.pending_migrations(applied, known))
 
     def test_work_that_would_be_lost(self):
-        last = {"tree": "/a", "commit": "abcdef1234", "branch": "feat/x", "time": "now", "uncommitted": ""}
-        known, unknown = (lambda _: True), (lambda _: False)
-        self.assertIsNone(rebuild.lost_work(None, "/b", unknown))
-        self.assertIsNone(rebuild.lost_work(last, "/a", unknown), "the same checkout again")
-        self.assertIsNone(rebuild.lost_work(last, "/b", known))
-        self.assertIn("does not contain", rebuild.lost_work(last, "/b", unknown))
-        self.assertIn("spec 053", rebuild.lost_work({**last, "uncommitted": "spec 053"}, "/b", known))
+        last = {"tree": "/a", "commit": "abcdef1234", "snapshot": "5a9", "branch": "feat/x", "time": "now", "uncommitted": "spec 053"}
+        asked = []
+        self.assertIsNone(rebuild.lost_work(None, "/b", lambda _: ["x"]))
+        self.assertIsNone(rebuild.lost_work(last, "/a", lambda _: ["x"]), "the same checkout again")
+        self.assertIsNone(rebuild.lost_work(last, "/b", lambda built: asked.append(built) or []))
+        self.assertEqual(["5a9"], asked)
+        reason = rebuild.lost_work(last, "/b", lambda _: list("abcdefg"))
+        self.assertIn("spec 053. Not in this checkout: a, b, c, d, e and 2 more files", reason)
+        self.assertIn("does not have", rebuild.lost_work(last, "/b", lambda _: None))
+        del last["snapshot"]
+        self.assertIn("No snapshot", rebuild.lost_work(last, "/b", lambda _: []), "written before snapshots")
 
 
-class ContainsTest(Repository):
-    def test_a_squash_merged_branch_is_contained_and_an_open_one_is_not(self):
-        self.git(self.clone, "switch", "-q", "-c", "feat/x")
-        for text in ("one", "two"):
-            (self.clone / "file").write_text(text)
-            self.git(self.clone, "add", "file")
-            self.commit(self.clone, text)
-        work = self.git(self.clone, "rev-parse", "HEAD")
-        self.assertTrue(rebuild.contains(self.clone, work))
-        self.git(self.clone, "switch", "-q", "main")
-        self.assertFalse(rebuild.contains(self.clone, work))
+class SnapshotTest(Repository):
+    def setUp(self):
+        super().setUp()
+        self.save("first", app="1\n2\n3\n4\n5\n6\n7\n")
+        self.git(self.clone, "worktree", "add", "-q", "-b", "feat/x", "../side")
+        self.side = self.folder / "side"
+
+    def write(self, where, **files):
+        (where / "apps").mkdir(exist_ok=True)
+        for name, text in files.items():
+            (where / "apps" / name).write_text(text)
+
+    def save(self, message, where=None, **files):
+        self.write(where or self.clone, **files)
+        self.git(where or self.clone, "add", "-A")
+        self.commit(where or self.clone, message)
+
+    def missing(self, built):
+        return rebuild.missing_work(self.clone, rebuild.snapshot(self.clone), built)
+
+    def test_it_holds_uncommitted_and_new_files_and_changes_nothing(self):
+        self.write(self.side, app="changed", new="new")
+        before = self.git(self.side, "status", "--porcelain"), self.git(self.side, "rev-parse", "HEAD")
+        built = rebuild.snapshot(self.side)
+        self.assertEqual(before, (self.git(self.side, "status", "--porcelain"), self.git(self.side, "rev-parse", "HEAD")))
+        self.assertEqual(["apps/app", "apps/new"], self.missing(built))
+        self.assertEqual(self.git(self.clone, "rev-parse", "HEAD"), rebuild.snapshot(self.clone), "a clean checkout is its commit")
+
+    def test_a_checkout_that_joins_the_work_has_it(self):
+        self.write(self.side, app="ONE\n2\n3\n4\n5\n6\n7\n", new="new")
+        built = rebuild.snapshot(self.side)
+        self.write(self.clone, app="1\n2\n3\n4\n5\n6\nSEVEN\n")
+        self.assertEqual(["apps/app", "apps/new"], self.missing(built))
+        self.write(self.clone, app="ONE\n2\n3\n4\n5\n6\nSEVEN\n", new="new")
+        self.assertEqual([], self.missing(built))
+
+    def test_a_squash_merged_branch_is_there(self):
+        self.save("one", self.side, new="one")
+        self.save("two", self.side, new="two")
+        built = rebuild.snapshot(self.side)
+        self.assertEqual(["apps/new"], self.missing(built))
         self.git(self.clone, "merge", "-q", "--squash", "feat/x")
         self.commit(self.clone, "squashed")
-        self.assertTrue(rebuild.contains(self.clone, work))
-        self.assertFalse(rebuild.contains(self.clone, "0" * 40), "a commit that is not here")
+        self.assertEqual([], self.missing(built))
+
+    def test_a_conflict_is_lost_work(self):
+        self.write(self.side, app="theirs")
+        built = rebuild.snapshot(self.side)
+        self.save("ours", app="ours")
+        self.assertEqual(["apps/app"], self.missing(built))
+
+    def test_a_lock_file_counts_unless_it_conflicts(self):
+        self.write(self.side, **{"go.sum": "theirs"})
+        built = rebuild.snapshot(self.side)
+        self.assertEqual(["apps/go.sum"], self.missing(built))
+        self.write(self.clone, **{"go.sum": "ours"})
+        self.assertEqual([], self.missing(built))
+
+    def test_documents_do_not_count_and_an_unknown_commit_does(self):
+        (self.side / "docs").mkdir()
+        (self.side / "docs" / "x.md").write_text("x")
+        (self.side / "NOTES.md").write_text("x")
+        self.assertEqual([], self.missing(rebuild.snapshot(self.side)))
+        self.assertIsNone(self.missing("0" * 40))
 
 
 class HooksTest(Repository):
