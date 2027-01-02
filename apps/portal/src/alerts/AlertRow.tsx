@@ -58,6 +58,16 @@ function Why({ alert, readings, now }: { alert: Alert; readings: KnownReadings; 
   );
 }
 
+/** Where, since when and with whom: "Cold store · 19 min · with you". */
+export const alertWhere = (alert: Alert, now: number, me?: number) =>
+  [
+    alert.place?.name ?? alert.site?.name,
+    alert.activated_at && (alert.condition === "active" ? formatAge(alert.activated_at, now) : clock(alert.activated_at)),
+    alert.assignee && `with ${alert.assignee.id === me ? "you" : alert.assignee.name}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
 /** One alert, or one source with its repeats, as a phone's list says it (spec 056, FR-015). */
 export function alertPhoneRow(
   row: AlertRow,
@@ -84,13 +94,10 @@ export function alertPhoneRow(
   const title = alertTitle(alert);
   const open = waiting(row);
   const severity = severityOf(alert);
-  const since = alert.activated_at && (alert.condition === "active" ? formatAge(alert.activated_at, now) : clock(alert.activated_at));
   const where = [
     // Colour alone never says it.
     alert.condition === "active" && alert.severity === "critical" && "Critical",
-    alert.place?.name ?? alert.site?.name,
-    since,
-    alert.assignee && `with ${alert.assignee.id === me ? "you" : alert.assignee.name}`,
+    alertWhere(alert, now, me),
   ].filter(Boolean);
   const repeats = source ? source.occurrences : 1;
   const name = open > 1 ? `Acknowledge ${plural(open, "alert")} of ${title}` : `Acknowledge ${title}`;

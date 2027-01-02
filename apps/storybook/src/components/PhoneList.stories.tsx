@@ -100,3 +100,17 @@ export const Empty: StoryObj = {
 }
 /** With a search or a filter on, an empty list says how to get back. */
 export const NoMatch: StoryObj = { render: () => <List sections={[{ id: "all", rows: [] }]} filtered onReset={() => {}} /> }
+
+/** Rows that lead elsewhere: a sentence that is never cut, with an arrow after it. */
+export const Leads: StoryObj = {
+  render: () => (
+    <PhoneList
+      label="Also worth a look"
+      noun={["link", "links"]}
+      sections={[{ id: "links", rows: ["3 active devices have sent nothing for over a day", "2 automations failed or were suspended"] }]}
+      rowKey={(text) => text}
+      rowHref={() => "#"}
+      row={(text) => ({ title: text, lead: <StatusMark tone="warning" />, lines: [], leads: true })}
+    />
+  ),
+}
